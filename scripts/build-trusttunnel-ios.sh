@@ -308,7 +308,13 @@ done
 for binary in \
   "$BUILD/framework-ios/VpnClientFramework.framework/VpnClientFramework" \
   "$BUILD/framework-iphonesimulator/VpnClientFramework.framework/VpnClientFramework"; do
-  otool -hv "$binary" | grep -q MH_DYLIB || { echo "Ошибка: $binary не dynamic framework" >&2; exit 1; }
+  # otool -hv prints the Mach filetype without the literal "MH_DYLIB" string on
+  # Xcode 16 runners (CI 0.8.5-b: three slices linked with -dynamiclib, yet this
+  # grep never matched). The release asset gate (scripts/check-release-assets.sh,
+  # green in 0.8.4 releases) verifies "dynamic library" via `file -b`, so the
+  # same wording is used here.
+  file -b "$binary" | grep -q 'dynamically linked shared library' \
+    || { echo "Ошибка: $binary не dynamic framework ($(file -b "$binary"))" >&2; exit 1; }
   nm -u "$binary" | c++filt | grep -E 'ag::TrustTunnelClient|trusttunnel_deeplink_' && {
     echo "Ошибка: unresolved TrustTunnel symbols в $binary" >&2
     exit 1
