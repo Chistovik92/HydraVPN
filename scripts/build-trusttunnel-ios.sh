@@ -313,18 +313,23 @@ for binary in \
   # grep never matched). The release asset gate (scripts/check-release-assets.sh,
   # green in 0.8.4 releases) verifies "dynamic library" via `file -b`, so the
   # same wording is used here.
-  file -b "$binary" | grep -q 'dynamically linked shared library' \
+  file -b "$binary" | grep 'dynamically linked shared library' >/dev/null \
     || { echo "Ошибка: $binary не dynamic framework ($(file -b "$binary"))" >&2; exit 1; }
   nm -u "$binary" | c++filt | grep -E 'ag::TrustTunnelClient|trusttunnel_deeplink_' && {
     echo "Ошибка: unresolved TrustTunnel symbols в $binary" >&2
     exit 1
   }
-  nm -gU "$binary" | grep -q '_OBJC_CLASS_\$_VpnClient' || {
+  # grep -q exits on the first match; nm then dies with SIGPIPE
+  # ("LLVM ERROR: IO failure on output stream: Broken pipe") and under
+  # `set -o pipefail` the whole pipeline fails although the symbol WAS
+  # found (CI 0.8.5-b run 46320309109). grep without -q drains the pipe
+  # instead; the exit code is identical.
+  nm -gU "$binary" | grep '_OBJC_CLASS_\$_VpnClient' >/dev/null || {
     echo "Ошибка: нет exported Objective-C class VpnClient в $binary" >&2
     exit 1
   }
 done
-lipo -info "$BUILD/framework-ios/VpnClientFramework.framework/VpnClientFramework" | grep -q arm64
+lipo -info "$BUILD/framework-ios/VpnClientFramework.framework/VpnClientFramework" | grep arm64 >/dev/null
 SIM_INFO="$(lipo -info "$BUILD/framework-iphonesimulator/VpnClientFramework.framework/VpnClientFramework")"
 [[ "$SIM_INFO" == *arm64* && "$SIM_INFO" == *x86_64* ]] || { echo "Ошибка: $SIM_INFO" >&2; exit 1; }
 
