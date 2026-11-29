@@ -367,7 +367,7 @@ EOF
 cat > "$SMOKE/client.conf" <<EOF
 loglevel = "debug"
 vpn_mode = "general"
-killswitch_enabled = false
+killswitch_enabled = true
 [endpoint]
 hostname = "endpoint.test"
 addresses = ["127.0.0.1:$ENDPOINT_PORT"]
@@ -444,6 +444,9 @@ echo "Direct baseline: OK"
 kill "$ENDPOINT_PID"
 wait "$ENDPOINT_PID" 2>/dev/null || true
 ENDPOINT_PID=""
+# Клиенту нужно время, чтобы заметить потерю endpoint и включить killswitch до
+# негативной проверки ниже (CI 0.8.5-a: SOCKS-негатив проходил из-за гонки).
+sleep 3
 assert_client_and_http_alive "endpoint-loss negative"
 DIRECT_RESPONSE="$(curl -fsS --connect-timeout 2 --max-time 5 --noproxy '*' "$URL")"
 [[ "$DIRECT_RESPONSE" == "trusttunnel-i686-socks-ok" ]] || {

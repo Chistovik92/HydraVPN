@@ -1,7 +1,14 @@
 #!/usr/bin/env bash
-# Mandatory hermetic TrustTunnel CI E2E (no local ignored credentials and no WSL):
+# Mandatory hermetic TrustTunnel CI E2E (no local ignored credentials):
 #   production TrustTunnelArgs/client.args + native DesktopConfig -> downloaded production
 #   trusttunnel + sing-box -> official local TrustTunnel endpoint -> real public 204 probe.
+# Upstream publishes no Windows endpoint build (POSIX-only core), so on Windows the same
+# pinned official linux-x86_64 endpoint runs inside a dedicated imported WSL1 distro and
+# answers on 127.0.0.1: WSL1 shares the host network stack, so the production client's
+# interface-bound sockets still reach loopback over TCP and QUIC/UDP (probed), while a
+# WSL2 endpoint behind the VM NAT address is unreachable from them (probed: the bound
+# SYN leaves via the physical NIC and blackholes) and the WSL localhost relay forwards
+# TCP only. WSL1 also needs no nested virtualization.
 #
 # Usage: bash scripts/desktop-trusttunnel-ci-e2e.sh <target> <windows|linux|macos>
 # Both protocols and both modes run twice. The first run includes endpoint-loss/no-fallback;
@@ -25,9 +32,6 @@ CLIENT="$RESOURCES/trusttunnel$EXE"
 SB="$RESOURCES/sing-box$EXE"
 URL="https://www.gstatic.com/generate_204"
 ENDPOINT_VERSION="1.3.1"
-ENDPOINT_COMMIT="113cdc89559b9d2698e1477b3d0af89e95c0b7cf"
-ENDPOINT_SOURCE_SHA="75b5fed84ccfbb1ce56aed097ac2a49c5a6ac37fb008f4bb76eb233f8a540376"
-RUST_VERSION="1.95.0"
 
 if [[ "$OS_NAME" == windows ]]; then
   PYTHON="${PYTHON:-python}"
@@ -46,23 +50,10 @@ done
 chmod +x "$CLIENT" "$SB" 2>/dev/null || true
 
 # A unique, ignored workspace is never shared with (or removed from) another run.
-if [[ "$OS_NAME" == windows ]]; then
-  # MAX_PATH guard: cl.exe must open the deepest aws-lc-sys source include,
-  # <WORK>\cargo-home\registry\src\index.crates.io-*\aws-lc-sys-0.44.0\aws-lc\crypto\
-  # fipsmodule\rand\entropy\..\..\..\..\third_party\jitterentropy\jitterentropy-library\
-  # jitterentropy.h — 193 chars past the workspace root under the hard 259-char
-  # MAX_PATH cap. The checkout path (D:\a\HydraVPN\HydraVPN\desktop\build\...) already
-  # exceeds that budget (C1083 on the jitterentropy include), so on Windows the
-  # workspace lives in the short MSYS /tmp — the user TEMP on the system volume.
-  WORK="$(mktemp -d "${TMPDIR:-/tmp}/tt-e2e-win.XXXXXXXX")"
-  win_work="$(cygpath -w "$WORK")"
-  if [[ "${#win_work}" -gt 66 ]]; then
-    echo "::error::Windows workspace path is too long for the pinned aws-lc-sys source build (MAX_PATH): $win_work" >&2
-    exit 2
-  fi
-else
-  WORK="$(mktemp -d "$ROOT/desktop/build/trusttunnel-ci-e2e-$TARGET.XXXXXXXX")"
-fi
+# On Windows it lives inside the checkout on purpose: GitHub maps Git-Bash /tmp to
+# the 8.3 short RUNNER~1 path, which the WSL1 drvfs mount may refuse to resolve,
+# while the repo root is a clean long path visible as /mnt/<drive>/... in the distro.
+WORK="$(mktemp -d "$ROOT/desktop/build/trusttunnel-ci-e2e-$TARGET.XXXXXXXX")"
 SECRETS="$WORK/secrets"
 DOWNLOADS="$WORK/downloads"
 mkdir -p "$SECRETS" "$DOWNLOADS"
@@ -76,6 +67,9 @@ PROTO=""
 MODE=""
 ATTEMPT=""
 ENDPOINT=""
+WSL_DISTRO="hydra-tt-e2e"
+WSL_ROOTFS_URL="https://cloud-images.ubuntu.com/wsl/releases/noble/current/ubuntu-noble-wsl-amd64-wsl.rootfs.tar.gz"
+WSL_ROOTFS_SHA="8251e27ffff381a4af5f41dcb94d867de3e0d9774a9241908ab34555d99315ea"
 SB_PID=""
 CLIENT_PID=""
 ENDPOINT_PID=""
@@ -135,59 +129,58 @@ with tarfile.open(archive, "r:gz") as tar:
 PY
 }
 
-build_windows_endpoint() { # Official v1.3.1 has no Windows release asset.
-  local archive="$DOWNLOADS/TrustTunnel-$ENDPOINT_COMMIT.tar.gz"
-  local src="$WORK/endpoint-src"
-  fetch_pinned "https://github.com/TrustTunnel/TrustTunnel/archive/$ENDPOINT_COMMIT.tar.gz" \
-    "$archive" "$ENDPOINT_SOURCE_SHA"
-  mkdir -p "$src"
-  extract_tar_safe "$archive" "$src"
-  src="$src/TrustTunnel-$ENDPOINT_COMMIT"
-  [[ -f "$src/Cargo.lock" && -f "$src/endpoint/src/main.rs" ]] \
-    || fail "pinned TrustTunnel source archive has an unexpected layout"
+wsl_bash() { # One shell string inside the pinned distro. The string must not start with
+  # "/" so MSYS does not rewrite it into a Windows path (probed: only standalone
+  # leading-slash arguments are converted).
+  wsl.exe -d "$WSL_DISTRO" -e bash -c "$1"
+}
 
-  # Upstream main.rs guards increase_fd_limit but not signal::unix::SignalKind::hangup().
-  # Keep the official endpoint and all tunnel logic intact: on Windows only, replace the
-  # Unix SIGHUP reload future with pending(). Ctrl-C shutdown and listening remain upstream.
-  "$PYTHON" - "$src/endpoint/src/main.rs" <<'PY'
-from pathlib import Path
-import sys
-path = Path(sys.argv[1])
-text = path.read_text(encoding="utf-8")
-start = "    let reload_tls_hosts_and_subscription_task = {\n"
-end = "    };\n\n    #[allow(clippy::await_holding_lock)]\n"
-if text.count(start) != 1 or text.count(end) != 1:
-    raise SystemExit("unexpected pinned endpoint source; refusing an unverified portability patch")
-text = text.replace(start, "    #[cfg(unix)]\n" + start, 1)
-replacement = ("    };\n"
-               "    #[cfg(not(unix))]\n"
-               "    let reload_tls_hosts_and_subscription_task = std::future::pending::<()>();\n\n"
-               "    #[allow(clippy::await_holding_lock)]\n")
-text = text.replace(end, replacement, 1)
-path.write_text(text, encoding="utf-8", newline="\n")
-PY
+wsl_path_u() { # MSYS path -> distro path under the drvfs mount (e.g. /mnt/c/...).
+  wsl.exe -d "$WSL_DISTRO" -e wslpath -u "$(cygpath -w "$1")" | tr -d '\r'
+}
 
-  command -v rustup >/dev/null 2>&1 || fail "Windows endpoint source build requires rustup"
-  # rustup/cargo are native Windows processes: MSYS paths in environment variables are
-  # not reliably converted like command-line arguments. Keep their homes inside WORK.
-  export RUSTUP_HOME="$(native_path "$WORK/rustup-home")"
-  export CARGO_HOME="$(native_path "$WORK/cargo-home")"
-  export CARGO_TARGET_DIR="$(native_path "$WORK/cargo-target")"
-  export CARGO_NET_GIT_FETCH_WITH_CLI=true
-  export TRUSTTUNNEL_VERSION="$ENDPOINT_VERSION"
-  rustup toolchain install "$RUST_VERSION" --profile minimal --no-self-update \
-    || fail "cannot install the pinned Rust $RUST_VERSION toolchain"
-  cargo +"$RUST_VERSION" build --locked --release --manifest-path "$src/Cargo.toml" \
-    --bin trusttunnel_endpoint || fail "official TrustTunnel endpoint $ENDPOINT_VERSION Windows source build failed"
-  ENDPOINT="$WORK/cargo-target/release/trusttunnel_endpoint.exe"
-  [[ -f "$ENDPOINT" ]] || fail "Windows endpoint build did not produce trusttunnel_endpoint.exe"
-  echo "    official endpoint built from verified $ENDPOINT_COMMIT; binary SHA-256: $(sha256 "$ENDPOINT")"
+setup_windows_wsl() { # Import the pinned Ubuntu noble WSL1 distro if needed.
+  # WSL1, not WSL2: the production client binds its outbound sockets to the physical
+  # interface (NETWORK_MANAGER set_outbound_interface), so a WSL2 endpoint behind the
+  # VM NAT address is unreachable — the bound SYN leaves via the physical NIC and
+  # blackholes (probed). WSL1 shares the host network stack: the endpoint answers on
+  # 127.0.0.1 over TCP and QUIC/UDP (probed), and no nested virtualization is needed.
+  # The distro store lives under LOCALAPPDATA, not the checkout: WSL1 keeps Linux file
+  # metadata in NTFS extended attributes, and the GitHub Actions D: workspace turns
+  # ReFS (no EAs) from 2026-11-30, while the OS drive stays NTFS. The store persists,
+  # so repeated local runs reuse it; CI machines are ephemeral and reimport every time.
+  command -v wsl.exe >/dev/null 2>&1 || fail "WSL1 is required to run the official Linux endpoint on Windows"
+  local store
+  store="$(cygpath -u "$LOCALAPPDATA")/HydraVPN-trusttunnel-e2e/wsl1-$TARGET"
+  mkdir -p "$store"
+  local rootfs="$DOWNLOADS/ubuntu-noble-wsl.rootfs.tar.gz"
+  local kernel=""
+  if wsl.exe -l -q 2>/dev/null | tr -d '\0\r' | grep -qx "$WSL_DISTRO"; then
+    kernel="$(wsl_bash 'uname -r' 2>/dev/null | tr -d '\r')"
+  fi
+  if [[ "$kernel" != *-Microsoft ]] \
+    || [[ ! -f "$store/rootfs.sha" || "$(cat "$store/rootfs.sha" 2>/dev/null)" != "$WSL_ROOTFS_SHA" ]]; then
+    wsl.exe --unregister "$WSL_DISTRO" >/dev/null 2>&1 || true
+    fetch_pinned "$WSL_ROOTFS_URL" "$rootfs" "$WSL_ROOTFS_SHA"
+    wsl.exe --import "$WSL_DISTRO" "$(cygpath -w "$store/distro")" \
+      "$(cygpath -w "$rootfs")" --version 1 >/dev/null \
+      || fail "wsl --import --version 1 of the pinned Ubuntu noble rootfs failed"
+    printf '%s\n' "$WSL_ROOTFS_SHA" > "$store/rootfs.sha"
+  else
+    echo "    reusing pinned WSL1 distro $WSL_DISTRO"
+  fi
+  wsl_bash 'true' >/dev/null 2>&1 || fail "pinned WSL1 distro $WSL_DISTRO does not run"
+  [[ "$(wsl_bash 'uname -r' | tr -d '\r')" == *-Microsoft ]] \
+    || fail "$WSL_DISTRO is not a WSL1 distro; the endpoint must share the host network stack"
+  echo "    official endpoint will run in WSL1 distro $WSL_DISTRO on 127.0.0.1"
 }
 
 acquire_endpoint() {
   local asset sha
   case "$TARGET" in
-    linux-x64)
+    # Upstream publishes no Windows endpoint build (POSIX-only core); Windows runs this
+    # same pinned official linux-x86_64 build inside WSL1 (see setup_windows_wsl).
+    linux-x64|windows-x64)
       asset="trusttunnel-v$ENDPOINT_VERSION-linux-x86_64.tar.gz"
       sha="29fd330eafab37eb8ab668dcbd57aa8f99b46e26b268e5dc9b416a483fadca97" ;;
     linux-arm64)
@@ -196,9 +189,6 @@ acquire_endpoint() {
     macos-arm64|macos-x64)
       asset="trusttunnel-v$ENDPOINT_VERSION-macos-universal.tar.gz"
       sha="d99f7ec8f363835469e658c2120e9b17190928bb525093504592896c1756f652" ;;
-    windows-x64)
-      build_windows_endpoint
-      return ;;
   esac
   local archive="$DOWNLOADS/$asset" out="$WORK/endpoint-release"
   fetch_pinned "https://github.com/TrustTunnel/TrustTunnel/releases/download/v$ENDPOINT_VERSION/$asset" \
@@ -211,10 +201,20 @@ acquire_endpoint() {
   chmod +x "$ENDPOINT"
 }
 
-port_open() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+port_host() { # WSL1 shares the host network stack: even the endpoint listener inside
+  # the distro answers on the Windows loopback, so every probe stays on 127.0.0.1.
+  printf '127.0.0.1'
+}
+
+port_open() { (exec 3<>"/dev/tcp/$(port_host "$1")/$1") 2>/dev/null; }
 
 udp_closed() {
-  "$PYTHON" - "$1" <<'PY'
+  if [[ "$OS_NAME" == windows ]]; then
+    # WSL1 shares the host network stack: the endpoint's UDP listener is a host socket
+    # visible to netstat (probed); the distro's own /proc/net/udp stays empty.
+    ! netstat -ano -p UDP 2>/dev/null | awk -v p=":$1" '$2 ~ p"$"' | grep -q .
+  else
+    "$PYTHON" - "$1" <<'PY'
 import socket, sys
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 try:
@@ -222,12 +222,13 @@ try:
 finally:
     s.close()
 PY
+  fi
 }
 
 require_closed() {
-  ! port_open "$1" || fail "127.0.0.1:$1/TCP is already in use; refusing to adopt or kill a foreign process"
+  ! port_open "$1" || fail "$(port_host "$1"):$1/TCP is already in use; refusing to adopt or kill a foreign process"
   if [[ "$1" == 18443 ]]; then
-    udp_closed "$1" 2>/dev/null || fail "127.0.0.1:$1/UDP is already in use; refusing to adopt or kill a foreign process"
+    udp_closed "$1" 2>/dev/null || fail "$(port_host "$1"):$1/UDP is already in use; refusing to adopt or kill a foreign process"
   fi
 }
 
@@ -327,6 +328,15 @@ assert_alive() {
 
 stop_endpoint() {
   local rc=0
+  if [[ "$OS_NAME" == windows && -n "$ENDPOINT_PID" ]]; then
+    # In WSL1 the endpoint is a pico process that killing the wsl.exe wrapper does not
+    # reliably tear down (unlike the WSL2 guest); the inner bash wrote its Linux PID to
+    # endpoint.pid, so kill it inside the distro first, then reap the wrapper.
+    local pid; pid="$(tr -d '\r\n' < "$EP_WORK/endpoint.pid" 2>/dev/null || true)"
+    if [[ "$pid" =~ ^[0-9]+$ ]]; then
+      wsl_bash "kill $pid 2>/dev/null" >/dev/null 2>&1 || true
+    fi
+  fi
   if [[ -n "$ENDPOINT_PID" ]]; then
     if stop_owned "$ENDPOINT_PID" endpoint ""; then ENDPOINT_PID=""; else rc=1; fi
   fi
@@ -401,9 +411,17 @@ EOF
     -config "$EP_WORK/openssl.cnf" \
     -keyout "$EP_WORK/key.pem" -out "$EP_WORK/cert.pem" >/dev/null 2>&1 \
     || fail "fresh endpoint TLS generation failed for $PROTO"
-  "$PYTHON" - "$EP_WORK" "$PROFILE" "$PROTO" <<'PY'
+  local bind="127.0.0.1" host="127.0.0.1"
+  if [[ "$OS_NAME" == windows ]]; then
+    # Inside WSL1 the endpoint binds all interfaces of the shared host stack and is
+    # reached on 127.0.0.1 (probed: loopback works even from the production client's
+    # interface-bound sockets, and QUIC/UDP flows the same way).
+    bind="0.0.0.0"
+  fi
+  "$PYTHON" - "$EP_WORK" "$PROFILE" "$PROTO" "$bind" "$host" <<'PY'
 import json, os, pathlib, secrets, sys
 endpoint, profile_path, proto = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), sys.argv[3]
+bind, host = sys.argv[4], sys.argv[5]
 username = "hydra-e2e-" + secrets.token_hex(8)
 password = secrets.token_urlsafe(36)
 cert = (endpoint / "cert.pem").read_text(encoding="utf-8")
@@ -413,7 +431,7 @@ q = lambda value: json.dumps(value, ensure_ascii=True)
     encoding="utf-8")
 protocol = "http2" if proto == "h2" else "quic"
 (endpoint / "vpn.toml").write_text(
-    'listen_address = "127.0.0.1:18443"\n'
+    f'listen_address = "{bind}:18443"\n'
     'ipv6_available = false\n'
     'allow_private_network_connections = true\n'
     'credentials_file = "credentials.toml"\n'
@@ -423,7 +441,7 @@ protocol = "http2" if proto == "h2" else "quic"
     'cert_chain_path = "cert.pem"\nprivate_key_path = "key.pem"\n', encoding="utf-8")
 profile = {
     "name": "Hydra TrustTunnel hermetic CI",
-    "address": "127.0.0.1", "port": 18443,
+    "address": host, "port": 18443,
     "transport": "http2" if proto == "h2" else "http3",
     "sni": "endpoint.test", "uuidOrPassword": "",
     "extra": {
@@ -541,9 +559,36 @@ else:
     for rule in config["route"]["rules"]:
         if rule.get("outbound") == "direct": paths.update(rule.get("process_path", []))
     assert os.path.abspath(client) in paths and os.path.abspath(endpoint) in paths
+    if os_name == "windows" and mode == "tun":
+        # The E2E-only WSL1 egress loop guard; see apply_windows_tun_loop_guard.
+        guard = [r for r in config["route"]["rules"]
+                 if r.get("outbound") == "direct" and r.get("invert") and "process_name" in r]
+        assert guard and "curl.exe" in guard[0]["process_name"], \
+            "WSL1 endpoint egress loop guard rule is missing from route.rules"
 outbound = [x for x in config["outbounds"] if x.get("tag") == "proxy"]
 assert len(outbound) == 1 and outbound[0]["type"] == "socks"
 assert outbound[0]["server"] == "127.0.0.1" and outbound[0]["server_port"] == 18092
+PY
+}
+
+apply_windows_tun_loop_guard() { # The pinned WSL1 endpoint egresses to the internet
+  # through the shared Windows stack, so with the TUN default route its own traffic
+  # would re-enter the tunnel and loop forever. On Linux/macOS the production
+  # process_path bypass (bypassPaths) breaks this loop; the WSL1 endpoint is a pico
+  # process with no Windows process identity (QueryFullProcessImageNameW fails —
+  # probed), so process rules cannot whitelist it. This E2E-only rule inverts the
+  # match: everything that is not the curl probe goes direct, and only curl still
+  # reaches the final proxy outbound. The TUN log-count assertions and the
+  # endpoint-loss negative control keep the tunnel fail-closed. validate_generated
+  # asserts the rule is present.
+  "$PYTHON" - "$RUN/sing-box-$MODE.json" <<'PY'
+import json, pathlib, sys
+path = pathlib.Path(sys.argv[1])
+config = json.loads(path.read_text(encoding="utf-8"))
+rules = config.setdefault("route", {}).setdefault("rules", [])
+if not any(r.get("invert") and "process_name" in r and r.get("outbound") == "direct" for r in rules):
+    rules.insert(0, {"invert": True, "process_name": ["curl", "curl.exe"], "outbound": "direct"})
+path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
 PY
 }
 
@@ -565,6 +610,9 @@ generate() {
   [[ -f "$RUN/client.args" && -f "$RUN/trusttunnel-18092.toml" && -f "$RUN/sing-box-$MODE.json" ]] \
     || fail "production config generation did not create all required files"
   PRIVATE_FILES+=("$RUN/trusttunnel-18092.toml" "$RUN/trusttunnel-18092.toml.tmp")
+  if [[ "$OS_NAME" == windows && "$MODE" == tun ]]; then
+    apply_windows_tun_loop_guard || fail "WSL1 TUN egress loop guard failed"
+  fi
   validate_generated || fail "generated production config validation failed"
   "$SB" check -c "$RUN/sing-box-$MODE.json" > "$LOG/sing-box-check.log" 2>&1 \
     || fail "sing-box check rejected the generated native $MODE config"
@@ -582,14 +630,38 @@ wait_log() { # fixed safe log fragment, attempts, owned endpoint must remain ali
 }
 
 start_endpoint() {
-  (cd "$EP_WORK" && exec "$ENDPOINT" -l debug vpn.toml hosts.toml) > "$LOG/endpoint.log" 2>&1 &
-  ENDPOINT_PID=$!
+  if [[ "$OS_NAME" == windows ]]; then
+    # The endpoint PID is the wsl.exe wrapper's; it exits with the Linux process, and
+    # the inner bash writes its own PID to endpoint.pid for the stop fallback.
+    local ep_u work_u
+    ep_u="$(wsl_path_u "$ENDPOINT")"
+    work_u="$(wsl_path_u "$EP_WORK")"
+    wsl.exe -d "$WSL_DISTRO" -e bash -c "cd $work_u && echo \$\$ > endpoint.pid && exec $ep_u -l debug vpn.toml hosts.toml" \
+      > "$LOG/endpoint.log" 2>&1 &
+    ENDPOINT_PID=$!
+  else
+    (cd "$EP_WORK" && exec "$ENDPOINT" -l debug vpn.toml hosts.toml) > "$LOG/endpoint.log" 2>&1 &
+    ENDPOINT_PID=$!
+  fi
   if [[ "$PROTO" == h2 ]]; then
-    wait_port 18443 120 "$ENDPOINT_PID" || fail "official h2 endpoint did not open 18443/TCP"
+    wait_port 18443 160 "$ENDPOINT_PID" || fail "official h2 endpoint did not open 18443/TCP"
     wait_log "Listening to TCP " 40 "$LOG/endpoint.log" || fail "h2 endpoint did not report its TCP listener"
   else
-    wait_log "Listening to UDP " 120 "$LOG/endpoint.log" || fail "official h3 endpoint did not open 18443/UDP"
+    wait_log "Listening to UDP " 160 "$LOG/endpoint.log" || fail "official h3 endpoint did not open 18443/UDP"
   fi
+}
+
+wait_client_tunnel() { # The sidecar opens its SOCKS listener before its endpoint tunnel
+  # exists (probed: the listener log beats the connection log by ~80 ms, and the first
+  # connect attempt can fail non-fatally and recover), so wait for the client's own
+  # confirmation before sing-box starts routing real traffic through it.
+  local _
+  for _ in $(seq 1 40); do
+    grep -qF 'Successfully connected to endpoint' "$LOG/client.log" && return 0
+    owned_alive "$CLIENT_PID" "" || return 1
+    sleep 0.25
+  done
+  return 1
 }
 
 start_stack() {
@@ -602,6 +674,7 @@ start_stack() {
   "$CLIENT" "${args[@]}" > "$LOG/client.log" 2>&1 &
   CLIENT_PID=$!
   wait_port 18092 240 "$CLIENT_PID" || fail "production TrustTunnel sidecar did not open SOCKS 18092"
+  wait_client_tunnel || fail "TrustTunnel sidecar did not establish its endpoint tunnel"
   # Production order: sidecar and loopback SOCKS first, sing-box bridge second.
   if [[ "$MODE" == tun && "$OS_NAME" != windows && "$(id -u)" != 0 ]]; then
     sudo -n "$SB" run -c "$RUN/sing-box-$MODE.json" -D "$RUN" > "$LOG/sing-box.log" 2>&1 &
@@ -763,8 +836,16 @@ check_tun_privileges() {
   fi
 }
 
+if [[ "$OS_NAME" == windows ]]; then
+  setup_windows_wsl
+fi
 acquire_endpoint
-[[ "$("$ENDPOINT" -v 2>/dev/null)" == "$ENDPOINT_VERSION" ]] || fail "official endpoint version is not $ENDPOINT_VERSION"
+if [[ "$OS_NAME" == windows ]]; then
+  [[ "$(wsl_bash "exec $(wsl_path_u "$ENDPOINT") -v" 2>/dev/null | tr -d '\r')" == "$ENDPOINT_VERSION" ]] \
+    || fail "official endpoint version is not $ENDPOINT_VERSION"
+else
+  [[ "$("$ENDPOINT" -v 2>/dev/null)" == "$ENDPOINT_VERSION" ]] || fail "official endpoint version is not $ENDPOINT_VERSION"
+fi
 [[ "$("$CLIENT" --version 2>/dev/null)" == *"1.3.0"* ]] || fail "production TrustTunnel client is not v1.3.0"
 "$SB" version | sed -n '1p'
 check_tun_privileges

@@ -62,13 +62,31 @@ macOS x64/ARM64, Android и iOS IPA.
 - **Desktop Linux ARM64**: `TgWsProxyTest` — гонка отложенного close слушателя в JDK (`NioSocketImpl` держит
   fd в LISTEN, пока accept-поток не выйдет из `accept()`; Linux-конфликт LISTEN не обходится `SO_REUSEADDR`).
   Проверка освобождения порта после `stop()` теперь с повторами и дедлайном 10 с; реальная утечка валит тест.
-- **Desktop Windows x64**: source-build official TrustTunnel endpoint 1.3.1 в CI переносится в короткий
-  workspace `${TMPDIR:-/tmp}/tt-e2e-win.*`: путь к `jitterentropy.h` из `aws-lc-sys` 0.44.0 в чекауте достигал
-  265 символов против MAX_PATH 259 (`cl.exe` C1083), новый layout — 242 с fail-fast guard по длине пути.
-- **Classic**: host-обёртка `c++` в `scripts/build-trusttunnel-linux-i686.sh` переводит Rust-тройпл
-  `x86_64-unknown-linux-gnu` (cmake-флаги boring-sys 4.22.0) в Zig-тройпл `x86_64-linux-gnu` — Zig 0.17
-  не принимает vendor-компонент `unknown`. Полная сборка endpoint (boringssl → quiche → binary) и smoke
-  проверены в WSL.
+- **Desktop Windows x64**: MSVC source-build endpoint невозможен в принципе (ядро 1.3.1 POSIX-only; MAX_PATH
+  был лишь первым симптомом). Вместо него официальный pinned linux-x86_64 endpoint 1.3.1 запускается в
+  импортированном WSL1-дистро (Ubuntu noble rootfs, SHA-256-pinned, `wsl --import --version 1`): WSL1 делит
+  сетевой стек Windows, поэтому endpoint отвечает на 127.0.0.1 по TCP и QUIC/UDP — WSL2+NAT не годится:
+  прод-клиент привязывает исходящие сокеты к физическому интерфейсу, SYN на NAT-адрес VM уходит в физический
+  NIC и чернодырится (проверено). Хранилище дистро — под LOCALAPPDATA на NTFS, не в checkout: WSL1 хранит
+  Linux-метаданные в NTFS-расширенных атрибутах, а D: workspace GitHub-раннеров с 2026-11-30 превращается в
+  ReFS без EA. UDP-проверки портов читают Windows netstat (байнды WSL1 видны хосту; `/proc/net/udp` дистро
+  пуст); остановка endpoint убивает Linux-PID из `endpoint.pid` внутри дистро до taskkill обёртки wsl.exe
+  (pico-процесс переживает kill обёртки — проверено); TUN-петля egress рвётся инвертированным E2E-only
+  правилом `!(process_name = [curl, curl.exe]) → direct` — pico-процесс не имеет Windows-процесс-идентичности
+  (`QueryFullProcessImageNameW` падает), а `final: proxy`, log-count-ассерты TUN и негативный контроль
+  endpoint-loss держат туннель fail-closed. Сайдкар открывает SOCKS-листенер раньше своего туннеля к endpoint
+  (~80 мс, проверено) — E2E детерминированно ждёт `Successfully connected to endpoint` до старта sing-box
+  (закрывает гонку, валившую первый elevated-прогон на rc=28).
+- **Classic**: host-обёртка `c++` переводит Rust-тройпл в Zig-тройпл (0.8.5-a, см. ниже) — и дополнительно
+  устранена гонка smoke-теста: `killswitch_enabled = true` в client-конфиге и пауза 3 с после остановки
+  endpoint, чтобы client гарантированно включил killswitch до негативной проверки (раньше SOCKS-негатив
+  проходил из-за гонки).
+- **iOS app**: macOS-раннеры GitHub поставляются без Rust-таргетов Apple — `rustup target add
+  aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios` перед `build_slice` (E0463 «can't find crate
+  for `core`»).
+- **Android иконки**: три драконьих ярлыка (Hydra I/II/III) переведены с плоских PNG на adaptive-иконки —
+  PNG растянут на весь foreground-слой 108dp, чёрный background под фон исходника; иконка занимает всю
+  маску лаунчера вместо белого квадрата (minSdk 26, растровых fallback не нужно).
 
 ### Версии и выпуск
 - Android `versionCode = 92`, `versionName = 0.8.5-b`; iOS `0.8.5-b`, build `92`; Desktop наследует версию

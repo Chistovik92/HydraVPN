@@ -16,7 +16,7 @@ DEST="$REPO/ios/Frameworks/VpnClientFramework.xcframework"
   echo "Ошибка: VpnClientFramework.xcframework можно собрать только на macOS с Xcode" >&2
   exit 1
 }
-for tool in git cmake ninja xcodebuild xcode-select xcrun lipo otool nm c++filt install_name_tool; do
+for tool in git cmake ninja xcodebuild xcode-select xcrun lipo otool nm c++filt install_name_tool rustup; do
   command -v "$tool" >/dev/null || { echo "Ошибка: нужен $tool" >&2; exit 1; }
 done
 command -v "$PYTHON" >/dev/null || { echo "Ошибка: нужен python3" >&2; exit 1; }
@@ -241,6 +241,12 @@ source "$WORK/env/bin/activate"
 export CONAN_HOME="${CONAN_HOME:-$WORK/.conan2}"
 export TT_CLIENT_VERSION="${TRUSTTUNNEL_REF#v}"
 rm -rf "$BUILD"
+
+# rust-toolchain.toml pins the exact Rust version, but GitHub macOS runners ship a
+# toolchain without any Apple targets preinstalled (CI 0.8.5-a: E0463 "can't find
+# crate for `core`", "the `aarch64-apple-ios` target may not be installed").
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios \
+  || { echo "Ошибка: не удалось установить Rust-таргеты Apple" >&2; exit 1; }
 
 build_slice() {
   local slice="$1" target_os="$2" sysroot="$3" arch="$4"
