@@ -242,11 +242,18 @@ export CONAN_HOME="${CONAN_HOME:-$WORK/.conan2}"
 export TT_CLIENT_VERSION="${TRUSTTUNNEL_REF#v}"
 rm -rf "$BUILD"
 
-# rust-toolchain.toml pins the exact Rust version, but GitHub macOS runners ship a
-# toolchain without any Apple targets preinstalled (CI 0.8.5-a: E0463 "can't find
-# crate for `core`", "the `aarch64-apple-ios` target may not be installed").
-rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios \
-  || { echo "Ошибка: не удалось установить Rust-таргеты Apple" >&2; exit 1; }
+# rust-toolchain.toml корня чекаута пинит канал (1.95). GitHub macOS-раннеры
+# поставляют toolchain без Apple-таргетов, а cargo запускается CMake'ом из
+# подкаталогов $WORK — rustup резолвит toolchain по cwd вверх до $WORK и
+# авто-устанавливает пиннутый канал БЕЗ таргетов (CI 0.8.5-a/0.8.5-b: E0463
+# "can't find crate for `core`", "the `aarch64-apple-ios` target may not be
+# installed"). Поэтому target add обязан выполняться из $WORK: тогда таргеты
+# попадают в тот же toolchain, что увидит cargo.
+(
+  cd "$WORK"
+  rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios \
+    || { echo "Ошибка: не удалось установить Rust-таргеты Apple" >&2; exit 1; }
+)
 
 build_slice() {
   local slice="$1" target_os="$2" sysroot="$3" arch="$4"

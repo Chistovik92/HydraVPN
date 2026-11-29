@@ -336,6 +336,19 @@ PY
 ENDPOINT_PORT="${PORTS[0]}"
 SOCKS_PORT="${PORTS[1]}"
 HTTP_PORT="${PORTS[2]}"
+# Цель smoke-запросов обязана быть НЕ-loopback: upstream routing (core/src/tunnel.cpp,
+# "Routing loopback connection directly") отправляет SOCKS-соединения с loopback
+# destination напрямую, в обход туннеля и killswitch (CI 0.8.5-b: позитив шёл мимо
+# туннеля, а негативный контроль после остановки endpoint ложно проходил).
+SMOKE_HOST="$(python3 - <<'PY'
+import socket
+with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+    sock.connect(("8.8.8.8", 80))
+    print(sock.getsockname()[0])
+PY
+)"
+[[ -n "$SMOKE_HOST" ]] || { echo "Ошибка: не найден исходящий IPv4 для smoke-теста" >&2; exit 1; }
+
 openssl req -new -x509 -sha256 -newkey rsa:2048 -nodes -days 2 \
     -keyout "$SMOKE/key.pem" -out "$SMOKE/cert.pem" -subj "/CN=endpoint.test" \
     -addext "subjectAltName=DNS:endpoint.test" >/dev/null 2>&1
@@ -410,13 +423,13 @@ cleanup() {
     done
 }
 trap cleanup EXIT
-python3 -m http.server "$HTTP_PORT" --bind 127.0.0.1 --directory "$SMOKE/http" > "$SMOKE/http.log" 2>&1 &
+python3 -m http.server "$HTTP_PORT" --bind "$SMOKE_HOST" --directory "$SMOKE/http" > "$SMOKE/http.log" 2>&1 &
 HTTP_PID=$!
 (cd "$SMOKE" && exec "$ENDPOINT_BIN" -l debug vpn.conf tls_hosts.conf) > "$SMOKE/endpoint.log" 2>&1 &
 ENDPOINT_PID=$!
 "$BINARY" --config "$SMOKE/client.conf" > "$SMOKE/client.log" 2>&1 &
 CLIENT_PID=$!
-URL="http://127.0.0.1:$HTTP_PORT/payload.txt"
+URL="http://$SMOKE_HOST:$HTTP_PORT/payload.txt"
 PASSED=""
 for _ in $(seq 1 30); do
     assert_smoke_processes_alive "SOCKS positive"
