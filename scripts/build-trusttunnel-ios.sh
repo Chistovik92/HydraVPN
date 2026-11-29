@@ -76,6 +76,14 @@ replace_once(header,
 ''')
 
 source = root / "platform/apple/VpnClient/VpnClient.mm"
+# The .mm wraps its whole @implementation in NS_ASSUME_NONNULL_*: an
+# unannotated initializer return type there is implicitly nonnull and
+# conflicts with the nullable declaration patched into the header above
+# (CI 0.8.5-b: "nullability specifier 'nonnull' conflicts with existing
+# specifier 'nullable'").
+replace_once(source,
+    '- (instancetype)initWithConfig:(NSString *)config\n',
+    '- (nullable instancetype)initWithConfig:(NSString *)config\n')
 replace_once(source, '#import "VpnClient.h"\n', '#import "VpnClient.h"\n#include <atomic>\n')
 replace_once(source,
     '''static bool protectSocket(ag::SocketProtectEvent *event) {
@@ -115,8 +123,13 @@ replace_once(source,
     '''    std::unique_ptr<ag::AutoNetworkMonitor> _network_monitor;
     NEPacketTunnelFlow *_tunnelFlow;
 ''',
+    # ObjC ivars cannot carry brace-or-equal initializers (CI 0.8.5-b:
+    # "expected ';' at end of declaration list"). +alloc zero-fills the
+    # instance, so a zeroed std::atomic<uint32_t> reads as 0 — the documented
+    # fail-closed value; setOutboundInterfaceIndex: stores the real NWInterface
+    # index before any connection is protected.
     '''    std::unique_ptr<ag::AutoNetworkMonitor> _network_monitor;
-    std::atomic<uint32_t> _outboundInterfaceIndex{0};
+    std::atomic<uint32_t> _outboundInterfaceIndex;
     NEPacketTunnelFlow *_tunnelFlow;
 ''')
 replace_once(source,
