@@ -72,6 +72,58 @@ final class SingBoxConfigBuilderTests: XCTestCase {
         XCTAssertThrowsError(try cfg(sstp))
     }
 
+    func testHotspotPolicyValidatesOnlyEnabledConfiguration() throws {
+        var hotspot = HotspotSettings(enabled: false, port: 1, username: " ", password: "")
+        XCTAssertFalse(hotspot.isUsable)
+        XCTAssertNoThrow(try hotspot.validate())
+
+        hotspot.enabled = true
+        XCTAssertThrowsError(try hotspot.validate())
+        hotspot.port = 1024
+        hotspot.username = " hydra "
+        hotspot.password = "123456"
+        XCTAssertTrue(hotspot.isUsable)
+        XCTAssertEqual(hotspot.trimmedUsername, "hydra")
+        XCTAssertNoThrow(try hotspot.validate())
+
+        hotspot.port = 65535
+        XCTAssertNoThrow(try hotspot.validate())
+        hotspot.port = 65536
+        XCTAssertThrowsError(try hotspot.validate())
+        hotspot.port = 1024
+        hotspot.username = " \t\n"
+        XCTAssertThrowsError(try hotspot.validate())
+        hotspot.username = "hydra"
+        hotspot.password = "12345"
+        XCTAssertThrowsError(try hotspot.validate())
+    }
+
+    func testHotspotBuilderAddsOnlyValidEnabledInbound() throws {
+        let enabled = HotspotSettings(enabled: true, port: 2080, username: " hydra ", password: "secret")
+        let c = try cfg(reality) { $0.hotspot = enabled }
+        let inbounds = try XCTUnwrap(c["inbounds"] as? [[String: Any]])
+        XCTAssertEqual(inbounds.count, 2)
+        XCTAssertEqual(inbounds[1]["tag"] as? String, "hotspot-in")
+        let users = try XCTUnwrap(inbounds[1]["users"] as? [[String: Any]])
+        XCTAssertEqual(users.first?["username"] as? String, "hydra")
+
+        let disabled = HotspotSettings(enabled: false, port: 1, username: "", password: "")
+        let off = try cfg(reality) { $0.hotspot = disabled }
+        XCTAssertEqual((off["inbounds"] as? [[String: Any]])?.count, 1)
+    }
+
+    func testHotspotBuilderRejectsInvalidEnabledConfiguration() {
+        let invalid = [
+            HotspotSettings(enabled: true, port: 1023, username: "hydra", password: "secret"),
+            HotspotSettings(enabled: true, port: 65536, username: "hydra", password: "secret"),
+            HotspotSettings(enabled: true, port: 2080, username: "  ", password: "secret"),
+            HotspotSettings(enabled: true, port: 2080, username: "hydra", password: "short"),
+        ]
+        for hotspot in invalid {
+            XCTAssertThrowsError(try cfg(reality) { $0.hotspot = hotspot })
+        }
+    }
+
     func testJSONSerializes() throws {
         let json = try SingBoxConfigBuilder.buildJSON(reality, .init())
         XCTAssertTrue(json.contains("\"hijack-dns\""))

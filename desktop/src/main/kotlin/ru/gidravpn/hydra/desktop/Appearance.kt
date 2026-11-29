@@ -22,12 +22,25 @@ enum class AppIcon(val title: String) {
     AMBIENT("Изумрудная (Ambient)"),
     STEALTH("Багровая (Stealth)"),
     OCEAN("Океан"),
-    AMBER("Янтарь");
+    AMBER("Янтарь"),
+    HYDRA_ONE("Гидра I"),
+    HYDRA_TWO("Гидра II"),
+    HYDRA_THREE("Гидра III");
 
     /** Ресурс PNG; «как у темы»: Stealth → багровая, остальные → изумрудная (так же на Android). */
     fun resource(theme: AppTheme): String {
         val v = if (this == FOLLOW_THEME) (if (theme == AppTheme.STEALTH) STEALTH else AMBIENT) else this
         return "/icons/${v.name.lowercase()}.png"
+    }
+
+    /**
+     * Походит ли вариант теме (0.8.5): багровые — только Stealth, изумрудные — AMBIENT и AMOLED. Варианты «Гидра»
+     * показаны всегда. Показ ничего не навязывает: сохранённый выбор применяется, даже если тема потом сменилась.
+     */
+    fun match(theme: AppTheme): Boolean = when (this) {
+        FOLLOW_THEME, HYDRA_ONE, HYDRA_TWO, HYDRA_THREE -> true
+        STEALTH -> theme == AppTheme.STEALTH
+        AMBIENT, OCEAN, AMBER -> theme != AppTheme.STEALTH
     }
 
     companion object {
@@ -45,9 +58,9 @@ data class ThemeColors(
 
 fun AppTheme.colors(): ThemeColors = when (this) {
     AppTheme.AMBIENT -> ThemeColors(
-        bg = 0xFF070A0D, surface = 0xFF0E181B, surfaceVariant = 0xFF152226,
-        text = 0xFFF1F5F9, textSecondary = 0xFF94A3B8,
-        accent = 0xFF00E599, onAccent = 0xFF00281A, accentSecondary = 0xFF38BDF8,
+        bg = 0xFF030604, surface = 0xFF08110B, surfaceVariant = 0xFF0D1B12,
+        text = 0xFFE0F2E5, textSecondary = 0xFF94B8A0,
+        accent = 0xFF00FF66, onAccent = 0xFF00200B, accentSecondary = 0xFF00E5FF,
         danger = 0xFFEF4444, warn = 0xFFEAB308,
     )
     AppTheme.STEALTH -> ThemeColors(

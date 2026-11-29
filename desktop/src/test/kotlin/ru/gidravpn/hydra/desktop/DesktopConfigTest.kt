@@ -82,6 +82,46 @@ class DesktopConfigTest {
         }
     }
 
+    @Test
+    fun `fresh proxy and lan defaults use different ports`() {
+        val settings = DesktopSettings()
+        assertEquals(2080, settings.proxyPort)
+        assertEquals(2081, settings.lanShare.port)
+        assertTrue(settings.proxyPort != settings.lanShare.port)
+    }
+
+    @Test
+    fun `valid default lan share keeps loopback proxy and adds authenticated inbound`() {
+        val defaults = DesktopSettings()
+        val settings = defaults.copy(lanShare = defaults.lanShare.copy(enabled = true, password = "secret1"))
+        val cfg = DesktopConfig.build(parse(links.getValue("vless-ws-tls")), settings, Os.LINUX, api, null)
+        val inbounds = cfg.getJSONArray("inbounds")
+        assertEquals(2, inbounds.length())
+
+        val proxy = inbounds.getJSONObject(0)
+        assertEquals("mixed-in", proxy.getString("tag"))
+        assertEquals("127.0.0.1", proxy.getString("listen"))
+        assertEquals(2080, proxy.getInt("listen_port"))
+
+        val lan = inbounds.getJSONObject(1)
+        assertEquals("lan-in", lan.getString("tag"))
+        assertEquals("0.0.0.0", lan.getString("listen"))
+        assertEquals(2081, lan.getInt("listen_port"))
+        val users = lan.getJSONArray("users")
+        assertEquals(1, users.length())
+        assertEquals(HotspotSettings.DEFAULT_USER, users.getJSONObject(0).getString("username"))
+        assertEquals("secret1", users.getJSONObject(0).getString("password"))
+    }
+
+    @Test
+    fun `enabled lan share rejects proxy port collision`() {
+        val defaults = DesktopSettings()
+        val settings = defaults.copy(lanShare = defaults.lanShare.copy(enabled = true, port = defaults.proxyPort, password = "secret1"))
+        assertFailsWith<IllegalArgumentException> {
+            DesktopConfig.build(parse(links.getValue("vless-ws-tls")), settings, Os.LINUX, api, null)
+        }
+    }
+
     /**
      * Конфиги для scripts/desktop-e2e.sh: тот же Shadowsocks-профиль, но на локальный
      * сервер 127.0.0.1:18388; в TUN — трафик процесса-сервера мимо туннеля.

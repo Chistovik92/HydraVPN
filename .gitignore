@@ -47,6 +47,8 @@ keystore.properties
 /app/libs/openflux/
 # ByeDPI: libciadpi.so по ABI (scripts/build-byedpi.sh)
 /app/libs/byedpi/
+# TrustTunnel: executable trusttunnel_client по ABI (scripts/build-trusttunnel.sh)
+/app/libs/trusttunnel/
 
 # Build-артефакты новых модулей
 /shared/build
@@ -61,6 +63,9 @@ keystore.properties
 
 # Локальная история Claude Code: содержит данные сессий и пути worktree
 /claude-history/
+
+# Локальные дизайн-референсы: исходные DOCX/PNG не публикуются
+/дизайны/
 
 # Локальное состояние desktop-приложения при запуске из IDE (файл создаёт Store при отладке)
 /desktop/signin-state

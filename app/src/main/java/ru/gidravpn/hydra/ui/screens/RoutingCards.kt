@@ -101,7 +101,7 @@ internal fun DpiWizardCard(vm: MainViewModel) {
                 color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
             // Telegram не открылся ни с одной стратегией — предлагаем другой путь.
             val tgFailed = "telegram" in ps.groups && (best == null || best.groups.any { it.name == "telegram" && it.ok < it.total })
-            if (tgFailed && !TgWsPreset.isApplied(vm.routeConfig.value.rules)) {
+            if (tgFailed && !TgWsPreset.isApplied(cfg.rules)) {
                 Spacer(Modifier.height(8.dp))
                 Text(stringResource(R.string.tgws_wizard_hint), color = TextSecondary, fontSize = 12.sp)
                 Spacer(Modifier.height(6.dp))
@@ -578,17 +578,15 @@ internal fun DpiProbeSettingsCard(vm: MainViewModel) {
 }
 
 /**
- * Передать Telegram локальный прокси Hydra (кнопка в настройках обхода и на главном экране): в Telegram откроется окно
- * «Включить прокси?». Порт — TG WS, если он включён, иначе ByeDPI. Прокси работает, пока Hydra подключена.
+ * Передать Telegram фактически запущенный локальный TG WS-прокси Hydra. Сохранённый preset сам по себе
+ * не доказывает наличие listener: без опубликованного runtime-порта показываем статус, а не нерабочую ссылку.
  */
 @Composable
-internal fun TelegramProxyCard(vm: MainViewModel, compact: Boolean = false, profilePort: Int? = null) {
+internal fun TelegramProxyCard(vm: MainViewModel, compact: Boolean = false) {
     val cfg by vm.routeConfig.collectAsState()
+    val endpoints by vm.telegramProxy.collectAsState()
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val tg = TgWsPreset.isApplied(cfg.rules)
-    val port = if (tg) RouteTarget.TGWS_MT_PORT else (profilePort ?: cfg.dpi.port)
-    // TG WS - MTProto-прокси (его без сбоев принимает и Telegram для Android), ByeDPI и профили - SOCKS5.
-    val link = if (tg) ru.gidravpn.hydra.data.tgws.TgWsProxy.mtProxyLink(port) else ru.gidravpn.hydra.data.tgws.TgWsProxy.socksLink(port)
+    val configured = TgWsPreset.isApplied(cfg.rules)
     var missing by remember { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth()) {
         if (!compact) {
@@ -596,10 +594,26 @@ internal fun TelegramProxyCard(vm: MainViewModel, compact: Boolean = false, prof
             Text(stringResource(R.string.tgp_sub), color = TextMuted, fontSize = 11.sp)
             Spacer(Modifier.height(8.dp))
         }
-        Text(stringResource(if (tg) R.string.tgp_addr_mt else R.string.tgp_addr, port) + " · " + stringResource(if (tg) R.string.tgp_via_tgws else R.string.tgp_via_dpi), color = TextSecondary, fontSize = 12.sp)
-        Spacer(Modifier.height(8.dp))
-        Chip(stringResource(R.string.tgp_button), false) { missing = !ru.gidravpn.hydra.ui.openTelegramProxy(ctx, link) }
+        endpoints.mtProtoPort?.let { port ->
+            Text(stringResource(R.string.tgp_addr_mt, port) + " · " + stringResource(R.string.tgp_via_tgws), color = TextSecondary, fontSize = 12.sp)
+            Spacer(Modifier.height(8.dp))
+            Chip(stringResource(R.string.tgp_button) + " · MTProto", false) {
+                missing = !ru.gidravpn.hydra.ui.openTelegramProxy(ctx, ru.gidravpn.hydra.data.tgws.TgWsProxy.mtProxyLink(port))
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        endpoints.socksPort?.let { port ->
+            Text(stringResource(R.string.tgp_addr, port) + " · " + stringResource(R.string.tgp_via_tgws), color = TextSecondary, fontSize = 12.sp)
+            Spacer(Modifier.height(8.dp))
+            Chip(stringResource(R.string.tgp_button) + " · SOCKS5", false) {
+                missing = !ru.gidravpn.hydra.ui.openTelegramProxy(ctx, ru.gidravpn.hydra.data.tgws.TgWsProxy.socksLink(port))
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        if (endpoints.mtProtoPort == null && endpoints.socksPort == null) {
+            Text(stringResource(if (configured) R.string.tgws_runtime_unavailable else R.string.tgp_need_on),
+                color = if (configured) Danger else TextMuted, fontSize = 11.sp)
+        }
         if (missing) Text(stringResource(R.string.tgp_missing), color = Danger, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
-        Text(stringResource(R.string.tgp_need_on), color = TextMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp))
     }
 }

@@ -79,6 +79,14 @@
     <string name="field_name">نام</string>
     <string name="field_address">نشانی</string>
     <string name="field_port">پورت</string>
+    <string name="field_uuid">UUID</string>
+    <string name="field_password">گذرواژه</string>
+    <string name="field_username">نام کاربری</string>
+    <string name="field_cipher">رمزنگاری (روش)</string>
+    <string name="field_sni">SNI (نام سرور، اختیاری)</string>
+    <string name="manual_conf_field">محتوای ‎.conf‎</string>
+    <string name="manual_conf_hint">کل پیکربندی WireGuard / AmneziaWG را از [Interface] تا پایان [Peer] جای‌گذاری کنید.</string>
+    <string name="manual_link_only">این پروتکل فقط از پیوند یا اشتراک اضافه می‌شود — از «درون‌ریزی» استفاده کنید.</string>
     <string name="servers_protocol">پروتکل: %1$s</string>
     <string name="default_subscription_name">اشتراک</string>
     <string name="import_title">درون‌ریزی</string>
@@ -225,7 +233,13 @@
     <!-- Backup -->
     <string name="backup_dismiss">برای بستن لمس کنید</string>
     <string name="backup_save_title">ذخیره پشتیبان</string>
-    <string name="backup_save_desc">همه سرورها، اشتراک‌ها و تنظیمات در یک فایل JSON. توجه: کلیدها و رمزها به‌صورت متن ساده ذخیره می‌شوند — فایل را مثل رمز عبور نگه دارید.</string>
+    <string name="backup_save_desc">همه سرورها، اشتراک‌ها و تنظیمات در یک فایل JSON رمزگذاری‌شده با گذرواژه شما (AES-256-GCM). گذرواژه را به خاطر بسپارید؛ بدون آن بازیابی ممکن نیست.</string>
+    <string name="backup_password_title">محافظت از نسخه پشتیبان</string>
+    <string name="backup_password_desc">برای بازیابی این فایل گذرواژه لازم است. گذرواژه هیچ‌جا ذخیره نمی‌شود و قابل بازیابی نیست.</string>
+    <string name="backup_password_hint">گذرواژه (حداقل ۸ نویسه)</string>
+    <string name="backup_password_repeat">تکرار گذرواژه</string>
+    <string name="backup_password_continue">ادامه</string>
+    <string name="backup_import_password_hint">گذرواژه (برای نسخه‌های قدیمی رمزگذاری‌نشده خالی بگذارید)</string>
     <string name="backup_save_btn">ذخیره در فایل ←</string>
     <string name="backup_restore_title">بازیابی از پشتیبان</string>
     <string name="backup_restore_desc">همه سرورها، اشتراک‌ها و تنظیمات فعلی را با محتوای فایل جایگزین می‌کند. VPN باید قطع باشد.</string>

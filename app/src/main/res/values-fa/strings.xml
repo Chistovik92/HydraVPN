@@ -9,14 +9,14 @@
     <string name="connecting">در حال اتصال…</string>
 
     <!-- Themes -->
-    <string name="theme_ambient">Hydra Ambient</string>
-    <string name="theme_ambient_desc">پیش‌فرض — نئون زمردی روی تیتانیوم تیره</string>
-    <string name="theme_stealth">Monochrome Stealth</string>
-    <string name="theme_stealth_desc">تک‌رنگ — کنتراست مخفی و هسته زرشکی</string>
-    <string name="theme_amoled">AMOLED Black</string>
-    <string name="theme_amoled_desc">پس‌زمینه کاملاً مشکی — صرفه‌جویی در باتری نمایشگرهای OLED</string>
-    <string name="theme_material_you">Material You</string>
-    <string name="theme_material_you_desc">رنگ‌ها از تصویر زمینه شما (Android 12 به بالا)</string>
+    <string name="theme_ambient">Zola Ambient</string>
+    <string name="theme_ambient_desc">شبکه نئونی آرنیم زولا — ذهن دیجیتال هیدرا</string>
+    <string name="theme_stealth">Red Skull Stealth</string>
+    <string name="theme_stealth_desc">پوشش تک‌رنگ با ردی زرشکی از جمجمه سرخ</string>
+    <string name="theme_amoled">Winter Soldier AMOLED</string>
+    <string name="theme_amoled_desc">تاریکی عملیات‌های مخفی سرباز زمستان — صرفه‌جویی در مصرف OLED</string>
+    <string name="theme_material_you">Hydra Material You</string>
+    <string name="theme_material_you_desc">سلول هیدرا با رنگ‌های تصویر زمینه شما سازگار می‌شود (Android 12 به بالا)</string>
     <string name="theme_title">پوسته</string>
     <string name="theme_unsupported">در این نسخه Android در دسترس نیست</string>
 
@@ -45,8 +45,12 @@
     <string name="hotspot_addresses">اتصال از دستگاه دیگر</string>
     <string name="hotspot_no_address">نشانی شبکه محلی پیدا نشد. Wi-Fi یا هات‌اسپات را روشن کنید.</string>
     <string name="hotspot_invalid">پورت باید ۱۰۲۴ تا ۶۵۵۳۵ باشد، نام کاربری خالی نباشد و رمز دست‌کم ۶ نویسه.</string>
-    <string name="hotspot_apply_note">در اتصال بعدی اعمال می‌شود. با پروتکل‌های sing-box و Xray Core کار می‌کند؛ برای SSTP، L2TP و AmneziaWG در دسترس نیست.</string>
+    <string name="hotspot_apply_note">در اتصال بعدی اعمال می‌شود. با sing-box، Xray Core و پروتکل‌های پل SOCKS کار می‌کند؛ برای SSTP، L2TP، PPTP، WDTT، AmneziaWG و WireGuard با موتور AWG در دسترس نیست. ترافیک کلاینت‌ها از قواعد مسیریابی Hydra پیروی می‌کند: مقصدهای DIRECT و نشانی‌های خصوصی اجباراً از VPN عبور نمی‌کنند.</string>
     <string name="hotspot_warning">هر کس رمز را بداند می‌تواند از اتصال شما استفاده کند. در شبکه‌های عمومی فعال نکنید.</string>
     <string name="import_confirm_title">وارد کردن از پیوند؟</string>
     <string name="import_confirm_msg">یک برنامه یا صفحه وب می‌خواهد مورد %1$s:// را به Hydra اضافه کند. فقط در صورت اعتماد به منبع ادامه دهید.</string>
+    <string name="external_toggle_confirm_title">وضعیت VPN تغییر کند؟</string>
+    <string name="external_toggle_confirm_msg">برنامه یا میان‌بری دیگر از Hydra خواسته است VPN را وصل یا قطع کند. فقط اگر انتظار این کار را داشتید ادامه دهید.</string>
+    <string name="external_import_confirm_title">مورد هم‌رسانی‌شده وارد شود؟</string>
+    <string name="external_import_confirm_msg">برنامه دیگری می‌خواهد سرور یا اشتراک هم‌رسانی‌شده را به Hydra اضافه کند. فقط در صورت اعتماد به منبع ادامه دهید.</string>
 </resources>

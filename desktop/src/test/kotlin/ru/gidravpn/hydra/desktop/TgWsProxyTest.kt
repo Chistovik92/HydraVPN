@@ -9,6 +9,7 @@ import ru.gidravpn.hydra.data.routing.RouteRule
 import ru.gidravpn.hydra.data.routing.RouteTarget
 import ru.gidravpn.hydra.data.tgws.TgWsPreset
 import ru.gidravpn.hydra.data.tgws.TgWsProxy
+import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -20,6 +21,7 @@ import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -151,6 +153,34 @@ class TgWsProxyTest {
         assertContentEquals(cipher, parts[0] + parts[1])
     }
 
+    @Test fun `splitter buffers a message fragmented across TCP reads`() {
+        val ini = init(2)
+        val enc = ctr(ini.copyOfRange(8, 40), ini.copyOfRange(40, 56)).apply { update(ByteArray(64)) }
+        val message = byteArrayOf(3) + ByteArray(12) { 42 }
+        val ciphertext = enc.update(message)
+        val splitter = TgWsProxy.MsgSplitter(ini)
+        assertTrue(splitter.split(ciphertext.copyOfRange(0, 5)).isEmpty())
+        val parts = splitter.split(ciphertext.copyOfRange(5, ciphertext.size))
+        assertEquals(1, parts.size)
+        assertContentEquals(ciphertext, parts.single())
+    }
+
+    @Test fun `extended abridged quick ack keeps its length and encrypted bytes`() {
+        // Старший бит третьего байта длины — quick ack, а не часть размера: 64 слова = 260 байт с заголовком.
+        val plain = byteArrayOf(0x7F, 0x40, 0x00, 0x80.toByte()) + ByteArray(64 * 4) { it.toByte() }
+        val framer = TgWsProxy.PlainFramer(0xEFEFEFEF.toInt())
+        assertTrue(framer.feed(plain.copyOfRange(0, 3)).isEmpty())
+        assertContentEquals(plain, framer.feed(plain.copyOfRange(3, plain.size)).single())
+
+        val ini = init(2)
+        val enc = ctr(ini.copyOfRange(8, 40), ini.copyOfRange(40, 56)).apply { update(ByteArray(64)) }
+        val ciphertext = enc.update(plain)
+        val splitter = TgWsProxy.MsgSplitter(ini)
+        assertTrue(splitter.split(ciphertext.copyOfRange(0, 2)).isEmpty())
+        assertTrue(splitter.split(ciphertext.copyOfRange(2, 4)).isEmpty())
+        assertContentEquals(ciphertext, splitter.split(ciphertext.copyOfRange(4, ciphertext.size)).single())
+    }
+
     @Test fun `non-telegram traffic is passed through the socks server`() {
         val echo = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
         thread(isDaemon = true) { echo.accept().use { s -> val buf = ByteArray(5); s.getInputStream().readNBytes(buf, 0, 5); s.getOutputStream().write(buf) } }
@@ -183,10 +213,66 @@ class TgWsProxyTest {
         assertNotNull(tg)
         assertEquals(RouteTarget.TGWS_PORT, tg.getInt("server_port"))
         val rules = root.getJSONObject("route").getJSONArray("rules")
-        assertTrue((0 until rules.length()).any { rules.getJSONObject(it).optString("outbound") == "tgws" })
+        val tgRules = (0 until rules.length()).map { rules.getJSONObject(it) }.filter { it.optString("outbound") == "tgws" }
+        assertEquals(TgWsPreset.rules().size, tgRules.size)
+        tgRules.forEach { rule ->
+            val network = rule.getJSONArray("network")
+            assertEquals(listOf("tcp"), (0 until network.length()).map { network.getString(it) })
+        }
         assertFalse(plan.withoutTgWs().needsTgWs)
         assertTrue(TgWsPreset.isApplied(TgWsPreset.rules() + RouteRule(RouteKind.DOMAIN, "x.com", RouteTarget.DIRECT)))
         assertFalse(TgWsPreset.isApplied(emptyList()))
+    }
+
+    @Test fun `failed stop aggregates every resource and a retry releases all listeners`() {
+        val failClose = java.util.concurrent.atomic.AtomicBoolean(true)
+        val p = TgWsProxy(closeResource = { resource ->
+            if (failClose.get()) throw IOException("injected close failure")
+            resource.close()
+        })
+        var client: Socket? = null
+        try {
+            val socks = p.start(0)
+            val mt = p.startMtProto(0)
+            client = Socket("127.0.0.1", socks).also { c ->
+                c.soTimeout = 2_000
+                c.getOutputStream().write(byteArrayOf(5, 1, 0))
+                c.getOutputStream().flush()
+                assertContentEquals(byteArrayOf(5, 0), c.getInputStream().readNBytes(2))
+            }
+
+            val error = assertFailsWith<IllegalStateException> { p.stop() }
+            assertTrue(error.message!!.contains("SOCKS5"))
+            assertTrue(error.message!!.contains("MTProto"))
+            assertTrue(error.message!!.contains("активный сокет"))
+            assertTrue(p.running, "failed close must preserve owned resources for retry")
+
+            failClose.set(false)
+            p.stop()
+            assertFalse(p.running)
+            for (port in listOf(socks, mt)) {
+                ServerSocket(port, 1, InetAddress.getByName("127.0.0.1")).use { }
+            }
+        } finally {
+            failClose.set(false)
+            if (p.running) p.stop()
+            client?.close()
+        }
+    }
+
+    @Test fun `temporary dns failure is not cached forever`() {
+        val attempts = java.util.concurrent.atomic.AtomicInteger()
+        val p = TgWsProxy(resolveIpv4 = {
+            if (attempts.incrementAndGet() == 1) throw java.net.UnknownHostException("temporary")
+            listOf("203.0.113.7")
+        })
+        try {
+            val candidates = p.javaClass.getDeclaredMethod("candidateIps", String::class.java, String::class.java)
+                .apply { isAccessible = true }
+            assertEquals(listOf("192.0.2.1"), candidates.invoke(p, "kws2.web.telegram.org", "192.0.2.1"))
+            assertEquals(listOf("203.0.113.7", "192.0.2.1"), candidates.invoke(p, "kws2.web.telegram.org", "192.0.2.1"))
+            assertEquals(2, attempts.get())
+        } finally { p.stop() }
     }
 }
 

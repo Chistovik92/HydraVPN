@@ -52,6 +52,9 @@ echo "Платформы: Android (здесь), Windows, Linux x64/arm64, macOS 
 # --- 2. Предполётные проверки ------------------------------------------------
 step "Предполётные проверки"
 
+EXPECTED_LIBBOX_VERSION="$(sed -n 's/^val singBoxVersion = "\([^"]*\)".*/\1/p' desktop/build.gradle.kts | head -1)"
+[[ -n "$EXPECTED_LIBBOX_VERSION" ]] || err "не удалось прочитать singBoxVersion из desktop/build.gradle.kts"
+
 [[ -f app/libs/libbox.aar ]] || err \
 "нет app/libs/libbox.aar — full-APK будет нерабочим.
        Соберите ядро по docs/BUILD.md (раздел 2.1) или положите готовый .aar."
@@ -66,6 +69,14 @@ elif [[ "$LIBBOX_MARK" == "UPSTREAM-FIXED" ]]; then
 else
   err "app/libs/libbox.aar собран с чужой меткой патча REALITY — пересоберите: scripts/build-libbox.sh"
 fi
+LIBBOX_VERSION="$(tr -d '\r\n' < app/libs/libbox.aar.version 2>/dev/null || true)"
+[[ "$LIBBOX_VERSION" == "$EXPECTED_LIBBOX_VERSION" ]] || err \
+"app/libs/libbox.aar.version содержит '$LIBBOX_VERSION', ожидается sing-box $EXPECTED_LIBBOX_VERSION.
+       Пересоберите: scripts/build-libbox.sh"
+[[ "$(unzip -p app/libs/libbox.aar jni/arm64-v8a/libbox.so | grep -acF "$EXPECTED_LIBBOX_VERSION")" -ge 1 ]] || err \
+"внутри app/libs/libbox.aar не найдена версия sing-box $EXPECTED_LIBBOX_VERSION — AAR устарел или собран не из закреплённого тега.
+       Пересоберите: scripts/build-libbox.sh"
+echo "    libbox.aar: sing-box $EXPECTED_LIBBOX_VERSION (метка и встроенная версия совпадают)"
 
 # Xray — штатное второе ядро: без libXray.aar переключатель «Xray Core» в настройках неактивен
 # (так вышли 0.6.x–0.7.2, пока ядро не было собрано).
@@ -82,6 +93,12 @@ echo "    libXray.aar на месте (Xray-core $XRAY_COMMIT)"
 # AmneziaWG — версия ядра закреплена в scripts/build-awg.sh; до 0.8.2-a4 в выпуски уходил v3.1.20260814 вместо закреплённого.
 AWG_GO="$(sed -n 's/^AWG_GO_VERSION="${AWG_GO_VERSION:-\([^}]*\)}".*/\1/p' scripts/build-awg.sh | head -1)"
 for abi in arm64-v8a armeabi-v7a x86_64 x86; do
+  [[ -f "app/libs/trusttunnel/$abi/libtrusttunnel.so" ]] || err \
+"нет app/libs/trusttunnel/$abi/libtrusttunnel.so — TrustTunnel не попадёт в full-APK.
+       Соберите: scripts/build-trusttunnel.sh"
+  bash scripts/check-trusttunnel-elf.sh "$abi" "app/libs/trusttunnel/$abi/libtrusttunnel.so" || err \
+"app/libs/trusttunnel/$abi/libtrusttunnel.so — не executable trusttunnel_client нужного ABI.
+       Пересоберите: scripts/build-trusttunnel.sh"
   grep -ac "amneziawg-go/v3.$AWG_GO" "app/libs/awg/$abi/libwg-go.so" >/dev/null 2>&1 || err \
 "в app/libs/awg/$abi/libwg-go.so не amneziawg-go $AWG_GO — ядро AmneziaWG устарело.
        Пересоберите: scripts/build-awg.sh"
@@ -144,6 +161,9 @@ else
 fi
 
 # --- 3. Сборка Android --------------------------------------------------------
+step "Тесты (включая миграции release) и lint"
+"$GRADLE" :app:testStubDebugUnitTest :app:testStubReleaseUnitTest :app:lintStubDebug --stacktrace
+
 step "Сборка stub-варианта"
 "$GRADLE" :app:assembleStubRelease
 
@@ -176,11 +196,18 @@ for i in "${!ABIS[@]}"; do
        Это неполная сборка — публикация отменена."
   # 0.8.0-rc4: ядра-подпроцессы и AmneziaWG. ByeDPI (libciadpi.so) молча выпадал из APK с 0.7.17 по 0.8.0-rc3:
   # каталог app/libs/byedpi в git не хранится, а проверки не было — «Обход DPI» в выпущенных сборках не запускался.
-  for lib in libciadpi.so libopenflux.so libolcrtc.so libwg-go.so; do
+  for lib in libciadpi.so libopenflux.so libolcrtc.so libwg-go.so libtrusttunnel.so; do
     [[ "$(apk_list "$src" | grep -cE "^lib/$abi/${lib//./\\.}$" || true)" -ge 1 ]] || err \
 "внутри $src нет lib/$abi/$lib (нужен app/libs/<движок>/$abi/$lib, см. app/libs/README.md).
        Без него часть протоколов не работает — публикация отменена."
   done
+  TT_ELF="$(mktemp)"
+  unzip -p "$src" "lib/$abi/libtrusttunnel.so" > "$TT_ELF"
+  bash scripts/check-trusttunnel-elf.sh "$abi" "$TT_ELF" || {
+    rm -f "$TT_ELF"
+    err "в $src лежит shared library вместо executable trusttunnel_client ($abi)"
+  }
+  rm -f "$TT_ELF"
   if apk_list "$src" | grep -E '^lib/[^/]+/' | grep -vqE "^lib/$abi/"; then
     err "в $src есть библиотеки чужой архитектуры — разделение по ABI не сработало"
   fi
@@ -246,7 +273,7 @@ if [[ -z "$NOTES_FILE" ]]; then
   cat > "$NOTES_FILE" <<EOF
 ## Hydra $VERSION
 
-Что изменилось — см. [CHANGELOG.md](https://github.com/Chistovik92/HydraVPN/blob/master/CHANGELOG.md).
+Что изменилось — см. [CHANGELOG.md](https://github.com/Chistovik92/HydraVPN/blob/$TAG/CHANGELOG.md).
 
 > **⚠️ Windows: с версии 0.7.20 антивирус (например, Kaspersky: \`PDM:Trojan.Win32.Generic\`) может блокировать установку и \`Hydra.exe\`.** Это считаем ложным срабатыванием: код открыт, SHA-256 — в файлах релиза.
 > На время установки отключите защиту или добавьте \`%LOCALAPPDATA%\\Hydra\` в исключения. Подробности и план исправления — [docs/versions/0.7.21.md](https://github.com/Chistovik92/HydraVPN/blob/master/docs/versions/0.7.21.md).
@@ -277,7 +304,7 @@ if [[ -z "$NOTES_FILE" ]]; then
 | Любой Linux | AppImage: \`chmod +x\` и запустить; tar.gz: \`Hydra/bin/Hydra\`. Системный прокси ставится в GNOME и KDE; для TUN система один раз спросит пароль (pkexec). |
 | Android | Установить APK; если не встал — другая архитектура, см. таблицу. Режим VPN система подтверждает сама. |
 
-**Протоколы на ПК:** VLESS (в т.ч. REALITY), VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard; подписки; olcRTC и OpenFlux — BETA. AmneziaWG, SSTP, L2TP, WDTT — пока только Android.
+**Протоколы на ПК:** VLESS (в т.ч. REALITY), VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard; подписки; olcRTC и OpenFlux — BETA. AmneziaWG, SSTP, L2TP, WDTT и TrustTunnel — пока только Android.
 EOF
 fi
 

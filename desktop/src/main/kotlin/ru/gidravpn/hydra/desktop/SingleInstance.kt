@@ -1,27 +1,61 @@
 package ru.gidravpn.hydra.desktop
 
+import java.io.File
+import java.io.RandomAccessFile
+import java.nio.channels.FileChannel
+import java.nio.channels.FileLock
+
 /** Файловая блокировка в каталоге данных — один экземпляр на пользователя. */
 internal object SingleInstance {
-    private var channel: java.nio.channels.FileChannel? = null
-    private var lock: java.nio.channels.FileLock? = null
+    private var channel: FileChannel? = null
+    private var lock: FileLock? = null
 
-    fun acquire(): Boolean = runCatching {
-        val f = java.io.File(Platform.runDir, "hydra.lock")
-        val ch = java.io.RandomAccessFile(f, "rw").channel
-        // Ожидание: при перезапуске от администратора старый экземпляр ещё останавливает ядра (до ~10 с, а с зависшей
-        // внешней командой дольше), когда стартует новый. 15 с не хватало — новый выходил с «уже запущена», старый уже закрылся.
-        var l = ch.tryLock()
-        val deadline = System.currentTimeMillis() + 60_000
-        while (l == null && System.currentTimeMillis() < deadline) {
-            Thread.sleep(200)
-            l = ch.tryLock()
+    /** Ошибка open/lock для UI; null означает обычный конфликт с уже запущенным экземпляром. */
+    var lastError: String? = null
+        private set
+
+    internal fun acquire(
+        file: File = File(Platform.runDir, "hydra.lock"),
+        openChannel: (File) -> FileChannel = { RandomAccessFile(it, "rw").channel },
+        tryLock: (FileChannel) -> FileLock? = { it.tryLock() },
+        timeoutMs: Long = 60_000,
+        sleep: (Long) -> Unit = { Thread.sleep(it) },
+    ): Boolean {
+        lastError = null
+        var ch: FileChannel? = null
+        return try {
+            ch = openChannel(file)
+            // Ожидание: при перезапуске от администратора старый экземпляр ещё останавливает ядра (до ~10 с, а с зависшей
+            // внешней командой дольше), когда стартует новый. 15 с не хватало — новый выходил с «уже запущена», старый уже закрылся.
+            var l = tryLock(ch)
+            val deadline = System.currentTimeMillis() + timeoutMs
+            while (l == null && System.currentTimeMillis() < deadline) {
+                sleep(200)
+                l = tryLock(ch)
+            }
+            if (l == null) {
+                ch.close()
+                return false
+            }
+            channel = ch
+            lock = l
+            true
+        } catch (e: Exception) {
+            // Ни сбой открытия, ни сбой блокировки не разрешают запуск второго набора ядер.
+            runCatching { ch?.close() }
+            channel = null
+            lock = null
+            lastError = e.message?.takeIf { it.isNotBlank() } ?: e.toString()
+            false
         }
-        if (l == null) { ch.close(); return false }
-        channel = ch; lock = l
-        true
-    }.getOrDefault(true)
+    }
+
+    fun acquire(): Boolean = acquire(file = File(Platform.runDir, "hydra.lock"))
 
     fun release() {
-        runCatching { lock?.release(); channel?.close() }
+        runCatching { lock?.release() }
+        runCatching { channel?.close() }
+        lock = null
+        channel = null
     }
 }

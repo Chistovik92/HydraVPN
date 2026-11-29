@@ -365,6 +365,7 @@ struct LogsView: View {
 /// (туннель, виджеты) UIApplication недоступен, поэтому не в Shared/Theme.swift.
 enum AppIconChoice: String, CaseIterable, Identifiable {
     case followTheme = "FOLLOW_THEME", ambient = "AMBIENT", stealth = "STEALTH", ocean = "OCEAN", amber = "AMBER"
+    case hydraOne = "HYDRA_ONE", hydraTwo = "HYDRA_TWO", hydraThree = "HYDRA_THREE"
     var id: String { rawValue }
 
     var labelKey: String {
@@ -374,15 +375,19 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
         case .stealth: "icon_stealth"
         case .ocean: "icon_ocean"
         case .amber: "icon_amber"
+        case .hydraOne: "icon_hydra_one"
+        case .hydraTwo: "icon_hydra_two"
+        case .hydraThree: "icon_hydra_three"
         }
     }
 
     var swatch: Color {
         switch self {
-        case .followTheme, .ambient: Color(red: 0, green: 0.898, blue: 0.6)
-        case .stealth: Color(red: 0.86, green: 0.15, blue: 0.24)
+        case .followTheme, .ambient: Color(red: 0, green: 1, blue: 0.4) // #00FF66
+        case .stealth: Color(red: 1, green: 59.0 / 255.0, blue: 86.0 / 255.0) // #FF3B56
         case .ocean: Color(red: 0.22, green: 0.74, blue: 0.97)
         case .amber: Color(red: 0.96, green: 0.62, blue: 0.04)
+        case .hydraOne, .hydraTwo, .hydraThree: Color(red: 0, green: 168.0 / 255.0, blue: 67.0 / 255.0) // #00A843
         }
     }
 
@@ -394,12 +399,17 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
         case .stealth: "AppIcon-Stealth"
         case .ocean: "AppIcon-Ocean"
         case .amber: "AppIcon-Amber"
+        case .hydraOne: "AppIcon-HydraOne"
+        case .hydraTwo: "AppIcon-HydraTwo"
+        case .hydraThree: "AppIcon-HydraThree"
         }
     }
 
     /// Сменить иконку, если нужна другая (система показывает пользователю уведомление о смене).
     @MainActor static func apply(_ raw: String?, theme: String) {
-        let want = (AppIconChoice(rawValue: raw ?? "") ?? .followTheme).iconName(theme: theme)
+        // Без явного выбора остаётся основная иконка: тема сама ничего не переключает.
+        let choice = AppIconChoice(rawValue: raw ?? "") ?? .ambient
+        let want = choice.iconName(theme: theme)
         guard UIApplication.shared.supportsAlternateIcons, UIApplication.shared.alternateIconName != want else { return }
         UIApplication.shared.setAlternateIconName(want) { _ in }
     }
@@ -417,7 +427,10 @@ struct ThemeSettings: View {
                     } label: {
                         HStack {
                             Circle().fill(t.accent).frame(width: 24, height: 24).overlay(Circle().stroke(t.bg, lineWidth: 4))
-                            Text(L(t.labelKey))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(L(t.labelKey))
+                                Text(L(t.descriptionKey)).font(.caption).foregroundStyle(Color.hydraMuted)
+                            }
                             Spacer()
                             if model.state.app.theme == t.rawValue { Image(systemName: "checkmark") }
                         }
@@ -434,7 +447,7 @@ struct ThemeSettings: View {
                             RoundedRectangle(cornerRadius: 6).fill(ic.swatch).frame(width: 24, height: 24)
                             Text(L(ic.labelKey))
                             Spacer()
-                            if (model.state.app.appIcon ?? AppIconChoice.followTheme.rawValue) == ic.rawValue { Image(systemName: "checkmark") }
+                            if (model.state.app.appIcon ?? AppIconChoice.ambient.rawValue) == ic.rawValue { Image(systemName: "checkmark") }
                         }
                     }.foregroundStyle(.primary)
                 }

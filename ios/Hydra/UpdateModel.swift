@@ -51,12 +51,13 @@ final class UpdateModel: NSObject, ObservableObject {
         defer { progress = nil }
         do {
             let (tmp, response) = try await session.download(from: asset.url)
+            defer { try? FileManager.default.removeItem(at: tmp) }
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
             let data = try Data(contentsOf: tmp, options: .mappedIfSafe)
             if asset.size > 0 && Int64(data.count) != asset.size { throw URLError(.cannotDecodeContentData) }
-            if let want = asset.sha256 {
-                let got = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-                if got != want { throw NSError(domain: "Hydra", code: 1, userInfo: [NSLocalizedDescriptionKey: L("upd_ios_bad_hash")]) }
+            let got = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            guard UpdateFeed.sha256Matches(got, digest: asset.sha256) else {
+                throw NSError(domain: "Hydra", code: 1, userInfo: [NSLocalizedDescriptionKey: L("upd_ios_bad_hash")])
             }
             // Имя файла из релиза — без путей.
             let dest = FileManager.default.temporaryDirectory.appendingPathComponent((asset.name as NSString).lastPathComponent)

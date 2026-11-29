@@ -1,8 +1,8 @@
 name: Release guard
 
 # Страховка на случай, если релиз опубликовали вручную, в обход scripts/release.sh.
-# Проверяет, что к релизу приложен full-APK и что внутри него реально есть ядро
-# sing-box. Предыстория — docs/HANDOFF.md, «Честные оговорки» (0.6.0).
+# Проверяет, что к релизу приложены full-APK и что внутри реально есть ядра.
+# Для 0.8.5+ — все четыре ABI и полный native payload, как в release.sh/release.yml.
 
 on:
   release:
@@ -17,6 +17,10 @@ jobs:
   verify-release-assets:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+
       - name: Проверить состав ассетов
         env:
           GH_TOKEN: ${{ github.token }}
@@ -47,17 +51,42 @@ jobs:
             echo "$assets" | grep -qxF "Hydra-ios-$v-unsigned.ipa" || { echo "::error::нет Hydra-ios-$v-unsigned.ipa"; exit 1; }
           fi
 
-      - name: Проверить, что внутри full-APK есть ядро sing-box
+          if [ "$(printf '%s\n0.8.5\n' "$v" | sort -V | head -1)" = "0.8.5" ]; then
+            for abi in arm64-v8a armeabi-v7a x86_64 x86; do
+              echo "$assets" | grep -qxF "Hydra-full-$v-$abi.apk" \
+                || { echo "::error::нет Hydra-full-$v-$abi.apk"; exit 1; }
+            done
+          fi
+
+      - name: Проверить native payload full-APK
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          gh release download "$TAG" --repo "$REPO" --pattern "$FULL_APK" --dir /tmp/rg
-          so="$(unzip -l "/tmp/rg/$FULL_APK" | awk '{print $NF}' | grep -E '^lib/[^/]+/libbox\.so$' || true)"
-          if [ -z "$so" ]; then
-            echo "::error::В $FULL_APK нет lib/*/libbox.so — приложение не сможет поднять туннель. Пересоберите через scripts/release.sh."
-            exit 1
+          v="${TAG#v}"
+          if [ "$(printf '%s\n0.8.5\n' "$v" | sort -V | head -1)" = "0.8.5" ]; then
+            gh release download "$TAG" --repo "$REPO" --pattern "Hydra-full-$v-*.apk" --dir /tmp/rg
+            for abi in arm64-v8a armeabi-v7a x86_64 x86; do
+              apk="/tmp/rg/Hydra-full-$v-$abi.apk"
+              entries="$(unzip -Z1 "$apk")"
+              grep -qxF "lib/$abi/libbox.so" <<<"$entries" || { echo "::error::в $apk нет lib/$abi/libbox.so"; exit 1; }
+              grep -qxF "assets/libxray.dex" <<<"$entries" || { echo "::error::в $apk нет assets/libxray.dex"; exit 1; }
+              for lib in libciadpi.so libopenflux.so libolcrtc.so libwg-go.so libtrusttunnel.so; do
+                grep -qxF "lib/$abi/$lib" <<<"$entries" || { echo "::error::в $apk нет lib/$abi/$lib"; exit 1; }
+              done
+              tt="/tmp/rg/libtrusttunnel-$abi.so"
+              unzip -p "$apk" "lib/$abi/libtrusttunnel.so" > "$tt"
+              bash scripts/check-trusttunnel-elf.sh "$abi" "$tt"
+              echo "  $abi: полный native payload и executable TrustTunnel на месте"
+            done
+          else
+            gh release download "$TAG" --repo "$REPO" --pattern "$FULL_APK" --dir /tmp/rg
+            so="$(unzip -Z1 "/tmp/rg/$FULL_APK" | grep -E '^lib/[^/]+/libbox\.so$' || true)"
+            if [ -z "$so" ]; then
+              echo "::error::В $FULL_APK нет lib/*/libbox.so — приложение не сможет поднять туннель. Пересоберите через scripts/release.sh."
+              exit 1
+            fi
+            echo "Ядро на месте:"; echo "$so" | sed 's/^/  /'
           fi
-          echo "Ядро на месте:"; echo "$so" | sed 's/^/  /'

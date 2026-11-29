@@ -20,6 +20,35 @@ final class UpdatesTests: XCTestCase {
         XCTAssertEqual(ipa.size, 1234)
     }
 
+    func testSHA256ValidationFailsClosed() {
+        let actual = String(repeating: "a", count: 64)
+        XCTAssertTrue(UpdateFeed.sha256Matches(actual, digest: "sha256:\(actual)"))
+        XCTAssertTrue(UpdateFeed.sha256Matches(actual, digest: actual.uppercased()))
+
+        let invalid: [String?] = [
+            nil, "", "   ", "sha512:\(actual)", "md5:sha256:\(actual)",
+            "sha256:\(String(repeating: "a", count: 63))",
+            "sha256:\(String(repeating: "g", count: 64))",
+        ]
+        for digest in invalid {
+            XCTAssertFalse(UpdateFeed.sha256Matches(actual, digest: digest))
+        }
+        XCTAssertFalse(UpdateFeed.sha256Matches(String(repeating: "b", count: 64), digest: actual))
+    }
+
+    func testPickIpaRequiresExactReleaseVersion() {
+        let url = URL(string: "https://github.com/Chistovik92/HydraVPN/releases/download/v0.7.1/asset.ipa")!
+        func asset(_ name: String) -> ReleaseAsset { ReleaseAsset(name: name, url: url, size: 1, sha256: sha) }
+        let wrong = asset("Hydra-ios-0.7.0-unsigned.ipa")
+        let prefixCollision = asset("Hydra-ios-0.7.10-unsigned.ipa")
+        let wrongKind = asset("Hydra-ios-0.7.1-signed.ipa")
+        let matching = asset("Hydra-ios-0.7.1-unsigned.ipa")
+        let page = URL(string: "https://github.com/Chistovik92/HydraVPN/releases/tag/v0.7.1")!
+
+        XCTAssertEqual(UpdateFeed.pickIOS(ReleaseInfo(version: "0.7.1", pageURL: page, assets: [wrong, prefixCollision, wrongKind, matching]))?.name, matching.name)
+        XCTAssertNil(UpdateFeed.pickIOS(ReleaseInfo(version: "0.7.1", pageURL: page, assets: [wrong, prefixCollision, wrongKind])))
+    }
+
     func testVersionsAndTrust() {
         XCTAssertTrue(UpdateFeed.isNewer("0.7.1", than: "0.7.0"))
         XCTAssertTrue(UpdateFeed.isNewer("0.7.0.1", than: "0.7.0"))

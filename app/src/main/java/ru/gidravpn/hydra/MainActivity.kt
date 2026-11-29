@@ -182,23 +182,20 @@ class MainActivity : FragmentActivity() {
 
     private fun handleIntent(intent: Intent?) {
         if (intent != null && intent.action != ACTION_SERVERS && vm.appLock.value != false && !unlocked) { pendingIntent = intent; return }
-        when (intent?.action) {
-            // Ярлык «Подключить / Отключить» — тот же путь, что у большой кнопки (с VPN-согласием).
-            ACTION_TOGGLE -> { vm.toggle(); return }
-            ACTION_SERVERS -> return
-        }
-        // «Поделиться» (0.6.18): текст со ссылкой/подпиской или картинка с QR.
-        if (intent?.action == Intent.ACTION_SEND) {
-            intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }?.let {
-                vm.importAuto(listOf(it)); return
+        when (ExternalActionPolicy.confirmationFor(intent?.action)) {
+            // Ярлык/чужое приложение лишь предлагает действие; решает пользователь.
+            ExternalConfirmation.TOGGLE -> {
+                confirmExternalAction(R.string.external_toggle_confirm_title, R.string.external_toggle_confirm_msg) { vm.toggle() }
+                return
             }
-            @Suppress("DEPRECATION")
-            val stream: android.net.Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-                intent.getParcelableExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java)
-            else intent.getParcelableExtra(Intent.EXTRA_STREAM)
-            stream?.let { vm.importFromImage(it) }
-            return
+            ExternalConfirmation.IMPORT -> {
+                val shared = intent ?: return
+                confirmExternalAction(R.string.external_import_confirm_title, R.string.external_import_confirm_msg) { importShared(shared) }
+                return
+            }
+            ExternalConfirmation.NONE -> Unit
         }
+        if (intent?.action == ACTION_SERVERS) return
         val data = intent?.data?.toString() ?: return
         if ("://" in data) {
             // Ссылка из браузера или чужого приложения: без подтверждения любая страница могла бы подсунуть сервер или подписку.
@@ -212,6 +209,29 @@ class MainActivity : FragmentActivity() {
                     .show()
             }.onFailure { /* окно недоступно — не импортируем молча */ }
         }
+    }
+
+    /** «Поделиться» (0.6.18): вызывается только после подтверждения внешнего импорта. */
+    private fun importShared(intent: Intent) {
+        intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }?.let {
+            vm.importAuto(listOf(it)); return
+        }
+        @Suppress("DEPRECATION")
+        val stream: android.net.Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+            intent.getParcelableExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java)
+        else intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        stream?.let { vm.importFromImage(it) }
+    }
+
+    private fun confirmExternalAction(title: Int, message: Int, onConfirm: () -> Unit) {
+        runCatching {
+            android.app.AlertDialog.Builder(this)
+                .setTitle(getString(title))
+                .setMessage(getString(message))
+                .setPositiveButton(android.R.string.ok) { _, _ -> onConfirm() }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }.onFailure { /* окно недоступно — внешнее действие не выполняем молча */ }
     }
 
     private fun requestVpnPermission() {

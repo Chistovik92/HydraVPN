@@ -5,10 +5,10 @@
 
 | Платформа | Клиент | Ядро | Сборка / проверка |
 |---|---|---|---|
-| Android | `app/` (Jetpack Compose) | libbox (sing-box 1.14.5), Xray, AWG, olcRTC, OpenFlux, SSTP/L2TP | локально `scripts/release.sh` (подпись) + `android.yml` |
-| Windows 10/11 x64 | `desktop/` (Compose Desktop) | sing-box 1.14.5 + Xray-core 26.10.10 процессами | `desktop.yml` на `windows-latest`: MSI, EXE, portable ZIP |
-| Linux x64 / arm64 | `desktop/` | sing-box 1.14.5 + Xray-core 26.10.10 процессами | `ubuntu-24.04`, `ubuntu-24.04-arm`: DEB, RPM, AppImage, tar.gz |
-| macOS 12+ arm64 / x64 | `desktop/` | sing-box 1.14.5 + Xray-core 26.10.10 процессами | `macos-15`, `macos-15-intel`: DMG (ad-hoc подпись) |
+| Android | `app/` (Jetpack Compose) | libbox (sing-box 1.14.6), Xray, AWG, olcRTC, OpenFlux, SSTP/L2TP | локально `scripts/release.sh` (подпись) + `android.yml` |
+| Windows 10/11 x64 | `desktop/` (Compose Desktop) | sing-box 1.14.6 + Xray-core 26.11.9 процессами | `desktop.yml` на `windows-latest`: MSI, EXE, portable ZIP |
+| Linux x64 / arm64 | `desktop/` | sing-box 1.14.6 + Xray-core 26.11.9 процессами | `ubuntu-24.04`, `ubuntu-24.04-arm`: DEB, RPM, AppImage, tar.gz |
+| macOS 12+ arm64 / x64 | `desktop/` | sing-box 1.14.6 + Xray-core 26.11.9 процессами | `macos-15`, `macos-15-intel`: DMG (ad-hoc подпись) |
 | iOS | `ios/` (SwiftUI + Network Extension) | Libbox.xcframework, WireGuardKit (AWG) | `ios.yml`: неподписанный `.ipa` |
 
 ## Архитектура
@@ -78,7 +78,8 @@ Android-специфичные Room-сущности и `VpnCore` находят
 ## Ограничения (честно)
 
 - На ПК только протоколы ядер sing-box и Xray: VLESS/REALITY, VMess, Trojan, Shadowsocks,
-  Hysteria2, TUIC, WireGuard. AmneziaWG, SSTP, L2TP, olcRTC, OpenFlux, WDTT — только Android.
+  Hysteria2, TUIC, WireGuard, а также olcRTC/OpenFlux/ByeDPI и PPTP на Windows. AmneziaWG,
+  SSTP, L2TP, TrustTunnel и WDTT — только Android; iOS TrustTunnel не поддерживает.
 - Kill switch на ПК — только в режиме «Системный прокси» (прокси ОС остаётся на мёртвый порт).
   В TUN блокировки на уровне брандмауэра нет: при обрыве до переподключения трафик идёт напрямую.
 - Раздельное туннелирование по программам в режиме «Системный прокси» касается только программ,

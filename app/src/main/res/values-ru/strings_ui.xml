@@ -212,7 +212,13 @@
     <!-- Backup -->
     <string name="backup_dismiss">Нажмите, чтобы скрыть</string>
     <string name="backup_save_title">Сохранить копию</string>
-    <string name="backup_save_desc">Все серверы, подписки и настройки — в один JSON-файл. Внимание: в файле ключи и пароли серверов открытым текстом — храните его как пароль.</string>
+    <string name="backup_save_desc">Все серверы, подписки и настройки — в один JSON-файл, зашифрованный вашим паролем (AES-256-GCM). Запомните пароль: без него восстановление невозможно.</string>
+    <string name="backup_password_title">Защитить копию</string>
+    <string name="backup_password_desc">Пароль понадобится для восстановления файла. Он нигде не сохраняется, восстановить его невозможно.</string>
+    <string name="backup_password_hint">Пароль (не менее 8 символов)</string>
+    <string name="backup_password_repeat">Повторите пароль</string>
+    <string name="backup_password_continue">Продолжить</string>
+    <string name="backup_import_password_hint">Пароль (пусто для старых незашифрованных копий)</string>
     <string name="backup_save_btn">Сохранить в файл →</string>
     <string name="backup_restore_title">Восстановить из копии</string>
     <string name="backup_restore_desc">Заменяет ВСЕ текущие серверы, подписки и настройки содержимым файла. VPN должен быть отключён.</string>

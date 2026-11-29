@@ -258,21 +258,33 @@ struct DpiRoutesView: View {
 
     private var tgWsApplied: Bool { TgWsPreset.isApplied(cfg.rules) }
 
-    /// `tg://socks`: Telegram сам спросит, включить ли прокси. Порт - TG WS, если он включён, иначе ByeDPI.
+    /// `tg://proxy`/`tg://socks`: Telegram сам спросит, включить ли прокси. Показываем только фактические listeners.
     private var telegramSection: some View {
-        // TG WS - MTProto-прокси (его без сбоев принимает и Telegram для Android), ByeDPI - SOCKS5.
-        let port: Int = tgWsApplied ? RouteTarget.tgwsMtPort : cfg.dpi.port
-        let link: String = tgWsApplied ? TgWs.mtProxyLink(port: port) : TgWs.socksLink(port: port)
+        let presentation = TelegramProxyPresentation(isConnected: model.status == .connected, endpoints: model.telegramProxy)
         return Section(header: Text(L("tgp_title")), footer: Text(L("tgp_sub"))) {
-            Text(L(tgWsApplied ? "tgp_addr_mt" : "tgp_addr", port)).font(.footnote)
-            Button(L("tgp_button")) {
-                guard let url = URL(string: link) else { return }
-                UIApplication.shared.open(url) { ok in if !ok { tgMissing = true } }
+            if let endpoint = presentation.mtProto {
+                Text(L("tgp_addr_mt", endpoint.port)).font(.footnote)
+                Button(L("tgp_button")) { openTelegram(endpoint.link) }
             }
-            Text(tgWsApplied ? L("tgp_via_tgws") : L("tgp_via_dpi")).font(.caption).foregroundStyle(Color.hydraMuted)
+            if let endpoint = presentation.socks5 {
+                Text(L("tgp_addr", endpoint.port)).font(.footnote)
+                Button(L("tgp_button")) { openTelegram(endpoint.link) }
+            }
+            if presentation.isRunning {
+                Text(L("tgp_via_tgws")).font(.caption).foregroundStyle(Color.hydraMuted)
+            } else if tgWsApplied {
+                Text(L("tgws_runtime_unavailable"))
+                    .font(.caption)
+                    .foregroundStyle(model.status == .connected ? Color.hydraDanger : Color.hydraMuted)
+            }
             Text(L("tgp_need_on")).font(.caption).foregroundStyle(Color.hydraMuted)
             if tgMissing { Text(L("tgp_missing")).font(.caption).foregroundStyle(.orange) }
         }
+    }
+
+    private func openTelegram(_ link: String) {
+        guard let url = URL(string: link) else { return }
+        UIApplication.shared.open(url) { ok in if !ok { tgMissing = true } }
     }
 
     private var tgWsSection: some View {

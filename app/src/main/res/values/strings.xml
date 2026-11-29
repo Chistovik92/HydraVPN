@@ -9,14 +9,14 @@
     <string name="connecting">Connecting…</string>
 
     <!-- Themes -->
-    <string name="theme_ambient">Hydra Ambient</string>
-    <string name="theme_ambient_desc">Default — emerald neon on dark titanium</string>
-    <string name="theme_stealth">Monochrome Stealth</string>
-    <string name="theme_stealth_desc">Monochrome — stealth contrast and a crimson core</string>
-    <string name="theme_amoled">AMOLED Black</string>
-    <string name="theme_amoled_desc">Pure black background — saves battery on OLED screens</string>
-    <string name="theme_material_you">Material You</string>
-    <string name="theme_material_you_desc">Colors from your wallpaper (Android 12+)</string>
+    <string name="theme_ambient">Zola Ambient</string>
+    <string name="theme_ambient_desc">Arnim Zola’s neon grid — the digital mind of Hydra</string>
+    <string name="theme_stealth">Red Skull Stealth</string>
+    <string name="theme_stealth_desc">Monochrome cover with a crimson trace of the Red Skull</string>
+    <string name="theme_amoled">Winter Soldier AMOLED</string>
+    <string name="theme_amoled_desc">Black-ops darkness for the Winter Soldier — saves OLED power</string>
+    <string name="theme_material_you">Hydra Material You</string>
+    <string name="theme_material_you_desc">A Hydra cell adapts to your wallpaper colors (Android 12+)</string>
     <string name="theme_title">Theme</string>
     <string name="theme_unsupported">Not available on this Android version</string>
 
@@ -45,8 +45,12 @@
     <string name="hotspot_addresses">Connect from another device</string>
     <string name="hotspot_no_address">No local network address found. Turn on Wi-Fi or the hotspot.</string>
     <string name="hotspot_invalid">Port must be 1024–65535, login not empty, password at least 6 characters.</string>
-    <string name="hotspot_apply_note">Applied on the next connection. Works with sing-box and Xray Core protocols; not available for SSTP, L2TP and AmneziaWG.</string>
+    <string name="hotspot_apply_note">Applied on the next connection. Works with sing-box, Xray Core and SOCKS-bridge protocols; unavailable for SSTP, L2TP, PPTP, WDTT, AmneziaWG and WireGuard on the AWG engine. Shared traffic follows Hydra routing rules: DIRECT and private destinations are not forced through the VPN.</string>
     <string name="hotspot_warning">Anyone who knows the password can use your connection. Do not enable this on public networks.</string>
     <string name="import_confirm_title">Import from link?</string>
     <string name="import_confirm_msg">An app or web page wants to add a %1$s:// item to Hydra. Continue only if you trust the source.</string>
+    <string name="external_toggle_confirm_title">Change VPN state?</string>
+    <string name="external_toggle_confirm_msg">Another app or a shortcut asked Hydra to connect or disconnect the VPN. Continue only if you expected this action.</string>
+    <string name="external_import_confirm_title">Import shared item?</string>
+    <string name="external_import_confirm_msg">Another app wants to add a shared server or subscription to Hydra. Continue only if you trust the source.</string>
 </resources>

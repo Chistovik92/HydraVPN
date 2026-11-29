@@ -214,7 +214,13 @@
     <!-- Backup -->
     <string name="backup_dismiss">Tap to dismiss</string>
     <string name="backup_save_title">Save a backup</string>
-    <string name="backup_save_desc">All servers, subscriptions and settings in a single JSON file. Note: keys and passwords are stored in plain text — keep the file like a password.</string>
+    <string name="backup_save_desc">All servers, subscriptions and settings in one JSON file encrypted with your password (AES-256-GCM). Remember the password: recovery is impossible without it.</string>
+    <string name="backup_password_title">Protect the backup</string>
+    <string name="backup_password_desc">The password is needed to restore this file. It is not stored anywhere and cannot be recovered.</string>
+    <string name="backup_password_hint">Password (at least 8 characters)</string>
+    <string name="backup_password_repeat">Repeat password</string>
+    <string name="backup_password_continue">Continue</string>
+    <string name="backup_import_password_hint">Password (empty for old unencrypted backups)</string>
     <string name="backup_save_btn">Save to file →</string>
     <string name="backup_restore_title">Restore from backup</string>
     <string name="backup_restore_desc">Replaces ALL current servers, subscriptions and settings with the file contents. The VPN must be disconnected.</string>

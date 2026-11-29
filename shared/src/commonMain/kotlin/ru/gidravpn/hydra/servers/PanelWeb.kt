@@ -25,6 +25,30 @@ object PanelWeb {
     private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
 
     /**
+     * Канонический Web origin для проверок перед выполнением скрипта с паролем.
+     * `URI`, а не префикс строки: `https://panel.example.evil/` и URL с userinfo не должны
+     * совпасть с панелью. Схемы по умолчанию и явные порты 80/443 считаются одинаковыми.
+     */
+    fun origin(value: String): String? = runCatching {
+        val u = java.net.URI(value)
+        val scheme = u.scheme?.lowercase()?.takeIf { it == "http" || it == "https" } ?: return null
+        val host = u.host?.lowercase()?.removeSurrounding("[", "]")?.takeIf { it.isNotBlank() } ?: return null
+        val port = u.port.takeIf { it >= 0 } ?: if (scheme == "https") 443 else 80
+        val renderedHost = if (':' in host) "[$host]" else host
+        "$scheme://$renderedHost:$port"
+    }.getOrNull()
+
+    fun sameOrigin(expected: String, actual: String?): Boolean {
+        if (actual == null) return false
+        val a = origin(expected) ?: return false
+        return a == origin(actual)
+    }
+
+    /** Консольные маркеры входа доверенны только от текущего документа исходного origin. */
+    fun trustedConsole(expected: String, pageUrl: String?, sourceUrl: String?): Boolean =
+        sameOrigin(expected, pageUrl) && sameOrigin(expected, sourceUrl)
+
+    /**
      * Как входит каждая панель (проверено вживую в WSL): 3x-ui — `POST {адрес}/login` (`username`, `password`), x-ui —
      * `POST {адрес}/login`, s-ui — `POST {адрес}/api/login` (`user`, `pass`; заголовок Origin `fetch` ставит сам).
      * [base] — адрес панели (внешний или через туннель); null — пароля нет (панель подключена по токену): только открыть.

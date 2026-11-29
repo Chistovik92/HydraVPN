@@ -63,6 +63,16 @@ object DesktopConfig {
 
     data class Api(val port: Int, val secret: String)
 
+    /** Единая проверка LAN до запуска sidecar/ядер и перед генерацией конфига: включённая раздача не должна молча исчезать. */
+    fun validateLanShare(settings: DesktopSettings) {
+        val lan = settings.lanShare
+        if (!lan.enabled) return
+        require(lan.isUsable) { "Раздача в локальную сеть включена, но настроена неверно: проверьте порт, логин и пароль" }
+        require(settings.mode != ConnectionMode.PROXY || lan.port != settings.proxyPort) {
+            "Порт раздачи в локальную сеть совпадает с локальным прокси (${settings.proxyPort}) — выберите другой порт"
+        }
+    }
+
     /** Локальный socks-inbound Xray, к которому подключается мост sing-box. */
     data class XrayBridge(val port: Int, val auth: XrayConfigBuilder.SocksAuth?)
 
@@ -90,6 +100,7 @@ object DesktopConfig {
         geoStore: GeoStore? = null,
         onWarn: (String) -> Unit = {},
     ): JSONObject {
+        validateLanShare(settings)
         if (!isSupported(profile) || profile.protocol == Protocol.PPTP) throw UnsupportedProtocol(profile)
         val r = settings.routing
 
@@ -121,7 +132,7 @@ object DesktopConfig {
             // Раздача VPN в локальную сеть — только с логином и паролем (открытый прокси в
             // чужой сети — открытый выход в интернет с вашего адреса).
             val lan = settings.lanShare
-            if (lan.isUsable && !(settings.mode == ConnectionMode.PROXY && lan.port == settings.proxyPort)) {
+            if (lan.enabled) {
                 put(JSONObject().put("type", "mixed").put("tag", LAN_TAG)
                     .put("listen", "0.0.0.0").put("listen_port", lan.port)
                     .put("users", JSONArray().put(JSONObject().put("username", lan.username).put("password", lan.password))))

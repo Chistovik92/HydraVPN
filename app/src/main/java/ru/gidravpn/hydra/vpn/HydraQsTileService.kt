@@ -1,5 +1,6 @@
 package ru.gidravpn.hydra.vpn
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Intent
 import android.graphics.drawable.Icon
@@ -60,6 +61,7 @@ class HydraQsTileService : TileService() {
         openApp()
     }
 
+    @SuppressLint("StartActivityAndCollapseDeprecated") // Intent-вариант нужен только на API < 34.
     private fun openApp() {
         val intent = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)

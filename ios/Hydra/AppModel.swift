@@ -15,6 +15,9 @@ final class AppModel: ObservableObject {
     @Published var refreshing: Set<Int64> = []
     @Published var measuring: Set<Int64> = []
     @Published var connectedSince: Date?
+    @Published private(set) var activeServer: ServerProfile?
+    @Published private(set) var telegramProxy = TelegramProxyEndpoints()
+    private var telegramRuntimeTask: Task<Void, Never>?
     /// Растёт после обновления geo-баз: экран «Geo-базы» перечитывает хранилище.
     @Published var geoVersion = 0
     let traffic = TrafficClient()
@@ -34,8 +37,29 @@ final class AppModel: ObservableObject {
     }
 
     private func apply(status: NEVPNStatus, since: Date?) {
+        let wasConnected = self.status == .connected
         self.status = status
         connectedSince = status == .connected ? since : nil
+        if status == .connected {
+            if !wasConnected || activeServer == nil { activeServer = selected }
+        } else if status == .disconnected || status == .invalid {
+            activeServer = nil
+        }
+
+        telegramRuntimeTask?.cancel()
+        telegramProxy = status == .connected ? TelegramProxyRuntime.read(store: store) : TelegramProxyEndpoints()
+        if status == .connected {
+            // NE может сообщить .connected раньше, чем расширение забиндит TG WS и атомарно запишет порты.
+            // Читаем фактический runtime-файл до остановки, не подменяя отсутствующий listener сохранённым preset.
+            telegramRuntimeTask = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    guard let self, self.status == .connected else { return }
+                    let current = TelegramProxyRuntime.read(store: self.store)
+                    if self.telegramProxy != current { self.telegramProxy = current }
+                }
+            }
+        }
         if status == .connected { traffic.connect() } else if status == .disconnected { traffic.disconnect() }
         WidgetCenter.shared.reloadAllTimelines()
     }

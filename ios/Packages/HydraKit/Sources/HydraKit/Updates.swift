@@ -69,6 +69,23 @@ public enum UpdateFeed {
         return host == "github.com" || host.hasSuffix(".github.com") || host.hasSuffix(".githubusercontent.com")
     }
 
+    /// Нормализует только SHA-256: `sha256:<64 hex>` из GitHub либо уже нормализованные `<64 hex>`.
+    public static func normalizedSHA256(_ digest: String?) -> String? {
+        guard var value = digest?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+        if let separator = value.firstIndex(of: ":") {
+            guard value[..<separator].lowercased() == "sha256" else { return nil }
+            value = String(value[value.index(after: separator)...])
+        }
+        guard value.count == 64, value.allSatisfy(\.isHexDigit) else { return nil }
+        return value.lowercased()
+    }
+
+    /// Fail-closed: отсутствующий или некорректный digest никогда не считается успешной проверкой.
+    public static func sha256Matches(_ actual: String, digest: String?) -> Bool {
+        guard let actual = normalizedSHA256(actual), let expected = normalizedSHA256(digest) else { return false }
+        return actual == expected
+    }
+
     public static func parse(_ data: Data) throws -> ReleaseInfo {
         guard let o = try JSONSerialization.jsonObject(with: data) as? [String: Any], let tag = o["tag_name"] as? String
         else { throw URLError(.cannotParseResponse) }
@@ -77,16 +94,16 @@ public enum UpdateFeed {
         let assets: [ReleaseAsset] = (o["assets"] as? [[String: Any]] ?? []).compactMap { a in
             guard let name = a["name"] as? String, let s = a["browser_download_url"] as? String,
                   let url = URL(string: s), trusted(url) else { return nil }
-            let digest = (a["digest"] as? String)?.replacingOccurrences(of: "sha256:", with: "").lowercased()
-            let ok = digest.flatMap { $0.count == 64 && $0.allSatisfy(\.isHexDigit) ? $0 : nil }
-            return ReleaseAsset(name: name, url: url, size: (a["size"] as? NSNumber)?.int64Value ?? 0, sha256: ok)
+            let digest = UpdateFeed.normalizedSHA256(a["digest"] as? String)
+            return ReleaseAsset(name: name, url: url, size: (a["size"] as? NSNumber)?.int64Value ?? 0, sha256: digest)
         }
         return ReleaseInfo(version: tag.hasPrefix("v") ? String(tag.dropFirst()) : tag, pageURL: page, assets: assets)
     }
 
-    /// `Hydra-ios-X-unsigned.ipa`.
+    /// `Hydra-ios-X-unsigned.ipa` только для версии этого релиза, не первый IPA из списка assets.
     public static func pickIOS(_ info: ReleaseInfo) -> ReleaseAsset? {
-        info.assets.first { $0.name.hasPrefix("Hydra-ios-") && $0.name.hasSuffix(".ipa") }
+        let expected = "Hydra-ios-\(info.version)-unsigned.ipa"
+        return info.assets.first { $0.name == expected }
     }
 
     /// true, если `remote` новее `current` («0.7.1» > «0.7.0»); суффиксы «-stub»/«-dev» не мешают.

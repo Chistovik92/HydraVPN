@@ -1,4 +1,4 @@
-# TrustTunnel в HydraVPN 0.8.4
+# TrustTunnel в HydraVPN
 
 TrustTunnel — открытый VPN-протокол **AdGuard** (Apache-2.0), первоначально из
 AdGuard VPN, теперь отдельный проект `TrustTunnel/TrustTunnel`. Трафик TCP, UDP и
@@ -27,14 +27,15 @@ trusttunnel_client --config <tmp/trusttunnel.client.toml>   # TOML; 0600; уда
 
 - **Нативный бинарь `libtrusttunnel.so`** в `app/libs/trusttunnel/<abi>/`
   (arm64-v8a, armeabi-v7a, x86_64, x86), собирается `scripts/build-trusttunnel.sh`
-  (Python 3.13+, CMake 3.24+, Conan 2.0.5+, Go 1.18.3+, Ninja, Android SDK 35+,
-  **NDK 29.0.14206865+**, upstream `platform/android`). В репозитории **не**
-  поставляется; **CI-сборка его не требует** (проверка `exe.exists()` в рантайме).
+  (Python 3.13+, CMake 3.24+, Conan 2.12.x, Go 1.18.3+, Ninja, Rust 1.95 + cargo-ndk,
+  Android SDK 35+, **NDK 29.0.14206865**, upstream `platform/android`). В репозитории **не**
+  поставляется; debug/CI-сборка без него возможна, но release gate требует все четыре ABI.
   Без него соединение даёт явную ошибку «в сборке нет libtrusttunnel.so».
-- **Все платформы:** `Engine.TRUSTTUNNEL` в shared KMP; на Android (`native`
-  flavor) — `TrustTunnelCore`. Desktop/iOS используют тот же shared-парсер
-  (`TrustTunnelLink`, `TrustTunnelArgs`) + нативный `trusttunnel_client`
-  (upstream поддерживает Linux/macOS/Windows); `stub`-flavor — заглушка.
+- **Shared-модель и парсер** (`Engine.TRUSTTUNNEL`, `TrustTunnelLink`, `TrustTunnelArgs`)
+  доступны всем платформам, но фактический туннель реализован только в Android `native`
+  flavor через `TrustTunnelCore`. Desktop/iOS **не поддерживают подключение TrustTunnel**;
+  наличие upstream Linux/macOS/Windows/Apple adapters не означает их интеграцию в Hydra.
+  Android `stub`-flavor — заглушка.
 
 ### Конфигурация `[endpoint]` (TOML, генерируется `TrustTunnelArgs.buildToml`)
 `hostname` (TLS; `sni|remote_id` → `hostname`+`custom_sni`), `addresses` (`IP:port`,
@@ -84,15 +85,16 @@ systemctl enable --now trusttunnel        # или: /opt/trusttunnel/trusttunnel
 - Additive: старые `Protocol`/`Engine`, `protocolId`, `.conf`, подписки, ссылки
   не изменены; `EngineToggles` расширен `Engine.TRUSTTUNNEL -> null` (выбор
   напрямую по протоколу).
-- sing-box **не имеет** `trusttunnel`-outbound (проверено 1.14.5 libbox) — отсюда
+- sing-box **не имеет** `trusttunnel`-outbound (проверено 1.14.6 libbox) — отсюда
   отдельный нативный движок + SOCKS5-мост, а не `SingBoxConfigBuilder.outboundFor`.
 - `upstream_protocol` http2/http3 (`auto`→http2 как upstream deep-link).
 - `skip_verification` и `insecure` — явный opt-in, по умолчанию **ВЫКЛ** (MITM-риск).
-- Точная битовая схема официального `tt://`, сборка `libtrusttunnel.so` и живой
-  эндпоинт в этой сессии **не проверялись** (нет NDK-набора/сервера) — см.
-  `docs/PROTOCOL-AUDIT-0.8.4.md` §4/§6.
+- Точная битовая схема официального `tt://` и живой эндпоинт не проверялись — см.
+  `docs/PROTOCOL-AUDIT-0.8.4.md` §4/§6. ELF class/machine, PIE/`PT_INTERP` и отсутствие
+  `SONAME` проверяются при сборке и на всех release gates; это отсекает JNI/shared library,
+  но не заменяет живой тест туннеля.
 
 ## Лицензии
 HydraVPN (см. `LICENSE`); TrustTunnel + TrustTunnelClient — **Apache-2.0**;
-добавить attribution в `THIRD_PARTY_NOTICES.md`. sing-box libbox 1.14.5 — GPL-3.0
+добавить attribution в `THIRD_PARTY_NOTICES.md`. sing-box libbox 1.14.6 — GPL-3.0
 (уже учтён в проекте).

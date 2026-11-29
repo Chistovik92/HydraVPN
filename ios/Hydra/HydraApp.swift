@@ -117,6 +117,9 @@ struct RootView: View {
             SettingsView().tabItem { Label(L("tab_settings"), systemImage: "gearshape.fill") }.tag(4)
         }
         .tint(theme.accent)
+        .background(theme.bg.ignoresSafeArea())
+        .toolbarBackground(theme.card, for: .tabBar)
+        .toolbarBackground(.visible, for: .tabBar)
         .alert(model.message ?? "", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) {
             Button("OK", role: .cancel) {}
         }

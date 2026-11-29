@@ -2,7 +2,7 @@
 
 Сюда кладутся `.aar`, собранные через gomobile (см. ../../docs/BUILD.md):
 
-- `libbox.aar`  — sing-box (SagerNet/sing-box, experimental/libbox)
+- `libbox.aar`  — sing-box (SagerNet/sing-box, experimental/libbox); рядом обязательные метки `libbox.aar.version` и `libbox.aar.patch`
 - `libXray.aar` — Xray-core (XTLS/libXray)
 
 Файлы **не коммитятся** (.gitignore) — они большие, и мы не распространяем
@@ -24,7 +24,10 @@
 | `byedpi/` | `libciadpi.so` (обход DPI) | `scripts/build-byedpi.sh` |
 | `olcrtc/` | `libolcrtc.so` | `scripts/build-olcrtc.sh` |
 | `openflux/` | `libopenflux.so` | `scripts/build-openflux.sh` |
+| `trusttunnel/` | `libtrusttunnel.so` (исполняемый `trusttunnel_client`, не JNI) | `scripts/build-trusttunnel.sh` |
 
-`scripts/release.sh` отказывается публиковать full-APK, в котором нет любого из них (с 0.8.0-rc4).
+`scripts/release.sh` отказывается публиковать full-APK, в котором нет любого из них. Для TrustTunnel дополнительно
+проверяются ABI и ELF-структура executable (`PT_INTERP`, без `SONAME`), чтобы JNI `libtrusttunnel_android.so`
+не прошла под видом клиента.
 Причина: с 0.7.17 по 0.8.0-rc3 каталога `byedpi/` не было в рабочей копии, из которой собирался релиз,
 и «Обход DPI» в выпущенных APK не запускался — сборка проходила молча.

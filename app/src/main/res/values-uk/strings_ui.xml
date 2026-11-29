@@ -79,6 +79,14 @@
     <string name="field_name">Назва</string>
     <string name="field_address">Адреса</string>
     <string name="field_port">Порт</string>
+    <string name="field_uuid">UUID</string>
+    <string name="field_password">Пароль</string>
+    <string name="field_username">Ім’я користувача</string>
+    <string name="field_cipher">Шифр (метод)</string>
+    <string name="field_sni">SNI (ім’я сервера, необов’язково)</string>
+    <string name="manual_conf_field">Вміст .conf</string>
+    <string name="manual_conf_hint">Вставте весь конфіг WireGuard / AmneziaWG: від [Interface] до кінця [Peer].</string>
+    <string name="manual_link_only">Цей протокол додається лише з посилання або підписки — скористайтеся «Імпортом».</string>
     <string name="servers_protocol">Протокол: %1$s</string>
     <string name="default_subscription_name">Підписка</string>
     <string name="import_title">Імпорт</string>
@@ -225,7 +233,13 @@
     <!-- Backup -->
     <string name="backup_dismiss">Торкніться, щоб закрити</string>
     <string name="backup_save_title">Зберегти резервну копію</string>
-    <string name="backup_save_desc">Усі сервери, підписки й налаштування в одному JSON-файлі. Увага: ключі та паролі зберігаються відкритим текстом — бережіть файл як пароль.</string>
+    <string name="backup_save_desc">Усі сервери, підписки й налаштування — в одному JSON-файлі, зашифрованому вашим паролем (AES-256-GCM). Запам’ятайте пароль: без нього відновлення неможливе.</string>
+    <string name="backup_password_title">Захистити копію</string>
+    <string name="backup_password_desc">Пароль знадобиться для відновлення файла. Він ніде не зберігається, відновити його неможливо.</string>
+    <string name="backup_password_hint">Пароль (щонайменше 8 символів)</string>
+    <string name="backup_password_repeat">Повторіть пароль</string>
+    <string name="backup_password_continue">Продовжити</string>
+    <string name="backup_import_password_hint">Пароль (порожньо для старих незашифрованих копій)</string>
     <string name="backup_save_btn">Зберегти у файл →</string>
     <string name="backup_restore_title">Відновити з копії</string>
     <string name="backup_restore_desc">Замінює ВСІ поточні сервери, підписки й налаштування вмістом файлу. VPN має бути вимкнено.</string>

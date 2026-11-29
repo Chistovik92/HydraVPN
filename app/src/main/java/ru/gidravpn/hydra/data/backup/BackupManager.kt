@@ -11,7 +11,9 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.room.withTransaction
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import ru.gidravpn.hydra.BuildConfig
 import ru.gidravpn.hydra.data.db.AppDatabase
 import ru.gidravpn.hydra.data.repository.allStores
@@ -28,20 +30,23 @@ object BackupManager {
 
     data class Summary(val servers: Int, val subscriptions: Int, val settings: Int)
 
-    suspend fun export(context: Context): String {
+    suspend fun export(context: Context, password: String): String {
         val db = AppDatabase.get(context)
         val prefs = context.allStores().mapValues { (_, store) ->
             store.data.first().asMap().entries.associate { (k, v) -> k.name to v }
         }
-        return BackupCodec.encode(
-            Backup(
-                appVersion = BuildConfig.VERSION_NAME,
-                createdAt = System.currentTimeMillis(),
-                prefs = prefs,
-                servers = db.serverDao().getAll().map { it.toModel() },
-                subscriptions = db.subscriptionDao().getAll().map { it.toModel() },
+        return withContext(Dispatchers.Default) {
+            BackupCodec.encode(
+                Backup(
+                    appVersion = BuildConfig.VERSION_NAME,
+                    createdAt = System.currentTimeMillis(),
+                    prefs = prefs,
+                    servers = db.serverDao().getAll().map { it.toModel() },
+                    subscriptions = db.subscriptionDao().getAll().map { it.toModel() },
+                ),
+                password,
             )
-        )
+        }
     }
 
     /**
@@ -51,8 +56,8 @@ object BackupManager {
      * указывал на тот же сервер. Хранилища, которых нет в копии (появились в
      * более новой версии), не трогаются.
      */
-    suspend fun import(context: Context, text: String): Summary {
-        val backup = BackupCodec.decode(text)
+    suspend fun import(context: Context, text: String, password: String? = null): Summary {
+        val backup = withContext(Dispatchers.Default) { BackupCodec.decode(text, password) }
         val db = AppDatabase.get(context)
         db.withTransaction {
             db.serverDao().deleteAll()

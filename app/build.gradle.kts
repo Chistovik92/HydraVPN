@@ -31,8 +31,8 @@ android {
         applicationId = "ru.gidravpn.hydra"
         minSdk = 26            // Android 8.0. VpnService доступен с API 14
         targetSdk = 35
-        versionCode = 90
-        versionName = "0.8.4"
+        versionCode = 91
+        versionName = "0.8.5-a"
         // Приватный DNS (DoH с токеном в пути) для вошедших через бота: секрет, в репозитории его нет.
         // Свойство Gradle `hydraPrivateDns` или переменная окружения HYDRA_PRIVATE_DNS; пусто — пункт скрыт.
         val privateDns = ((project.findProperty("hydraPrivateDns") as String?) ?: System.getenv("HYDRA_PRIVATE_DNS") ?: "")
@@ -127,6 +127,8 @@ android {
             if (file("libs/openflux").isDirectory) jniLibs.srcDir("libs/openflux")
             // ByeDPI (обход DPI, 0.7.12): исполняемый libciadpi.so по ABI — app/libs/byedpi/<abi>/ (scripts/build-byedpi.sh).
             if (file("libs/byedpi").isDirectory) jniLibs.srcDir("libs/byedpi")
+            // TrustTunnel: исполняемый libtrusttunnel.so по ABI — app/libs/trusttunnel/<abi>/.
+            if (file("libs/trusttunnel").isDirectory) jniLibs.srcDir("libs/trusttunnel")
         }
     }
 
@@ -141,10 +143,12 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
-    // Схемы Room (app/schemas) нужны MigrationTestHelper.
-    // Robolectric берёт ассеты из сборки приложения, а не из тестового source set, поэтому
-    // схемы лежат в ассетах debug-сборки (несколько КБ; в release не попадают).
+    // Схемы Room (app/schemas) нужны MigrationTestHelper. Robolectric берёт ассеты
+    // из сборки приложения, а не из test source set. Подключаем оба build type:
+    // иначе testStubReleaseUnitTest падает с FileNotFoundException на 1.json–4.json.
+    // Это несколько КБ публичных JSON-схем, без пользовательских данных.
     sourceSets.getByName("debug").assets.srcDir("$projectDir/schemas")
+    sourceSets.getByName("release").assets.srcDir("$projectDir/schemas")
 
     buildFeatures {
         compose = true
@@ -358,7 +362,7 @@ dependencies {
 
     // === Нативные ядра. Файлы .aar кладутся в app/libs вручную (см. docs/BUILD.md) ===
     // sing-box: github.com/SagerNet/sing-box (experimental/libbox), собран через gomobile.
-    // Проверено против libbox 1.14.5 (docs/BUILD.md: сборка с -checklinkname=0).
+    // Проверено против libbox 1.14.6 (docs/BUILD.md: сборка с -checklinkname=0).
     "nativeImplementation"(":libbox@aar")
     // Xray-core: github.com/XTLS/libXray — опционален (XrayCore честно откажет
     // при подключении, пока .aar не собран). НЕ подключаем как обычную

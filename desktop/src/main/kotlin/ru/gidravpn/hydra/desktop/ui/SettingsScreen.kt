@@ -45,6 +45,8 @@ import ru.gidravpn.hydra.desktop.ConnectionMode
 import ru.gidravpn.hydra.desktop.Os
 import ru.gidravpn.hydra.desktop.Platform
 import ru.gidravpn.hydra.desktop.UiState
+import ru.gidravpn.hydra.desktop.displayLanShare
+import ru.gidravpn.hydra.desktop.displayProxyEndpoint
 import ru.gidravpn.hydra.desktop.core.Autostart
 import java.awt.FileDialog
 import java.awt.Frame
@@ -58,7 +60,7 @@ internal fun SettingsScreen(c: AppController, ui: UiState) {
     val r = s.routing
     LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { Header("Настройки") {} }
-        if (ui.active) item { Text("Изменения применятся при следующем подключении.", color = Warn, fontSize = 13.sp) }
+        if (ui.active || ui.blocked) item { Text("Изменения применятся при следующем подключении.", color = Warn, fontSize = 13.sp) }
 
         item {
             // 0.7.9: темы и иконки как в Android-приложении.
@@ -74,7 +76,7 @@ internal fun SettingsScreen(c: AppController, ui: UiState) {
                 Text("Иконка окна, панели задач и трея", fontSize = 13.sp)
                 // 0.7.14: настоящие миниатюры вместо подписей — видно, что выбираешь.
                 ChipRow {
-                    AppIcon.entries.filter { it != AppIcon.FOLLOW_THEME }.forEach { i ->
+                    AppIcon.entries.filter { it != AppIcon.FOLLOW_THEME && it.match(s.theme) }.forEach { i ->
                         val on = s.appIcon == i
                         androidx.compose.foundation.layout.Column(
                             Modifier.clickable { c.updateSettings { it.copy(appIcon = i) } }.padding(4.dp),
@@ -100,7 +102,7 @@ internal fun SettingsScreen(c: AppController, ui: UiState) {
         item {
             Section("Режим подключения") {
                 ModeOption(s.mode == ConnectionMode.PROXY, "Системный прокси",
-                    "HTTP/SOCKS5 на 127.0.0.1:${s.proxyPort}. Права администратора не нужны. Работает для браузеров и программ, " +
+                    "HTTP/SOCKS5 на ${displayProxyEndpoint(ui)}. Права администратора не нужны. Работает для браузеров и программ, " +
                         "которые используют системный прокси.") { c.updateSettings { it.copy(mode = ConnectionMode.PROXY) } }
                 ModeOption(s.mode == ConnectionMode.TUN, "TUN — весь трафик",
                     when (Platform.os) {
@@ -232,7 +234,7 @@ internal fun SettingsScreen(c: AppController, ui: UiState) {
 
         item {
             Section("О программе") {
-                Text("Hydra ${Platform.version} · sing-box 1.14.5 · Xray-core 26.11.9 · ${System.getProperty("os.name")} ${System.getProperty("os.arch")}", fontSize = 13.sp)
+                Text("Hydra ${Platform.version} · sing-box 1.14.6 · Xray-core 26.11.9 · ${System.getProperty("os.name")} ${System.getProperty("os.arch")}", fontSize = 13.sp)
                 Text("Данные: ${Platform.dataDir.absolutePath}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("На ПК поддерживаются: VLESS (в т.ч. REALITY), VMess, Trojan, Shadowsocks (sing-box или Xray), Hysteria2, TUIC, WireGuard (sing-box), " +
                     "olcRTC и OpenFlux (бета). AmneziaWG, SSTP и L2TP пока только в Android.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -295,35 +297,37 @@ private fun EnginesSection(c: AppController, ui: UiState) {
 @Composable
 private fun LanSection(c: AppController, ui: UiState) {
     val lan = ui.data.settings.lanShare
+    val shownLan = displayLanShare(ui)
     Section("Раздача VPN в локальную сеть") {
         Text("Другие устройства вашей сети (телефон, ТВ, приставка) смогут ходить через этот VPN, указав прокси " +
             "с логином и паролем. Порт открывается на всех сетевых адаптерах — брандмауэр ОС может спросить разрешение.",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         ToggleRow("Включить", lan.enabled, "") { v -> c.setLanShare(v) }
-        if (!lan.enabled) return@Section
-        var port by remember(lan.port) { mutableStateOf(lan.port.toString()) }
-        var user by remember(lan.username) { mutableStateOf(lan.username) }
-        var pass by remember(lan.password) { mutableStateOf(lan.password) }
-        ChipRow {
-            OutlinedTextField(port, { v ->
-                port = v.filter(Char::isDigit).take(5)
-                port.toIntOrNull()?.takeIf { it in HotspotSettings.PORT_RANGE }?.let { p -> c.updateLanShare { it.copy(port = p) } }
-            }, Modifier.width(110.dp), singleLine = true, label = { Text("Порт") })
-            OutlinedTextField(user, { v -> user = v.take(64); if (user.isNotBlank()) c.updateLanShare { it.copy(username = user.trim()) } },
-                Modifier.width(160.dp), singleLine = true, label = { Text("Логин") })
-            OutlinedTextField(pass, { v -> pass = v.take(128); c.updateLanShare { it.copy(password = pass) } },
-                Modifier.widthIn(min = 220.dp), singleLine = true, label = { Text("Пароль (от ${HotspotSettings.MIN_PASSWORD} символов)") },
-                isError = pass.length < HotspotSettings.MIN_PASSWORD)
-            OutlinedButton(onClick = { c.regenerateLanPassword() }) { Text("Новый пароль") }
+        if (lan.enabled) {
+            var port by remember(lan.port) { mutableStateOf(lan.port.toString()) }
+            var user by remember(lan.username) { mutableStateOf(lan.username) }
+            var pass by remember(lan.password) { mutableStateOf(lan.password) }
+            ChipRow {
+                OutlinedTextField(port, { v ->
+                    port = v.filter(Char::isDigit).take(5)
+                    port.toIntOrNull()?.takeIf { it in HotspotSettings.PORT_RANGE }?.let { p -> c.updateLanShare { it.copy(port = p) } }
+                }, Modifier.width(110.dp), singleLine = true, label = { Text("Порт") })
+                OutlinedTextField(user, { v -> user = v.take(64); if (user.isNotBlank()) c.updateLanShare { it.copy(username = user.trim()) } },
+                    Modifier.width(160.dp), singleLine = true, label = { Text("Логин") })
+                OutlinedTextField(pass, { v -> pass = v.take(128); c.updateLanShare { it.copy(password = pass) } },
+                    Modifier.widthIn(min = 220.dp), singleLine = true, label = { Text("Пароль (от ${HotspotSettings.MIN_PASSWORD} символов)") },
+                    isError = pass.length < HotspotSettings.MIN_PASSWORD)
+                OutlinedButton(onClick = { c.regenerateLanPassword() }) { Text("Новый пароль") }
+            }
+            if (ui.data.settings.mode == ConnectionMode.PROXY && lan.port == ui.data.settings.proxyPort) {
+                Text("Порт совпадает с локальным прокси — выберите другой.", color = Danger, fontSize = 12.sp)
+            }
+            if (!lan.isUsable) Text("Раздача не поднимется, пока не заданы порт, логин и пароль.", color = Warn, fontSize = 12.sp)
         }
-        if (ui.data.settings.mode == ConnectionMode.PROXY && lan.port == ui.data.settings.proxyPort) {
-            Text("Порт совпадает с локальным прокси — выберите другой.", color = Danger, fontSize = 12.sp)
-        }
-        if (!lan.isUsable) Text("Раздача не поднимется, пока не заданы порт, логин и пароль.", color = Warn, fontSize = 12.sp)
         val ips = remember { localIps() }
-        if (ips.isNotEmpty()) {
-            Text("На устройстве укажите HTTP- или SOCKS5-прокси: " + ips.joinToString(" или ") { "$it:${lan.port}" } +
-                ", логин «${lan.username}».", fontSize = 12.sp)
+        if (shownLan?.isUsable == true && ips.isNotEmpty()) {
+            Text("На устройстве укажите HTTP- или SOCKS5-прокси: " + ips.joinToString(" или ") { "$it:${shownLan.port}" } +
+                ", логин «${shownLan.username}».", fontSize = 12.sp)
         }
     }
 }

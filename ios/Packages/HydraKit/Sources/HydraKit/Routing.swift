@@ -93,6 +93,20 @@ public struct RouteNode: @unchecked Sendable {
     public init(tag: String, outbound: [String: Any], via: String? = nil) { self.tag = tag; self.outbound = outbound; self.via = via }
 }
 
+public enum RoutePlanError: Error, LocalizedError {
+    case tgWsExplicitChainRequired
+    case tgWsChainNotApplied(tag: String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .tgWsExplicitChainRequired:
+            return "явная цепочка требует TG WS, но он не запустился"
+        case .tgWsChainNotApplied(let tag):
+            return "явная цепочка «tgws → \(tag)» не применена — подключение без неё запрещено"
+        }
+    }
+}
+
 public struct RoutePlan: @unchecked Sendable {
     public var rules: [RouteRule] = []
     public var nodes: [RouteNode] = []
@@ -109,13 +123,17 @@ public struct RoutePlan: @unchecked Sendable {
             nodes.contains { $0.via == RouteTarget.dpi } || groups.contains { $0.members.contains(RouteTarget.dpi) }
     }
 
-    /// Нужен ли локальный TG WS: правило или группа с выходом «tgws».
+    /// Нужен ли локальный TG WS: правило, группа, узел или явная цепочка с выходом «tgws».
     public var needsTgWs: Bool {
-        rules.contains { $0.target == RouteTarget.tgws } || groups.contains { $0.members.contains(RouteTarget.tgws) }
+        proxyVia == RouteTarget.tgws || rules.contains { $0.target == RouteTarget.tgws } ||
+            nodes.contains { $0.via == RouteTarget.tgws } || groups.contains { $0.members.contains(RouteTarget.tgws) }
     }
 
-    /// План без TG WS: если он не запустился, соединение всё равно поднимается.
-    public func withoutTgWs() -> RoutePlan {
+    /// План без TG WS: необязательные правила можно снять, но явную цепочку нельзя молча заменить прямым выходом.
+    public func withoutTgWs() throws -> RoutePlan {
+        guard proxyVia != RouteTarget.tgws && !nodes.contains(where: { $0.via == RouteTarget.tgws }) else {
+            throw RoutePlanError.tgWsExplicitChainRequired
+        }
         var p = self
         p.rules = rules.filter { $0.target != RouteTarget.tgws }
         p.groups = groups.map { g in var h = g; h.members = g.members.filter { $0 != RouteTarget.tgws }; return h }
@@ -149,7 +167,7 @@ public enum RoutePlanApplier {
     /// Дополняет `root` (результат `SingBoxConfigBuilder`) планом. `geoPath` — путь к базе страны/набора (nil — базы нет,
     /// правило пропускается). Возвращает предупреждения для журнала.
     @discardableResult
-    public static func apply(_ root: inout [String: Any], _ plan: RoutePlan, geoPath: (RouteKind, String) -> String? = { _, _ in nil }) -> [String] {
+    public static func apply(_ root: inout [String: Any], _ plan: RoutePlan, geoPath: (RouteKind, String) -> String? = { _, _ in nil }) throws -> [String] {
         if plan.isEmpty { return [] }
         var warn: [String] = []
         var outbounds = root["outbounds"] as? [[String: Any]] ?? []
@@ -186,8 +204,18 @@ public enum RoutePlanApplier {
             else if loops(tag, via) { warn.append("цепочка «\(via) → \(tag)» не применена: получилась бы петля") }
             else { outbounds[i]["detour"] = via }
         }
-        plan.nodes.forEach { chain($0.tag, $0.via) }
+        for n in plan.nodes {
+            chain(n.tag, n.via)
+            if n.via == RouteTarget.tgws {
+                let applied = index(n.tag).flatMap { outbounds[$0]["detour"] as? String } == RouteTarget.tgws
+                guard applied else { throw RoutePlanError.tgWsChainNotApplied(tag: n.tag) }
+            }
+        }
         chain(RouteTarget.proxy, plan.proxyVia)
+        if plan.proxyVia == RouteTarget.tgws {
+            let applied = index(RouteTarget.proxy).flatMap { outbounds[$0]["detour"] as? String } == RouteTarget.tgws
+            guard applied else { throw RoutePlanError.tgWsChainNotApplied(tag: RouteTarget.proxy) }
+        }
 
         // Группы выходов.
         for g in plan.groups {
@@ -267,6 +295,27 @@ public enum RoutePlanApplier {
                 else { plain[k] = (plain[k] as? [Any] ?? []) + [v] }
             }
             if !ok || (plain.isEmpty && negated.isEmpty) { continue }
+            // TG WS — локальный SOCKS5 CONNECT без UDP ASSOCIATE. Пересекаем все сетевые условия с TCP:
+            // `network=udp` нельзя заменить на `tcp` — иначе правило начнёт захватывать чужой трафик.
+            if target == RouteTarget.tgws {
+                var allowed: Set<String> = ["tcp", "udp"]
+                var positive: Set<String>?
+                for c in conds where c.kind == .network {
+                    let value = c.value.trimmingCharacters(in: .whitespaces).lowercased()
+                    if c.invert { allowed.remove(value) }
+                    else if let current = positive { positive = current.intersection([value]) }
+                    else { positive = [value] }
+                }
+                if let positive { allowed.formIntersection(positive) }
+                allowed.formIntersection(["tcp"])
+                plain.removeValue(forKey: "network")
+                negated.removeValue(forKey: "network")
+                if allowed.isEmpty {
+                    warn.append("правило TG WS пропущено: условия сети исключают единственный поддерживаемый TCP")
+                    continue
+                }
+                plain["network"] = allowed.sorted()
+            }
             let dnsMatch = plain
             var rule: [String: Any]
             if negated.isEmpty { rule = plain } else {

@@ -37,7 +37,7 @@ object ImportDetector {
     )
 
     fun classify(raw: String): Result {
-        val text = raw.trim().removePrefix("﻿").trim()
+        val text = raw.trim().removePrefix("\uFEFF").trim()
         if (text.isEmpty()) return Result.Empty
 
         // 0. Шифрованная hydra://crypt1/… — расшифровать; повреждённая — отдельная причина,

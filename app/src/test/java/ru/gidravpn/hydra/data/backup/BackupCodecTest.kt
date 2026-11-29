@@ -1,6 +1,7 @@
 package ru.gidravpn.hydra.data.backup
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -21,7 +22,7 @@ class BackupCodecTest {
         servers = listOf(
             ServerProfile(
                 id = 7, name = "Мой VLESS", protocolId = "vless", address = "203.0.113.10", port = 443,
-                uuidOrPassword = "uuid", security = "reality", extra = """{"reality_pbk":"k"}""", subscriptionId = 2,
+                uuidOrPassword = "test-only-server-credential-7f3a9c", security = "reality", extra = """{"reality_pbk":"k"}""", subscriptionId = 2,
             ),
             ServerProfile(id = 9, name = "SS", protocolId = "ss", address = "198.51.100.1", port = 8388),
         ),
@@ -29,13 +30,30 @@ class BackupCodecTest {
     )
 
     @Test fun roundTripKeepsEverythingIncludingTypes() {
-        val back = BackupCodec.decode(BackupCodec.encode(sample))
+        val back = BackupCodec.decode(BackupCodec.encode(sample, TEST_PASSWORD), TEST_PASSWORD)
         assertEquals(sample, back)
         // Типы важны: DataStore различает Long и Int, Float и Double.
         assertTrue(back.prefs["vpn_settings"]!!["last_server_id"] is Long)
         assertTrue(back.prefs["theme_settings"]!!["x_int"] is Int)
         assertTrue(back.prefs["theme_settings"]!!["x_float"] is Float)
         assertNull(back.servers[1].subscriptionId)
+    }
+
+    @Test fun exportDoesNotExposeSecretsAndRequiresTheRightPassword() {
+        val encoded = BackupCodec.encode(sample, TEST_PASSWORD)
+
+        assertFalse("Backup exposes a server credential", encoded.contains(sample.servers[0].uuidOrPassword))
+        assertFalse("Backup exposes a subscription token", encoded.contains(sample.subscriptions[0].url))
+        assertTrue("Encrypted backup format marker is missing", encoded.contains("AES/GCM/NoPadding"))
+        assertEquals(sample, BackupCodec.decode(encoded, TEST_PASSWORD))
+        assertMessage("Неверный пароль") { BackupCodec.decode(encoded, "wrong-test-password") }
+    }
+
+    @Test fun legacyPlaintextBackupStillImportsWithoutPassword() {
+        val legacy = """{"format":"hydra-backup","version":1,"appVersion":"0.8.4","createdAt":1,"servers":[
+            {"id":1,"name":"n","protocolId":"vless","address":"a","port":1,"uuidOrPassword":"legacy-secret"}]}"""
+
+        assertEquals("legacy-secret", BackupCodec.decode(legacy).servers.single().uuidOrPassword)
     }
 
     @Test fun missingOptionalServerFieldsGetDefaults() {
@@ -52,6 +70,10 @@ class BackupCodecTest {
         assertMessage("повреждена") {
             BackupCodec.decode("""{"format":"hydra-backup","version":1,"servers":[{"name":"x"}]}""")
         }
+    }
+
+    private companion object {
+        const val TEST_PASSWORD = "test-only-backup-password"
     }
 
     private fun assertMessage(part: String, block: () -> Unit) {

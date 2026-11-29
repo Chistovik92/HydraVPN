@@ -1,6 +1,7 @@
 package ru.gidravpn.hydra.data.tgws
 
 import java.io.BufferedInputStream
+import java.io.Closeable
 import java.io.EOFException
 import java.io.IOException
 import java.io.InputStream
@@ -34,7 +35,12 @@ import javax.net.ssl.SSLSocketFactory
 class TgWsProxy(
     private val dcIps: Map<Int, String> = DEFAULT_DC_IPS,
     private val log: (String) -> Unit = {},
-) {
+    private val resolveIpv4: (String) -> List<String> = { domain ->
+        InetAddress.getAllByName(domain).filterIsInstance<java.net.Inet4Address>().mapNotNull { it.hostAddress }
+    },
+    /** Seam для проверки fail-closed закрытия; production использует настоящий Closeable.close(). */
+    private val closeResource: (Closeable) -> Unit = { it.close() },
+) : AutoCloseable {
     private var server: ServerSocket? = null
     private var mtServer: ServerSocket? = null
     private val stopped = AtomicBoolean(true)
@@ -47,14 +53,19 @@ class TgWsProxy(
     /** Потолок одновременных соединений: локальная программа не должна исчерпать потоки процесса Hydra. */
     private val slots = java.util.concurrent.Semaphore(MAX_CONNECTIONS)
 
-    val running get() = !stopped.get()
+    /** true также при незакрытых после сбоя ресурсах: stopped не должен маскировать неполный teardown. */
+    @get:Synchronized
+    val running get() = !stopped.get() || server != null || mtServer != null || active.isNotEmpty()
     @Volatile var wsConnections = 0L; private set
     @Volatile var tcpFallbacks = 0L; private set
 
     /** Поднимает слушатель на 127.0.0.1; [port] 0 — любой свободный. Возвращает занятый порт. */
     @Synchronized
     fun start(port: Int = 0): Int {
-        if (running) return server!!.localPort
+        if (!stopped.get() && server != null) return server!!.localPort
+        check(!stopped.get() || (server == null && mtServer == null && active.isEmpty())) {
+            "Прежние TG WS-ресурсы ещё не закрыты — повторите остановку"
+        }
         val s = ServerSocket()
         s.reuseAddress = true
         s.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), port))
@@ -63,9 +74,7 @@ class TgWsProxy(
         pool.execute {
             while (!stopped.get()) {
                 val c = try { s.accept() } catch (_: IOException) { break }
-                if (!slots.tryAcquire()) { runCatching { c.close() }; continue }
-                active += c
-                pool.execute { try { handle(c) } finally { active -= c; slots.release() } }
+                dispatch(c, ::handle)
             }
         }
         log("TG WS: слушаю 127.0.0.1:${s.localPort}")
@@ -75,33 +84,64 @@ class TgWsProxy(
     /** Дополнительно к SOCKS5: MTProto-прокси на [mtPort] (0.7.20). Ошибка порта - только запись в журнал, SOCKS5 остаётся. */
     @Synchronized
     fun startMtProto(mtPort: Int): Int {
+        check(!stopped.get() || (server == null && mtServer == null && active.isEmpty())) {
+            "Прежние TG WS-ресурсы ещё не закрыты — повторите остановку"
+        }
         mtServer?.let { return it.localPort }
         val s = ServerSocket()
         s.reuseAddress = true
         s.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), mtPort))
         mtServer = s
+        stopped.set(false)
         pool.execute {
             while (!stopped.get()) {
                 val c = try { s.accept() } catch (_: IOException) { break }
-                if (!slots.tryAcquire()) { runCatching { c.close() }; continue }
-                active += c
-                pool.execute { try { handleMt(c) } finally { active -= c; slots.release() } }
+                dispatch(c, ::handleMt)
             }
         }
         log("TG WS: MTProto-прокси 127.0.0.1:${s.localPort}")
         return s.localPort
     }
 
+    /** Регистрация и запуск обработчика атомарны относительно [stop]: принятый во время отключения сокет не переживает его. */
+    private fun dispatch(c: Socket, handler: (Socket) -> Unit) {
+        if (!slots.tryAcquire()) { runCatching { c.close() }; return }
+        val accepted = synchronized(this) {
+            if (stopped.get()) false else {
+                active += c
+                pool.execute {
+                    try { handler(c) } finally {
+                        // После неудачного close во время stop незакрытый сокет остаётся owned для повтора.
+                        if (!stopped.get() || c.isClosed) active -= c
+                        slots.release()
+                    }
+                }
+                true
+            }
+        }
+        if (!accepted) { slots.release(); runCatching { c.close() } }
+    }
+
+    override fun close() = stop()
+
     @Synchronized
     fun stop() {
         stopped.set(true)
-        runCatching { server?.close() }
-        server = null
-        runCatching { mtServer?.close() }
-        mtServer = null
-        // ArrayList(коллекция) берёт снимок через toArray(): toList() на конкурентном множестве мог упасть, если соединение закрылось посреди обхода
-        ArrayList(active).forEach { runCatching { it.close() } }
-        active.clear()
+        val failures = mutableListOf<String>()
+        fun close(label: String, resource: Closeable, onClosed: () -> Unit) {
+            try {
+                closeResource(resource)
+                onClosed()
+            } catch (e: Exception) {
+                // Ссылка остаётся: CoreRunner обязан увидеть owned listener и предложить повторное отключение.
+                failures += "$label: ${e.message?.takeIf { it.isNotBlank() } ?: e}"
+            }
+        }
+        server?.let { s -> close("SOCKS5", s) { if (server === s) server = null } }
+        mtServer?.let { s -> close("MTProto", s) { if (mtServer === s) mtServer = null } }
+        // ArrayList(коллекция) берёт снимок через toArray(): toList() на конкурентном множестве мог упасть посреди обхода.
+        ArrayList(active).forEach { socket -> close("активный сокет", socket) { active -= socket } }
+        if (failures.isNotEmpty()) throw IllegalStateException("TG WS: ${failures.joinToString("; ")}")
     }
 
     // ---- SOCKS5 -----------------------------------------------------------------------------------------------
@@ -169,13 +209,12 @@ class TgWsProxy(
             var dc: Int?
             var media: Boolean
             val parsed = dcFromInit(init)
-            var patched = false
             if (parsed != null) { dc = parsed.first; media = parsed.second }
             else {
                 // Мобильные клиенты без секрета оставляют случайные байты ЦОД - берём по адресу и правим init.
                 val byIp = if (v6 != null) v6Dc(v6) else IP_TO_DC[dst]
                 dc = byIp?.first; media = byIp?.second ?: false
-                if (dc != null && dc in dcIps) { init = patchInitDc(init, if (media) -dc else dc); patched = true }
+                if (dc != null && dc in dcIps) init = patchInitDc(init, if (media) -dc else dc)
             }
             if (dc == null || dc !in dcIps) { tcpFallback(client, inp, out, dst, port, init, "неизвестный ЦОД"); return }
 
@@ -184,7 +223,7 @@ class TgWsProxy(
             if (ws == null) { tcpFallback(client, inp, out, dst, port, init, "WebSocket недоступен"); return }
 
             wsConnections++
-            val splitter = if (patched) runCatching { MsgSplitter(init) }.getOrNull() else null
+            val splitter = MsgSplitter(init)
             ws.send(init)
             bridge(client, inp, out, ws, splitter)
         } catch (_: Exception) {
@@ -300,7 +339,13 @@ class TgWsProxy(
             }
         }
         val ws = runCatching { result.get(timeout + 3_000L, java.util.concurrent.TimeUnit.MILLISECONDS) }.getOrNull()
-        if (ws == null) { if (redirects.get() == cands.size) wsBlacklist += key else failUntil[key] = now + 30_000 }
+        if (ws == null) {
+            // Таймаут get() не завершает future. Завершаем его null сами; если candidate успел победить в этот
+            // промежуток, получателя у его сокета уже нет — закрываем здесь. Более поздние candidates закроют себя сами.
+            result.complete(null)
+            result.getNow(null)?.close()
+            if (redirects.get() == cands.size) wsBlacklist += key else failUntil[key] = now + 30_000
+        }
         return ws
     }
 
@@ -329,10 +374,11 @@ class TgWsProxy(
      * живы) и запасной адрес из таблицы. Не больше трёх, без повторов.
      */
     private val resolved = ConcurrentHashMap<String, List<String>>()
+
     private fun candidateIps(domain: String, fallback: String): List<String> {
-        val fromDns = resolved.getOrPut(domain) {
-            runCatching { InetAddress.getAllByName(domain).filterIsInstance<java.net.Inet4Address>().mapNotNull { it.hostAddress } }.getOrDefault(emptyList())
-        }
+        // Временная DNS-ошибка не должна закрепляться пустым кэшем до пересоздания всего прокси.
+        val fromDns = resolved[domain] ?: runCatching { resolveIpv4(domain) }.getOrDefault(emptyList())
+            .also { if (it.isNotEmpty()) resolved[domain] = it }
         return (fromDns + fallback).distinct().take(3)
     }
 
@@ -418,28 +464,26 @@ class TgWsProxy(
             init(Cipher.ENCRYPT_MODE, SecretKeySpec(init.copyOfRange(8, 40), "AES"), IvParameterSpec(init.copyOfRange(40, 56)))
             update(ByteArray(64))
         }
+        private val tag = run {
+            val cipher = Cipher.getInstance("AES/CTR/NoPadding").apply {
+                init(Cipher.ENCRYPT_MODE, SecretKeySpec(init.copyOfRange(8, 40), "AES"), IvParameterSpec(init.copyOfRange(40, 56)))
+            }
+            val ks = cipher.update(ByteArray(64))
+            (0 until 4).fold(0) { acc, i -> (acc shl 8) or ((init[56 + i].toInt() xor ks[56 + i].toInt()) and 255) }
+        }
+        private val framer = PlainFramer(tag)
+        private var pending = ByteArray(0)
 
         fun split(chunk: ByteArray): List<ByteArray> {
-            val plain = dec.update(chunk)
-            val ends = ArrayList<Int>()
+            pending += chunk
+            val messages = framer.feed(dec.update(chunk))
+            val parts = ArrayList<ByteArray>(messages.size)
             var pos = 0
-            while (pos < plain.size) {
-                val first = plain[pos].toInt() and 255
-                val len: Int
-                if (first == 0x7f) {
-                    if (pos + 4 > plain.size) break
-                    len = ((plain[pos + 1].toInt() and 255) or ((plain[pos + 2].toInt() and 255) shl 8) or ((plain[pos + 3].toInt() and 255) shl 16)) * 4
-                    pos += 4
-                } else { len = first * 4; pos += 1 }
-                if (len == 0 || pos + len > plain.size) break
-                pos += len
-                ends += pos
+            for (message in messages) {
+                parts += pending.copyOfRange(pos, pos + message.size)
+                pos += message.size
             }
-            if (ends.size <= 1) return listOf(chunk)
-            val parts = ArrayList<ByteArray>()
-            var prev = 0
-            for (e in ends) { parts += chunk.copyOfRange(prev, e); prev = e }
-            if (prev < chunk.size) parts += chunk.copyOfRange(prev, chunk.size)
+            pending = pending.copyOfRange(pos, pending.size)
             return parts
         }
     }
@@ -503,7 +547,7 @@ class TgWsProxy(
                     val f = buf[pos].toInt() and 0x7F          // старший бит - запрос быстрого подтверждения
                     if (f == 0x7F) {
                         if (avail < 4) break
-                        total = 4 + ((buf[pos + 1].toInt() and 255) or ((buf[pos + 2].toInt() and 255) shl 8) or ((buf[pos + 3].toInt() and 255) shl 16)) * 4
+                        total = 4 + ((buf[pos + 1].toInt() and 255) or ((buf[pos + 2].toInt() and 255) shl 8) or ((buf[pos + 3].toInt() and 127) shl 16)) * 4
                     } else total = 1 + f * 4
                 } else {
                     if (avail < 4) break

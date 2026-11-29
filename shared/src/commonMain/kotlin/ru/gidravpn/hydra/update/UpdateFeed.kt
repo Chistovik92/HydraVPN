@@ -149,10 +149,11 @@ object UpdateFeed {
      */
     fun pickAndroid(info: ReleaseInfo, stub: Boolean, abis: List<String> = emptyList()): ReleaseAsset? {
         val kind = if (stub) "stub" else "full"
+        val version = Regex.escape(info.version)
         for (abi in abis) {
-            info.assets.firstOrNull { it.name.matches(Regex("Hydra-$kind-[0-9][0-9.]*-${Regex.escape(abi)}[.]apk")) }?.let { return it }
+            info.assets.firstOrNull { it.name.matches(Regex("Hydra-$kind-$version-${Regex.escape(abi)}[.]apk")) }?.let { return it }
         }
-        return info.assets.firstOrNull { it.name.matches(Regex("Hydra-$kind-[0-9][0-9.]*[.]apk")) }
+        return info.assets.firstOrNull { it.name.matches(Regex("Hydra-$kind-$version[.]apk")) }
     }
 
     /**

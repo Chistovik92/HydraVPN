@@ -81,7 +81,7 @@ data class DesktopSettings(
     val autoConnect: Boolean = false,
     val launchAtLogin: Boolean = false,
     // Раздача VPN в локальную сеть (хотспот-прокси Android).
-    val lanShare: HotspotSettings = HotspotSettings(),
+    val lanShare: HotspotSettings = HotspotSettings(port = 2081),
     val checkUpdates: Boolean = true,
     /** Канал обновлений (0.8.0): stable / rc / dev — «Участвовать в бета-тестировании». */
     val updateChannel: String = "stable",

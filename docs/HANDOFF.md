@@ -11,7 +11,7 @@
 - Стек: Kotlin + Jetpack Compose, minSdk 26, compileSdk 35
 - Лицензия: **GPL-3.0** (`LICENSE`), сторонние компоненты — `THIRD_PARTY_NOTICES.md`
 - Сайт: https://gidravpn.ru · Telegram: https://t.me/+WWJFBZVhxBs4ZmNi
-- Текущая версия: **0.8.1** (выпуск 15.10.2026, versionCode 72; `master`). Ветка `claude/0-8-2-alpha`: пре-релиз **0.8.2-rc2** (24.10.2026, versionCode 79; перед ним 0.8.2-rc1, versionCode 78), план — `docs/versions/0.8.2.md`.
+- Последний опубликованный выпуск: **0.8.4** (28.11.2026, versionCode 90, тег `v0.8.4`). В работе — **0.8.5-a** (versionCode 91, ветка `claude/0-8-5-alpha`): Zola UI, надёжность TG WS/LAN и release-аудит; статус и честные ограничения — [`docs/versions/0.8.5.md`](versions/0.8.5.md).
 - Флейворы сборки: `stub` (симуляция, без нативных `.aar`, собирается и в CI) и
   `native` (реальные ядра, требует `.aar`/`.so`).
 
@@ -60,7 +60,7 @@
 | **olcRTC** (beta) | подпроцесс `libolcrtc.so` + SOCKS5 → sing-box | TCP-over-WebRTC; Android, ПК, iOS (0.7.10); апстрим заархивирован |
 | **OpenFlux** (beta) | подпроцесс `libopenflux.so` + SOCKS5 → sing-box | клиент v0.7.3 (0.8.2-b), `openflux://v1/`; Android, ПК, iOS |
 | **Обход DPI** (0.7.13) | ByeDPI (`ciadpi` v0.17.3), локальный SOCKS5 :10880 | профиль «Обход DPI», трафик «напрямую», выход `dpi`; мастер подбора; настройки подбора — 0.7.15; все платформы (iOS — внутри расширения) |
-| **Telegram по WebSocket** (0.7.14) | собственный Kotlin-порт tg-ws-proxy, SOCKS5 :10881 | Android и ПК; iOS — в очереди; подробно — `docs/ROUTING.md` |
+| **Telegram по WebSocket** (0.7.14; аудит 0.8.5-a) | собственный tg-ws-proxy, MTProto :10870 и SOCKS5 :10881, независимые loopback-listeners | Android, ПК и iOS; preset без listener не считается запущенным прокси; подробно — `docs/ROUTING.md` |
 | **Geo-базы** (0.7.13) | `.srs` sing-box, загрузка в приложении | источники, зеркала, откат; все платформы |
 
 Ознакомительные/экспериментальные (WDTT, olcRTC) помечены в UI плашкой **BETA-доступ**

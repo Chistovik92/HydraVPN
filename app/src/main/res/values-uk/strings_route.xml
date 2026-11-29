@@ -52,6 +52,7 @@
     <string name="tgws_sub">Когда Telegram не грузится даже с обходом DPI</string>
     <string name="tgws_note">Трафик Telegram идёт к его серверам по WebSocket поверх TLS (kws*.web.telegram.org) вместо обычного TCP, который провайдеры душат. Свой сервер не нужен. Android и ПК.</string>
     <string name="tgws_preset">Telegram → WebSocket</string>
+    <string name="tgws_runtime_unavailable">Налаштовано. Локальні порти зʼявляться лише після успішного запуску разом із VPN.</string>
     <string name="tgws_wizard_hint">Telegram не открылся ни с одной стратегией DPI. Попробуйте путь через WebSocket:</string>
     <string name="servers_unreachable">недоступно</string>
 </resources>

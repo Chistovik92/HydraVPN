@@ -5,7 +5,7 @@
 - Android Studio (Giraffe или новее) / Android Gradle Plugin 8.5+
 - JDK 17
 - Android SDK: `compileSdk 35`, `minSdk 26`
-- Для нативных ядер: Go 1.22+, `gomobile`, Android NDK
+- Для нативных ядер: Go (sing-box 1.14.6 — Go 1.26.0), `gomobile`, Android NDK; точные требования — в `scripts/build-*.sh`
 
 ## 1. Сборка без ядер (flavor `stub`)
 
@@ -22,21 +22,21 @@ gradle wrapper --gradle-version 8.9   # один раз, если нет gradlew
 
 ### 2.1 sing-box → `libbox.aar`
 
-**С 0.8.2-b — `scripts/build-libbox.sh`:** клон закреплённой версии, Go 1.25.5, рядом — метка `app/libs/libbox.aar.patch`
-(SHA-256 наложенного патча либо `UPSTREAM-FIXED`, когда патч не нужен); `release.sh` без метки не выпустит APK.
+**С 0.8.2-b — `scripts/build-libbox.sh`:** клон закреплённой версии, для 1.14.6 — `GOTOOLCHAIN=go1.26.0`, рядом — метки `app/libs/libbox.aar.version` и `app/libs/libbox.aar.patch`
+(номер версии и SHA-256 наложенного патча либо `UPSTREAM-FIXED`, когда патч не нужен); `release.sh` без совпадающих меток и встроенной версии не выпустит APK.
 REALITY-патч (SagerNet/sing-box#4520) накладывается, только если применим: **с 1.14.5 фикс вошёл в апстрим** и патч не нужен.
 Ручной рецепт ниже — то же самое по шагам.
 
 ```bash
 git clone https://github.com/SagerNet/sing-box
 cd sing-box
-git checkout v1.14.5          # версия, против которой собран/проверен Hydra
+git checkout v1.14.6          # версия, против которой собран/проверен Hydra
 # до 1.14.4 включительно: правка REALITY для Xray-core >= 26.9.8 (SagerNet/sing-box#4520);
 # с 1.14.5 фикс в апстриме — патч не нужен
 # git apply /path/to/Hydra/scripts/sing-box-reality-mlkem.patch
 # инструмент gomobile от SagerNet
-go install github.com/sagernet/gomobile/cmd/gomobile@latest
-go install github.com/sagernet/gomobile/cmd/gobind@latest
+go install github.com/sagernet/gomobile/cmd/gomobile@v0.1.8
+go install github.com/sagernet/gomobile/cmd/gobind@v0.1.8
 export PATH="$PATH:$(go env GOPATH)/bin"
 gomobile init
 
@@ -44,16 +44,15 @@ gomobile init
 TAGS="with_gvisor,with_quic,with_utls,with_clash_api,with_wireguard,with_conntrack"
 gomobile bind -v -androidapi 21 -javapkg=io.nekohasekai -libname=box \
   -tags "$TAGS" -trimpath -buildvcs=false \
-  -ldflags="-X github.com/sagernet/sing-box/constant.Version=1.14.5 -s -w -buildid= -checklinkname=0" \
+  -ldflags="-X github.com/sagernet/sing-box/constant.Version=1.14.6 -s -w -buildid= -checklinkname=0" \
   -o libbox.aar ./experimental/libbox
 
 cp libbox.aar /path/to/Hydra/app/libs/
 ```
 
-> **Проверено на практике (Windows, NDK r29):**
-> - Go **1.25.x** — версия CI sing-box; на Go 1.24/1.26 линковка падает с
->   `invalid reference to os.checkPidfdOnce` (workaround sing-box#3233 /
->   golang/go#70508 в `experimental/libbox/pidfd_android.go`);
+> **Сборка 1.14.6 (Windows, NDK r29):**
+> - требуется Go **1.26.0**; скрипт закрепляет его через `GOTOOLCHAIN=go1.26.0`, не полагаясь на случайную версию в PATH;
+> - прежняя ошибка `invalid reference to os.checkPidfdOnce` должна проверяться фактической сборкой всех ABI, а не скрываться сменой pin;
 > - `-checklinkname=0` обязателен (см. ldflags выше);
 > - `-libname=box` и `-androidapi 21` — как в официальном `cmd/internal/build_libbox`.
 >
@@ -250,6 +249,28 @@ scripts/build-byedpi.sh       # → app/libs/byedpi/<abi>/libciadpi.so (NDK, 4 A
   (как `router` и `update`), на ПК входит через `:shared`.
 - **Перед каждым релизом:** `scripts/check-updates.sh`; пересобирать `build-openflux.sh` и `build-olcrtc.sh` (устаревший клиент уже уходил в релиз 0.7.8–0.7.9).
 
+### 2.5в TrustTunnel → `libtrusttunnel.so`
+
+Апстрим `TrustTunnel/TrustTunnelClient` (Apache-2.0), закреплённый тег задаёт `TRUSTTUNNEL_REF` (по умолчанию
+`v1.3.0`). Нужны Python 3.13+, CMake 3.24+, Conan 2.12.x, Go, Ninja, Rust 1.95 с четырьмя
+Android targets + cargo-ndk и Android NDK **29.0.14206865**; полный список — в начале
+`scripts/build-trusttunnel.sh`. Скрипт создаёт venv внутри временного чекаута, закрепляет Conan 2.12.x
+(версия upstream CI) и не требует глобальной установки Conan. Для Git-зависимостей Rust он по умолчанию включает
+`CARGO_NET_GIT_FETCH_WITH_CLI=true`: на Windows это позволяет Cargo использовать системные proxy Git. Для host-side
+Rust build scripts на Windows нужен рабочий MSVC linker + Windows SDK либо toolchain `1.95-x86_64-pc-windows-gnu`
+с теми же четырьмя Android targets (выбирается через `RUSTUP_TOOLCHAIN`).
+
+```bash
+scripts/build-trusttunnel.sh  # → app/libs/trusttunnel/<abi>/libtrusttunnel.so, 4 ABI
+```
+
+Это исполняемый клиент `trusttunnel_client`, запускаемый подпроцессом из `nativeLibraryDir` (имя `lib*.so` нужно,
+чтобы Android распаковал файл). Скрипт собирает exact target `trusttunnel_client`, а не JNI `trusttunnel_android`,
+удаляет ненужные для runtime символы через NDK `llvm-strip --strip-unneeded` и проверяет ELF class/machine, PIE и
+`PT_INTERP`: shared library с именем `libtrusttunnel.so` не принимается.
+Для релиза обязательны arm64-v8a, armeabi-v7a, x86_64 и x86: отсутствие любого ABI
+останавливает `release.sh`, а CI повторно проверяет файлы уже внутри каждого full-APK.
+
 ### 2.6 Сборка приложения с ядрами (flavor `native`)
 
 ```bash
@@ -271,14 +292,15 @@ scripts/release.sh             # собрать, проверить и опуб�
 
 Что делает скрипт:
 
-1. читает версию из `app/build.gradle.kts`;
-2. убеждается, что `app/libs/libbox.aar` на месте;
-3. собирает **обе** сборки — `stub` и `native`;
-4. **проверяет, что внутри full-APK реально лежит `lib/*/libbox.so`** — без
-   этого публикация отменяется;
-5. проверяет, что артефакты не перепутаны (в stub нет ядра) и что размер
-   full-APK правдоподобен;
-6. ставит тег `vX.Y.Z` и публикует релиз с обоими APK.
+1. читает версию из `app/build.gradle.kts` и ожидаемую версию sing-box из `desktop/build.gradle.kts`;
+2. проверяет `libbox.aar.version`, метку REALITY-патча и встроенную версию внутри `libbox.aar`, а также Xray,
+   AmneziaWG и обязательные executable `libtrusttunnel.so` всех ABI (ELF class/machine, PIE/`PT_INTERP`, без `SONAME`);
+3. собирает **stub** и **native** (четыре full-APK по ABI);
+4. проверяет в каждом full-APK sing-box, Xray, ByeDPI, OpenFlux, olcRTC, AmneziaWG и TrustTunnel именно для его ABI,
+   включая повторный ELF gate извлечённого TrustTunnel;
+5. проверяет, что артефакты не перепутаны (в stub нет ядра), размер full-APK правдоподобен, а подпись не Android Debug;
+6. ставит тег `vX.Y.Z` и создаёт черновик с Android APK; `release.yml` достраивает остальные платформы, повторно
+   проверяет все ассеты/native payload и только после этого публикует релиз.
 
 > **Почему так.** Релиз 0.6.0 сначала уехал с одной stub-сборкой, в которой
 > соединение симулируется, — то есть с неработающим приложением. Разбор — в

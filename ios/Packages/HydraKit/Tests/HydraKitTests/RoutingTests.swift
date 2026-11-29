@@ -13,6 +13,16 @@ final class RoutingTests: XCTestCase {
     private func base() throws -> [String: Any] { try SingBoxConfigBuilder.build(vless, SingBoxConfigBuilder.Options()) }
     private func outs(_ r: [String: Any]) -> [[String: Any]] { r["outbounds"] as? [[String: Any]] ?? [] }
     private func rules(_ r: [String: Any]) -> [[String: Any]] { (r["route"] as? [String: Any])?["rules"] as? [[String: Any]] ?? [] }
+    private func tgWsRules(_ r: [String: Any]) -> [[String: Any]] { rules(r).filter { ($0["outbound"] as? String) == RouteTarget.tgws } }
+    private func matchesNetwork(_ rule: [String: Any], _ network: String) -> Bool {
+        if rule["type"] as? String == "logical" {
+            let parts = rule["rules"] as? [[String: Any]] ?? []
+            let results = parts.map { matchesNetwork($0, network) }
+            return rule["mode"] as? String == "or" ? results.contains(true) : results.allSatisfy { $0 }
+        }
+        let matched = (rule["network"] as? [String]).map { $0.contains(network) } ?? true
+        return rule["invert"] as? Bool == true ? !matched : matched
+    }
     private func node(_ p: ServerProfile, _ id: Int64, via: String? = nil) -> RouteNode {
         var o = SingBoxConfigBuilder.nodeOutbound(p, RouteTarget.node(id))!
         o["tag"] = RouteTarget.node(id)
@@ -22,7 +32,7 @@ final class RoutingTests: XCTestCase {
     func testEmptyPlanChangesNothing() throws {
         var cfg = try base()
         let before = NSDictionary(dictionary: cfg)
-        XCTAssertTrue(RoutePlanApplier.apply(&cfg, RoutePlan()).isEmpty)
+        XCTAssertTrue(try RoutePlanApplier.apply(&cfg, RoutePlan()).isEmpty)
         XCTAssertEqual(before, NSDictionary(dictionary: cfg))
     }
 
@@ -35,7 +45,7 @@ final class RoutingTests: XCTestCase {
             RouteRule(kind: .cidr, value: "198.51.100.0/24", target: RouteTarget.proxy),
         ]
         plan.nodes = [node(trojan, 2)]
-        XCTAssertTrue(RoutePlanApplier.apply(&cfg, plan).isEmpty)
+        XCTAssertTrue(try RoutePlanApplier.apply(&cfg, plan).isEmpty)
         let r = rules(cfg)
         XCTAssertEqual(r[0]["action"] as? String, "sniff")
         XCTAssertEqual(r[1]["action"] as? String, "hijack-dns")
@@ -55,7 +65,7 @@ final class RoutingTests: XCTestCase {
             RouteRule(kind: .port, value: "443", target: RouteTarget.direct, group: "g"),
             RouteRule(kind: .network, value: "udp", target: RouteTarget.block, invert: true),
         ]
-        XCTAssertTrue(RoutePlanApplier.apply(&cfg, plan).isEmpty)
+        XCTAssertTrue(try RoutePlanApplier.apply(&cfg, plan).isEmpty)
         let r = rules(cfg)
         XCTAssertEqual(r[2]["domain_suffix"] as? [String], ["a.com"])
         XCTAssertEqual(r[2]["port"] as? [Int], [443])
@@ -74,7 +84,7 @@ final class RoutingTests: XCTestCase {
         let g1 = RouteGroup(name: "Fast", type: RouteGroup.urltest, members: [RouteTarget.proxy, RouteTarget.node(1), "node-99"])
         plan.groups = [g1]
         plan.rules = [RouteRule(kind: .suffix, value: "x.com", target: g1.tag)]
-        let warn = RoutePlanApplier.apply(&cfg, plan)
+        let warn = try RoutePlanApplier.apply(&cfg, plan)
         let o = Dictionary(uniqueKeysWithValues: outs(cfg).compactMap { x in (x["tag"] as? String).map { ($0, x) } })
         XCTAssertEqual(o["proxy"]?["detour"] as? String, "node-1")
         XCTAssertEqual(o["node-1"]?["detour"] as? String, "node-2")
@@ -92,12 +102,73 @@ final class RoutingTests: XCTestCase {
         plan.proxyVia = RouteTarget.dpi
         plan.rules = [RouteRule(kind: .suffix, value: "ya.ru", target: RouteTarget.direct)]
         XCTAssertTrue(plan.needsDpi)
-        XCTAssertTrue(RoutePlanApplier.apply(&cfg, plan).isEmpty)
+        XCTAssertTrue(try RoutePlanApplier.apply(&cfg, plan).isEmpty)
         let o = Dictionary(uniqueKeysWithValues: outs(cfg).compactMap { x in (x["tag"] as? String).map { ($0, x) } })
         XCTAssertEqual(o["proxy"]?["detour"] as? String, "dpi")
         XCTAssertEqual(o["dpi"]?["server_port"] as? Int, 10999)
         XCTAssertEqual(rules(cfg)[2]["outbound"] as? String, "dpi")
         XCTAssertFalse(plan.withoutDpi().needsDpi)
+    }
+
+    func testTgWsUdpOnlyRuleIsSkippedInsteadOfCapturingTcp() throws {
+        var cfg = try base()
+        var plan = RoutePlan()
+        plan.rules = [RouteRule(kind: .network, value: "udp", target: RouteTarget.tgws)]
+        let warn = try RoutePlanApplier.apply(&cfg, plan)
+        XCTAssertTrue(tgWsRules(cfg).isEmpty)
+        XCTAssertTrue(warn.contains { $0.contains("TCP") })
+    }
+
+    func testTgWsCidrAndUdpGroupIsSkipped() throws {
+        var cfg = try base()
+        var plan = RoutePlan()
+        plan.rules = [
+            RouteRule(kind: .cidr, value: "91.108.4.0/22", target: RouteTarget.tgws, group: "tg"),
+            RouteRule(kind: .network, value: "udp", target: RouteTarget.tgws, group: "tg"),
+        ]
+        _ = try RoutePlanApplier.apply(&cfg, plan)
+        XCTAssertTrue(tgWsRules(cfg).isEmpty)
+    }
+
+    func testTgWsNegatedAndMixedNetworkConditionsIntersectWithTcp() throws {
+        var notUdp = try base()
+        var notUdpPlan = RoutePlan()
+        notUdpPlan.rules = [RouteRule(kind: .network, value: "udp", target: RouteTarget.tgws, invert: true)]
+        _ = try RoutePlanApplier.apply(&notUdp, notUdpPlan)
+        let onlyTcp = try XCTUnwrap(tgWsRules(notUdp).first)
+        XCTAssertEqual(tgWsRules(notUdp).count, 1)
+        XCTAssertTrue(matchesNetwork(onlyTcp, "tcp"))
+        XCTAssertFalse(matchesNetwork(onlyTcp, "udp"))
+
+        var mixed = try base()
+        var mixedPlan = RoutePlan()
+        mixedPlan.rules = [
+            RouteRule(kind: .domain, value: "telegram.org", target: RouteTarget.tgws, group: "mixed"),
+            RouteRule(kind: .network, value: "tcp", target: RouteTarget.tgws, group: "mixed"),
+            RouteRule(kind: .network, value: "udp", target: RouteTarget.tgws, group: "mixed"),
+        ]
+        _ = try RoutePlanApplier.apply(&mixed, mixedPlan)
+        XCTAssertTrue(tgWsRules(mixed).isEmpty)
+    }
+
+    func testTgWsExplicitChainsAreRequiredAndCannotBeRemoved() throws {
+        var main = RoutePlan()
+        main.proxyVia = RouteTarget.tgws
+        var nodes = RoutePlan()
+        nodes.nodes = [node(trojan, 7, via: RouteTarget.tgws)]
+        XCTAssertTrue(main.needsTgWs)
+        XCTAssertTrue(nodes.needsTgWs)
+        XCTAssertThrowsError(try main.withoutTgWs())
+        XCTAssertThrowsError(try nodes.withoutTgWs())
+
+        var cfg = try base()
+        _ = try RoutePlanApplier.apply(&cfg, main)
+        let proxy = try XCTUnwrap(outs(cfg).first { ($0["tag"] as? String) == RouteTarget.proxy })
+        XCTAssertEqual(proxy["detour"] as? String, RouteTarget.tgws)
+
+        let hy2 = ServerProfile(id: 3, name: "h", protocolId: "hysteria2", address: "203.0.113.30", port: 443, uuidOrPassword: "p", sni: "x.com")
+        var impossible = try SingBoxConfigBuilder.build(hy2, SingBoxConfigBuilder.Options())
+        XCTAssertThrowsError(try RoutePlanApplier.apply(&impossible, main))
     }
 
     func testUdpProtocolIsNotChained() throws {
@@ -106,7 +177,7 @@ final class RoutingTests: XCTestCase {
         var plan = RoutePlan()
         plan.dpi.enabled = true
         plan.proxyVia = RouteTarget.dpi
-        XCTAssertEqual(RoutePlanApplier.apply(&cfg, plan).count, 1)
+        XCTAssertEqual(try RoutePlanApplier.apply(&cfg, plan).count, 1)
         XCTAssertNil(outs(cfg).first { ($0["tag"] as? String) == "proxy" }?["detour"])
     }
 
@@ -114,7 +185,7 @@ final class RoutingTests: XCTestCase {
         var cfg = try base()
         var plan = RoutePlan()
         plan.rules = [RouteRule(kind: .geosite, value: "category-ru", target: RouteTarget.direct), RouteRule(kind: .suffix, value: "x.com", target: RouteTarget.proxy)]
-        let warn = RoutePlanApplier.apply(&cfg, plan) { _, name in name == "category-ru" ? "/geo/category-ru.json" : nil }
+        let warn = try RoutePlanApplier.apply(&cfg, plan) { _, name in name == "category-ru" ? "/geo/category-ru.json" : nil }
         XCTAssertTrue(warn.isEmpty)
         let sets = (cfg["route"] as? [String: Any])?["rule_set"] as? [[String: Any]] ?? []
         XCTAssertEqual(sets.first?["format"] as? String, "source")
@@ -123,7 +194,7 @@ final class RoutingTests: XCTestCase {
         XCTAssertEqual(dns[0]["server"] as? String, "local")
         XCTAssertNil(dns[0]["outbound"])
         var missing = try base()
-        XCTAssertEqual(RoutePlanApplier.apply(&missing, plan).count, 1)   // нет базы — правило пропущено
+        XCTAssertEqual(try RoutePlanApplier.apply(&missing, plan).count, 1)   // нет базы — правило пропущено
     }
 
     func testFactoryPullsNodesGroupsAndTheirChains() {

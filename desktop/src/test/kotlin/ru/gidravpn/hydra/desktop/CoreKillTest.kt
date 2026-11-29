@@ -1,35 +1,48 @@
 package ru.gidravpn.hydra.desktop
 
 import ru.gidravpn.hydra.desktop.core.CoreRunner
+import ru.gidravpn.hydra.desktop.core.ProcessLaunchIdentity
 import java.io.File
+import java.nio.file.Files
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-/** 0.8.0-rc2: процессы ядер не должны оставаться после остановки, даже если ссылка на них потеряна. */
+/** Crash recovery завершает только процесс с совпавшими PID, executable и per-launch identity. */
 class CoreKillTest {
-    private fun longRunning(): Process = if (System.getProperty("os.name").lowercase().contains("win"))
-        ProcessBuilder("ping", "-n", "60", "127.0.0.1").redirectErrorStream(true).start()
-    else ProcessBuilder("sleep", "60").redirectErrorStream(true).start()
+    private val windows get() = System.getProperty("os.name").lowercase().contains("win")
 
-    @Test fun killByExecutableEndsMatchingProcesses() {
-        val p = longRunning()
-        val exe = File(p.toHandle().info().command().get())
-        try {
-            assertTrue(p.isAlive)
-            val n = CoreRunner.killByExecutable(listOf(exe))
-            assertTrue(n >= 1, "убито: $n")
-            assertTrue(p.waitFor(5, java.util.concurrent.TimeUnit.SECONDS))
-        } finally { p.destroyForcibly() }
+    private fun longRunning(executable: File? = null): Process {
+        val command = executable?.absolutePath ?: if (windows) "ping" else "sleep"
+        val args = if (windows) listOf("-n", "60", "127.0.0.1") else listOf("60")
+        return ProcessBuilder(listOf(command) + args).redirectErrorStream(true).start()
     }
 
-    @Test fun killByExecutableIgnoresOtherPaths() {
-        val p = longRunning()
-        try {
-            assertEquals(0, CoreRunner.killByExecutable(listOf(File("no-such-dir/definitely-not-a-core.exe"))))
-            assertTrue(p.isAlive)
-        } finally { p.destroyForcibly() }
+    private fun identity(p: Process): ProcessLaunchIdentity {
+        val start = p.toHandle().info().startInstant()
+        return ProcessLaunchIdentity(p.pid(), if (start.isPresent) start.get().toEpochMilli() else null)
+    }
+
+    private fun recover(
+        pidFile: File,
+        p: Process,
+        executable: File,
+        ordinary: () -> Unit,
+    ) {
+        CoreRunner.recoverStaleProcess(
+            pidName = "core.pid",
+            pidFile = pidFile,
+            handle = p.toHandle(),
+            os = Os.WINDOWS,
+            core = executable,
+            privileged = { _, _ -> error("ordinary test process must not use privileged kill") },
+            ordinary = { ordinary() },
+        )
     }
 
     @Test fun processIdentityUsesFullExecutablePath() {
@@ -43,8 +56,114 @@ class CoreKillTest {
 
     @Test fun killTreeEndsProcess() {
         val p = longRunning()
-        CoreRunner.killTree(p)
-        assertTrue(p.waitFor(5, java.util.concurrent.TimeUnit.SECONDS))
-        assertFalse(p.isAlive)
+        try {
+            CoreRunner.killTree(p)
+            assertTrue(p.waitFor(5, TimeUnit.SECONDS))
+            assertFalse(p.isAlive)
+        } finally {
+            p.destroyForcibly()
+            p.waitFor(5, TimeUnit.SECONDS)
+        }
+    }
+
+    @Test fun staleRecoveryDoesNotKillForeignExecutableAndKeepsPidFile() {
+        val p = longRunning()
+        val dir = Files.createTempDirectory("hydra-foreign-stale").toFile()
+        val pidFile = File(dir, "core.pid").apply { writeText(identity(p).serialize()) }
+        val kills = AtomicInteger()
+        try {
+            val actual = File(p.toHandle().info().command().get())
+            val foreign = File(actual.parentFile, "not-the-owned-core-${actual.name}")
+            assertFailsWith<IllegalStateException> { recover(pidFile, p, foreign) { kills.incrementAndGet() } }
+            assertEquals(0, kills.get(), "foreign executable must not reach either kill path")
+            assertTrue(p.isAlive, "foreign executable recovery must not kill the process")
+            assertTrue(pidFile.isFile, "unknown ownership remains retryable and fail closed")
+            assertTrue(pidFile.readText().isNotBlank())
+        } finally {
+            p.destroyForcibly()
+            p.waitFor(5, TimeUnit.SECONDS)
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun staleRecoveryRejectsWrongOrUnknownStartIdentityForSameExecutableWithoutKill() {
+        val p = longRunning()
+        val dir = Files.createTempDirectory("hydra-wrong-stale").toFile()
+        val actualIdentity = identity(p)
+        val actualStart = assertNotNull(actualIdentity.startMillis)
+        val executable = File(p.toHandle().info().command().get())
+        val kills = AtomicInteger()
+        try {
+            for (wrong in listOf(actualIdentity.copy(startMillis = actualStart + 1_000), actualIdentity.copy(startMillis = null))) {
+                val pidFile = File(dir, "core.pid").apply { writeText(wrong.serialize()) }
+                assertFailsWith<IllegalStateException> { recover(pidFile, p, executable) { kills.incrementAndGet() } }
+                assertEquals(0, kills.get(), "same-path process with wrong identity must not reach the kill path")
+                assertTrue(p.isAlive)
+                assertTrue(pidFile.isFile, "wrong identity must not be silently discarded")
+            }
+        } finally {
+            p.destroyForcibly()
+            p.waitFor(5, TimeUnit.SECONDS)
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun verifiedStaleRecoveryKillsOnceAndRemovesPidFile() {
+        val p = longRunning()
+        val dir = Files.createTempDirectory("hydra-owned-stale").toFile()
+        val executable = File(p.toHandle().info().command().get())
+        val pidFile = File(dir, "core.pid").apply { writeText(identity(p).serialize()) }
+        val kills = AtomicInteger()
+        try {
+            recover(pidFile, p, executable) {
+                kills.incrementAndGet()
+                p.destroyForcibly()
+                assertTrue(p.waitFor(5, TimeUnit.SECONDS))
+            }
+            assertFalse(p.isAlive)
+            assertFalse(pidFile.exists())
+            recover(pidFile, p, executable) { kills.incrementAndGet() }
+            assertEquals(1, kills.get(), "missing pid-file must not cause a repeated kill")
+        } finally {
+            p.destroyForcibly()
+            p.waitFor(5, TimeUnit.SECONDS)
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun macRootLivenessRejectsPidReusedByAnotherExecutable() {
+        val p = longRunning()
+        try {
+            val actual = File(p.toHandle().info().command().get())
+            val other = File(actual.parentFile, "not-the-owned-core-${actual.name}")
+            assertTrue(CoreRunner.isOwnedAliveProcess(p.pid(), actual))
+            assertFalse(CoreRunner.isOwnedAliveProcess(p.pid(), other))
+            assertTrue(p.isAlive, "проверка liveness не должна завершать переиспользованный PID")
+        } finally { p.destroyForcibly() }
+    }
+
+    @Test fun macStaleRecoveryChecksExecutableBeforePrivilegeOrKill() {
+        val p = longRunning()
+        try {
+            val actual = File(p.toHandle().info().command().get())
+            val other = File(actual.parentFile, "reused-pid-core-${actual.name}")
+            val start = assertNotNull(identity(p).startMillis)
+            var privileged = 0
+            var ordinary = 0
+            assertFailsWith<IllegalStateException> {
+                CoreRunner.stopVerifiedStaleProcess(
+                    pidName = "core.pid",
+                    identity = ProcessLaunchIdentity(p.pid(), start),
+                    handle = p.toHandle(),
+                    os = Os.MACOS,
+                    core = other,
+                    privileged = { _, _ -> privileged++ },
+                    ordinary = { ordinary++ },
+                )
+            }
+            assertEquals(0, privileged)
+            assertEquals(0, ordinary)
+            assertTrue(p.isAlive)
+        } finally { p.destroyForcibly() }
     }
 }

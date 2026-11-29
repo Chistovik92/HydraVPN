@@ -68,7 +68,6 @@ object PanelWebFx {
 fun PanelWebWindow(panel: PanelInstance, title: String, url: String, onFailed: () -> Unit, onClose: () -> Unit) {
     val login = remember(url) { PanelWeb.login(panel, url) }
     var status by remember { mutableStateOf(if (login != null) "Вхожу в панель…" else "") }
-    val origin = remember(url) { java.net.URL(url).let { "${it.protocol}://${it.authority}" } }
     var engine by remember { mutableStateOf<javafx.scene.web.WebEngine?>(null) }
     DisposableEffect(Unit) {
         onDispose {
@@ -92,7 +91,7 @@ fun PanelWebWindow(panel: PanelInstance, title: String, url: String, onFailed: (
                             engine = eng
                             var tried = false
                             eng.loadWorker.stateProperty().addListener { _, _, st ->
-                                if (st == javafx.concurrent.Worker.State.SUCCEEDED && !tried && login != null && eng.location.startsWith(origin)) {
+                                if (st == javafx.concurrent.Worker.State.SUCCEEDED && !tried && login != null && PanelWeb.sameOrigin(url, eng.location)) {
                                     tried = true
                                     runCatching { eng.executeScript(PanelWeb.script(login)) }
                                     // итог входа — window.__hydraLogin (консоли у WebView нет)
@@ -102,10 +101,16 @@ fun PanelWebWindow(panel: PanelInstance, title: String, url: String, onFailed: (
                                     t.scheduleAtFixedRate(object : java.util.TimerTask() {
                                         override fun run() {
                                             javafx.application.Platform.runLater {
+                                                val location = eng.location
+                                                if (!PanelWeb.sameOrigin(url, location)) {
+                                                    // Внешняя навигация не получает ни результатов входа, ни выполнения JS от имени панели.
+                                                    t.cancel()
+                                                    return@runLater
+                                                }
                                                 val r = runCatching { eng.executeScript("window.${PanelWeb.RESULT_VAR}||''") as? String }.getOrNull().orEmpty()
                                                 val pw = runCatching { (eng.executeScript(PanelWeb.PASSWORD_FIELDS_JS) as Number).toInt() }.getOrDefault(1)
                                                 when {
-                                                    PanelWeb.loggedIn(r, start, eng.location, pw) -> { status = ""; t.cancel() }
+                                                    PanelWeb.loggedIn(r, start, location, pw) -> { status = ""; t.cancel() }
                                                     r == "fail" -> { status = "Войти автоматически не получилось — пароль скопирован на 30 секунд, вставьте его в поле"; onFailed(); t.cancel() }
                                                     ++n > 60 -> t.cancel()
                                                 }

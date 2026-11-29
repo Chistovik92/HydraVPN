@@ -26,9 +26,15 @@ fun main(args: Array<String>) {
     val deepLink = args.firstOrNull { it.startsWith("hydra://", ignoreCase = true) }
     // Второй экземпляр запустил бы второе ядро на тех же портах.
     if (!SingleInstance.acquire()) {
-        if (deepLink != null) ru.gidravpn.hydra.desktop.core.LinkHandoff.offer(deepLink)
-        else javax.swing.JOptionPane.showMessageDialog(null, "Hydra уже запущена.", "Hydra", javax.swing.JOptionPane.INFORMATION_MESSAGE)
-        exitProcess(0)
+        val failure = SingleInstance.lastError
+        when {
+            failure != null -> javax.swing.JOptionPane.showMessageDialog(null,
+                "Не удалось проверить блокировку единственного экземпляра:\n$failure\nЗапуск отменён, чтобы не оставить два набора ядер.",
+                "Hydra", javax.swing.JOptionPane.ERROR_MESSAGE)
+            deepLink != null -> ru.gidravpn.hydra.desktop.core.LinkHandoff.offer(deepLink)
+            else -> javax.swing.JOptionPane.showMessageDialog(null, "Hydra уже запущена.", "Hydra", javax.swing.JOptionPane.INFORMATION_MESSAGE)
+        }
+        exitProcess(if (failure != null) 1 else 0)
     }
     AppNet.install()
     application(exitProcessOnExit = true) {
@@ -60,7 +66,8 @@ fun main(args: Array<String>) {
         var visible by remember { mutableStateOf(!(runCatching { java.awt.SystemTray.isSupported() }.getOrDefault(false) && ru.gidravpn.hydra.desktop.core.Autostart.MINIMIZED_ARG in args)) }
 
         fun quit() {
-            controller.shutdownBounded()
+            // Нельзя отпустить single-instance и завершить JVM, пока owned-ядро/listener живы или teardown не доказан.
+            if (!controller.shutdownBounded()) return
             SingleInstance.release()
             exitApplication()
         }

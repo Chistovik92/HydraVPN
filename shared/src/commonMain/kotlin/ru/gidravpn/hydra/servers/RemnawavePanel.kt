@@ -11,8 +11,8 @@ import org.json.JSONObject
  */
 object RemnawavePanel {
     const val TAG = "3.4.11"
-    const val NODE_TAG = "3.4.5"
-    const val CADDY = "caddy:2.11.7-alpine"
+    const val NODE_TAG = "3.4.6"
+    const val CADDY = "caddy:2.11.9-alpine"
     const val DIR = "/opt/remnawave"
     const val NODE_DIR = "/opt/remnanode"
     const val API_PORT = 3000

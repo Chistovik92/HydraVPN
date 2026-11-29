@@ -1,0 +1,1 @@
+0.8.5-a - Zola terminal UI and Hydra icons; independent TG WS MTProto/SOCKS5 listeners; authenticated LAN sharing and fail-closed routing; encrypted Android backups; reliable Desktop disconnect/reconnect; sing-box 1.14.6 and stricter update verification.

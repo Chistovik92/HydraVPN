@@ -17,6 +17,7 @@ import java.io.File
 import java.util.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -160,9 +161,10 @@ class RoutingConfigTest {
             assertEquals("secret1", lan.getJSONArray("users").getJSONObject(0).getString("password"))
             dumpDir?.let { File(it, "desktop-sites-lan-${if (bridged == null) "singbox" else "xray"}.json").writeText(cfg.toString(2)) }
         }
-        // Без пароля раздача не поднимается.
-        val open = DesktopConfig.build(p, s.copy(lanShare = HotspotSettings(enabled = true, port = 3080)), Os.LINUX, api, null)
-        assertEquals(1, open.getJSONArray("inbounds").length())
+        // Включённая, но небезопасно настроенная раздача отклоняется, а не исчезает из конфига молча.
+        assertFailsWith<IllegalArgumentException> {
+            DesktopConfig.build(p, s.copy(lanShare = HotspotSettings(enabled = true, port = 3080)), Os.LINUX, api, null)
+        }
     }
 
     @Test

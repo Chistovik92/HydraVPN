@@ -4,10 +4,10 @@
 # → app/libs/libbox.aar. Так же собирает CI (.github/workflows/android.yml) и iOS (ios/Bridge/build.sh).
 #
 # Правка (0.8.2-b, SagerNet/sing-box#4520): без неё sing-box не подключается по REALITY к Xray-core >= 26.9.8 (3x-ui 3.10).
-# Рядом кладётся app/libs/libbox.aar.patch — SHA-256 наложенного патча; release.sh не выпустит APK, если метки нет или она
-# не совпадает с текущим патчем (иначе в выпуск уедет libbox без правки).
+# Рядом кладутся app/libs/libbox.aar.patch — SHA-256 наложенного патча, и libbox.aar.version — версия ядра;
+# release.sh не выпустит APK, если меток нет или они не совпадают с текущими настройками.
 #
-# Нужны: Go (сам скачает go1.25.5 — на 1.24/1.26 линковка Android падает, docs/BUILD.md 2.1), Android NDK, git.
+# Нужны: Go (сам скачает go1.26.0; workaround pidfd_android.go проверен для Android/arm64), Android NDK, git.
 # Использование:  scripts/build-libbox.sh [каталог-для-исходников]
 #
 set -euo pipefail
@@ -23,11 +23,11 @@ if [[ -z "$NDK" ]]; then
 fi
 [[ -d "$NDK" ]] || { echo "ОШИБКА: не найден Android NDK (задайте ANDROID_NDK_HOME)" >&2; exit 1; }
 export ANDROID_NDK_HOME="$NDK"
-export GOTOOLCHAIN="${GOTOOLCHAIN:-go1.25.5}"
+export GOTOOLCHAIN="${GOTOOLCHAIN:-go1.26.0}"
 
 rm -rf "$WORK"
 git -c advice.detachedHead=false clone -q --depth 1 --branch "v$SING_BOX_VERSION" https://github.com/SagerNet/sing-box "$WORK"
-# 1.14.5: фикс #4520 вошёл в апстрим — патч накладывается, только если ещё применим к этой версии.
+# 1.14.5+: фикс #4520 вошёл в апстрим — патч накладывается, только если ещё применим к этой версии.
 PATCHED=0
 if git -C "$WORK" apply --check "$PATCH" 2>/dev/null; then
     git -C "$WORK" apply "$PATCH"; PATCHED=1
@@ -47,6 +47,7 @@ gomobile bind -v -androidapi 21 -javapkg=io.nekohasekai -libname=box \
   -tags "$TAGS" -trimpath -buildvcs=false \
   -ldflags="-X github.com/sagernet/sing-box/constant.Version=$SING_BOX_VERSION -s -w -buildid= -checklinkname=0" \
   -o "$REPO/app/libs/libbox.aar" ./experimental/libbox
+printf '%s\n' "$SING_BOX_VERSION" > "$REPO/app/libs/libbox.aar.version"
 # Маркер для release.sh: SHA-256 наложенного патча или UPSTREAM-FIXED (фикс в апстриме, патч не нужен).
 if [[ "$PATCHED" -eq 1 ]]; then
     tr -d '\r' < "$PATCH" | sha256sum | cut -d' ' -f1 > "$REPO/app/libs/libbox.aar.patch"

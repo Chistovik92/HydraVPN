@@ -34,7 +34,7 @@
 | Плитка в шторке, виджет, ярлыки | ✅ виджет, Пункт управления, «Команды» |
 | Блокировка приложения, скрытие ключей | ✅ Face ID / Touch ID / код |
 | Хотспот-прокси | ⚠️ собран, не проверен (слушатель в Network Extension) |
-| Резервная копия | ✅ совместима с Android в обе стороны |
+| Резервная копия | ⚠️ v1 совместима с Android в обе стороны; Android backup v2 на iOS пока не импортируется |
 | Темы, 5 языков | ✅ (язык — в Настройках iOS для приложения) |
 | Раздельное туннелирование по приложениям | ❌ iOS разрешает только через MDM |
 | Xray Core | ❌ второй Go-рантайм в процессе расширения несовместим с Libbox; VLESS/REALITY/Vision работает через sing-box |
@@ -50,7 +50,7 @@
 Нужен Mac с Xcode 16+ (CI: `.github/workflows/ios.yml`, собирает без подписи на каждом push).
 
 ```bash
-# 1. Libbox.xcframework: sing-box 1.14.5 + olcRTC/OpenFlux одной Go-сборкой (фикс REALITY #4520 — в апстриме с 1.14.5)
+# 1. Libbox.xcframework: sing-box 1.14.6 + olcRTC/OpenFlux одной Go-сборкой (фикс REALITY #4520 — в апстриме с 1.14.5)
 mkdir -p ios/Frameworks
 bash ios/Bridge/build.sh "$PWD/ios/Frameworks"
 

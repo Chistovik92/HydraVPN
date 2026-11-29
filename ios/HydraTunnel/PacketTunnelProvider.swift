@@ -11,9 +11,16 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     private var commandServer: LibboxCommandServer?
     /// Telegram через WebSocket (0.7.20): локальный SOCKS5, живёт столько же, сколько туннель.
     private var tgWs: TgWsServer?
+    private var tgWsSession = TelegramProxyRuntime.Session()
+    private let cleanupLock = NSLock()
+    private var tunnelCleanedUp = false
     private lazy var platform = TunnelPlatformInterface(self)
 
     override func startTunnel(options: [String: NSObject]?) async throws {
+        prepareForStart()
+        var started = false
+        // Единый путь отката: конфиг, hotspot, sidecar или libbox могут упасть на любом шаге.
+        defer { if !started { cleanupTunnel() } }
         store.appendLog("Туннель: запуск")
         var setupError: NSError?
         let setup = LibboxSetupOptions()
@@ -38,6 +45,11 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         }
 
         var o = SingBoxConfigBuilder.Options()
+        let hotspot = HotspotSettings(enabled: state.app.hotspotEnabled, port: state.app.hotspotPort,
+                                      username: state.app.hotspotUser, password: state.app.hotspotPassword)
+        do { try hotspot.validate() }
+        catch { throw fail("Хотспот-прокси: \(error.localizedDescription)") }
+        o.hotspot = hotspot
         if engine == .socksBridge {
             // 0.7.10: клиент olcRTC / OpenFlux — внутри этого же расширения, sing-box ходит к нему мостом.
             try startBridgeClient(server, port: Self.bridgePort)
@@ -54,9 +66,6 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         }
         o.routing = state.routing
         o.geo = geoCountries(state.routing)
-        if state.app.hotspotEnabled, !state.app.hotspotPassword.isEmpty {
-            o.hotspot = (state.app.hotspotPort, state.app.hotspotUser, state.app.hotspotPassword)
-        }
         let config = try buildConfig(server, o, state: state, engine: engine)
         store.appendLog("Подключение к \(server.address)… (sing-box \(LibboxVersion()))")
 
@@ -69,35 +78,20 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         guard let server0 = createdServer else {
             throw fail("создание командного сервера: неизвестная ошибка")
         }
+        commandServer = server0
         do {
             try server0.start()
             try server0.startOrReloadService(config, options: LibboxOverrideOptions())
-            commandServer = server0
         } catch {
-            try? server0.closeService()
-            server0.close()
             throw fail("запуск: \(error.localizedDescription)")
         }
         store.appendLog("Подключено: \(ServerLocation.label(server))")
+        started = true
     }
 
     override func stopTunnel(with reason: NEProviderStopReason) async {
         store.appendLog("Туннель: остановка (\(reason.rawValue))")
-        if let server = commandServer {
-            do {
-                try server.closeService()
-            } catch {
-                store.appendLog("Ошибка остановки sing-box: \(error.localizedDescription)")
-            }
-            server.close()
-        }
-        commandServer = nil
-        tgWs?.stop()
-        tgWs = nil
-        HydraolcStop()
-        HydrafluxStop()
-        ByeDpiRunner.shared.stop()
-        platform.reset()
+        cleanupTunnel()
     }
 
     override func sleep() async { commandServer?.pause() }
@@ -111,6 +105,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
     func serviceClosed() {
         store.appendLog("Ошибка: ядро sing-box остановилось")
+        cleanupTunnel()
         cancelTunnelWithError(NSError(domain: "Hydra", code: 2, userInfo: [NSLocalizedDescriptionKey: "sing-box stopped"]))
     }
 
@@ -154,13 +149,18 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             do {
                 try tg.start(port: UInt16(RouteTarget.tgwsPort))
                 // MTProto-прокси рядом со SOCKS5: ошибка порта - не повод отказываться от TG WS.
-                do { try tg.startMtProto(port: UInt16(RouteTarget.tgwsMtPort)) }
-                catch { store.appendLog("TG WS: MTProto-прокси не запущен (\(error.localizedDescription)) - работает только SOCKS5") }
+                var mtProtoPort: Int?
+                do {
+                    try tg.startMtProto(port: UInt16(RouteTarget.tgwsMtPort))
+                    mtProtoPort = RouteTarget.tgwsMtPort
+                } catch { store.appendLog("TG WS: MTProto-прокси не запущен (\(error.localizedDescription)) - работает только SOCKS5") }
+                TelegramProxyRuntime.publish(TelegramProxyEndpoints(mtProtoPort: mtProtoPort, socksPort: RouteTarget.tgwsPort), session: tgWsSession, store: store)
                 tgWs = tg
             } catch {
+                TelegramProxyRuntime.clear(session: tgWsSession, store: store)
                 store.appendLog("TG WS: не запущен (\(error.localizedDescription)) - продолжаем без него")
                 tg.stop()
-                plan = plan.withoutTgWs()
+                plan = try plan.withoutTgWs()
             }
         }
         let geoStore = GeoStore(directory: store.geoDirectory)
@@ -212,6 +212,47 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             throw fail("\(s.protocolId): нет клиента-моста")
         }
         store.appendLog("\(s.serverProtocol?.displayName ?? s.protocolId): клиент запущен, SOCKS5 127.0.0.1:\(port)")
+    }
+
+    private func prepareForStart() {
+        cleanupLock.lock()
+        tunnelCleanedUp = false
+        tgWsSession = TelegramProxyRuntime.Session()
+        let session = tgWsSession
+        cleanupLock.unlock()
+        // Новая сессия сразу становится владельцем даже пустого состояния: старая очистка уже не сможет его стереть.
+        TelegramProxyRuntime.publish(TelegramProxyEndpoints(), session: session, store: store)
+    }
+
+    /// Идемпотентный полный откат для failed start, обычной остановки и fatal callback.
+    private func cleanupTunnel() {
+        cleanupLock.lock()
+        guard !tunnelCleanedUp else {
+            cleanupLock.unlock()
+            return
+        }
+        tunnelCleanedUp = true
+        let server = commandServer
+        commandServer = nil
+        let tg = tgWs
+        tgWs = nil
+        let session = tgWsSession
+        cleanupLock.unlock()
+
+        if let server {
+            do {
+                try server.closeService()
+            } catch {
+                store.appendLog("Ошибка остановки sing-box: \(error.localizedDescription)")
+            }
+            server.close()
+        }
+        tg?.stop()
+        TelegramProxyRuntime.clear(session: session, store: store)
+        HydraolcStop()
+        HydrafluxStop()
+        ByeDpiRunner.shared.stop()
+        platform.reset()
     }
 
     private func fail(_ message: String) -> NSError {

@@ -8,14 +8,14 @@
     <string name="connecting">Подключение…</string>
 
     <!-- Themes -->
-    <string name="theme_ambient">Hydra Ambient</string>
-    <string name="theme_ambient_desc">Основная — изумрудный неон на тёмном титане</string>
-    <string name="theme_stealth">Monochrome Stealth</string>
-    <string name="theme_stealth_desc">Монохромная — стелс-контраст и багровое ядро</string>
-    <string name="theme_amoled">AMOLED Black</string>
-    <string name="theme_amoled_desc">Чисто чёрный фон — экономит батарею на OLED-экранах</string>
-    <string name="theme_material_you">Material You</string>
-    <string name="theme_material_you_desc">Цвета из обоев системы (Android 12+)</string>
+    <string name="theme_ambient">Zola Ambient</string>
+    <string name="theme_ambient_desc">Неоновая сеть Арнима Золы — цифровой разум Гидры</string>
+    <string name="theme_stealth">Red Skull Stealth</string>
+    <string name="theme_stealth_desc">Монохромное прикрытие с багровым следом Красного Черепа</string>
+    <string name="theme_amoled">Winter Soldier AMOLED</string>
+    <string name="theme_amoled_desc">Чернота тайных операций Зимнего солдата — экономит заряд на OLED</string>
+    <string name="theme_material_you">Hydra Material You</string>
+    <string name="theme_material_you_desc">Ячейка Гидры перенимает цвета системных обоев (Android 12+)</string>
     <string name="theme_title">Тема</string>
     <string name="theme_unsupported">Недоступно на этой версии Android</string>
 
@@ -44,8 +44,12 @@
     <string name="hotspot_addresses">Подключение с другого устройства</string>
     <string name="hotspot_no_address">Локальный адрес не найден. Включите Wi-Fi или точку доступа.</string>
     <string name="hotspot_invalid">Порт — 1024–65535, логин не пустой, пароль не короче 6 символов.</string>
-    <string name="hotspot_apply_note">Применяется при следующем подключении. Работает с протоколами sing-box и Xray Core; для SSTP, L2TP и AmneziaWG недоступно.</string>
+    <string name="hotspot_apply_note">Применяется при следующем подключении. Работает с sing-box, Xray Core и SOCKS-мостами; недоступно для SSTP, L2TP, PPTP, WDTT, AmneziaWG и WireGuard на движке AWG. Трафик клиентов следует правилам Hydra: направления DIRECT и частные адреса не принудительно идут через VPN.</string>
     <string name="hotspot_warning">Любой, кто знает пароль, сможет пользоваться вашим соединением. Не включайте в общественных сетях.</string>
     <string name="import_confirm_title">Импортировать по ссылке?</string>
     <string name="import_confirm_msg">Приложение или страница хочет добавить в Hydra элемент %1$s://. Продолжайте, только если доверяете источнику.</string>
+    <string name="external_toggle_confirm_title">Изменить состояние VPN?</string>
+    <string name="external_toggle_confirm_msg">Другое приложение или ярлык просит Hydra подключить или отключить VPN. Продолжайте, только если вы ожидали это действие.</string>
+    <string name="external_import_confirm_title">Импортировать переданные данные?</string>
+    <string name="external_import_confirm_msg">Другое приложение хочет добавить переданный сервер или подписку в Hydra. Продолжайте, только если доверяете источнику.</string>
 </resources>

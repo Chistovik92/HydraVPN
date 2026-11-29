@@ -9,8 +9,8 @@ options:
 
 settings:
   base:
-    MARKETING_VERSION: "0.7.4"
-    CURRENT_PROJECT_VERSION: "47"
+    MARKETING_VERSION: "0.8.5-a"
+    CURRENT_PROJECT_VERSION: "91"
     SWIFT_VERSION: "5.10"
     DEVELOPMENT_TEAM: ""            # задать свой Team ID для подписи (docs в ios/README.md)
     ENABLE_BITCODE: NO
@@ -55,7 +55,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Hydra/Hydra.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # Иконки на выбор (0.7.9, как на Android): Настройки → Тема → Иконка приложения.
-        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIcon-Stealth AppIcon-Ocean AppIcon-Amber"
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIcon-Stealth AppIcon-Ocean AppIcon-Amber AppIcon-HydraOne AppIcon-HydraTwo AppIcon-HydraThree"
         TARGETED_DEVICE_FAMILY: "1,2"
 
   HydraTunnel:

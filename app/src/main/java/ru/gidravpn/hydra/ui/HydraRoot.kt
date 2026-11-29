@@ -1,6 +1,7 @@
 package ru.gidravpn.hydra.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,6 +26,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -35,6 +37,7 @@ import ru.gidravpn.hydra.R
 import ru.gidravpn.hydra.ui.components.clickableNoRipple
 import ru.gidravpn.hydra.ui.screens.*
 import ru.gidravpn.hydra.ui.theme.*
+import ru.gidravpn.hydra.vpn.core.ConnectionState
 
 // 5 вкладок нижней навигации: Главная/Серверы/Профиль/Роутеры/Настройки.
 enum class Tab(@androidx.annotation.StringRes val label: Int, val icon: ImageVector) {
@@ -58,6 +61,7 @@ fun HydraRoot(
     // «Назад» с любой вкладки возвращает на Главную, а не закрывает приложение.
     androidx.activity.compose.BackHandler(enabled = tab != Tab.MAIN) { tab = Tab.MAIN }
     val themeMode by vm.themeMode.collectAsState()
+    val connectionState by vm.state.collectAsState()
 
     // Переход по кнопке «Серверы» из уведомления.
     LaunchedEffect(openServers) {
@@ -65,40 +69,62 @@ fun HydraRoot(
     }
 
     Surface(color = Bg, modifier = Modifier.fillMaxSize()) {
-        // Фаза 8: планшеты и Android TV. От 600 dp навигация — колонкой слева (на TV пульт
-        // сразу попадает в неё), а контент не растягивается шире 720 dp — карточки,
-        // рассчитанные на телефон, на широком экране иначе превращались в полосы.
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val wide = maxWidth >= 600.dp
-            val content: @Composable () -> Unit = {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                    Box(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
-                        when (tab) {
-                            Tab.MAIN -> MainScreen(vm, onGoServers = { tab = Tab.SERVERS })
-                            Tab.SERVERS -> if (myServers) MyServersScreen(vm, onBack = { myServers = false })
-                                else ServersScreen(vm, onSelected = { tab = Tab.MAIN }, onMyServers = { myServers = true })
-                            Tab.PROFILE -> ProfileScreen(vm)
-                            Tab.ROUTERS -> RoutersScreen(vm)
-                            Tab.SETTINGS -> SettingsScreen(vm)
+        Box(Modifier.fillMaxSize()) {
+            TacticalGrid()
+            // Фаза 8: планшеты и Android TV. От 600 dp навигация — колонкой слева (на TV пульт
+            // сразу попадает в неё), а контент не растягивается шире 720 dp — карточки,
+            // рассчитанные на телефон, на широком экране иначе превращались в полосы.
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val wide = maxWidth >= 600.dp
+                val content: @Composable () -> Unit = {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                        Box(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
+                            when (tab) {
+                                Tab.MAIN -> MainScreen(vm, onGoServers = { tab = Tab.SERVERS })
+                                Tab.SERVERS -> if (myServers) MyServersScreen(vm, onBack = { myServers = false })
+                                    else ServersScreen(vm, onSelected = { tab = Tab.MAIN }, onMyServers = { myServers = true })
+                                Tab.PROFILE -> ProfileScreen(vm)
+                                Tab.ROUTERS -> RoutersScreen(vm)
+                                Tab.SETTINGS -> SettingsScreen(vm)
+                            }
                         }
                     }
                 }
-            }
-            if (wide) {
-                Row(Modifier.fillMaxSize()) {
-                    NavRail(tab) { tab = it }
-                    Column(Modifier.weight(1f)) {
-                        TopBrandBar(themeMode)
-                        Box(Modifier.weight(1f).navigationBarsPadding()) { content() }
+                if (wide) {
+                    Row(Modifier.fillMaxSize()) {
+                        NavRail(tab) { tab = it }
+                        Column(Modifier.weight(1f)) {
+                            TopBrandBar(themeMode, connectionState)
+                            Box(Modifier.weight(1f).navigationBarsPadding()) { content() }
+                        }
+                    }
+                } else {
+                    Column(Modifier.fillMaxSize()) {
+                        TopBrandBar(themeMode, connectionState)
+                        Box(Modifier.weight(1f)) { content() }
+                        NavBar(tab) { tab = it }
                     }
                 }
-            } else {
-                Column(Modifier.fillMaxSize()) {
-                    TopBrandBar(themeMode)
-                    Box(Modifier.weight(1f)) { content() }
-                    NavBar(tab) { tab = it }
-                }
             }
+        }
+    }
+}
+
+/** Едва заметная CRT-сетка общая для всех мобильных вкладок; акцент берётся из активной темы. */
+@Composable
+private fun TacticalGrid() {
+    val color = AccentCyan.copy(alpha = 0.025f)
+    Canvas(Modifier.fillMaxSize()) {
+        val step = 28.dp.toPx()
+        var x = 0f
+        while (x <= size.width) {
+            drawLine(color, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
+            x += step
+        }
+        var y = 0f
+        while (y <= size.height) {
+            drawLine(color, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
+            y += step
         }
     }
 }
@@ -131,22 +157,47 @@ private fun NavRail(current: Tab, onSelect: (Tab) -> Unit) {
 }
 
 @Composable
-private fun TopBrandBar(themeMode: ThemeMode) {
-    // Герб меняется вместе с темой: Cyber Emerald / Crimson Core.
+private fun TopBrandBar(themeMode: ThemeMode, state: ConnectionState) {
     val mark = if (themeMode == ThemeMode.STEALTH) R.drawable.ic_hydra_stealth
     else R.drawable.ic_hydra_ambient
+    val statusColor = when (state) {
+        ConnectionState.CONNECTED -> Success
+        ConnectionState.CONNECTING, ConnectionState.RECONNECTING -> AccentIndigo
+        ConnectionState.ERROR -> Danger
+        ConnectionState.DISCONNECTED -> TextMuted
+    }
     Row(
-        Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
+        Modifier.fillMaxWidth().background(SurfaceDim).border(1.dp, Border)
+            .statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Image(
             painter = painterResource(mark),
             contentDescription = null,
-            modifier = Modifier.size(26.dp).clip(RoundedCornerShape(7.dp))
+            modifier = Modifier.size(28.dp).clip(RoundedCornerShape(7.dp)),
         )
         Spacer(Modifier.width(10.dp))
-        Text("HYDRA", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        Text(" VPN", color = AccentCyan, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Box(Modifier.size(8.dp).background(statusColor, androidx.compose.foundation.shape.CircleShape))
+        Spacer(Modifier.width(8.dp))
+        Text(
+            themeMode.mobileIdentity.osName,
+            color = AccentCyan,
+            fontSize = 12.sp,
+            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(8.dp))
+        Box(
+            Modifier.background(AccentIndigo.copy(alpha = 0.12f), RoundedCornerShape(4.dp))
+                .border(1.dp, AccentIndigo.copy(alpha = 0.45f), RoundedCornerShape(4.dp))
+                .padding(horizontal = 7.dp, vertical = 3.dp),
+        ) {
+            Text("EARTH-616", color = AccentIndigo, fontSize = 9.sp,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontWeight = FontWeight.Bold)
+        }
     }
 }
 

@@ -1,6 +1,7 @@
 package ru.gidravpn.hydra.desktop
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
@@ -58,6 +60,7 @@ import ru.gidravpn.hydra.desktop.core.AppNet
 import ru.gidravpn.hydra.desktop.core.Autostart
 import ru.gidravpn.hydra.desktop.core.ClashApi
 import ru.gidravpn.hydra.desktop.core.CoreRunner
+import ru.gidravpn.hydra.desktop.core.CoreRuntime
 import ru.gidravpn.hydra.desktop.core.Sidecar
 import ru.gidravpn.hydra.desktop.core.SelfUpdate
 import ru.gidravpn.hydra.desktop.core.hasValidEndpoint
@@ -76,6 +79,7 @@ import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.security.SecureRandom
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Значение routing.dns для приватного DNS Hydra VPN (адрес с токеном в файл настроек не пишется). */
 const val HYDRA_DNS = "hydra"
@@ -89,8 +93,20 @@ data class DpiProbeUi(
     val finished: Boolean = false, val error: String? = null,
 )
 
+/** Фактические локальные слушатели текущего сеанса; сохранённый пресет сам по себе прокси не запускает. */
+data class TelegramProxyState(
+    val tgWsSocksPort: Int? = null,
+    val tgWsMtPort: Int? = null,
+    val dpiPort: Int? = null,
+    val error: String? = null,
+) {
+    val endpointPort: Int? get() = tgWsMtPort ?: tgWsSocksPort ?: dpiPort
+}
+
 data class UiState(
     val data: HydraState = HydraState(),
+    /** Настройки, реально использованные активным/заблокированным сеансом; edits в data ждут reconnect. */
+    val operationalSettings: DesktopSettings? = null,
     val status: Status = Status.DISCONNECTED,
     val statusText: String = "Не подключено",
     val connectedId: Long? = null,
@@ -106,6 +122,7 @@ data class UiState(
     /** Растёт после обновления geo-баз: экран «Geo-базы» перечитывает хранилище. */
     val geoTick: Int = 0,
     val log: List<String> = emptyList(),
+    val telegramProxy: TelegramProxyState = TelegramProxyState(),
     val updatingSubs: Set<Long> = emptySet(),
     val pinging: Boolean = false,
     val message: String? = null,
@@ -128,11 +145,200 @@ object ReconnectPolicy {
     fun backoffMs(n: Int): Long = minOf(2_000L shl minOf(n.coerceAtLeast(0), 10), 30_000L)
 }
 
-class AppController(
+/** Запускает оба локальных входа TG WS. SOCKS5 обязателен для маршрута; MTProto добавляется независимо и не заменяет SOCKS5. */
+internal fun startTgWsRuntime(
+    proxy: ru.gidravpn.hydra.data.tgws.TgWsProxy,
+    socksPort: Int,
+    mtPort: Int,
+    onLog: (String) -> Unit = {},
+): TelegramProxyState {
+    val socks = try {
+        proxy.start(socksPort)
+    } catch (e: Exception) {
+        proxy.stop()
+        val error = "TG WS: SOCKS5 не запущен (${e.message})"
+        onLog(error)
+        return TelegramProxyState(error = error)
+    }
+    var error: String? = null
+    val mt = try {
+        proxy.startMtProto(mtPort)
+    } catch (e: Exception) {
+        error = "TG WS: MTProto не запущен (${e.message}) — SOCKS5 продолжает работать"
+        onLog(error)
+        null
+    }
+    return TelegramProxyState(tgWsSocksPort = socks, tgWsMtPort = mt, error = error)
+}
+
+internal fun pptpLanShareError(settings: DesktopSettings): String? =
+    if (settings.lanShare.enabled) "LAN-раздача для PPTP не поддерживается — отключите раздачу в сеть или выберите другой протокол" else null
+
+/** Desktop передаёт в sing-box и process_name, и CIDR (в частности, настоящий пресет TG WS). */
+internal fun desktopRoutePlan(
+    cfg: RouteConfig,
+    profile: ServerProfile,
+    servers: List<ServerProfile>,
+    nodeOutbound: (ServerProfile, String) -> JSONObject?,
+): RoutePlan = RoutePlanFactory.build(
+    cfg,
+    profile,
+    setOf(RouteKind.PROCESS, RouteKind.CIDR),
+    { id -> servers.firstOrNull { it.id == id } },
+    nodeOutbound,
+)
+
+/** Эфемерные порты одного запуска не должны совпасть ни с фиксированными слушателями, ни друг с другом. */
+internal class DynamicPortAllocator(
+    settings: DesktopSettings,
+    private val candidate: () -> Int = {
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
+    },
+) {
+    private val reserved = mutableSetOf(
+        settings.proxyPort,
+        settings.lanShare.port,
+        settings.routing.routes.dpi.port,
+        RouteTarget.TGWS_PORT,
+        RouteTarget.TGWS_MT_PORT,
+    )
+
+    fun next(): Int {
+        repeat(64) {
+            val port = candidate()
+            if (port in 1..65535 && reserved.add(port)) return port
+        }
+        error("Не удалось выделить свободный локальный порт — смените фиксированные порты в настройках")
+    }
+}
+
+/** Общий fail-closed teardown: proxy восстанавливается только после полного успеха всех шагов. */
+internal fun runDesktopTeardown(
+    stop: () -> CoreRunner.StopResult,
+    hasOwnedResources: () -> Boolean,
+    disconnectPptp: () -> Unit = {},
+    restoreProxy: () -> Unit = {},
+): CoreRunner.StopResult {
+    val failures = try { stop().failures.toMutableList() } catch (e: Exception) {
+        mutableListOf("ядра: ${e.message ?: e}")
+    }
+    runCatching { disconnectPptp() }.onFailure { failures += "PPTP: ${it.message ?: it}" }
+    val owned = try { hasOwnedResources() } catch (e: Exception) {
+        failures += "проверка owned-ресурсов: ${e.message ?: e}"
+        true
+    }
+    if (owned) failures += "owned-процесс или локальный слушатель ещё жив"
+    // Любая ошибка (включая RAS и закрытие listener) запрещает открывать прямой выход в обход VPN.
+    if (failures.isEmpty() && !owned) {
+        runCatching { restoreProxy() }.onFailure { failures += "системный прокси: ${it.message ?: it}" }
+    }
+    return CoreRunner.StopResult(failures)
+}
+
+internal inline fun <T> runForCurrentSession(current: Int, expected: Int, block: () -> T): T? =
+    if (current == expected) block() else null
+
+internal fun runShutdownBounded(timeoutMs: Long, action: () -> Boolean, onTimeout: () -> Unit): Boolean {
+    val succeeded = AtomicBoolean(false)
+    val worker = Thread({
+        try { succeeded.set(action()) } catch (_: Exception) { /* shutdown уже показал ошибку либо вернёт false */ }
+    }, "hydra-shutdown").apply { isDaemon = true; start() }
+    worker.join(timeoutMs)
+    if (worker.isAlive) {
+        onTimeout()
+        return false
+    }
+    return succeeded.get()
+}
+
+internal fun runApplicationQuit(shutdown: () -> Boolean, exit: () -> Unit): Boolean {
+    if (!shutdown()) return false
+    exit()
+    return true
+}
+
+/** Endpoint активного proxy, а не отредактированный порт следующего подключения. */
+internal fun operationalProxyEndpoint(ui: UiState): String? = ui.operationalSettings
+    ?.takeIf { (ui.active || ui.blocked) && it.mode == ConnectionMode.PROXY }
+    ?.let { "127.0.0.1:${it.proxyPort}" }
+
+/** LAN credentials активного listener; pending edits не подменяют работающие логин/порт/пароль. */
+internal fun operationalLanShare(ui: UiState): HotspotSettings? = ui.operationalSettings
+    ?.takeIf { (ui.active || ui.blocked) && it.lanShare.enabled }
+    ?.lanShare
+
+internal fun displayProxyEndpoint(ui: UiState): String =
+    operationalProxyEndpoint(ui) ?: "127.0.0.1:${ui.data.settings.proxyPort}"
+
+/** После начала сеанса pending LAN-настройки не должны изображать работающий слушатель. */
+internal fun displayLanShare(ui: UiState): HotspotSettings? = operationalLanShare(ui)
+    ?: ui.data.settings.lanShare.takeIf { !ui.active && !ui.blocked && it.enabled }
+
+/** Stale watcher перепроверяет сеанс только после входа в тот же барьер, что connect/disconnect. */
+internal suspend fun recoverLostPptp(
+    lock: Mutex,
+    current: () -> Boolean,
+    connected: () -> Boolean,
+    disconnect: () -> Unit,
+    onLost: (Throwable?) -> Unit,
+): Boolean = lock.withLock {
+    if (!current() || connected()) return@withLock false
+    onLost(runCatching { disconnect() }.exceptionOrNull())
+    true
+}
+
+internal interface PptpRuntime {
+    val active: Boolean
+    fun connect(p: ServerProfile): Result<Unit>
+    fun disconnect()
+    fun isConnected(): Boolean
+}
+
+private object SystemPptpRuntime : PptpRuntime {
+    override val active: Boolean get() = WindowsPptp.active
+    override fun connect(p: ServerProfile): Result<Unit> = WindowsPptp.connect(p)
+    override fun disconnect() = WindowsPptp.disconnect()
+    override fun isConnected(): Boolean = WindowsPptp.isConnected()
+}
+
+internal fun validateFixedListenerPorts(listeners: List<Pair<String, Int>>) {
+    for (i in listeners.indices) for (j in i + 1 until listeners.size) {
+        val (a, ap) = listeners[i]
+        val (b, bp) = listeners[j]
+        require(ap != bp) { "Порт $ap занят одновременно: $a и $b — выберите разные порты" }
+    }
+}
+
+/**
+ * Чистый preflight известных listener-портов: RoutePlanFactory только строит план, node-outbound здесь — заглушка,
+ * поэтому ни sidecar, ни TG WS, ни RAS, ни sing-box ещё не запускаются.
+ */
+internal fun validateLanListenerPorts(settings: DesktopSettings, profile: ServerProfile, servers: List<ServerProfile>) {
+    // Только планирование: sidecar/TG WS/RAS/sing-box ещё не запущены.
+    val plan = desktopRoutePlan(settings.routing.routes, profile, servers) { _, tag ->
+        JSONObject().put("type", "direct").put("tag", tag)
+    }
+    val listeners = mutableListOf<Pair<String, Int>>()
+    if (settings.mode == ConnectionMode.PROXY) listeners += "локальный прокси" to settings.proxyPort
+    if (settings.lanShare.enabled) listeners += "раздача в локальную сеть" to settings.lanShare.port
+    if (plan.needsDpi) listeners += "ByeDPI" to plan.dpi.port
+    if (plan.needsTgWs) {
+        listeners += "TG WS SOCKS5" to RouteTarget.TGWS_PORT
+        listeners += "TG WS MTProto" to RouteTarget.TGWS_MT_PORT
+    }
+    validateFixedListenerPorts(listeners)
+}
+
+class AppController internal constructor(
     private val scope: CoroutineScope,
     private val store: Store = Store(),
     /** false — без фоновых задач (сети) при создании: для тестов рендера. */
     private val background: Boolean = true,
+    /** Минимальные seams для lifecycle-тестов; production получает настоящий CoreRunner и system cleanup. */
+    coreFactory: (onLog: (String) -> Unit, onExit: (Int, Int, String) -> Unit) -> CoreRuntime = { log, exit -> CoreRunner(log, exit) },
+    private val startupCleanupAction: (() -> Unit)? = null,
+    private val restoreSystemProxyAction: (() -> Unit)? = null,
+    private val pptpRuntime: PptpRuntime = SystemPptpRuntime,
 ) {
 
     private val _ui = MutableStateFlow(UiState(data = store.load()))
@@ -170,9 +376,13 @@ class AppController(
     /** Сеанс, чей выход ядра уже обработан (ядер два — выход второго не считаем заново). */
     @Volatile private var exitHandled = -1
     @Volatile private var reconnectAttempt = 0
+    /** Последний teardown не доказан: connect заблокирован, disconnect доступен для повтора. */
+    @Volatile private var teardownFailed = false
 
     /** Подключение и отключение строго по очереди — без осиротевших ядер и «чужих» статусов. */
     private val connLock = Mutex()
+    /** Начальный cleanup — один наблюдаемый Job; connect ждёт его до входа в connLock. */
+    @Volatile private var startupCleanup: Deferred<Unit>? = null
     private val saveLock = Any()
 
     /** Ядро Xray есть в пакете (проверяется один раз: UI спрашивает на каждой перерисовке). */
@@ -181,18 +391,32 @@ class AppController(
     val olcRtcAvailable: Boolean by lazy { Platform.bundledOlcRtc() != null }
     val openFluxAvailable: Boolean by lazy { Platform.bundledOpenFlux() != null }
 
-    private val runner = CoreRunner(
-        onLog = { line -> appendLog(line) },
-        onExit = { sid, code, core -> onCoreExit(sid, code, core) },
+    private val runner = coreFactory(
+        { line -> appendLog(line) },
+        { sid, code, core -> onCoreExit(sid, code, core) },
     )
 
     init {
+        if (background || startupCleanupAction != null) {
+            startupCleanup = scope.async(Dispatchers.IO) {
+                connLock.withLock {
+                    try {
+                        if (startupCleanupAction != null) startupCleanupAction.invoke()
+                        else {
+                            val cleaned = CoreRunner.runCleanupSteps(listOf(
+                                "системный прокси" to ::restoreSystemProxy,
+                                "stale PID" to CoreRunner::killStale,
+                                "PPTP после прежнего запуска" to { if (WindowsPptp.available) pptpRuntime.disconnect() },
+                            ))
+                            check(cleaned.isComplete) { cleaned.errorMessage ?: "неизвестная ошибка cleanup" }
+                        }
+                    } catch (e: Exception) {
+                        failTeardown("очистка прежнего запуска: ${e.message ?: e}")
+                    }
+                }
+            }
+        }
         if (background) {
-            // Прошлый запуск мог упасть с включённым системным прокси или оставить ядра.
-            SystemProxy.restore()
-            CoreRunner.killStale()
-            // Прошлый запуск мог упасть при поднятом PPTP: подключение «Hydra PPTP» с сохранённым именем снимаем.
-            if (WindowsPptp.available) scope.launch(Dispatchers.IO) { WindowsPptp.disconnect() }
             scope.launch(Dispatchers.IO) {
                 // Подписки — сейчас и затем раз в полчаса проверяем, не пора ли.
                 while (isActive) {
@@ -228,7 +452,10 @@ class AppController(
     fun toast(msg: String?) = _ui.update { it.copy(message = msg) }
 
     /** Для скриншотов и тестов отрисовки: подменяет состояние интерфейса (в самом приложении не используется). */
-    internal fun previewState(f: (UiState) -> UiState) { _ui.update(f) }
+    internal fun previewState(f: (UiState) -> UiState) {
+        _ui.update(f)
+        if (_ui.value.active) userStopped = false
+    }
 
     fun updateSettings(block: (DesktopSettings) -> DesktopSettings) =
         mutate { it.copy(settings = block(it.settings)) }
@@ -680,7 +907,7 @@ class AppController(
                 }
                 val (quit, text) = Updates.install(file)
                 toast(text)
-                if (quit) { shutdown(); quitHandler?.invoke() }
+                if (quit && shutdown()) quitHandler?.invoke()
             } catch (e: Exception) {
                 toast("Не удалось обновить: ${e.message}")
             } finally {
@@ -699,11 +926,19 @@ class AppController(
     }
 
     // ------------------------------------------------------------------ соединение
-    fun toggle() = if (_ui.value.active) disconnect() else connect()
+    fun toggle() {
+        val st = _ui.value
+        if (st.active || st.blocked || st.status == Status.STOPPING || teardownFailed || hasOwnedResources()) disconnect() else connect()
+    }
 
     fun connect() {
         val st = _ui.value
         if (st.active || st.status == Status.STOPPING) return
+        if (teardownFailed) return
+        if (hasOwnedResources()) {
+            failTeardown("прежний owned-процесс ещё не остановлен")
+            return
+        }
         val profile = st.selected ?: return toast("Выберите сервер")
         val settings = st.data.settings
         if (!DesktopConfig.isSupported(profile)) {
@@ -723,26 +958,40 @@ class AppController(
      * проверяется состояние подключения; автопереподключения нет (PPTP на плохом канале рвётся часто - решает пользователь).
      */
     private fun connectPptp(profile: ServerProfile) {
+        pptpLanShareError(_ui.value.data.settings)?.let { return toast(it) }
+        if (teardownFailed) return
+        if (hasOwnedResources()) return failTeardown("прежний owned-процесс ещё не остановлен")
         userStopped = false
         reconnectAttempt = 0
         val sessionId = ++session
         _ui.update {
             it.copy(log = emptyList(), upTotal = 0, downTotal = 0, status = Status.CONNECTING, statusText = "Подключение PPTP (Windows)…",
-                connectedId = profile.id, engine = null, upSpeed = 0, downSpeed = 0, delayMs = null, serverPingMs = null, needsElevation = false, blocked = false)
+                connectedId = profile.id, engine = null, upSpeed = 0, downSpeed = 0, delayMs = null, serverPingMs = null, needsElevation = false, blocked = false,
+                telegramProxy = TelegramProxyState())
         }
         scope.launch(Dispatchers.IO) {
+            startupCleanup?.await()
             connLock.withLock {
-                if (session != sessionId) return@withLock
-                WindowsPptp.connect(profile)
+                if (session != sessionId || userStopped || teardownFailed) return@withLock
+                if (hasOwnedResources()) { failTeardown("прежний owned-ресурс ещё не остановлен", sessionId); return@withLock }
+                pptpRuntime.connect(profile)
                     .onSuccess {
-                        if (session != sessionId) { WindowsPptp.disconnect(); return@onSuccess }
+                        if (session != sessionId) {
+                            runCatching { pptpRuntime.disconnect() }
+                                .onFailure { failTeardown("устаревший PPTP: ${it.message ?: it}", sessionId) }
+                            return@onSuccess
+                        }
                         appendLog("PPTP: подключено через встроенный клиент Windows")
-                        _ui.update { it.copy(status = Status.CONNECTED, statusText = "Подключено · PPTP (Windows, весь трафик ОС)") }
-                        watchPptp(sessionId)
+                        _ui.update { if (session != sessionId) it else it.copy(status = Status.CONNECTED, statusText = "Подключено · PPTP (Windows, весь трафик ОС)") }
+                        if (session == sessionId) watchPptp(sessionId)
                     }
                     .onFailure { e ->
-                        WindowsPptp.disconnect()
-                        if (session == sessionId) _ui.update { it.copy(status = Status.ERROR, statusText = e.message ?: e.toString(), connectedId = null) }
+                        val cleanup = runCatching { pptpRuntime.disconnect() }.exceptionOrNull()
+                        if (cleanup != null) failTeardown("${e.message ?: e}; PPTP: ${cleanup.message ?: cleanup}", sessionId)
+                        else _ui.update {
+                            if (session != sessionId) it
+                            else it.copy(status = Status.ERROR, statusText = e.message ?: e.toString(), connectedId = null)
+                        }
                     }
             }
         }
@@ -752,22 +1001,38 @@ class AppController(
         while (isActive && session == sessionId && !userStopped) {
             delay(5_000)
             if (session != sessionId || userStopped) return@launch
-            if (!WindowsPptp.isConnected()) {
-                appendLog("PPTP: соединение потеряно")
-                WindowsPptp.disconnect()
-                _ui.update { if (session != sessionId) it else it.copy(status = Status.ERROR, statusText = "PPTP: соединение потеряно", connectedId = null) }
-                return@launch
-            }
+            if (!pptpRuntime.isConnected() && recoverLostPptp(
+                    connLock,
+                    current = { session == sessionId && !userStopped },
+                    connected = pptpRuntime::isConnected,
+                    disconnect = pptpRuntime::disconnect,
+                    onLost = { cleanup ->
+                        appendLog("PPTP: соединение потеряно")
+                        if (cleanup != null) failTeardown("PPTP: соединение потеряно; ${cleanup.message ?: cleanup}", sessionId)
+                        else _ui.update {
+                            if (session != sessionId) it
+                            else it.copy(status = Status.ERROR, statusText = "PPTP: соединение потеряно", connectedId = null)
+                        }
+                    },
+                )) return@launch
         }
     }
 
     private fun launchSession(profile: ServerProfile, settings: DesktopSettings, engine: EngineToggles.Kind, text: String) {
+        if (userStopped) return
+        if (teardownFailed) return
+        if (hasOwnedResources()) return failTeardown("прежний owned-ресурс ещё не остановлен")
         val sessionId = ++session
         _ui.update {
             it.copy(status = Status.CONNECTING, statusText = text, connectedId = profile.id, engine = engine,
-                upSpeed = 0, downSpeed = 0, delayMs = null, serverPingMs = null, needsElevation = false)
+                upSpeed = 0, downSpeed = 0, delayMs = null, serverPingMs = null, needsElevation = false, telegramProxy = TelegramProxyState())
         }
-        scope.launch(Dispatchers.IO) { connLock.withLock { startSession(sessionId, profile, effectiveSettings(settings), engine) } }
+        val sessionSettings = effectiveSettings(settings)
+        _ui.update { if (session != sessionId) it else it.copy(operationalSettings = sessionSettings) }
+        scope.launch(Dispatchers.IO) {
+            startupCleanup?.await()
+            connLock.withLock { startSession(sessionId, profile, sessionSettings, engine) }
+        }
     }
 
     /** Подставляет настоящий адрес вместо метки приватного DNS (адрес с токеном нигде не сохраняется). */
@@ -777,20 +1042,26 @@ class AppController(
 
     private suspend fun startSession(sessionId: Int, profile: ServerProfile, settings: DesktopSettings, engine: EngineToggles.Kind) {
         if (session != sessionId) return
+        if (teardownFailed) return
+        if (hasOwnedResources()) return failTeardown("прежний owned-ресурс ещё не остановлен", sessionId)
+        if (userStopped) return
         // Клиенты узлов пишут ключи в файлы 0600 ещё до запуска; если запуск сорвался раньше runner.start, чистим их сами.
         var extras: MutableList<Sidecar> = mutableListOf()
         try {
+            DesktopConfig.validateLanShare(settings)
+            validateLanListenerPorts(settings, profile, _ui.value.data.servers)
             if (settings.mode == ConnectionMode.PROXY) ensurePortFree(settings.proxyPort, "прокси")
             if (settings.lanShare.isUsable) ensurePortFree(settings.lanShare.port, "раздачи в сеть", any = true)
-            val api = DesktopConfig.Api(freePort(), randomSecret())
+            val ports = DynamicPortAllocator(settings)
+            val api = DesktopConfig.Api(ports.next(), randomSecret())
             val sidecar: Sidecar? = when (engine) {
-                EngineToggles.Kind.OLCRTC -> olcRtcSidecar(profile)
-                EngineToggles.Kind.OPENFLUX -> openFluxSidecar(profile)
-                EngineToggles.Kind.BYEDPI -> byeDpiSidecar(profile)
+                EngineToggles.Kind.OLCRTC -> olcRtcSidecar(profile, ports)
+                EngineToggles.Kind.OPENFLUX -> openFluxSidecar(profile, ports)
+                EngineToggles.Kind.BYEDPI -> byeDpiSidecar(profile, ports)
                 else -> null
             }
             val bridge = when {
-                engine == EngineToggles.Kind.XRAY -> DesktopConfig.XrayBridge(freePort(), XrayConfigBuilder.SocksAuth("hydra", randomSecret()))
+                engine == EngineToggles.Kind.XRAY -> DesktopConfig.XrayBridge(ports.next(), XrayConfigBuilder.SocksAuth("hydra", randomSecret()))
                 sidecar != null -> DesktopConfig.XrayBridge(sidecar.socksPort, null)   // клиент olcRTC/OpenFlux — SOCKS5 без пароля на 127.0.0.1
                 else -> null
             }
@@ -801,7 +1072,7 @@ class AppController(
             }
             // 0.7.13: правила, группы, цепочки, обход DPI — дополнительные клиенты (ByeDPI, узлы на OpenFlux/olcRTC) поднимаются до sing-box.
             extras = mutableListOf()
-            val plan = buildPlan(profile, settings, extras)
+            val plan = buildPlan(profile, settings, extras, ports, sessionId)
             // 0.8.0-rc3: Hydra идёт в туннель, кроме случая, когда внутри неё живёт TG WS (его сокеты вернулись бы в tun).
             val appInTunnel = settings.appThroughVpn && plan?.needsTgWs != true
             val bypass = listOfNotNull(Platform.processExecutable.takeUnless { appInTunnel }, bridge?.takeIf { engine == EngineToggles.Kind.XRAY }?.let { Platform.bundledXray()?.absolutePath }, sidecar?.exe?.absolutePath) +
@@ -809,8 +1080,15 @@ class AppController(
             val config = DesktopConfig.build(profile, settings, Platform.os, api, Platform.geoDir(), bridge, bypass, plan, Platform.geoStore) { appendLog("Маршрутизация: $it") }
             runner.start(sessionId, config.toString(2), settings.mode, xrayConfig, bridge?.port ?: 0, sidecar, extras)
             if (session != sessionId) {   // пока ядро поднималось, нажали «Отключить»
-                runner.stop()
+                val stopped = runner.stop()
+                if (!stopped.isComplete || hasOwnedResources()) {
+                    // Даже устаревший запуск обязан сохранить fail-closed состояние: новый connect будет заблокирован.
+                    failTeardown(stopped.errorMessage ?: "owned-ресурс ещё жив", sessionId)
+                }
                 return
+            }
+            if (plan?.needsDpi == true) {
+                _ui.update { if (session != sessionId) it else it.copy(telegramProxy = it.telegramProxy.copy(dpiPort = plan.dpi.port)) }
             }
             val clash = ClashApi(api)
             clash.streamTraffic({ session == sessionId && runner.isAlive }) { up, down ->
@@ -823,7 +1101,7 @@ class AppController(
             }
             // Режим «прокси»: SSH, подписки и обновления Hydra — в локальный прокси ядра (в TUN отдельно ничего не нужно).
             if (session == sessionId && settings.mode == ConnectionMode.PROXY && appInTunnel) AppNet.use(settings.proxyPort)
-            _ui.update { it.copy(blocked = false) }
+            _ui.update { if (session != sessionId) it else it.copy(blocked = false) }
             verify(clash, sessionId, settings, engine)
             if (session == sessionId && runner.isAlive) {
                 watchNetwork(sessionId, profile, engine)
@@ -831,19 +1109,34 @@ class AppController(
             }
         } catch (e: NeedsElevation) {
             exitHandled = sessionId   // останов ядер после неудачного старта — не авария: onCoreExit не запускает цикл переподключений
-            runCatching { runner.stop() }
+            val stopped = runner.stop()
             extras.forEach { sc -> sc.secrets.forEach { runCatching { it.delete() } } }
+            // Результат нужен и устаревшему сеансу: новый connect не должен начаться поверх неполного cleanup.
+            if (!stopped.isComplete || hasOwnedResources()) teardownFailed = true
             if (session == sessionId) {
-                SystemProxy.restore()
-                _ui.update { it.copy(status = Status.DISCONNECTED, statusText = "Нужны права администратора", needsElevation = true, connectedId = null, blocked = false) }
+                if (!stopped.isComplete || hasOwnedResources()) {
+                    failTeardown(stopped.errorMessage ?: "owned-процесс ещё жив")
+                    _ui.update { it.copy(needsElevation = true) }
+                } else {
+                    val proxy = runCatching { restoreSystemProxy() }.exceptionOrNull()
+                    if (proxy != null) failTeardown("системный прокси: ${proxy.message ?: proxy}", sessionId)
+                    else _ui.update { it.copy(status = Status.DISCONNECTED, statusText = "Нужны права администратора", needsElevation = true, connectedId = null, blocked = false, telegramProxy = TelegramProxyState()) }
+                }
             }
         } catch (e: Exception) {
             exitHandled = sessionId
-            runCatching { runner.stop() }
+            val stopped = runner.stop()
             extras.forEach { sc -> sc.secrets.forEach { runCatching { it.delete() } } }
+            // Результат нужен и устаревшему сеансу: новый connect не должен начаться поверх неполного cleanup.
+            if (!stopped.isComplete || hasOwnedResources()) teardownFailed = true
             if (session == sessionId) {
-                if (!keepBlocked(settings)) SystemProxy.restore()
-                _ui.update { it.copy(status = Status.ERROR, statusText = e.message ?: e.toString(), connectedId = null, blocked = keepBlocked(settings)) }
+                if (!stopped.isComplete || hasOwnedResources()) {
+                    failTeardown("${e.message ?: e}; ${stopped.errorMessage ?: "owned-процесс ещё жив"}")
+                } else {
+                    val proxy = if (keepBlocked(settings)) null else runCatching { restoreSystemProxy() }.exceptionOrNull()
+                    if (proxy != null) failTeardown("${e.message ?: e}; системный прокси: ${proxy.message ?: proxy}", sessionId)
+                    else _ui.update { it.copy(status = Status.ERROR, statusText = e.message ?: e.toString(), connectedId = null, blocked = keepBlocked(settings), telegramProxy = TelegramProxyState()) }
+                }
             }
         }
     }
@@ -891,18 +1184,24 @@ class AppController(
             delay(3_000)
             val now = NetWatch.fingerprint()
             if (now == base) continue
-            delay(3_000)   // переход Wi-Fi ↔ кабель идёт в несколько шагов — ждём, пока сеть устоится
+            delay(3_000)
             val settled = NetWatch.fingerprint()
             if (settled == base) continue
             base = settled
-            if (settled.isEmpty()) continue   // сети нет совсем — переподключимся, когда появится
+            if (settled.isEmpty()) continue
             if (session != sessionId || userStopped || !_ui.value.data.settings.autoReconnect) continue
             appendLog("Hydra: сеть сменилась — переподключение")
             connLock.withLock {
                 if (session != sessionId || userStopped) return@launch
-                session++   // выход ядер прежнего сеанса — не авария и не повод для второго переподключения
-                runner.stop()
+                val teardownSession = ++session
+                val stopped = runner.stop()
+                if (!stopped.isComplete || hasOwnedResources()) {
+                    userStopped = true
+                    failTeardown(stopped.errorMessage ?: "owned-ресурс ещё жив", teardownSession)
+                    return@launch
+                }
             }
+            if (userStopped || session != sessionId + 1) return@launch
             val cur = _ui.value
             launchSession(profile, cur.data.settings, engine, "Сеть сменилась — переподключение…")
             return@launch
@@ -912,76 +1211,144 @@ class AppController(
     /** Переподключиться тем же профилем (новые geo-базы, правила): ядро читает их только при запуске. */
     private fun reconnectSoon(text: String) {
         val st = _ui.value
+        val sessionId = session
         val profile = st.data.servers.firstOrNull { it.id == st.connectedId } ?: return
         val engine = DesktopConfig.engineFor(profile, st.data.settings, xrayAvailable) ?: return
         scope.launch(Dispatchers.IO) {
             connLock.withLock {
-                if (userStopped) return@launch
-                session++
-                runner.stop()
+                if (userStopped || session != sessionId) return@launch
+                val teardownSession = ++session
+                val stopped = runner.stop()
+                if (!stopped.isComplete || hasOwnedResources()) {
+                    userStopped = true
+                    failTeardown(stopped.errorMessage ?: "owned-ресурс ещё жив", teardownSession)
+                    return@launch
+                }
             }
+            if (userStopped || session != sessionId + 1) return@launch
             launchSession(profile, _ui.value.data.settings, engine, text)
         }
     }
 
     fun disconnect() {
         val st = _ui.value
-        // 0.7.16: и с «зависшим» прокси (kill switch после сбоя запуска) — иначе его нельзя было снять, пока не выйдешь из Hydra.
-        if (!st.active && !st.blocked && !SystemProxy.engaged) return
+        // ERROR после неполного teardown тоже разрешает повтор; живой owned core нельзя оставить без кнопки остановки.
+        if (!st.active && !st.blocked && !teardownFailed && !runner.hasOwnedProcesses && !runner.hasOwnedListeners && !SystemProxy.engaged && !pptpRuntime.active) return
         userStopped = true
-        session++
-        runner.abortStart()   // запуск ядер ещё идёт — не ждём до 45 с готовности дочернего клиента
+        val sessionId = ++session
+        runner.abortStart()
         _ui.update { it.copy(status = Status.STOPPING, statusText = "Отключение…") }
         scope.launch(Dispatchers.IO) {
-            connLock.withLock {
-                // Сбой одного шага не должен оставить ядра работать (0.8.0-rc2): каждый — отдельно.
-                runCatching { SystemProxy.restore() }
-                runCatching { runner.stop() }
-                runCatching { if (WindowsPptp.active) WindowsPptp.disconnect() }
+            val stopped = connLock.withLock {
+                // Новый connect мог сменить session, пока старый disconnect ждал барьер: чужой runner не трогаем.
+                runForCurrentSession(session, sessionId) {
+                    runDesktopTeardown(
+                        stop = runner::stop,
+                        hasOwnedResources = ::hasOwnedResources,
+                        disconnectPptp = { if (pptpRuntime.active) pptpRuntime.disconnect() },
+                        restoreProxy = ::restoreSystemProxy,
+                    )
+                }
+            } ?: return@launch
+            if (session != sessionId) {
+                // Ошибка старого cleanup глобально блокирует запуск, но его UI не должен заменить новый CONNECTING/CONNECTED.
+                if (!stopped.isComplete) teardownFailed = true
+                return@launch
             }
-            _ui.update { it.copy(status = Status.DISCONNECTED, statusText = "Не подключено", connectedId = null,
-                upSpeed = 0, downSpeed = 0, delayMs = null, serverPingMs = null, blocked = false) }
+            if (stopped.isComplete) completeDisconnect(sessionId)
+            else failTeardown(stopped.errorMessage ?: "owned-ресурс ещё жив", sessionId)
         }
+    }
+
+    private fun hasOwnedResources(): Boolean = runner.hasOwnedProcesses || runner.hasOwnedListeners || pptpRuntime.active
+
+    private fun restoreSystemProxy() {
+        if (restoreSystemProxyAction != null) {
+            restoreSystemProxyAction.invoke()
+            return
+        }
+        SystemProxy.restore()
+        check(!SystemProxy.engaged) { "не удалось восстановить прежние настройки" }
     }
 
     /** Kill switch в режиме прокси: системный прокси остаётся на мёртвый порт — программы не ходят мимо VPN. */
     private fun keepBlocked(s: DesktopSettings) = s.killSwitch && s.mode == ConnectionMode.PROXY && s.setSystemProxy
 
-    private fun onCoreExit(sessionId: Int, code: Int, core: String) {
+    private fun failTeardown(error: String, sessionId: Int? = null) {
+        teardownFailed = true
+        val detail = error.ifBlank { "причина не указана" }
+        _ui.update {
+            if (sessionId != null && session != sessionId) it
+            else it.copy(
+                status = Status.ERROR,
+                statusText = "Отключение не завершено: $detail. Повторите отключение.",
+                upSpeed = 0, downSpeed = 0, delayMs = null, serverPingMs = null,
+                blocked = keepBlocked(it.operationalSettings ?: it.data.settings),
+            )
+        }
+    }
+
+    private fun completeDisconnect(sessionId: Int? = null) {
+        if (sessionId != null && session != sessionId) return
+        teardownFailed = false
+        _ui.update {
+            if (sessionId != null && session != sessionId) it
+            else it.copy(status = Status.DISCONNECTED, statusText = "Не подключено", connectedId = null, operationalSettings = null,
+                upSpeed = 0, downSpeed = 0, delayMs = null, serverPingMs = null, blocked = false, telegramProxy = TelegramProxyState())
+        }
+    }
+
+    internal fun onCoreExit(sessionId: Int, code: Int, core: String) {
         if (userStopped || sessionId != session || exitHandled == sessionId) return
         exitHandled = sessionId
         val st = _ui.value
-        val settings = st.data.settings
+        val settings = st.operationalSettings ?: st.data.settings
         val reason = st.log.lastOrNull { "FATAL" in it || "ERROR" in it || "Failed" in it }?.substringAfter("] ")
         val blocked = keepBlocked(settings)
-        scope.launch(Dispatchers.IO) {
-            connLock.withLock {
-                runner.stop()   // второе ядро без первого бесполезно
-                if (!blocked) SystemProxy.restore()
-            }
-        }
         val died = "Ядро $core остановилось (код $code)" + (reason?.let { ": $it" } ?: "")
         val profile = st.data.servers.firstOrNull { it.id == st.connectedId }
         val engine = profile?.let { DesktopConfig.engineFor(it, settings, xrayAvailable) }
-        if (settings.autoReconnect && profile != null && engine != null && reconnectAttempt < ReconnectPolicy.MAX_ATTEMPTS) {
-            val n = reconnectAttempt++
-            val wait = ReconnectPolicy.backoffMs(n)
-            appendLog("Hydra: $died — переподключение через ${wait / 1000} с (попытка ${n + 1}/${ReconnectPolicy.MAX_ATTEMPTS})")
-            _ui.update { it.copy(status = Status.CONNECTING, blocked = blocked, upSpeed = 0, downSpeed = 0, delayMs = null, serverPingMs = null,
-                statusText = "Соединение потеряно — переподключение (${n + 1}/${ReconnectPolicy.MAX_ATTEMPTS})…") }
-            scope.launch(Dispatchers.IO) {
+        scope.launch(Dispatchers.IO) {
+            connLock.withLock {
+                if (userStopped || sessionId != session) return@launch
+                val stopped = runner.stop()   // второе ядро без первого бесполезно
+                if (!stopped.isComplete || hasOwnedResources()) {
+                    userStopped = true
+                    failTeardown("$died; ${stopped.errorMessage ?: "owned-ресурс ещё жив"}", sessionId)
+                    return@launch
+                }
+                if (userStopped || sessionId != session) return@launch
+                if (!blocked) {
+                    val proxy = runCatching { restoreSystemProxy() }
+                    if (proxy.isFailure) {
+                        userStopped = true
+                        failTeardown("$died; системный прокси: ${proxy.exceptionOrNull()?.message}", sessionId)
+                        return@launch
+                    }
+                }
+                _ui.update { if (sessionId != session) it else it.copy(telegramProxy = TelegramProxyState()) }
+            }
+            if (userStopped || sessionId != session) return@launch
+            if (settings.autoReconnect && profile != null && engine != null && reconnectAttempt < ReconnectPolicy.MAX_ATTEMPTS) {
+                val n = reconnectAttempt++
+                val wait = ReconnectPolicy.backoffMs(n)
+                appendLog("Hydra: $died — переподключение через ${wait / 1000} с (попытка ${n + 1}/${ReconnectPolicy.MAX_ATTEMPTS})")
+                _ui.update {
+                    if (sessionId != session) it else it.copy(status = Status.CONNECTING, blocked = blocked, upSpeed = 0, downSpeed = 0, delayMs = null, serverPingMs = null,
+                        statusText = "Соединение потеряно — переподключение (${n + 1}/${ReconnectPolicy.MAX_ATTEMPTS})…")
+                }
                 delay(wait)
-                // За время паузы пользователь мог отключиться или начать новое подключение.
-                if (!userStopped && session == sessionId) {
+                // Новый запуск возможен только после подтверждённого stop выше и только если сеанс не сменился.
+                if (!userStopped && session == sessionId && !teardownFailed && !hasOwnedResources()) {
                     val cur = _ui.value
                     launchSession(profile, cur.data.settings, engine, cur.statusText)
                 }
+                return@launch
             }
-            return
-        }
-        _ui.update {
-            it.copy(status = Status.ERROR, connectedId = null, upSpeed = 0, downSpeed = 0, blocked = blocked, serverPingMs = null,
-                statusText = if (blocked) "$died. Kill switch: интернет заблокирован до отключения" else died)
+            _ui.update {
+                if (sessionId != session) it else it.copy(status = Status.ERROR, connectedId = null, upSpeed = 0, downSpeed = 0, blocked = blocked, serverPingMs = null,
+                    statusText = if (blocked) "$died. Kill switch: интернет заблокирован до отключения" else died)
+            }
         }
     }
 
@@ -1001,29 +1368,41 @@ class AppController(
         val wasActive = _ui.value.active
         scope.launch(Dispatchers.IO) {
             if (ru.gidravpn.hydra.desktop.core.Elevation.relaunchAsAdmin(wasActive)) {
-                shutdown()
-                quitHandler?.invoke()
+                if (shutdown()) quitHandler?.invoke()
             } else toast("Запрос прав администратора отклонён")
         }
     }
 
-    /** Синхронно: вызывается при выходе из приложения. */
-    fun shutdown() {
+    /** Синхронно: вызывается при выходе из приложения. true — owned-ресурсов больше нет и выход безопасен. */
+    fun shutdown(): Boolean {
         userStopped = true
         session++
-        // Сбой одного шага (например, отказ в пароле macOS при остановке корневого ядра) не должен оставить остальное включённым.
-        runCatching { SystemProxy.restore() }
-        runCatching { runner.stop() }
-        runCatching { if (WindowsPptp.active) WindowsPptp.disconnect() }
+        // Прерываем ожидание готовности sidecar, если выход запрошен во время запуска.
+        runner.abortStart()
+        val stopped = runBlocking {
+            // Тот же барьер, что у connect/disconnect: RAS или ядро не могут появиться уже после безопасного выхода.
+            connLock.withLock {
+                runDesktopTeardown(
+                    stop = runner::stop,
+                    hasOwnedResources = ::hasOwnedResources,
+                    disconnectPptp = { if (pptpRuntime.active) pptpRuntime.disconnect() },
+                    restoreProxy = ::restoreSystemProxy,
+                )
+            }
+        }
+        if (stopped.isComplete) {
+            teardownFailed = false
+            _ui.update { it.copy(telegramProxy = TelegramProxyState(), operationalSettings = null) }
+        } else failTeardown(stopped.errorMessage ?: "owned-ресурс ещё жив")
+        return stopped.isComplete
     }
 
     /**
-     * Выход из приложения: [shutdown] в отдельном потоке и не дольше [timeoutMs] — зависшая внешняя команда или ожидание
-     * дочернего клиента (до 45 с) раньше замораживали окно при выходе. Остаток доделает хук завершения JVM.
+     * Выход из приложения: [shutdown] в отдельном потоке и не дольше [timeoutMs]. При ошибке или таймауте окно остаётся
+     * открытым, proxy/kill switch не снимаются, а пользователь может повторить выход после завершения зависшего teardown.
      */
-    fun shutdownBounded(timeoutMs: Long = 10_000) {
-        val worker = Thread({ shutdown() }, "hydra-shutdown").apply { isDaemon = true; start() }
-        worker.join(timeoutMs)
+    fun shutdownBounded(timeoutMs: Long = 10_000): Boolean = runShutdownBounded(timeoutMs, ::shutdown) {
+        failTeardown("отключение не завершилось за ${timeoutMs / 1000} с. Дождитесь завершения и повторите выход")
     }
 
     // sing-box красит лог ANSI-кодами даже в пайп (опции отключения в 1.12 нет).
@@ -1047,35 +1426,35 @@ class AppController(
     }.getOrNull()
 
     /** Клиент olcRTC: YAML с ключом комнаты лежит только на время работы (0600) и удаляется при остановке. */
-    private fun olcRtcSidecar(profile: ServerProfile): Sidecar {
+    private fun olcRtcSidecar(profile: ServerProfile, ports: DynamicPortAllocator): Sidecar {
         val exe = Platform.bundledOlcRtc() ?: error("olcRTC не входит в эту сборку Hydra (нужен Go при сборке) — выберите другой сервер")
-        val port = freePort()
+        val port = ports.next()
         val cfg = File(Platform.runDir, "olcrtc-client-$port.yaml")
         Store.writePrivateAtomic(cfg, OlcRtcConfigBuilder.build(profile, port))
         return Sidecar("olcRTC", exe, listOf(cfg.absolutePath), port, secrets = listOf(cfg))
     }
 
     /** Клиент OpenFlux: ключ шифрования — файл 0600 на время работы. */
-    private fun openFluxSidecar(profile: ServerProfile): Sidecar {
+    private fun openFluxSidecar(profile: ServerProfile, ports: DynamicPortAllocator): Sidecar {
         val exe = Platform.bundledOpenFlux() ?: error("OpenFlux не входит в эту сборку Hydra — выберите другой сервер")
-        val port = freePort()
+        val port = ports.next()
         val key = if (profile.uuidOrPassword.isNotEmpty()) File(Platform.runDir, "openflux-$port.key").also { Store.writePrivateAtomic(it, profile.uuidOrPassword) } else null
         return Sidecar("OpenFlux", exe, OpenFluxArgs.build(profile, port, key?.absolutePath), port, secrets = listOfNotNull(key))
     }
 
     /** Профиль «Обход DPI»: ciadpi как основной клиент, sing-box — мост от tun/прокси к его SOCKS5. */
-    private fun byeDpiSidecar(profile: ServerProfile): Sidecar {
+    private fun byeDpiSidecar(profile: ServerProfile, ports: DynamicPortAllocator): Sidecar {
         val exe = Platform.bundledByeDpi() ?: error("ByeDPI не входит в эту сборку Hydra — выберите другой сервер")
-        val port = freePort()
+        val port = ports.next()
         val strategy = runCatching { JSONObject(profile.extra).optString("strategy") }.getOrDefault("")
         return Sidecar("ByeDPI", exe, DpiArgs.build(strategy, port), port, readyTimeoutMs = 8_000)
     }
 
     /** Узел маршрутизации на движке-подпроцессе (OpenFlux, olcRTC): свой клиент на свободном порту, выход — socks на него. */
-    private fun nodeSocks(p: ServerProfile, tag: String, extras: MutableList<Sidecar>): JSONObject? = runCatching {
+    private fun nodeSocks(p: ServerProfile, tag: String, extras: MutableList<Sidecar>, ports: DynamicPortAllocator): JSONObject? = runCatching {
         val sc = when (p.protocol?.engine) {
-            Engine.OPENFLUX -> openFluxSidecar(p)
-            Engine.OLCRTC -> olcRtcSidecar(p)
+            Engine.OPENFLUX -> openFluxSidecar(p, ports)
+            Engine.OLCRTC -> olcRtcSidecar(p, ports)
             else -> return null
         }
         extras += sc
@@ -1083,14 +1462,14 @@ class AppController(
     }.getOrElse { appendLog("Маршрутизация: узел $tag не подготовлен — ${it.message}"); null }
 
     /** План маршрутизации для подключения: правила по программам, группы, цепочки, ByeDPI. null — настроек нет. */
-    private fun buildPlan(profile: ServerProfile, settings: DesktopSettings, extras: MutableList<Sidecar>): RoutePlan? {
+    private fun buildPlan(profile: ServerProfile, settings: DesktopSettings, extras: MutableList<Sidecar>, ports: DynamicPortAllocator, sessionId: Int): RoutePlan? {
         val cfg = settings.routing.routes
         if (cfg.rules.isEmpty() && cfg.groups.isEmpty() && !cfg.dpi.enabled && viaOf(profile) == null) return null
         val servers = _ui.value.data.servers
         val nodeOutbound = { p: ServerProfile, tag: String ->
-            if (p.protocol?.engine == Engine.SINGBOX) SingBoxConfigBuilder.nodeOutbound(p, tag) else nodeSocks(p, tag, extras)
+            if (p.protocol?.engine == Engine.SINGBOX) SingBoxConfigBuilder.nodeOutbound(p, tag) else nodeSocks(p, tag, extras, ports)
         }
-        var plan = RoutePlanFactory.build(cfg, profile, setOf(RouteKind.PROCESS), { id -> servers.firstOrNull { it.id == id } }, nodeOutbound)
+        var plan = desktopRoutePlan(cfg, profile, servers, nodeOutbound)
         if (plan.needsDpi) {
             val exe = Platform.bundledByeDpi()
             if (exe == null) {
@@ -1105,16 +1484,15 @@ class AppController(
             }
         }
         if (plan.needsTgWs) {
-            // 0.7.14: Telegram через WebSocket — внутри процесса Hydra (он исключён из tun наравне с ядрами-подпроцессами).
+            // Два независимых локальных входа: MTProto для ссылки tg://proxy и SOCKS5 для tg://socks и маршрута sing-box.
             val tg = ru.gidravpn.hydra.data.tgws.TgWsProxy(log = { appendLog(it) })
-            try {
-                tg.start(RouteTarget.TGWS_PORT)
-                runCatching { tg.startMtProto(RouteTarget.TGWS_MT_PORT) }.onFailure { appendLog("TG WS: MTProto-прокси не запущен (${it.message}) — работает только SOCKS5") }
-                runner.attachInProcess(AutoCloseable { tg.stop() })
-            } catch (e: Exception) {
-                appendLog("TG WS: не запущен (${e.message}) — продолжаем без него")
+            val runtime = startTgWsRuntime(tg, RouteTarget.TGWS_PORT, RouteTarget.TGWS_MT_PORT) { appendLog(it) }
+            _ui.update { if (session != sessionId) it else it.copy(telegramProxy = runtime) }
+            if (runtime.tgWsSocksPort == null) {
                 tg.stop()
                 plan = plan.withoutTgWs()
+            } else {
+                runner.attachInProcess(tg)
             }
         }
         return plan
@@ -1126,16 +1504,17 @@ class AppController(
     /** Настройки подбора стратегии (0.7.15). */
     fun setProbe(block: (ru.gidravpn.hydra.data.dpi.DpiProbeSettings) -> ru.gidravpn.hydra.data.dpi.DpiProbeSettings) = setDpi { it.copy(probe = block(it.probe)) }
 
-    /** Передать Telegram локальный прокси Hydra: `tg://socks?…` (Telegram спросит, включить ли). Порт — TG WS, если он включён, иначе ByeDPI. */
-    fun telegramProxyPort(): Int {
-        val routes = _ui.value.data.settings.routing.routes
-        return if (ru.gidravpn.hydra.data.tgws.TgWsPreset.isApplied(routes.rules)) RouteTarget.TGWS_MT_PORT else routes.dpi.port
+    /** Передать Telegram фактически работающий локальный прокси: MTProto, если он поднялся, иначе SOCKS5/ByeDPI. */
+    fun telegramProxyPort(): Int? = _ui.value.telegramProxy.endpointPort
+    /** TG WS — MTProto-прокси (`tg://proxy` с секретом), SOCKS5 и ByeDPI — `tg://socks`. */
+    fun telegramProxyLink(port: Int): String {
+        val state = _ui.value.telegramProxy
+        return if (state.tgWsMtPort == port) ru.gidravpn.hydra.data.tgws.TgWsProxy.mtProxyLink(port)
+        else ru.gidravpn.hydra.data.tgws.TgWsProxy.socksLink(port)
     }
-    /** TG WS - MTProto-прокси (`tg://proxy` с секретом), всё остальное - SOCKS5 (`tg://socks`). */
-    fun telegramProxyLink(port: Int): String =
-        if (port == RouteTarget.TGWS_MT_PORT) ru.gidravpn.hydra.data.tgws.TgWsProxy.mtProxyLink(port) else ru.gidravpn.hydra.data.tgws.TgWsProxy.socksLink(port)
 
-    fun openTelegramProxy(port: Int = telegramProxyPort()) {
+    fun openTelegramProxy(port: Int? = telegramProxyPort()) {
+        if (port == null) return toast("Локальный прокси сейчас не запущен — подключитесь к VPN с включённым TG WS или обходом DPI")
         val ok = runCatching {
             java.awt.Desktop.getDesktop().browse(java.net.URI(telegramProxyLink(port)))
         }.isSuccess
@@ -1196,6 +1575,7 @@ class AppController(
             if (ru.gidravpn.hydra.data.tgws.TgWsPreset.isApplied(c.rules)) c.copy(rules = c.rules - rules.toSet())
             else c.copy(rules = (c.rules + rules).distinct().take(Rules.MAX_RULES))
         }
+        if (_ui.value.active) reconnectSoon("TG WS: применение локальных MTProto и SOCKS5…")
     }
 
     fun rollbackGeo(kind: GeoKind, name: String) {
@@ -1249,7 +1629,7 @@ class AppController(
             val own = ps.strategyLines().takeIf { ps.customStrategiesOn && it.isNotEmpty() }
             val list = own ?: if (full) DpiStrategies.PRESETS else DpiStrategies.PRESETS.take(DpiProbe.QUICK)
             dpiProbe.value = DpiProbeUi(running = true, total = list.size)
-            val port = freePort()
+            val port = DynamicPortAllocator(_ui.value.data.settings).next()
             try {
                 val res = DpiProbe.run(list, sites, port,
                     timeoutMs = ps.timeoutSec * 1000, concurrency = ps.parallel, requests = ps.requests, delayMs = ps.delaySec * 1000L, sni = dpi.fakeSni,
@@ -1318,8 +1698,6 @@ class AppController(
             } finally { geoBusy = false }
         }
     }
-
-    private fun freePort(): Int = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
 
     private val random = SecureRandom()
 

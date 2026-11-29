@@ -1,115 +1,453 @@
 import HydraKit
 import NetworkExtension
 import SwiftUI
+import UIKit
 
-/// Главная — большая кнопка подключения, локация, время и трафик (как MainScreen на Android).
+/// Мобильный терминал Zola: реальные NE-статус, выбранный профиль, счётчики sing-box и TG WS.
 struct HomeView: View {
-    @EnvironmentObject var model: AppModel
-    @StateObject private var updates = UpdateModel()
+    @EnvironmentObject private var model: AppModel
     let goServers: () -> Void
-    var theme: HydraTheme { HydraTheme(rawValue: model.state.app.theme) ?? .ambient }
+
+    init(goServers: @escaping () -> Void) {
+        self.goServers = goServers
+    }
+
+    var body: some View {
+        HomeContent(model: model, onGoServers: goServers)
+    }
+}
+
+private struct HomeContent: View {
+    @ObservedObject var model: AppModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var traffic: TrafficClient
+    @StateObject private var updates = UpdateModel()
+    let onGoServers: () -> Void
+    @State private var tgMissing = false
+
+    private var theme: HydraTheme { HydraTheme(rawValue: model.state.app.theme) ?? .ambient }
+
+    init(model: AppModel, onGoServers: @escaping () -> Void) {
+        self.model = model
+        self.onGoServers = onGoServers
+        _traffic = ObservedObject(wrappedValue: model.traffic)
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 20) {
-                    card {
-                        Text(L("main_protocol").uppercased()).font(.caption2.weight(.semibold)).foregroundStyle(Color.hydraMuted)
-                        Text(model.selected?.serverProtocol?.displayName ?? "—").font(.body)
-                    }
-
+                VStack(spacing: 14) {
                     UpdateBanner(model: updates)
                     AccountStatusCard()
-
-                    ConnectButton(status: model.status, accent: theme.accent) { model.toggle() }
-                        .padding(.vertical, 12)
-
-                    card {
-                        row(L("info_status"), statusText)
-                        row(L("info_server"), model.selected.map { ServerLocation.label($0) } ?? L("main_no_server"))
-                        if let since = model.connectedSince {
-                            HStack {
-                                Text(L("info_time")).foregroundStyle(Color.hydraMuted)
-                                Spacer()
-                                Text(since, style: .timer).monospacedDigit()
-                            }.font(.subheadline)
-                        }
-                        TrafficRows(traffic: model.traffic)
-                    }
-                    Button(L("main_change"), action: goServers).foregroundStyle(theme.accent)
+                    coreCard
+                    telemetryCard
+                    nodeCard
+                    telegramCard
+                    tickerCard
                 }
-                .padding(20)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
             }
-            .background(theme.bg.ignoresSafeArea())
-            .navigationTitle("HYDRA VPN")
+            .background {
+                ZStack {
+                    theme.bg.ignoresSafeArea()
+                    TacticalGrid(accent: theme.secondary).allowsHitTesting(false)
+                }
+            }
+            .navigationTitle(theme.osName)
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Text("EARTH-616")
+                        .font(.caption2.monospaced().bold())
+                        .foregroundStyle(theme.secondary)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 4)
+                        .background(theme.secondary.opacity(0.10), in: RoundedRectangle(cornerRadius: 4))
+                        .accessibilityHidden(true)
+                }
+            }
             .task { await updates.checkIfDue() }
         }
     }
 
-    var statusText: String {
+    private var coreCard: some View {
+        TacticalCard(theme: theme, prominent: model.status == .connected) {
+            Text(theme.projectName)
+                .font(.caption2.monospaced())
+                .foregroundStyle(Color.hydraMuted)
+                .multilineTextAlignment(.center)
+            ZolaCoreButton(status: model.status, accent: coreColor, reduceMotion: reduceMotion) {
+                if model.selected == nil && model.status != .connected && model.status != .connecting && model.status != .reasserting {
+                    onGoServers()
+                } else {
+                    model.toggle()
+                }
+            }
+            .padding(.vertical, 8)
+            Text(statusText)
+                .font(.caption.monospaced())
+                .foregroundStyle(model.status == .connected ? theme.accent : coreColor)
+            if model.status == .connected, let server = model.activeServer {
+                Text([protocolName(server), pingText(server)].compactMap { $0 }.joined(separator: " • "))
+                    .font(.caption2)
+                    .foregroundStyle(Color.hydraMuted)
+                    .multilineTextAlignment(.center)
+                if let since = model.connectedSince {
+                    Text(since, style: .timer)
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(Color.hydraMuted)
+                }
+            }
+        }
+    }
+
+    private var telemetryCard: some View {
+        TacticalCard(theme: theme) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("↓ \(speed(traffic.downSpeed))")
+                        .font(.subheadline.monospaced().bold())
+                        .foregroundStyle(theme.terminalText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                    Text("\(L("info_down")) · \(bytes(traffic.down))")
+                        .font(.caption2)
+                        .foregroundStyle(Color.hydraMuted)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Rectangle().fill(theme.border).frame(width: 1, height: 36)
+                VStack(alignment: .trailing, spacing: 3) {
+                    Text("↑ \(speed(traffic.upSpeed))")
+                        .font(.subheadline.monospaced().bold())
+                        .foregroundStyle(theme.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                    Text("\(L("info_up")) · \(bytes(traffic.up))")
+                        .font(.caption2)
+                        .foregroundStyle(Color.hydraMuted)
+                        .multilineTextAlignment(.trailing)
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var nodeCard: some View {
+        let protocols: [ServerProfile] = model.state.servers.filter { $0.serverProtocol != nil }
+            .reduce(into: [String: ServerProfile]()) { result, server in
+                if result[server.protocolId] == nil { result[server.protocolId] = server }
+            }
+            .values.sorted { protocolName($0) < protocolName($1) }
+        return TacticalCard(theme: theme) {
+            Text(L("main_protocol").uppercased())
+                .font(.caption2.monospaced().bold())
+                .foregroundStyle(Color.hydraMuted)
+            if !protocols.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 7) {
+                        ForEach(protocols) { server in
+                            Button(protocolName(server)) { model.select(server.id) }
+                                .buttonStyle(TacticalChoiceStyle(selected: model.selected?.protocolId == server.protocolId, accent: theme.secondary, input: theme.input))
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+            Button(action: onGoServers) {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(L("info_server").uppercased())
+                            .font(.caption2)
+                            .foregroundStyle(Color.hydraMuted)
+                        Text(model.selected?.name ?? L("main_no_server"))
+                            .font(.subheadline.bold())
+                            .foregroundStyle(theme.terminalText)
+                            .multilineTextAlignment(.leading)
+                        if let server = model.selected {
+                            Text("\(server.address):\(server.port) · \(protocolName(server))")
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(Color.hydraMuted)
+                                .multilineTextAlignment(.leading)
+                        }
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right").foregroundStyle(theme.secondary)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+                .background(theme.input, in: RoundedRectangle(cornerRadius: 9))
+                .overlay(RoundedRectangle(cornerRadius: 9).stroke(theme.border))
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(L("main_change"))
+
+            HStack(spacing: 9) {
+                Image(systemName: "point.3.connected.trianglepath.dotted")
+                    .foregroundStyle(theme.secondary)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L("split_all_traffic"))
+                        .font(.caption.bold())
+                        .foregroundStyle(theme.terminalText)
+                    Text("IOS PACKET TUNNEL // FULL ROUTE")
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(Color.hydraMuted)
+                }
+                Spacer()
+            }
+            .padding(11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(theme.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
+        }
+    }
+
+    private var telegramCard: some View {
+        let enabled = TgWsPreset.isApplied(model.state.routes.rules)
+        let presentation = TelegramProxyPresentation(isConnected: model.status == .connected, endpoints: model.telegramProxy)
+        return TacticalCard(theme: theme, prominent: presentation.isRunning) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(theme.relayName)
+                        .font(.caption.monospaced().bold())
+                        .foregroundStyle(theme.secondary)
+                    Text(L("tgws_sub"))
+                        .font(.caption)
+                        .foregroundStyle(Color.hydraMuted)
+                }
+                Spacer(minLength: 4)
+                Toggle("", isOn: Binding(get: { enabled }, set: { on in
+                    model.mutate { state in
+                        let preset = TgWsPreset.rules()
+                        if on {
+                            for rule in preset where !state.routes.rules.contains(rule) { state.routes.rules.append(rule) }
+                        } else {
+                            state.routes.rules.removeAll { preset.contains($0) }
+                        }
+                    }
+                    model.applyTunnelSettings()
+                }))
+                .labelsHidden()
+                .tint(theme.secondary)
+                .accessibilityLabel(L("tgws_preset"))
+            }
+            if let endpoint = presentation.mtProto {
+                telegramButton("MTProto", port: endpoint.port, link: endpoint.link, accent: theme.accent)
+            }
+            if let endpoint = presentation.socks5 {
+                telegramButton("SOCKS5", port: endpoint.port, link: endpoint.link, accent: theme.secondary)
+            }
+            if !presentation.isRunning {
+                Text(L(enabled ? "tgws_runtime_unavailable" : "tgp_need_on"))
+                    .font(.caption2)
+                    .foregroundStyle(enabled && model.status == .connected ? Color.hydraDanger : Color.hydraMuted)
+            }
+            if tgMissing {
+                Text(L("tgp_missing")).font(.caption).foregroundStyle(.orange)
+            }
+        }
+    }
+
+    private func telegramButton(_ label: String, port: Int, link: String, accent: Color) -> some View {
+        Button("\(label) · 127.0.0.1:\(port)") {
+            guard let url = URL(string: link) else { return }
+            UIApplication.shared.open(url) { ok in if !ok { tgMissing = true } }
+        }
+        .buttonStyle(TacticalEndpointStyle(accent: accent, background: theme.bg))
+    }
+
+    private var tickerCard: some View {
+        TacticalCard(theme: theme) {
+            Text("> [\(theme.tickerName)] \(statusText) · \(model.selected.map(protocolName) ?? L("main_no_server"))")
+                .font(.caption2.monospaced())
+                .foregroundStyle(Color.hydraMuted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var coreColor: Color {
+        switch model.status {
+        case .connected: theme.accent
+        case .connecting, .reasserting: theme.secondary
+        case .invalid: .red
+        default: .red
+        }
+    }
+
+    private var statusText: String {
         switch model.status {
         case .connected: L("connected")
         case .connecting: L("connecting")
         case .reasserting: L("notif_reconnecting")
         case .disconnecting: L("btn_connecting")
+        case .invalid: L("status_error")
         default: L("disconnected")
         }
     }
-
-    @ViewBuilder func card<C: View>(@ViewBuilder _ content: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 8, content: content)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
-            .background(theme.card, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.08)))
-    }
-
-    func row(_ k: String, _ v: String) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(k).foregroundStyle(Color.hydraMuted).layoutPriority(1)
-            Spacer(minLength: 12)
-            Text(v).multilineTextAlignment(.trailing)
-        }.font(.subheadline)
-    }
 }
 
-/// Счётчики трафика — отдельный ObservableObject, поэтому свой подвид, подписанный на него.
-struct TrafficRows: View {
-    @ObservedObject var traffic: TrafficClient
+private struct TacticalCard<Content: View>: View {
+    let theme: HydraTheme
+    let prominent: Bool
+    let content: Content
+
+    init(theme: HydraTheme, prominent: Bool = false, @ViewBuilder content: () -> Content) {
+        self.theme = theme
+        self.prominent = prominent
+        self.content = content()
+    }
+
     var body: some View {
-        HStack { Text(L("info_down")).foregroundStyle(Color.hydraMuted); Spacer(); Text(Format.bytes(traffic.down)) }.font(.subheadline)
-        HStack { Text(L("info_up")).foregroundStyle(Color.hydraMuted); Spacer(); Text(Format.bytes(traffic.up)) }.font(.subheadline)
-        HStack { Text(L("info_speed_down")).foregroundStyle(Color.hydraMuted); Spacer(); Text(Format.speed(traffic.downSpeed)) }.font(.subheadline)
-        HStack { Text(L("info_speed_up")).foregroundStyle(Color.hydraMuted); Spacer(); Text(Format.speed(traffic.upSpeed)) }.font(.subheadline)
+        VStack(alignment: .leading, spacing: 10) { content }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(theme.card, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(prominent ? theme.accent.opacity(0.55) : theme.border))
     }
 }
 
-struct ConnectButton: View {
+private struct TacticalGrid: View {
+    let accent: Color
+    var body: some View {
+        Canvas { context, size in
+            let step: CGFloat = 28
+            var path = Path()
+            stride(from: CGFloat.zero, through: size.width, by: step).forEach { x in
+                path.move(to: CGPoint(x: x, y: 0)); path.addLine(to: CGPoint(x: x, y: size.height))
+            }
+            stride(from: CGFloat.zero, through: size.height, by: step).forEach { y in
+                path.move(to: CGPoint(x: 0, y: y)); path.addLine(to: CGPoint(x: size.width, y: y))
+            }
+            context.stroke(path, with: .color(accent.opacity(0.025)), lineWidth: 0.5)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct ZolaCoreButton: View {
     let status: NEVPNStatus
     let accent: Color
+    let reduceMotion: Bool
     let action: () -> Void
-    @State private var pulse = false
 
     var body: some View {
-        let up = status == .connected
-        let busy = status == .connecting || status == .reasserting || status == .disconnecting
         Button(action: action) {
             ZStack {
-                Circle().stroke(accent.opacity(0.25), lineWidth: 2).frame(width: 220, height: 220)
-                    .scaleEffect(pulse && busy ? 1.08 : 1)
-                Circle().fill(up ? accent.opacity(0.18) : Color.white.opacity(0.05)).frame(width: 180, height: 180)
-                Circle().stroke(up ? accent : Color.white.opacity(0.2), lineWidth: 4).frame(width: 180, height: 180)
-                VStack(spacing: 6) {
-                    Image(systemName: "power").font(.system(size: 44, weight: .semibold))
-                    Text(up ? L("btn_disconnect") : busy ? L("btn_connecting") : L("btn_connect"))
-                        .font(.caption.weight(.bold))
+                Circle().fill(accent.opacity(0.10))
+                Circle().stroke(accent, lineWidth: 3)
+                if reduceMotion {
+                    Oscilloscope(phase: 0, active: status == .connected, accent: accent)
+                } else {
+                    TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+                        Oscilloscope(phase: timeline.date.timeIntervalSinceReferenceDate * 3.5,
+                                     active: status == .connected, accent: accent)
+                    }
                 }
-                .foregroundStyle(up ? accent : .white)
+                VStack(spacing: 5) {
+                    Image(systemName: "power").font(.title2.bold())
+                    Text(buttonLabel)
+                        .font(.caption.monospaced().bold())
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 22)
+                }
+                .foregroundStyle(accent)
             }
+            .frame(width: 176, height: 176)
+            .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(up ? L("btn_disconnect") : L("btn_connect"))
-        .onAppear { withAnimation(.easeInOut(duration: 1).repeatForever()) { pulse = true } }
+        .frame(maxWidth: .infinity)
+        .accessibilityLabel(buttonLabel)
     }
+
+    private var buttonLabel: String {
+        switch status {
+        case .connected: L("btn_disconnect")
+        case .connecting: L("btn_cancel_connect")
+        case .reasserting: L("btn_reconnecting")
+        case .invalid: L("btn_error_retry")
+        default: L("btn_connect")
+        }
+    }
+}
+
+private struct Oscilloscope: View {
+    let phase: Double
+    let active: Bool
+    let accent: Color
+
+    var body: some View {
+        Canvas { context, size in
+            guard size.width > 0, size.height > 0 else { return }
+            var path = Path()
+            let amplitude = active ? size.height * 0.09 : size.height * 0.015
+            let mid = size.height / 2
+            let phase = CGFloat(phase)
+            for x in stride(from: CGFloat.zero, through: size.width, by: 3) {
+                let unit = x / size.width
+                let envelope = sin(unit * .pi)
+                let y = mid + sin(unit * 14 + phase) * amplitude * envelope
+                if x == 0 { path.move(to: CGPoint(x: x, y: y)) }
+                else { path.addLine(to: CGPoint(x: x, y: y)) }
+            }
+            context.stroke(path, with: .color(accent.opacity(0.48)), lineWidth: 2)
+        }
+        .padding(13)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct TacticalChoiceStyle: ButtonStyle {
+    let selected: Bool
+    let accent: Color
+    let input: Color
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.caption.monospaced().bold())
+            .foregroundStyle(selected ? accent : Color.hydraMuted)
+            .lineLimit(2)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 11)
+            .frame(minWidth: 48, minHeight: 44)
+            .background(selected ? accent.opacity(0.17) : input, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(selected ? accent : accent.opacity(0.24)))
+            .opacity(configuration.isPressed ? 0.7 : 1)
+    }
+}
+
+private struct TacticalEndpointStyle: ButtonStyle {
+    let accent: Color
+    let background: Color
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.caption.bold())
+            .foregroundStyle(background)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .frame(maxWidth: .infinity, minHeight: 46)
+            .padding(.horizontal, 8)
+            .background(accent, in: RoundedRectangle(cornerRadius: 11))
+            .opacity(configuration.isPressed ? 0.72 : 1)
+    }
+}
+
+private func protocolName(_ server: ServerProfile) -> String {
+    server.serverProtocol?.displayName.components(separatedBy: " (").first ?? server.protocolId
+}
+
+private func pingText(_ server: ServerProfile) -> String? {
+    server.pingMs >= 0 ? String(format: L("servers_ping_ms"), server.pingMs) : nil
+}
+
+private func bytes(_ n: Int64) -> String {
+    ByteCountFormatter.string(fromByteCount: n, countStyle: .binary)
+}
+
+private func speed(_ n: Int64) -> String {
+    ByteCountFormatter.string(fromByteCount: n, countStyle: .binary) + "/s"
 }

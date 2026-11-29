@@ -7,6 +7,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.swing.Swing
 import ru.gidravpn.hydra.desktop.AppController
 import ru.gidravpn.hydra.desktop.SingleInstance
+import ru.gidravpn.hydra.desktop.runApplicationQuit
 import ru.gidravpn.hydra.desktop.core.Autostart
 import ru.gidravpn.hydra.desktop.tray.TrayController
 import java.awt.EventQueue
@@ -29,9 +30,15 @@ fun main(args: Array<String>) {
     val deepLink = args.firstOrNull { it.startsWith("hydra://", ignoreCase = true) }
     // Второй экземпляр запустил бы второе ядро на тех же портах.
     if (!SingleInstance.acquire()) {
-        if (deepLink != null) ru.gidravpn.hydra.desktop.core.LinkHandoff.offer(deepLink)
-        else JOptionPane.showMessageDialog(null, "Hydra уже запущена.", "Hydra", JOptionPane.INFORMATION_MESSAGE)
-        exitProcess(0)
+        val failure = SingleInstance.lastError
+        when {
+            failure != null -> JOptionPane.showMessageDialog(null,
+                "Не удалось проверить блокировку единственного экземпляра:\n$failure\nЗапуск отменён, чтобы не оставить два набора ядер.",
+                "Hydra", JOptionPane.ERROR_MESSAGE)
+            deepLink != null -> ru.gidravpn.hydra.desktop.core.LinkHandoff.offer(deepLink)
+            else -> JOptionPane.showMessageDialog(null, "Hydra уже запущена.", "Hydra", JOptionPane.INFORMATION_MESSAGE)
+        }
+        exitProcess(if (failure != null) 1 else 0)
     }
     EventQueue.invokeLater { start(args) }
 }
@@ -49,11 +56,12 @@ private fun start(args: Array<String>) {
     lateinit var tray: TrayController
 
     fun quit() {
-        controller.shutdownBounded()
-        SingleInstance.release()
-        tray.remove()
-        window.dispose()
-        exitProcess(0)
+        runApplicationQuit(controller::shutdownBounded) {
+            SingleInstance.release()
+            tray.remove()
+            window.dispose()
+            exitProcess(0)
+        }
     }
 
     tray = TrayController(controller, scope, image, onOpen = {

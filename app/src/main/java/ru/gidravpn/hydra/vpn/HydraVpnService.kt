@@ -67,8 +67,8 @@ class HydraVpnService : VpnService() {
     // ----- Фаза 7b/7c: переподключение и смена сети -----
     // Цикл переподключения после разрыва (null — не идёт).
     @Volatile private var reconnectJob: Job? = null
-    // true — пользователь сам отключил (или система отозвала VPN): переподключаться нельзя.
-    @Volatile private var userStopped = false
+    // Поколение живой сессии: reconnect наследует токен, явные connect/disconnect выдают новый.
+    private val sessions = VpnSessionGuard()
     // Сервер последней попытки — его и поднимаем заново.
     @Volatile private var lastServerId: Long = -1
     // Сеть появилась/сменилась — будит цикл переподключения раньше бэкоффа.
@@ -85,7 +85,7 @@ class HydraVpnService : VpnService() {
      *  - эхо уже проигравшей попытки (переключение сервера — это новый
      *    doConnect поверх старого) → трогать текущий туннель нельзя.
      */
-    private class Attempt {
+    private class Attempt(val generation: Long) {
         @Volatile var died: String? = null
         val handled = java.util.concurrent.atomic.AtomicBoolean(false)
     }
@@ -109,8 +109,7 @@ super.onCreate()
 ACTION_DISCONNECT -> { stopTunnel(); return START_NOT_STICKY }
             else -> {
                 // Явное подключение пользователя отменяет идущий цикл переподключения.
-                userStopped = false
-                lifecycle++
+                val generation = sessions.connect()
                 reconnectJob?.cancel()
                 reconnectJob = null
                 val serverId = intent?.getLongExtra(EXTRA_SERVER_ID, -1) ?: -1
@@ -128,16 +127,20 @@ ACTION_DISCONNECT -> { stopTunnel(); return START_NOT_STICKY }
                     stopSelf()
                     return START_NOT_STICKY
                 }
-                connect(serverId)
+                connect(serverId, generation)
             }
         }
         return START_STICKY
     }
 
-    private fun connect(serverId: Long) {
+    private fun connect(serverId: Long, generation: Long) {
         connectJob?.cancel()
         val stopping = stopJob   // быстрое «Отключить → Подключить»: сначала дорабатывает остановка, иначе она погасила бы новое ядро
-        connectJob = scope.launch { stopping?.join(); doConnect(serverId) }
+        connectJob = scope.launch {
+            stopping?.join()
+            if (!sessions.isCurrent(generation)) return@launch
+            doConnect(serverId, generation)
+        }
     }
 
     /**
@@ -148,14 +151,18 @@ ACTION_DISCONNECT -> { stopTunnel(); return START_NOT_STICKY }
      */
     private val connectMutex = kotlinx.coroutines.sync.Mutex()
 
-    /** Растёт при каждом явном подключении и остановке: хвост отложенной остановки не должен гасить более новое подключение. */
-    @Volatile private var lifecycle = 0
+    private fun ensureCurrent(generation: Long) {
+        if (!sessions.isCurrent(generation)) throw CancellationException("Подключение отменено новой сессией")
+    }
+
     @Volatile private var stopJob: Job? = null
 
-    private suspend fun doConnect(serverId: Long, reconnecting: Boolean = false): Boolean =
-        connectMutex.withLock { doConnectLocked(serverId, reconnecting) }
+    private suspend fun doConnect(serverId: Long, generation: Long, reconnecting: Boolean = false): Boolean =
+        connectMutex.withLock { doConnectLocked(serverId, generation, reconnecting) }
 
-    private suspend fun doConnectLocked(serverId: Long, reconnecting: Boolean = false): Boolean {
+    private suspend fun doConnectLocked(serverId: Long, generation: Long, reconnecting: Boolean = false): Boolean {
+        currentCoroutineContext().ensureActive()
+        ensureCurrent(generation)
         // Переключение на другой сервер при уже активном соединении вызывает
         // connect() повторно — без явного гашения предыдущих core/tun они
         // просто перезаписываются полями ниже и утекают активными в фоне
@@ -177,7 +184,7 @@ ACTION_DISCONNECT -> { stopTunnel(); return START_NOT_STICKY }
         var newTun: ParcelFileDescriptor? = null
         var newTunFd = -1
         var newCore: VpnCore? = null
-        val attempt = Attempt()
+        val attempt = Attempt(generation)
         try {
             VpnState.state.value = if (reconnecting) ConnectionState.RECONNECTING else ConnectionState.CONNECTING
             val settings = ru.gidravpn.hydra.data.repository.VpnSettingsRepository(applicationContext)
@@ -188,6 +195,7 @@ ACTION_DISCONNECT -> { stopTunnel(); return START_NOT_STICKY }
                 ?: throw IllegalStateException("Сервер #$id не найден")
 
             VpnState.activeServer.value = profile
+            VpnState.clearTelegramProxy()
             lastServerId = profile.id
             VpnState.log((if (reconnecting) "Переподключение к " else "Подключение к ") + "${profile.address}…")
 
@@ -198,7 +206,12 @@ ACTION_DISCONNECT -> { stopTunnel(); return START_NOT_STICKY }
             if (toggles.isDisabled(profile.protocol, ru.gidravpn.hydra.BuildConfig.XRAY_AVAILABLE)) {
                 throw IllegalStateException("ядро для ${profile.protocol?.displayName} выключено (Настройки → Туннель)")
             }
+            val hotspot = ru.gidravpn.hydra.data.repository.HotspotRepository(applicationContext).settings.firstOrNull()
+            if (HotspotRuntime.supports(profile, toggles)) hotspot?.let { HotspotRuntime.preflight(it) }
             newTun = establishTun(profile)
+            // establish() мог ждать репозитории: disconnect за это время обязан остаться окончательным.
+            currentCoroutineContext().ensureActive()
+            ensureCurrent(generation)
             newTunFd = newTun.fd // снимаем ДО openTun()/detachFd() внутри vpnCore.start()
             if (reconnecting && (oldTun != null || oldTunFd >= 0)) {
                 // Система уже заменила прежний интерфейс новым — прежний закрываем, а новый
@@ -224,39 +237,45 @@ ACTION_DISCONNECT -> { stopTunnel(); return START_NOT_STICKY }
             )
 
             currentCoroutineContext().ensureActive()
+            ensureCurrent(generation)
             // start() вернулся успешно, но ядро уже успело сообщить о смерти —
             // «поднятым» такой туннель считать нельзя.
             attempt.died?.let { throw IllegalStateException("ядро остановилось сразу после запуска: $it") }
 
-            tun = newTun
-            tunFd = newTunFd
-            core = newCore
-            // С этого момента onCoreDied() принимает смерть этой попытки.
-            liveAttempt = attempt
-            if (reconnecting) {
-                killSwitchBlocking = false
-                tunnelDropped = false
+            val committed = sessions.runIfCurrent(generation) {
+                // Публикация CONNECTED атомарна с disconnect()/новым connect(): после смены
+                // поколения старый start() уже не может объявить себя живой сессией.
+                tun = newTun
+                tunFd = newTunFd
+                core = newCore
+                // С этого момента onCoreDied() принимает смерть этой попытки.
+                liveAttempt = attempt
+                if (reconnecting) {
+                    killSwitchBlocking = false
+                    tunnelDropped = false
+                }
+                updateUnderlyingNetwork()
+                VpnState.connectedSince.value = System.currentTimeMillis()
+                VpnState.state.value = ConnectionState.CONNECTED
+                VpnState.log("✓ Соединение установлено")
+                updateNotification(ConnectionState.CONNECTED, profile.name)
+
+                // StateFlow не эмитит одинаковые значения, так что при нулевом
+                // трафике уведомление не перерисовывается впустую.
+                notifJob?.cancel()
+                notifJob = scope.launch {
+                    VpnState.stats.collect { updateNotification(ConnectionState.CONNECTED, profile.name) }
+                }
             }
-            updateUnderlyingNetwork()
-            VpnState.connectedSince.value = System.currentTimeMillis()
-            VpnState.state.value = ConnectionState.CONNECTED
-            VpnState.log("✓ Соединение установлено")
+            if (!committed) throw CancellationException("Подключение отменено новой сессией")
             // Плитка/автозагрузка берут отсюда сервер — в т.ч. когда в UI его явно
             // не выбирали (кнопка «Подключить» берёт первый из списка).
             settings.setLastServerId(profile.id)
-            updateNotification(ConnectionState.CONNECTED, profile.name)
-
-            // StateFlow не эмитит одинаковые значения, так что при нулевом
-            // трафике уведомление не перерисовывается впустую.
-            notifJob?.cancel()
-            notifJob = scope.launch {
-                VpnState.stats.collect { updateNotification(ConnectionState.CONNECTED, profile.name) }
-            }
 
             // Ядро могло умереть в окне между проверкой выше и `liveAttempt =
             // attempt`: тогда onCoreDied() отбросил событие как «эхо чужой
             // попытки», и без этой перепроверки туннель остался бы зомби.
-            attempt.died?.let { handleCoreDeath(attempt, it) }
+            attempt.died?.let { handleCoreDeathLocked(attempt, it) }
             return true
         } catch (t: Throwable) {
             runCatching { newCore?.stop() }
@@ -275,11 +294,12 @@ ACTION_DISCONNECT -> { stopTunnel(); return START_NOT_STICKY }
             // цепляет уже закрытый (и потенциально переиспользованный ядром
             // fd) номер — fdsan валит процесс SIGABRT
             // ("failed to exchange ownership... was expected to be unowned").
-            if (t is CancellationException) {
-                // newCore.stop() owns a detached fd and may already have closed it.
-                // Re-adopting the saved number here could close an unrelated fd.
+            if (t is CancellationException || !sessions.isCurrent(generation)) {
+                // Старая попытка прибирает только свои локальные ресурсы. Kill Switch,
+                // ERROR и reconnect от её имени создавать нельзя: disconnect/новая сессия уже победили.
                 closeOwnedTun(newTun)
-                throw t
+                if (t is CancellationException) throw t
+                return false
             }
 
             // У DeadObjectException и части NPE сообщения нет — без имени класса
@@ -293,14 +313,19 @@ ACTION_DISCONNECT -> { stopTunnel(); return START_NOT_STICKY }
                     ru.gidravpn.hydra.data.repository.VpnSettingsRepository(applicationContext)
                         .killSwitch.firstOrNull()
                 }.getOrNull() == true
-                if (ks && newTun != null) {
-                    tun = newTun; tunFd = newTunFd; core = null; killSwitchBlocking = true
-                } else if (newTun == null) {
-                    // establish() не дошёл (сервер удалён, ядро выключено, сбой чтения настроек): прежний tun — «чёрная дыра»
-                    // Kill Switch — остаётся как есть, иначе ссылка на него терялась, и трафик утекал напрямую до сборки мусора.
-                } else {
-                    closeTun(newTun, newTunFd)
-                    tun = null; tunFd = -1
+                if (!sessions.runIfCurrent(generation) {
+                    if (ks && newTun != null) {
+                        tun = newTun; tunFd = newTunFd; core = null; killSwitchBlocking = true
+                    } else if (newTun == null) {
+                        // establish() не дошёл (сервер удалён, ядро выключено, сбой чтения настроек): прежний tun — «чёрная дыра»
+                        // Kill Switch — остаётся как есть, иначе ссылка на него терялась, и трафик утекал напрямую до сборки мусора.
+                    } else {
+                        closeTun(newTun, newTunFd)
+                        tun = null; tunFd = -1
+                    }
+                }) {
+                    // Пока читались настройки, появилась новая сессия: старый failure ничего ей не навязывает.
+                    closeOwnedTun(newTun)
                 }
                 return false
             }
@@ -312,12 +337,18 @@ ACTION_DISCONNECT -> { stopTunnel(); return START_NOT_STICKY }
                     .killSwitch.firstOrNull()
             }.getOrNull() == true
 
-            if (killSwitch) {
-                enterKillSwitch(newTun, newTunFd, "тоннель не поднялся")
-            } else {
+            if (!sessions.runIfCurrent(generation) {
+                if (killSwitch) {
+                    enterKillSwitch(newTun, newTunFd, "тоннель не поднялся")
+                } else {
+                    closeOwnedTun(newTun)
+                    VpnState.state.value = ConnectionState.ERROR
+                    // Внутри critical section disconnect линеаризуется ДО следующего connect;
+                    // если connect уже успел сменить generation, этот старый failure вообще не выполнится.
+                    stopTunnel()
+                }
+            }) {
                 closeOwnedTun(newTun)
-                VpnState.state.value = ConnectionState.ERROR
-                stopTunnel()
             }
         }
         return false
@@ -365,6 +396,7 @@ ACTION_DISCONNECT -> { stopTunnel(); return START_NOT_STICKY }
         killSwitchBlocking = true
         VpnState.state.value = ConnectionState.ERROR
         VpnState.activeServer.value = null
+        VpnState.clearTelegramProxy()
         VpnState.connectedSince.value = 0L; VpnState.resetSpeed()
         VpnState.log("Kill Switch: трафик заблокирован ($reason)")
         updateNotification(ConnectionState.ERROR, getString(R.string.tile_blocked))
@@ -382,16 +414,20 @@ ACTION_DISCONNECT -> { stopTunnel(); return START_NOT_STICKY }
      */
     private fun onCoreDied(attempt: Attempt, reason: String) {
         attempt.died = reason
-        if (attempt !== liveAttempt) return
+        if (attempt !== liveAttempt || !sessions.isCurrent(attempt.generation)) return
         scope.launch { handleCoreDeath(attempt, reason) }
     }
 
+    /** Death обрабатывается под тем же замком, что connect/disconnect: stale callback не заденет новую сессию. */
+    private suspend fun handleCoreDeath(attempt: Attempt, reason: String) =
+        connectMutex.withLock { handleCoreDeathLocked(attempt, reason) }
+
     /** Разрыв уже поднятого туннеля: гасим ядро и либо блокируем трафик, либо честно отключаемся. */
-    private suspend fun handleCoreDeath(attempt: Attempt, reason: String) {
+    private suspend fun handleCoreDeathLocked(attempt: Attempt, reason: String) {
         // Ядро вправе сообщить о смерти и несколько раз (упал ридер, следом
         // закрылся PPP) — обрабатываем ровно один раз.
         if (!attempt.handled.compareAndSet(false, true)) return
-        if (attempt !== liveAttempt) return
+        if (attempt !== liveAttempt || !sessions.isCurrent(attempt.generation)) return
         liveAttempt = null
 
         VpnState.log("Туннель разорван: $reason")
@@ -402,48 +438,50 @@ ACTION_DISCONNECT -> { stopTunnel(); return START_NOT_STICKY }
         val deadTunFd = tunFd
         runCatching { core?.stop() }
         core = null
+        if (!sessions.isCurrent(attempt.generation)) return
 
         val killSwitch = runCatching {
             ru.gidravpn.hydra.data.repository.VpnSettingsRepository(applicationContext)
                 .killSwitch.firstOrNull()
         }.getOrNull() == true
+        if (!sessions.isCurrent(attempt.generation)) return
 
         // Фаза 7b: автопереподключение — сохраняем «чёрную дыру» (Kill Switch) или
         // закрываем мёртвый tun и запускаем цикл; состояние — RECONNECTING, не ERROR.
-        val autoReconnect = !userStopped && lastServerId >= 0 && runCatching {
+        val autoReconnect = lastServerId >= 0 && runCatching {
             ru.gidravpn.hydra.data.repository.VpnSettingsRepository(applicationContext)
                 .autoReconnect.firstOrNull()
         }.getOrNull() != false
-        if (autoReconnect) {
-            if (killSwitch && deadTun != null) {
-                tun = deadTun; tunFd = deadTunFd; killSwitchBlocking = true
-                VpnState.log("Kill Switch: трафик заблокирован на время переподключения")
-            } else {
-                tun = null; tunFd = -1
-                closeTun(deadTun, deadTunFd)
+        if (!sessions.isCurrent(attempt.generation)) return
+        sessions.runIfCurrent(attempt.generation) {
+            if (autoReconnect) {
+                if (killSwitch && deadTun != null) {
+                    tun = deadTun; tunFd = deadTunFd; killSwitchBlocking = true
+                    VpnState.log("Kill Switch: трафик заблокирован на время переподключения")
+                } else {
+                    tun = null; tunFd = -1
+                    closeTun(deadTun, deadTunFd)
+                }
+                startReconnectLoop(attempt.generation)
+                return@runIfCurrent
             }
-            startReconnectLoop()
-            return
-        }
 
-        if (killSwitch && deadTun != null) {
-            enterKillSwitch(deadTun, deadTunFd, "туннель разорван")
-        } else {
-            // Без Kill Switch держать tun незачем: ядра за ним больше нет,
-            // и «чёрная дыра» только маскировала бы разрыв.
-            tun = null
-            tunFd = -1
-            if (deadTun?.fileDescriptor?.valid() == true) {
-                runCatching { deadTun.close() }
-            } else if (deadTunFd >= 0) {
-                runCatching { ParcelFileDescriptor.adoptFd(deadTunFd).close() }
+            if (killSwitch && deadTun != null) {
+                enterKillSwitch(deadTun, deadTunFd, "туннель разорван")
+            } else {
+                // Без Kill Switch держать tun незачем: ядра за ним больше нет,
+                // и «чёрная дыра» только маскировала бы разрыв.
+                tun = null
+                tunFd = -1
+                closeTun(deadTun, deadTunFd)
+                VpnState.state.value = ConnectionState.ERROR
+                VpnState.activeServer.value = null
+                VpnState.clearTelegramProxy()
+                VpnState.connectedSince.value = 0L; VpnState.resetSpeed()
+                updateNotification(ConnectionState.ERROR, getString(R.string.notif_conn_dropped))
+                stopForeground(STOP_FOREGROUND_DETACH)
+                stopSelf()
             }
-            VpnState.state.value = ConnectionState.ERROR
-            VpnState.activeServer.value = null
-            VpnState.connectedSince.value = 0L; VpnState.resetSpeed()
-            updateNotification(ConnectionState.ERROR, getString(R.string.notif_conn_dropped))
-            stopForeground(STOP_FOREGROUND_DETACH)
-            stopSelf()
         }
     }
 
@@ -555,29 +593,44 @@ ACTION_DISCONNECT -> { stopTunnel(); return START_NOT_STICKY }
     }
 
     private fun stopTunnel() {
-        userStopped = true
+        // Сначала инвалидируем сессию: даже уже поставленный в очередь death/connect станет stale.
+        val gen = sessions.disconnect()
         reconnectJob?.cancel()
         reconnectJob = null
         connectJob?.cancel()
         connectJob = null
-        val gen = ++lifecycle
         stopJob = scope.launch {
-            releaseTun()
-            if (lifecycle != gen) return@launch   // за время остановки пришло новое подключение — не трогаем его состояние и сервис
-            VpnState.state.value = ConnectionState.DISCONNECTED
-            VpnState.activeServer.value = null
-            VpnState.connectedSince.value = 0L; VpnState.resetSpeed()
-            VpnState.log("Соединение разорвано")
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            connectMutex.withLock {
+                releaseTun()
+                sessions.runIfLatest(gen) {
+                    // Новый connect/disconnect не может вклиниться между проверкой и stopSelf().
+                    VpnState.state.value = ConnectionState.DISCONNECTED
+                    VpnState.activeServer.value = null
+                    VpnState.clearTelegramProxy()
+                    VpnState.connectedSince.value = 0L; VpnState.resetSpeed()
+                    VpnState.log("Соединение разорвано")
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
+            }
         }
     }
 
     override fun onRevoke() { stopTunnel() }
     override fun onDestroy() {
+        sessions.disconnect()
+        reconnectJob?.cancel()
+        connectJob?.cancel()
         // Система может уничтожить сервис, не пройдя через stopTunnel(): ядро и tun не должны остаться без владельца.
         // Не на главном потоке без ограничения: core.stop() (libbox, bindService к :xray) может держать секунды — ANR.
-        val releasing = Thread { runCatching { releaseTun() } }.apply { isDaemon = true; start() }
+        val releasing = Thread {
+            kotlinx.coroutines.runBlocking {
+                connectMutex.withLock {
+                    runCatching { releaseTun() }
+                    VpnState.clearTelegramProxy()
+                }
+            }
+        }.apply { isDaemon = true; start() }
         runCatching { releasing.join(3_000) }
         unregisterNetworkWatcher()
         SocketGuard.detach()
@@ -587,47 +640,55 @@ ACTION_DISCONNECT -> { stopTunnel(); return START_NOT_STICKY }
 
     // ----- Фаза 7b: цикл переподключения -----
 
-    private fun startReconnectLoop() {
+    private fun startReconnectLoop(generation: Long) {
         reconnectJob?.cancel()
         reconnectJob = scope.launch {
-            VpnState.state.value = ConnectionState.RECONNECTING
-            VpnState.connectedSince.value = 0L; VpnState.resetSpeed()
-            val name = VpnState.activeServer.value?.name ?: "…"
-            updateNotification(ConnectionState.RECONNECTING, name)
+            if (!sessions.runIfCurrent(generation) {
+                VpnState.state.value = ConnectionState.RECONNECTING
+                VpnState.connectedSince.value = 0L; VpnState.resetSpeed()
+                val name = VpnState.activeServer.value?.name ?: "…"
+                updateNotification(ConnectionState.RECONNECTING, name)
+            }) return@launch
             var n = 0
-            while (isActive && n < ReconnectPolicy.MAX_ATTEMPTS) {
+            while (isActive && sessions.isCurrent(generation) && n < ReconnectPolicy.MAX_ATTEMPTS) {
                 val wait = ReconnectPolicy.backoffMs(n)
                 VpnState.log("Переподключение: попытка ${n + 1}/${ReconnectPolicy.MAX_ATTEMPTS} через ${wait / 1000} с")
                 // Ждём бэкофф, но раньше, если система сообщила о появившейся сети.
                 kotlinx.coroutines.withTimeoutOrNull(wait) { networkSignal.receive() }
+                if (!sessions.isCurrent(generation)) return@launch
                 if (!hasPhysicalNetwork()) {
                     VpnState.log("Переподключение: нет сети, жду её появления")
                     kotlinx.coroutines.withTimeoutOrNull(60_000) { networkSignal.receive() }
+                    if (!sessions.isCurrent(generation)) return@launch
                     if (!hasPhysicalNetwork()) { n++; continue }
                 }
-                if (doConnect(lastServerId, reconnecting = true)) return@launch
+                if (doConnect(lastServerId, generation, reconnecting = true)) return@launch
                 n++
             }
-            if (!isActive) return@launch
+            if (!isActive || !sessions.isCurrent(generation)) return@launch
             VpnState.log("Переподключение не удалось: попытки исчерпаны")
-            giveUpReconnect()
+            giveUpReconnect(generation)
         }
     }
 
     /** Попытки исчерпаны: Kill Switch (если он держит tun) остаётся, иначе честно отключаемся. */
-    private fun giveUpReconnect() {
-        val blackhole = tun != null && killSwitchBlocking
-        VpnState.state.value = ConnectionState.ERROR
-        if (blackhole) {
-            VpnState.activeServer.value = null
-            VpnState.log("Kill Switch: трафик заблокирован (переподключение не удалось)")
-            updateNotification(ConnectionState.ERROR, getString(R.string.tile_blocked))
-        } else {
-            releaseTun()
-            VpnState.activeServer.value = null
-            updateNotification(ConnectionState.ERROR, getString(R.string.notif_conn_dropped))
-            stopForeground(STOP_FOREGROUND_DETACH)
-            stopSelf()
+    private suspend fun giveUpReconnect(generation: Long) = connectMutex.withLock {
+        sessions.runIfCurrent(generation) {
+            val blackhole = tun != null && killSwitchBlocking
+            VpnState.state.value = ConnectionState.ERROR
+            if (blackhole) {
+                VpnState.activeServer.value = null
+                VpnState.clearTelegramProxy()
+                VpnState.log("Kill Switch: трафик заблокирован (переподключение не удалось)")
+                updateNotification(ConnectionState.ERROR, getString(R.string.tile_blocked))
+            } else {
+                releaseTun()
+                VpnState.activeServer.value = null
+                VpnState.clearTelegramProxy()
+                updateNotification(ConnectionState.ERROR, getString(R.string.notif_conn_dropped))
+                stopForeground(STOP_FOREGROUND_DETACH)
+                stopSelf()
+            }
         }
     }
 

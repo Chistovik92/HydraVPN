@@ -133,6 +133,68 @@ class RoutePlanTest {
         assertTrue(error is IllegalArgumentException)
     }
 
+    private fun matchesNetwork(rule: JSONObject, network: String): Boolean {
+        if (rule.optString("type") == "logical") {
+            val parts = rule.getJSONArray("rules")
+            val results = (0 until parts.length()).map { matchesNetwork(parts.getJSONObject(it), network) }
+            return if (rule.optString("mode") == "or") results.any { it } else results.all { it }
+        }
+        val networks = rule.optJSONArray("network")
+        val matched = networks == null || (0 until networks.length()).any { networks.getString(it) == network }
+        return if (rule.optBoolean("invert")) !matched else matched
+    }
+
+    private fun tgWsRules(cfg: JSONObject) = cfg.rules().filter { it.optString("outbound") == RouteTarget.TGWS }
+
+    @Test fun tgWsUdpOnlyRuleIsSkippedInsteadOfCapturingTcp() {
+        val cfg = base()
+        val warn = RoutePlanApplier.apply(cfg, RoutePlan(rules = listOf(
+            RouteRule(RouteKind.NETWORK, "udp", RouteTarget.TGWS),
+        )))
+        assertTrue(tgWsRules(cfg).isEmpty())
+        assertTrue(warn.any { "TCP" in it })
+    }
+
+    @Test fun tgWsCidrAndUdpGroupIsSkipped() {
+        val cfg = base()
+        RoutePlanApplier.apply(cfg, RoutePlan(rules = listOf(
+            RouteRule(RouteKind.CIDR, "91.108.4.0/22", RouteTarget.TGWS, group = "tg"),
+            RouteRule(RouteKind.NETWORK, "udp", RouteTarget.TGWS, group = "tg"),
+        )))
+        assertTrue(tgWsRules(cfg).isEmpty())
+    }
+
+    @Test fun tgWsNegatedAndMixedNetworkConditionsIntersectWithTcp() {
+        val notUdp = base()
+        RoutePlanApplier.apply(notUdp, RoutePlan(rules = listOf(
+            RouteRule(RouteKind.NETWORK, "udp", RouteTarget.TGWS, invert = true),
+        )))
+        val onlyTcp = tgWsRules(notUdp).single()
+        assertTrue(matchesNetwork(onlyTcp, "tcp"))
+        assertFalse(matchesNetwork(onlyTcp, "udp"))
+
+        val mixed = base()
+        RoutePlanApplier.apply(mixed, RoutePlan(rules = listOf(
+            RouteRule(RouteKind.DOMAIN, "telegram.org", RouteTarget.TGWS, group = "mixed"),
+            RouteRule(RouteKind.NETWORK, "tcp", RouteTarget.TGWS, group = "mixed"),
+            RouteRule(RouteKind.NETWORK, "udp", RouteTarget.TGWS, group = "mixed"),
+        )))
+        assertTrue(tgWsRules(mixed).isEmpty())
+    }
+
+    @Test fun tgWsExplicitChainsAreRequiredAndCannotBeRemoved() {
+        val main = RoutePlan(proxyVia = RouteTarget.TGWS)
+        val node = RoutePlan(nodes = listOf(RouteNode("node-7", nodeOf(trojan, 7).outbound, RouteTarget.TGWS)))
+        assertTrue(main.needsTgWs)
+        assertTrue(node.needsTgWs)
+        assertTrue(runCatching { main.withoutTgWs() }.exceptionOrNull() is IllegalArgumentException)
+        assertTrue(runCatching { node.withoutTgWs() }.exceptionOrNull() is IllegalArgumentException)
+
+        val cfg = base()
+        RoutePlanApplier.apply(cfg, main)
+        assertEquals(RouteTarget.TGWS, cfg.outs().first { it.optString("tag") == RouteTarget.PROXY }.getString("detour"))
+    }
+
     @Test fun directTrafficGoesThroughDpiButPrivateStaysDirect() {
         val split = SplitTunnel(netMode = SplitTunnelMode.EXCLUDE, netRules = listOf(NetworkRule(NetRuleType.DOMAIN_SUFFIX, "ya.ru")))
         val cfg = base(split)

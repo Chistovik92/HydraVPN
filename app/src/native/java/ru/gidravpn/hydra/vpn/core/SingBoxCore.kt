@@ -39,7 +39,7 @@ import ru.gidravpn.hydra.data.subscription.SingBoxConfigBuilder
 /**
  * Интеграция sing-box через libbox.aar (gomobile-биндинг experimental/libbox).
  *
- * Собрано против **libbox 1.14.5** (сигнатуры PlatformInterface сверены с
+ * Собрано против **libbox 1.14.6** (сигнатуры PlatformInterface сверены с
  * фактическим .aar). При обновлении .aar компилятор укажет расхождения —
  * реф. SagerNet/sing-box-for-android → PlatformInterfaceWrapper.
  */
@@ -133,7 +133,7 @@ internal data class RoutingOptions(
 internal fun resolveHotspot(ctx: android.content.Context?): ru.gidravpn.hydra.data.model.HotspotSettings? =
     ctx?.let {
         runBlocking { ru.gidravpn.hydra.data.repository.HotspotRepository(it).settings.firstOrNull() }
-    }?.takeIf { it.isUsable }
+    }?.let { ru.gidravpn.hydra.vpn.HotspotRuntime.validate(it) }
 
 internal fun resolveRouting(ctx: android.content.Context?): RoutingOptions {
     if (ctx == null) return RoutingOptions(DnsEndpoint.doh("1.1.1.1"), null, MtuPreset.AUTO.value, TlsFragmentMode.OFF)

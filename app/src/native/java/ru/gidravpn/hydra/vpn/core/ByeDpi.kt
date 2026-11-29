@@ -49,19 +49,27 @@ internal class PreparedRoute(val config: String, val sidecars: List<AutoCloseabl
 /** Применяет настройки маршрутизации (правила, группы, цепочки, обход DPI, geo-базы) к конфигу sing-box перед запуском. */
 internal object RoutePlanRuntime {
 
-    /** Любая ошибка подготовки — не повод рвать подключение: логируем и поднимаем туннель с исходным конфигом. */
+    /** Необязательные правила можно снять после сбоя; ошибка явной цепочки должна остановить подключение, а не пустить трафик напрямую. */
     fun prepare(ctx: Context?, config: String, profile: ServerProfile?, onLog: (String) -> Unit): PreparedRoute {
+        ru.gidravpn.hydra.vpn.VpnState.clearTelegramProxy()
         val started = mutableListOf<AutoCloseable>()
+        var explicitChain = profile?.let { viaOf(it) } != null
         return try {
-            prepareUnsafe(ctx, config, profile, onLog, started)
+            prepareUnsafe(ctx, config, profile, onLog, started) { plan ->
+                explicitChain = explicitChain || plan.proxyVia != null || plan.nodes.any { it.via != null }
+            }
         } catch (e: Exception) {
             started.forEach { runCatching { it.close() } }
+            if (explicitChain || e is IllegalStateException || e is IllegalArgumentException) {
+                onLog("Маршрутизация: обязательная цепочка не применена, подключение остановлено — ${e.message}")
+                throw e
+            }
             onLog("Маршрутизация: не применена, подключаемся без неё — ${e.javaClass.simpleName}: ${e.message}")
             PreparedRoute(config, emptyList())
         }
     }
 
-    private fun prepareUnsafe(ctx: Context?, config: String, profile: ServerProfile?, onLog: (String) -> Unit, sidecars: MutableList<AutoCloseable>): PreparedRoute {
+    private fun prepareUnsafe(ctx: Context?, config: String, profile: ServerProfile?, onLog: (String) -> Unit, sidecars: MutableList<AutoCloseable>, onPlan: (RoutePlan) -> Unit): PreparedRoute {
         if (ctx == null) return PreparedRoute(config, emptyList())
         val cfg = runBlocking { RoutingRepository(ctx).routeConfig.firstOrNull() } ?: RouteConfig()
         if (cfg.rules.isEmpty() && cfg.groups.isEmpty() && !cfg.dpi.enabled && (profile == null || viaOf(profile) == null)) return PreparedRoute(config, emptyList())
@@ -77,6 +85,7 @@ internal object RoutePlanRuntime {
         }
         var plan = RoutePlanFactory.build(cfg, profile, setOf(RouteKind.APP), { id -> runBlocking { ServerRepository(ctx).byId(id) } }, nodeOutbound)
         failedNodes.forEach { onLog("Маршрутизация: выход $it недоступен — протокол не поддерживается как узел или клиент не запустился") }
+        onPlan(plan)
         if (plan.isEmpty) { PreparedRoute(config, sidecars).stop(); return PreparedRoute(config, emptyList()) }
 
         if (plan.needsDpi) {
@@ -95,12 +104,20 @@ internal object RoutePlanRuntime {
             // 0.7.14: Telegram через WebSocket — свой SOCKS5 внутри приложения (его сокеты вне tun, как и у ByeDPI).
             val tg = ru.gidravpn.hydra.data.tgws.TgWsProxy(log = onLog)
             try {
-                tg.start(RouteTarget.TGWS_PORT)
-                runCatching { tg.startMtProto(RouteTarget.TGWS_MT_PORT) }.onFailure { onLog("TG WS: MTProto-прокси не запущен (${it.message}) - работает только SOCKS5") }
-                sidecars += AutoCloseable { tg.stop() }
+                ru.gidravpn.hydra.vpn.startTelegramProxyRuntime(
+                    proxy = tg,
+                    socksPort = RouteTarget.TGWS_PORT,
+                    mtPort = RouteTarget.TGWS_MT_PORT,
+                    onLog = onLog,
+                )
+                sidecars += AutoCloseable {
+                    tg.stop()
+                    ru.gidravpn.hydra.vpn.VpnState.clearTelegramProxy(tg)
+                }
             } catch (e: Exception) {
                 onLog("TG WS: не запущен, продолжаем без него — ${e.message}")
                 tg.stop()
+                ru.gidravpn.hydra.vpn.VpnState.clearTelegramProxy(tg)
                 plan = plan.withoutTgWs()
             }
         }

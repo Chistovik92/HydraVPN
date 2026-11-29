@@ -58,7 +58,6 @@ fun PanelWebDialog(panel: PanelInstance, url: String, tunnel: Boolean, onClose: 
     var status by remember { mutableStateOf(if (login != null) ctx.getString(R.string.ms_web_logging_in) else "") }
     val failedMsg = stringResource(R.string.ms_web_login_failed)
     var web by remember { mutableStateOf<WebView?>(null) }
-    val origin = remember(url) { java.net.URL(url).let { "${it.protocol}://${it.authority}" } }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -89,13 +88,14 @@ fun PanelWebDialog(panel: PanelInstance, url: String, tunnel: Boolean, onClose: 
                     var startUrl = ""
                     webViewClient = object : WebViewClient() {
                         override fun onPageFinished(view: WebView, u: String?) {
-                            // вход — один раз и только на сайте самой панели
-                            if (!tried && login != null && u?.startsWith(origin) == true) {
+                            // Вход — один раз и только на точном origin самой панели. Префикс URL здесь
+                            // недопустим: panel.example.evil не должен получить скрипт с паролем.
+                            if (!tried && login != null && u != null && PanelWeb.sameOrigin(url, u)) {
                                 tried = true
                                 startUrl = u
                                 view.evaluateJavascript(PanelWeb.script(login), null)
-                            } else if (tried && u != null) {
-                                // форма ушла на другую страницу (метка скрипта пропала вместе со старой) — успех, если поля пароля нет
+                            } else if (tried && u != null && PanelWeb.sameOrigin(url, u)) {
+                                // форма ушла на другую страницу того же origin (метка скрипта пропала вместе со старой)
                                 view.evaluateJavascript(PanelWeb.PASSWORD_FIELDS_JS) { n ->
                                     if (PanelWeb.loggedIn("", startUrl, u, n?.trim('"')?.toIntOrNull() ?: 1)) status = ""
                                 }
@@ -106,12 +106,15 @@ fun PanelWebDialog(panel: PanelInstance, url: String, tunnel: Boolean, onClose: 
                         override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
                             val u = runCatching { java.net.URL(error.url) }.getOrNull()
                             // только туннель на этом устройстве: сертификат выписан на IP сервера, а не на 127.0.0.1
-                            if (tunnel && u != null && u.host == "127.0.0.1" && "${u.protocol}://${u.authority}" == origin) handler.proceed()
+                            if (tunnel && u != null && u.host == "127.0.0.1" && PanelWeb.sameOrigin(url, error.url)) handler.proceed()
                             else handler.cancel()
                         }
                     }
                     webChromeClient = object : WebChromeClient() {
                         override fun onConsoleMessage(m: ConsoleMessage): Boolean {
+                            // Любая страница умеет писать в консоль. Маркеры принимаем только когда и текущий
+                            // документ, и источник сообщения принадлежат точному origin панели.
+                            if (!PanelWeb.trustedConsole(url, this@apply.url, m.sourceId())) return false
                             when (m.message()) {
                                 PanelWeb.OK -> status = ""
                                 PanelWeb.FAIL -> {

@@ -2,6 +2,7 @@ package ru.gidravpn.hydra.vpn
 
 import ru.gidravpn.hydra.data.model.ServerProfile
 import ru.gidravpn.hydra.data.stats.Speed
+import ru.gidravpn.hydra.data.tgws.TgWsProxy
 import ru.gidravpn.hydra.data.stats.SpeedMeter
 import ru.gidravpn.hydra.vpn.core.ConnectionState
 import ru.gidravpn.hydra.vpn.core.TrafficStats
@@ -12,6 +13,31 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** Фактически забинденные loopback-listeners TG WS текущей VPN-сессии. Пустое значение — endpoint не работает. */
+data class TelegramProxyEndpoints(
+    val mtProtoPort: Int? = null,
+    val socksPort: Int? = null,
+)
+
+/** Запускает оба независимых TG WS-входа и публикует только фактически занятые loopback-порты. */
+internal fun startTelegramProxyRuntime(
+    proxy: TgWsProxy,
+    socksPort: Int,
+    mtPort: Int,
+    onLog: (String) -> Unit = {},
+): TelegramProxyEndpoints {
+    val socks = proxy.start(socksPort)
+    val mt = try {
+        proxy.startMtProto(mtPort)
+    } catch (e: Exception) {
+        onLog("TG WS: MTProto-прокси не запущен (${e.message}) - работает только SOCKS5")
+        null
+    }
+    return TelegramProxyEndpoints(mtProtoPort = mt, socksPort = socks).also {
+        VpnState.publishTelegramProxy(proxy, it)
+    }
+}
+
 /**
  * Глобальная шина состояния между VpnService и UI.
  * Для небольшого приложения этого достаточно; при росте — заменить на Hilt + репозиторий.
@@ -19,6 +45,27 @@ import java.util.Locale
 object VpnState {
     val state = MutableStateFlow(ConnectionState.DISCONNECTED)
     val activeServer = MutableStateFlow<ServerProfile?>(null)
+    val telegramProxy = MutableStateFlow(TelegramProxyEndpoints())
+    private var telegramProxyOwner: Any? = null
+
+    /** Публикуем только реально занятые порты конкретного экземпляра TG WS. */
+    @Synchronized
+    fun publishTelegramProxy(owner: Any, endpoints: TelegramProxyEndpoints) {
+        telegramProxyOwner = owner
+        telegramProxy.value = endpoints
+    }
+
+    /**
+     * Остановка старого sidecar не должна стирать endpoints уже запущенной новой VPN-сессии.
+     * Вызов без [owner] — полный сброс при останове/ошибке самого VPN-сервиса.
+     */
+    @Synchronized
+    fun clearTelegramProxy(owner: Any? = null) {
+        if (owner != null && telegramProxyOwner !== owner) return
+        telegramProxyOwner = null
+        telegramProxy.value = TelegramProxyEndpoints()
+    }
+
     val stats = MutableStateFlow(TrafficStats())
     val connectedSince = MutableStateFlow(0L)
 

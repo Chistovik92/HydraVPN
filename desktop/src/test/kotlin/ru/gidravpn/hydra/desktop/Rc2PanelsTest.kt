@@ -151,6 +151,26 @@ class Rc2PanelsTest {
         assertEquals(2053, PanelWeb.remotePort(x3.baseUrl)); assertEquals(443, PanelWeb.remotePort("https://h/p"))
     }
 
+    @Test fun webCredentialsAndConsoleMarkersRequireExactOrigin() {
+        val panel = "https://Panel.Example:443/base/"
+        assertTrue(PanelWeb.sameOrigin(panel, "https://panel.example/login"))
+        assertTrue(PanelWeb.sameOrigin(panel, "https://panel.example:443/other"))
+        assertFalse(PanelWeb.sameOrigin(panel, "https://panel.example.evil/login"))
+        assertFalse(PanelWeb.sameOrigin(panel, "https://panel.example@evil.example/login"))
+        assertFalse(PanelWeb.sameOrigin(panel, "http://panel.example/login"))
+        assertFalse(PanelWeb.sameOrigin(panel, "https://panel.example:444/login"))
+        assertFalse(PanelWeb.sameOrigin(panel, "javascript:alert(1)"))
+        assertFalse(PanelWeb.sameOrigin(panel, null))
+        assertEquals("http://[2001:db8::1]:80", PanelWeb.origin("http://[2001:db8::1]/"))
+
+        val page = "https://panel.example/login"
+        assertTrue(PanelWeb.trustedConsole(panel, page, "https://panel.example/app.js"))
+        assertFalse(PanelWeb.trustedConsole(panel, "https://evil.example/", page))
+        assertFalse(PanelWeb.trustedConsole(panel, page, "https://evil.example/app.js"))
+        assertFalse(PanelWeb.trustedConsole(panel, page, ""))
+        assertFalse(PanelWeb.trustedConsole(panel, page, null))
+    }
+
     @Test fun otherPanelPlanShowsCertWhenAsked() {
         val pre = Preflight("amd64", "Debian 12", true, true, true, true, "ufw", emptyList())
         val svc = MyServerService { error("") }

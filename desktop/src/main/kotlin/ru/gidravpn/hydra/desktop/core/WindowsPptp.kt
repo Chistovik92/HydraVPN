@@ -4,7 +4,6 @@ import org.json.JSONObject
 import ru.gidravpn.hydra.data.model.ServerProfile
 import ru.gidravpn.hydra.desktop.Os
 import ru.gidravpn.hydra.desktop.Platform
-import java.util.concurrent.TimeUnit
 
 /**
  * PPTP на Windows через встроенный клиент RAS (0.7.19): Hydra создаёт VPN-подключение «Hydra PPTP» (`Add-VpnConnection`),
@@ -23,6 +22,9 @@ object WindowsPptp {
     @Volatile var active = false
         private set
 
+    internal data class CommandResult(val exitCode: Int, val text: String)
+    private data class ConnectionState(val exists: Boolean, val connected: Boolean)
+
     /** Создаёт подключение и поднимает его. Ошибка - понятный текст для интерфейса. */
     fun connect(p: ServerProfile): Result<Unit> = runCatching {
         check(available) { "PPTP на ПК поддержан только в Windows (встроенный клиент RAS)" }
@@ -32,7 +34,7 @@ object WindowsPptp {
         val level = if (extra.optString("mppe").equals("off", true)) "Optional" else "Required"
         val server = p.address.takeIf { it.matches(Regex("^[A-Za-z0-9.:-]{1,253}$")) } ?: error("PPTP: недопустимый адрес сервера")
 
-        // Старое подключение с тем же именем заменяется: параметры могли измениться.
+        // Старое подключение с тем же именем заменяется: параметры могут измениться.
         run(15, "powershell", "-NoProfile", "-NonInteractive", "-Command",
             "Remove-VpnConnection -Name '$CONNECTION' -Force -ErrorAction SilentlyContinue; " +
                 "Add-VpnConnection -Name '$CONNECTION' -ServerAddress '$server' -TunnelType Pptp -EncryptionLevel $level " +
@@ -42,30 +44,62 @@ object WindowsPptp {
         active = true
     }
 
-    /** Разрывает подключение и удаляет его (пароль нигде не остаётся). */
+    /**
+     * Разрывает подключение и удаляет его (пароль нигде не остаётся). Обе операции выполняются независимо,
+     * а любая ошибка доступна AppController для fail-closed retry. [active] снимается только после подтверждённого удаления.
+     */
     fun disconnect() {
         if (!available) return
-        runCatching { run(30, "rasdial", CONNECTION, "/disconnect") }
-        runCatching {
-            run(15, "powershell", "-NoProfile", "-NonInteractive", "-Command",
-                "Remove-VpnConnection -Name '$CONNECTION' -Force -ErrorAction SilentlyContinue")
+        disconnect { timeout, cmd -> run(timeout, *cmd.toTypedArray()) }
+    }
+
+    internal fun disconnect(runCommand: (Long, List<String>) -> CommandResult) {
+        val failures = mutableListOf<String>()
+        try {
+            val out = runCommand(30, listOf("rasdial", CONNECTION, "/disconnect"))
+            check(out.exitCode == 0) { rasError(out.text) }
+        } catch (e: Exception) {
+            failures += "PPTP RAS: ${e.message ?: e}"
         }
-        active = false
+        try {
+            // Отсутствие профиля идемпотентно, но ошибка самого удаления уже не скрывается SilentlyContinue.
+            val script = "\$c = Get-VpnConnection -Name '$CONNECTION' -ErrorAction SilentlyContinue; " +
+                "if (\$null -ne \$c) { Remove-VpnConnection -Name '$CONNECTION' -Force -ErrorAction Stop }"
+            val out = runCommand(15, listOf("powershell", "-NoProfile", "-NonInteractive", "-Command", script))
+            check(out.exitCode == 0) { out.text.trim().ifBlank { "Remove-VpnConnection завершился с кодом ${out.exitCode}" } }
+        } catch (e: Exception) {
+            failures += "удаление PPTP: ${e.message ?: e}"
+        }
+
+        val state = try {
+            readConnectionState(runCommand)
+        } catch (e: Exception) {
+            failures += "проверка PPTP: ${e.message ?: e}"
+            null
+        }
+        // Unknown и существующий профиль требуют повтора; только Absent доказывает, что owned RAS-ресурса больше нет.
+        active = state?.exists != false
+        if (state?.exists == true && failures.isEmpty()) failures += "PPTP: RAS-подключение не удалено"
+        if (failures.isNotEmpty()) throw IllegalStateException(failures.joinToString("; "))
     }
 
     /** Подключение всё ещё поднято (для слежения за обрывом). */
     fun isConnected(): Boolean = available && runCatching {
-        run(10, "powershell", "-NoProfile", "-NonInteractive", "-Command",
-            "(Get-VpnConnection -Name '$CONNECTION' -ErrorAction SilentlyContinue).ConnectionStatus").text.trim() == "Connected"
+        readConnectionState { timeout, cmd -> run(timeout, *cmd.toTypedArray()) }.connected
     }.getOrDefault(false)
 
-    private class Out(val exitCode: Int, val text: String)
+    private fun readConnectionState(runCommand: (Long, List<String>) -> CommandResult): ConnectionState {
+        val script = "\$c = Get-VpnConnection -Name '$CONNECTION' -ErrorAction SilentlyContinue; " +
+            "if (\$null -eq \$c) { 'Absent' } else { [string]\$c.ConnectionStatus }"
+        val out = runCommand(10, listOf("powershell", "-NoProfile", "-NonInteractive", "-Command", script))
+        check(out.exitCode == 0) { out.text.trim().ifBlank { "Get-VpnConnection завершился с кодом ${out.exitCode}" } }
+        val status = out.text.trim().lines().lastOrNull { it.isNotBlank() }?.trim().orEmpty()
+        return ConnectionState(exists = !status.equals("Absent", ignoreCase = true), connected = status.equals("Connected", ignoreCase = true))
+    }
 
-    private fun run(timeoutSec: Long, vararg cmd: String): Out {
-        val p = ProcessBuilder(*cmd).redirectErrorStream(true).start()
-        val text = p.inputStream.bufferedReader(Charsets.UTF_8).readText()
-        if (!p.waitFor(timeoutSec, TimeUnit.SECONDS)) { p.destroyForcibly(); error("${cmd.first()}: превышено время ожидания") }
-        return Out(p.exitValue(), text)
+    private fun run(timeoutSec: Long, vararg cmd: String): CommandResult {
+        val result = runProcessBounded(timeoutSec, *cmd)
+        return CommandResult(result.exitCode, result.output)
     }
 
     /** Коды RAS, которые встречаются чаще всего. */

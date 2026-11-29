@@ -89,15 +89,21 @@ data class RoutePlan(
         get() = dpi.enabled || proxyVia == RouteTarget.DPI || rules.any { it.target == RouteTarget.DPI } ||
             nodes.any { it.via == RouteTarget.DPI } || groups.any { RouteTarget.DPI in it.members }
 
-    /** Нужен ли локальный TG WS: правило, группа или узел с выходом «tgws». */
+    /** Нужен ли локальный TG WS: правило, группа, узел или явная цепочка с выходом «tgws». */
     val needsTgWs
-        get() = rules.any { it.target == RouteTarget.TGWS } || groups.any { RouteTarget.TGWS in it.members }
+        get() = proxyVia == RouteTarget.TGWS || rules.any { it.target == RouteTarget.TGWS } ||
+            nodes.any { it.via == RouteTarget.TGWS } || groups.any { RouteTarget.TGWS in it.members }
 
-    /** План без TG WS: если он не запустился (порт занят), соединение всё равно поднимается. */
-    fun withoutTgWs() = copy(
-        rules = rules.filter { it.target != RouteTarget.TGWS },
-        groups = groups.map { g -> g.copy(members = g.members.filter { it != RouteTarget.TGWS }) },
-    )
+    /** План без TG WS: необязательные правила можно снять, но явную цепочку нельзя молча заменить прямым выходом. */
+    fun withoutTgWs(): RoutePlan {
+        require(proxyVia != RouteTarget.TGWS && nodes.none { it.via == RouteTarget.TGWS }) {
+            "явная цепочка требует TG WS, но он не запустился"
+        }
+        return copy(
+            rules = rules.filter { it.target != RouteTarget.TGWS },
+            groups = groups.map { g -> g.copy(members = g.members.filter { it != RouteTarget.TGWS }) },
+        )
+    }
 
     /** План без всего, что опирается на ByeDPI: если он не запустился, соединение всё равно поднимается. */
     fun withoutDpi(): RoutePlan {
@@ -151,7 +157,14 @@ object RoutePlanApplier {
                 else -> o.put("detour", via)
             }
         }
-        plan.nodes.forEach { chain(it.tag, it.via) }
+        plan.nodes.forEach {
+            chain(it.tag, it.via)
+            if (it.via == RouteTarget.TGWS) {
+                check(byTag(it.tag)?.optString("detour") == it.via) {
+                    "явная цепочка «${it.via} → ${it.tag}» не применена — подключение этого узла без неё запрещено"
+                }
+            }
+        }
         chain(RouteTarget.PROXY, plan.proxyVia)
         plan.proxyVia?.let {
             check(byTag(RouteTarget.PROXY)?.optString("detour") == it) {
@@ -236,6 +249,28 @@ object RoutePlanApplier {
                 (dest.optJSONArray(kv.first) ?: JSONArray().also { dest.put(kv.first, it) }).put(kv.second)
             }
             if (!ok || (plain.length() == 0 && negated.length() == 0)) continue
+            // TG WS — локальный SOCKS5 CONNECT без UDP ASSOCIATE. Пересекаем все сетевые условия с TCP:
+            // `network=udp` нельзя заменить на `tcp` — иначе правило начнёт захватывать чужой трафик.
+            if (target == RouteTarget.TGWS) {
+                var allowed = setOf("tcp", "udp")
+                var hasPositive = false
+                for (c in conds.filter { it.kind == RouteKind.NETWORK }) {
+                    val value = c.value.trim().lowercase()
+                    if (c.invert) allowed -= value
+                    else {
+                        allowed = if (hasPositive) allowed.intersect(setOf(value)) else setOf(value)
+                        hasPositive = true
+                    }
+                }
+                allowed = allowed.intersect(setOf("tcp"))
+                plain.remove("network")
+                negated.remove("network")
+                if (allowed.isEmpty()) {
+                    warn += "правило TG WS пропущено: условия сети исключают единственный поддерживаемый TCP"
+                    continue
+                }
+                plain.put("network", JSONArray(allowed.sorted()))
+            }
             val dnsMatch = JSONObject(plain.toString())   // до того, как к правилу добавится outbound
             val rule = if (negated.length() == 0) plain else {
                 // «НЕ» — логическое правило: (прямые условия) И НЕ (каждое из инвертированных)

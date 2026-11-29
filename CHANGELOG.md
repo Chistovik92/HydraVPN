@@ -1,5 +1,48 @@
 # Changelog
 
+## [0.8.5-a] — Zola UI, надёжность TG WS/LAN и выпускной аудит
+
+### Интерфейс
+- Терминальный UI Арнима Золы на Desktop/Android/iOS: реальные состояния, telemetry и журнал вместо
+  демонстрационных метрик, CRT/осциллограммы с reduce-motion. Сохранены восемь Desktop-вкладок и мобильные
+  `PROFILE`/`ROUTERS`. Добавлены иконки Hydra One/Two/Three; явно выбранная иконка не меняется вместе с темой.
+- Protocol-chips выбирают совместимый профиль сервера. Lore-действия не меняют скрытно безопасность и не
+  показывают вымышленные failover/метрики.
+
+### Сетевые исправления и безопасность
+- TG WS: независимые фактические MTProto- и SOCKS5-listeners; preset без listener не выдаётся за запущенный
+  прокси. Обязательные TGWS/ByeDPI-цепочки fail-closed, TGWS NETWORK пересекается с TCP.
+- LAN-раздача: authenticated mixed-inbound, текущие routing-правила, ранний отказ на неподдерживаемых движках,
+  reserved/занятых портах и невалидных настройках; корректный SOCKS URL с percent-encoding.
+- Desktop: disconnect/reconnect/quit ждут фактической остановки owned core/listener; startup cleanup и RAS-операции
+  сериализованы, stale watcher не трогает новый сеанс. Kill switch использует snapshot запущенной сессии, а не pending edits.
+- До запуска sidecar отклоняются pairwise-коллизии PROXY/LAN/ByeDPI/TG WS-портов. SingleInstance fail-closed;
+  обычный teardown не делает mass-kill по executable path, stale recovery проверяет PID, путь и per-launch identity.
+  Android owner/session-safe очищает TG WS и runtime при teardown.
+- Android backup v2: AES-256-GCM + PBKDF2-HMAC-SHA256/210000, импорт plaintext v1 сохранён. **Android v2 пока не
+  импортируется на iOS**; кроссплатформенным остаётся v1.
+- Панели: auto-login/polling/console markers только для точного Web origin. Updater выбирает asset точной версии;
+  iOS требует корректный SHA-256 IPA.
+
+### Зависимости и выпуск
+- Android `versionCode = 91`, `versionName = 0.8.5-a`; iOS `0.8.5-a`, build `91`; Desktop наследует версию Android.
+  Альфа готовится в `claude/0-8-5-alpha` и не вливается в `master`.
+- sing-box **1.14.6** на всех платформах, десять официальных SHA-256 Desktop/Classic. Remnawave panel **3.4.11**,
+  node **3.4.6**, Caddy **2.11.9-alpine**.
+- Release gate сверяет версию `libbox.aar` с pin и проверяет полный native payload каждого ABI; TrustTunnel во всех
+  трёх gates дополнительно проверяется как executable `trusttunnel_client`, а не JNI shared library. CI обновления
+  Windows переведён на переход **0.8.4 → 0.8.5-a**.
+
+### Проверки и оговорки
+- Android stub debug/release — по **253 tests**, native debug/release — по **255 tests**, 0 failures/errors;
+  lint и свежие stub/native release-сборки — **PASS**. Во всех четырёх full-APK проверены native payload и
+  TrustTunnel ELF; подпись совпадает с официальным 0.8.4, versionCode повышается 90 → 91.
+- Desktop `:desktop:test --rerun-tasks` — **260 tests**, 237 passed, 23 skipped, 0 failures/errors; Lite компилируется.
+- XCTest/Xcode/IPA, macOS privileged lifecycle, живые VPN/TG WS/LAN/TrustTunnel, обновление на устройствах и
+  Remnawave-стенд обязательны перед публикацией и не заявляются как проверенные на Windows.
+- Полный `release.sh --dry-run` и публикация требуют чистого синхронизированного дерева; живые device/staging gates
+  и macOS/iOS-проверки остаются обязательными независимо от успешных JVM/ELF-проверок.
+
 ## [0.8.4] — релиз TrustTunnel, аудит протоколов, dragon-иконки
 
 ### Новые возможности
@@ -10,7 +53,8 @@
   `client_random[/mask]` + `client_random_auth_key`, `custom_sni`/`sni|remote_id`,
   `post_quantum_group_enabled`, `anti_dpi`. Клиент — нативный `trusttunnel_client`
   (TrustTunnelClient `libtrusttunnel.so`, `scripts/build-trusttunnel.sh`) → локальный
-  SOCKS5 → sing-box (`TrustTunnelCore`, `TrustTunnelArgs`); **все платформы** (shared KMP).
+  SOCKS5 → sing-box (`TrustTunnelCore`, `TrustTunnelArgs`); shared-модель/парсер доступны всем платформам,
+  фактический туннель — только Android `native` (Desktop/iOS его не запускают).
   Импорт `tt://` / `trusttunnel://` + `[endpoint]` TOML (`TrustTunnelLink`; канонический
   декодер `tt://` — `trusttunnel_deeplink_decode`), ручной ввод (`ManualLink`).
   **Разворачивание сервера** `trusttunnel_endpoint` (`TrustTunnel/TrustTunnel`, Apache-2.0)

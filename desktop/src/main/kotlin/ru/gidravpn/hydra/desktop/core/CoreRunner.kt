@@ -31,6 +31,18 @@ class Sidecar(
 /** Нужен перезапуск Hydra от имени администратора (TUN на Windows). */
 class NeedsElevation : IllegalStateException("Режим TUN на Windows требует запуска Hydra от имени администратора")
 
+/** PID сам по себе недостаточен для crash recovery: в pid-файле сохраняется и момент запуска конкретного процесса. */
+internal data class ProcessLaunchIdentity(val pid: Long, val startMillis: Long?) {
+    fun serialize(): String = "$pid ${startMillis?.toString() ?: "unknown"}"
+}
+
+internal fun parseProcessLaunchIdentity(text: String): ProcessLaunchIdentity? {
+    val parts = text.trim().split(Regex("\\s+"))
+    val pid = parts.firstOrNull()?.toLongOrNull() ?: return null
+    val start = parts.getOrNull(1)?.toLongOrNull()
+    return ProcessLaunchIdentity(pid, start)
+}
+
 /**
  * Процессы ядер. sing-box — всегда (tun/прокси, DNS, маршрутизация); Xray-core — когда
  * профиль обслуживает движок Xray: он поднимается первым как обычный процесс
@@ -44,13 +56,29 @@ class NeedsElevation : IllegalStateException("Режим TUN на Windows тре
  *
  * Колбэки несут номер сеанса: выход ядра прошлого подключения не должен ронять текущее.
  */
-class CoreRunner(
+internal interface CoreRuntime {
+    val isAlive: Boolean
+    val hasOwnedProcesses: Boolean
+    val hasOwnedListeners: Boolean
+    fun attachInProcess(c: AutoCloseable)
+    fun start(session: Int, configJson: String, mode: ConnectionMode, xrayConfig: String?, xraySocksPort: Int, sidecar: Sidecar?, extraSidecars: List<Sidecar>)
+    fun stop(): CoreRunner.StopResult
+    fun abortStart()
+}
+
+internal class CoreRunner(
     private val onLog: (String) -> Unit,
     private val onExit: (session: Int, code: Int, core: String) -> Unit,
-) {
+) : CoreRuntime {
     private interface Handle {
         val alive: Boolean
         fun stop()
+    }
+
+    /** Полный результат teardown: ни одна ошибка cleanup не теряется, все шаги всё равно выполняются. */
+    data class StopResult(val failures: List<String>) {
+        val isComplete: Boolean get() = failures.isEmpty()
+        val errorMessage: String? get() = failures.takeIf { it.isNotEmpty() }?.joinToString("; ")
     }
 
     @Volatile private var singBox: Handle? = null
@@ -60,19 +88,32 @@ class CoreRunner(
     private val extra = mutableListOf<Handle>()
 
     /** Каждый запущенный этим экземпляром процесс (0.8.0-rc2): даже если ссылка на него потерялась при перезапусках, [stop] его добьёт. */
+    /** Ссылки сохраняются до подтверждённой смерти, даже если singBox/xray уже очищены после сбоя stop. */
+    private val ownedHandles = java.util.concurrent.ConcurrentHashMap.newKeySet<Handle>()
+
     private val spawned = java.util.concurrent.ConcurrentHashMap.newKeySet<Process>()
 
     /** Службы внутри самого Hydra (TG WS, 0.7.14): живут столько же, сколько ядра; остановка — в [stop]. */
     private val inProcess = mutableListOf<AutoCloseable>()
-    @Synchronized fun attachInProcess(c: AutoCloseable) { inProcess += c }
+    @Synchronized override fun attachInProcess(c: AutoCloseable) { inProcess += c }
 
     /** Все запущенные ядра живы. */
-    val isAlive: Boolean get() = singBox?.alive == true && (xray == null || xray?.alive == true)
+    override val isAlive: Boolean get() = singBox?.alive == true && (xray == null || xray?.alive == true)
+
+    /** Есть ли ещё живой процесс этого runner (включая root на macOS и остатки прежнего запуска по pid/path). */
+    override val hasOwnedProcesses: Boolean get() = spawned.any { it.isAlive } || ownedHandles.any { it.alive }
+
+    /** Неуспешно закрытый локальный слушатель остаётся в списке для повторного teardown. */
+    @get:Synchronized override val hasOwnedListeners: Boolean get() = inProcess.isNotEmpty()
 
     @Synchronized
-    fun start(session: Int, configJson: String, mode: ConnectionMode, xrayConfig: String? = null, xraySocksPort: Int = 0, sidecar: Sidecar? = null, extraSidecars: List<Sidecar> = emptyList()) {
-        check(singBox?.alive != true && xray?.alive != true) { "ядро уже запущено" }
+    override fun start(session: Int, configJson: String, mode: ConnectionMode, xrayConfig: String?, xraySocksPort: Int, sidecar: Sidecar?, extraSidecars: List<Sidecar>) {
+        ownedHandles.removeIf { !it.alive }
+        check(!hasOwnedProcesses) { "Прежнее ядро ещё не остановлено — повторите отключение" }
         aborting = false
+        check(inProcess.all { it !is ru.gidravpn.hydra.data.tgws.TgWsProxy || it.running }) {
+            "Локальный TG WS-прокси не запущен — подключение остановлено"
+        }
         val core = Platform.bundledCore()
             ?: error("Не найдено ядро sing-box в пакете приложения — переустановите Hydra")
         val dir = Platform.runDir
@@ -87,8 +128,7 @@ class CoreRunner(
             xray = h
             // sing-box, стартовавший раньше Xray, первые соединения отдал бы в закрытый порт.
             if (!waitPort(xraySocksPort, h)) {
-                stop()
-                error("Xray не запустился — подробности в журнале")
+                failStart("Xray не запустился — подробности в журнале")
             }
         }
 
@@ -102,10 +142,9 @@ class CoreRunner(
             sidecarSecrets = sidecar.secrets
             // Клиент сначала устанавливает сессию с транспортом, и лишь потом открывает SOCKS5 — ждём долго.
             if (!waitPort(sidecar.socksPort, h, sidecar.readyTimeoutMs)) {
-                stop()
                 // 0.7.10: причина — последней строкой самого клиента (ключ, комната, транспорт), а не только «не поднялся».
                 val why = lastLine.get().takeIf { it.isNotEmpty() }?.let { ": ${it.take(200)}" } ?: " — проверьте параметры и журнал"
-                error("${sidecar.name}: не подключился за ${sidecar.readyTimeoutMs / 1000} с$why")
+                failStart("${sidecar.name}: не подключился за ${sidecar.readyTimeoutMs / 1000} с$why")
             }
         }
 
@@ -119,9 +158,8 @@ class CoreRunner(
             extra += h
             sidecarSecrets = sidecarSecrets + sc.secrets
             if (!waitPort(sc.socksPort, h, sc.readyTimeoutMs)) {
-                stop()
                 val why = lastLine.get().takeIf { it.isNotEmpty() }?.let { ": ${it.take(200)}" } ?: " — проверьте параметры и журнал"
-                error("${sc.name}: не запустился за ${sc.readyTimeoutMs / 1000} с$why")
+                failStart("${sc.name}: не запустился за ${sc.readyTimeoutMs / 1000} с$why")
             }
         }
 
@@ -139,39 +177,82 @@ class CoreRunner(
                 else -> startMacRoot(session, core, config, dir)
             }
         } catch (e: Exception) {
-            stop()
+            val cleanup = cleanupError(stop())
+            if (cleanup != null) throw IllegalStateException("${e.message ?: e}; отключение не завершено: $cleanup", e)
             throw e
         }
     }
 
-    /** Сначала sing-box (снимает маршруты tun), потом Xray. */
-    @Synchronized
-    fun stop() {
-        AppNet.clear()   // трафик Hydra снова напрямую: прокси ядра больше нет
-        // Каждый шаг отдельно, а ссылки сбрасываем до остановки: сбой одного (macOS: отказ в пароле при остановке
-        // корневого ядра) раньше обрывал stop() — остальные ядра и секреты оставались.
-        val sb = singBox; singBox = null
-        runCatching { sb?.stop() }
-        val xr = xray; xray = null
-        runCatching { xr?.stop() }
-        extra.forEach { runCatching { it.stop() } }
-        extra.clear()
-        synchronized(this) { inProcess.forEach { runCatching { it.close() } }; inProcess.clear() }
-        sidecarSecrets.forEach { runCatching { it.delete() } }
-        sidecarSecrets = emptyList()
-        // Конфиги с UUID и паролями серверов нужны только работающему ядру.
-        listOf("config.json", "xray.json").forEach { runCatching { File(Platform.runDir, it).delete() } }
-        // 0.8.0-rc2: в портативной Windows-сборке sing-box и Xray оставались в диспетчере задач после «Отключить» и выхода.
-        // Добиваем всё, что запускали мы (с деревом), и любые процессы с путями наших ядер.
-        spawned.toList().forEach { p -> runCatching { killTree(p) }; spawned.remove(p) }
-        runCatching { killByExecutable(ownBinaries()) }
+    private fun cleanupError(result: StopResult): String? =
+        result.errorMessage ?: if (hasOwnedProcesses || hasOwnedListeners) "owned-ресурс ещё жив" else null
+
+    private fun failStart(message: String): Nothing {
+        val cleanup = cleanupError(stop())
+        error(if (cleanup == null) message else "$message; отключение не завершено: $cleanup")
     }
 
-    private fun ownBinaries(): List<File> = listOfNotNull(Platform.bundledCore(), Platform.bundledXray(), Platform.bundledOpenFlux(), Platform.bundledOlcRtc(), Platform.bundledByeDpi(), File(Platform.dataDir, "bin/sing-box").takeIf { it.isFile })
+    /** Сначала sing-box (снимает маршруты tun), потом Xray. */
+    @Synchronized
+    override fun stop(): StopResult {
+        // Ссылки очищаем заранее, но ownedHandles/spawned сохраняют живые процессы для повторной попытки.
+        val sb = singBox; singBox = null
+        val xr = xray; xray = null
+        val extras = extra.toList(); extra.clear()
+        val secrets = sidecarSecrets
+        val processes = spawned.toList()
+        val steps = mutableListOf<Pair<String, () -> Unit>>()
+        steps += "сброс сети Hydra" to { AppNet.clear() }
+        steps += "sing-box" to { sb?.stop() }
+        steps += "Xray/клиент" to { xr?.stop() }
+        extras.forEachIndexed { i, h -> steps += "дополнительный клиент ${i + 1}" to { h.stop() } }
+        val listed = listOfNotNull(sb, xr) + extras
+        // После неудачного stop поля выше уже пусты; ownedHandles сохраняет privileged/root handle для повтора.
+        ownedHandles.filter { it !in listed }.forEachIndexed { i, h ->
+            steps += "оставшийся owned-процесс ${i + 1}" to { h.stop() }
+        }
+        steps += "локальные сервисы" to {
+            val result = stopInProcess()
+            check(result.isComplete) { result.errorMessage ?: "неизвестная ошибка закрытия" }
+        }
+        secrets.forEach { f -> steps += "удаление ${f.name}" to {
+            if (f.exists() && !f.delete()) error("файл не удалён")
+            sidecarSecrets = sidecarSecrets - f
+        } }
+        listOf("config.json", "xray.json").forEach { name ->
+            steps += "удаление $name" to { val f = File(Platform.runDir, name); if (f.exists() && !f.delete()) error("файл не удалён") }
+        }
+        steps += "owned-процессы" to {
+            val result = stopSpawnedProcesses(processes)
+            check(result.isComplete) { result.errorMessage ?: "неизвестная ошибка остановки" }
+        }
+        // Никакого mass-kill по пути: независимо запущенный экземпляр того же бинарника не принадлежит этому runner.        // Crash recovery допустим только по pid-файлу с подтверждённой per-launch identity.
+        steps += "проверка stale PID" to { killStale() }
+        steps += "проверка завершения owned-процессов" to {
+            verifyStopped(spawned.toList())
+            val aliveHandles = ownedHandles.filter { it.alive }
+            check(aliveHandles.isEmpty()) { "живые дескрипторы: ${aliveHandles.size}" }
+        }
+        return runCleanupSteps(steps).also { ownedHandles.removeIf { !it.alive } }
+    }
+
+    /** Останавливает только owned in-process слушатели; незакрытые остаются зарегистрированными для retry. */
+    @Synchronized
+    internal fun stopInProcess(): StopResult {
+        val services = inProcess.toList()
+        return runCleanupSteps(services.mapIndexed { i, c -> "локальный сервис ${i + 1}" to {
+            c.close()
+            inProcess.remove(c)
+        } })
+    }
+
+    /** Обычный teardown ограничен переданными дескрипторами; executable других процессов даже не перечисляется. */
+    internal fun stopSpawnedProcesses(processes: Collection<Process>): StopResult = runCleanupSteps(processes.map { p ->
+        "процесс PID ${p.pid()}" to { killTree(p); if (!p.isAlive) spawned.remove(p) }
+    })
 
     /** «Отключить» во время запуска: ожидание готовности дочернего клиента (до 45 с) прерывается сразу, а не держит монитор. */
     @Volatile private var aborting = false
-    fun abortStart() { aborting = true }
+    override fun abortStart() { aborting = true }
 
     private fun waitPort(port: Int, h: Handle, timeoutMs: Long = 8000): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
@@ -196,10 +277,11 @@ class CoreRunner(
          * запуска держало бы порты. Гасим его, если pid всё ещё принадлежит нашему ядру.
          */
         fun killStale() {
-            killStale(CORE_PID)
-            killStale(XRAY_PID)
-            killStale(SIDECAR_PID)
-            (0 until 24).forEach { killStale("sidecar-$it.pid") }
+            val names = listOf(CORE_PID, XRAY_PID, SIDECAR_PID) + (0 until 24).map { "sidecar-$it.pid" }
+            val failures = mutableListOf<String>()
+            names.forEach { name ->
+                try { killStale(name) } catch (e: Exception) { failures += "$name: ${e.message ?: e}" }
+            }
             // Остатки прошлого запуска, если Hydra упала: конфиги с паролями серверов и ключи клиентов узлов.
             runCatching {
                 Platform.runDir.listFiles()?.filter {
@@ -207,28 +289,48 @@ class CoreRunner(
                         (it.name.startsWith("openflux-") && it.name.endsWith(".key")) || (it.name.startsWith("olcrtc-client-") && it.name.endsWith(".yaml"))
                 }?.forEach { runCatching { it.delete() } }
             }
+            check(failures.isEmpty()) { failures.joinToString("; ") }
         }
 
-        /** Завершает процесс вместе с потомками; на Windows `destroy()` потомков не трогает. */
+        /** Завершает процесс вместе с потомками; успех означает фактическую смерть, а не отправку kill. */
         fun killTree(p: Process) {
             val h = p.toHandle()
-            h.descendants().forEach { d -> runCatching { d.destroyForcibly() } }
-            if (h.isAlive) { h.destroy(); runCatching { h.onExit().get(2, TimeUnit.SECONDS) } }
-            if (h.isAlive) h.destroyForcibly()
+            val descendants = mutableListOf<ProcessHandle>()
+            h.descendants().forEach { descendants += it }
+            descendants.forEach { d -> runCatching { d.destroyForcibly() } }
+            if (h.isAlive) {
+                h.destroy()
+                p.waitFor(2, TimeUnit.SECONDS)
+            }
+            if (h.isAlive) {
+                h.destroyForcibly()
+                check(p.waitFor(3, TimeUnit.SECONDS) && !p.isAlive) { "PID ${p.pid()} не завершился после force kill" }
+            }
+            descendants.forEach { d ->
+                if (d.isAlive) runCatching { d.onExit().get(3, TimeUnit.SECONDS) }
+                check(!d.isAlive) { "Дочерний PID ${d.pid()} не завершился после force kill" }
+            }
         }
 
-        /**
-         * Завершает все процессы, чей исполняемый файл — один из [files] (сравнение по полному пути без учёта регистра).
-         * Свой путь у каждой установки (portable, MSI), поэтому чужие экземпляры sing-box не задеваются.
-         */
-        fun killByExecutable(files: Collection<File>): Int {
-            val paths = files.mapNotNull { runCatching { it.canonicalPath.lowercase() }.getOrNull() }.toSet()
-            if (paths.isEmpty()) return 0
-            val self = ProcessHandle.current().pid()
-            var n = 0
-            ProcessHandle.allProcesses().filter { h -> h.pid() != self && h.info().command().map { c -> runCatching { File(c).canonicalPath.lowercase() in paths }.getOrDefault(false) }.orElse(false) }
-                .forEach { h -> n++; h.destroy(); runCatching { h.onExit().get(2, TimeUnit.SECONDS) }; if (h.isAlive) h.destroyForcibly() }
-            return n
+        private fun stopHandle(h: ProcessHandle, expectedStartMillis: Long? = null) {
+            if (!h.isAlive) return
+            if (expectedStartMillis != null) check(hasStartIdentity(h, expectedStartMillis)) {
+                "PID ${h.pid()} сменил start identity; kill не выполнялся"
+            }
+            h.destroy()
+            if (!awaitExit(h, 2)) {
+                if (expectedStartMillis != null) check(hasStartIdentity(h, expectedStartMillis)) {
+                    "PID ${h.pid()} сменил start identity до force kill; SIGKILL не выполнялся"
+                }
+                h.destroyForcibly()
+                check(awaitExit(h, 3)) { "PID ${h.pid()} не завершился после force kill" }
+            }
+        }
+
+        private fun awaitExit(h: ProcessHandle, seconds: Long): Boolean {
+            if (!h.isAlive) return true
+            runCatching { h.onExit().get(seconds, TimeUnit.SECONDS) }
+            return !h.isAlive
         }
 
         /** Сравнение идентичности процесса по полному пути, а не по короткому имени (PID мог уже занять другой core). */
@@ -238,23 +340,148 @@ class CoreRunner(
                 handle.info().command().map { c -> runCatching { File(c).canonicalPath.lowercase() in paths }.getOrDefault(false) }.orElse(false)
         }
 
+        /** Живой PID считается owned только вместе с совпадением полного executable: число могло достаться другому процессу. */
+        internal fun isOwnedAliveProcess(pid: Long, core: File): Boolean =
+            ProcessHandle.of(pid).map { it.isAlive && isOwnedProcess(it, listOf(core)) }.orElse(false)
+
+        internal fun hasStartIdentity(handle: ProcessHandle, expectedStartMillis: Long): Boolean {
+            if (!handle.isAlive) return false
+            val start = handle.info().startInstant()
+            return start.isPresent && start.get().toEpochMilli() == expectedStartMillis
+        }
+
+        internal fun verifyStopped(processes: Collection<Process>) {
+            val alive = processes.filter { it.isAlive }
+            check(alive.isEmpty()) { "Owned-процессы ещё живы: ${alive.joinToString { it.pid().toString() }}" }
+        }
+
+        internal fun runCleanupSteps(steps: List<Pair<String, () -> Unit>>): StopResult {
+            val failures = mutableListOf<String>()
+            steps.forEach { (label, step) ->
+                try { step() } catch (e: Exception) {
+                    failures += "$label: ${e.message?.takeIf { it.isNotBlank() } ?: e.toString()}"
+                }
+            }
+            return StopResult(failures)
+        }
+
         private fun ownCoreBinaries(): List<File> = listOfNotNull(
             Platform.bundledCore(), Platform.bundledXray(), Platform.bundledOpenFlux(),
             Platform.bundledOlcRtc(), Platform.bundledByeDpi(),
             File(Platform.dataDir, "bin/sing-box").takeIf { it.isFile },
         )
 
+        internal fun stopMacRootProcess(pid: Long, core: File, expectedStartMillis: Long? = null) {
+            val initial = ProcessHandle.of(pid).orElse(null) ?: return
+            if (!initial.isAlive) return
+            check(isOwnedProcess(initial, listOf(core))) { "PID $pid не подтверждён как ${core.absolutePath}; kill не выполнялся" }
+            check(expectedStartMillis != null && hasStartIdentity(initial, expectedStartMillis)) {
+                "PID $pid имеет другую или неизвестную start identity; kill не выполнялся"
+            }
+            runOsascript("do shell script \"kill -TERM $pid\" with administrator privileges")
+            if (awaitExit(initial, 5)) return
+
+            // PID мог быть переиспользован: перед SIGKILL заново проверяем executable и per-launch identity.
+            val current = ProcessHandle.of(pid).orElse(null) ?: return
+            if (!current.isAlive) return
+            check(isOwnedProcess(current, listOf(core))) { "PID $pid сменил executable до force kill; SIGKILL не выполнялся" }
+            if (expectedStartMillis != null) check(hasStartIdentity(current, expectedStartMillis)) {
+                "PID $pid сменил start identity до force kill; SIGKILL не выполнялся"
+            }
+            runOsascript("do shell script \"kill -KILL $pid\" with administrator privileges")
+            check(awaitExit(current, 3)) { "root sing-box PID $pid не завершился после SIGKILL" }
+        }
+
+        private fun removePidFile(pidFile: File, identity: ProcessLaunchIdentity) {
+            runCatching {
+                if (parseProcessLaunchIdentity(pidFile.readText()) == identity) pidFile.delete()
+            }
+        }
+
+        private fun runOsascript(script: String): String {
+            val result = runProcessBounded(120, "osascript", "-e", script)
+            if (result.exitCode != 0) {
+                error(if ("-128" in result.output) "Запрос прав администратора отменён" else result.output.trim())
+            }
+            return result.output
+        }
+
+        internal fun stopOwnedStaleProcess(
+            pidName: String,
+            pid: Long,
+            handle: ProcessHandle,
+            os: Os,
+            core: File?,
+            privileged: (Long, File) -> Unit,
+            ordinary: (ProcessHandle) -> Unit,
+        ) {
+            if (os == Os.MACOS && pidName == CORE_PID) privileged(pid, core ?: error("sing-box не найден"))
+            else ordinary(handle)
+        }
+
+        /** Единственный вход crash/stale recovery: любое несовпадение identity запрещает оба kill-пути. */
+        internal fun stopVerifiedStaleProcess(
+            pidName: String,
+            identity: ProcessLaunchIdentity,
+            handle: ProcessHandle,
+            os: Os,
+            core: File?,
+            privileged: (Long, File) -> Unit,
+            ordinary: (ProcessHandle) -> Unit,
+        ) {
+            val expectedStart = identity.startMillis
+            check(handle.pid() == identity.pid && handle.isAlive) { "stale PID ${identity.pid} уже не существует" }
+            check(isOwnedProcess(handle, listOfNotNull(core))) { "PID ${identity.pid} не совпадает с owned executable" }
+            check(expectedStart != null && hasStartIdentity(handle, expectedStart)) {
+                "PID ${identity.pid} имеет другую или неизвестную start identity; kill запрещён"
+            }
+            stopOwnedStaleProcess(pidName, identity.pid, handle, os, core, privileged, ordinary)
+        }
+
+        /**
+         * Файл удаляется только после подтверждённой смерти либо если PID уже не существует.
+         * Повреждённая/чужая identity оставляет запись для retry и не вызывает ни один kill-путь.
+         */
+        internal fun recoverStaleProcess(
+            pidName: String,
+            pidFile: File,
+            handle: ProcessHandle?,
+            os: Os,
+            core: File?,
+            privileged: (Long, File) -> Unit,
+            ordinary: (ProcessHandle) -> Unit,
+        ) {
+            if (!pidFile.exists()) return
+            val identity = parseProcessLaunchIdentity(pidFile.readText())
+                ?: error("$pidName: повреждённая launch identity; kill запрещён, запись сохранена")
+            if (handle == null || !handle.isAlive) {
+                check(!pidFile.exists() || pidFile.delete()) { "не удалось удалить завершённый $pidName" }
+                return
+            }
+            stopVerifiedStaleProcess(pidName, identity, handle, os, core, privileged, ordinary)
+            check(!handle.isAlive) { "PID ${identity.pid} ещё жив" }
+            check(!pidFile.exists() || pidFile.delete()) { "не удалось удалить подтверждённо завершённый $pidName" }
+        }
+
         private fun killStale(pidName: String) {
             val pidFile = File(Platform.runDir, pidName)
-            val pid = runCatching { pidFile.readText().trim().toLong() }.getOrNull()
-            if (pid != null) {
-                ProcessHandle.of(pid).filter { isOwnedProcess(it, ownCoreBinaries()) }.ifPresent { h ->
-                    h.destroy()
-                    runCatching { h.onExit().get(3, TimeUnit.SECONDS) }
-                    if (h.isAlive) h.destroyForcibly()
-                }
+            if (!pidFile.exists()) return
+            val identity = parseProcessLaunchIdentity(pidFile.readText())
+                ?: error("$pidName: повреждённая launch identity; kill запрещён, запись сохранена")
+            val h = ProcessHandle.of(identity.pid).orElse(null)
+            val binaries = ownCoreBinaries()
+            val executable = h?.takeIf { it.isAlive }?.let { handle ->
+                binaries.firstOrNull { isOwnedProcess(handle, listOf(it)) }
             }
-            pidFile.delete()
+            recoverStaleProcess(
+                pidName = pidName,
+                pidFile = pidFile,
+                handle = h,
+                os = Platform.os,
+                core = executable,
+                privileged = { pid, exe -> stopMacRootProcess(pid, exe, identity.startMillis) },
+                ordinary = { handle -> stopHandle(handle, identity.startMillis) },
+            )
         }
     }
 
@@ -264,30 +491,49 @@ class CoreRunner(
         pb.environment()["XRAY_LOCATION_ASSET"] = dir.absolutePath
         val p = pb.start()
         spawned += p
+        val start = p.toHandle().info().startInstant()
+        val identity = ProcessLaunchIdentity(p.pid(), if (start.isPresent) start.get().toEpochMilli() else null)
         val pidFile = File(dir, pidName)
-        runCatching { Store.writePrivateAtomic(pidFile, p.pid().toString()) }
+        runCatching { Store.writePrivateAtomic(pidFile, identity.serialize()) }
         thread(isDaemon = true, name = "$name-log") {
             runCatching { p.inputStream.bufferedReader().forEachLine { onLog(tag(it)) } }
             val code = runCatching { p.waitFor() }.getOrDefault(-1)
-            runCatching { if (pidFile.readText().trim() == p.pid().toString()) pidFile.delete() }
+            removePidFile(pidFile, identity)
             spawned.remove(p)
             onExit(session, code, name)
         }
-        return object : Handle {
+        val handle = object : Handle {
             override val alive get() = p.isAlive
             override fun stop() {
                 if (!p.isAlive) return
                 p.destroy()   // SIGTERM на Linux/macOS — sing-box снимает маршруты сам
-                if (!p.waitFor(5, TimeUnit.SECONDS)) p.destroyForcibly().waitFor(3, TimeUnit.SECONDS)
+                if (!p.waitFor(5, TimeUnit.SECONDS)) {
+                    p.destroyForcibly()
+                    check(p.waitFor(3, TimeUnit.SECONDS) && !p.isAlive) { "$name PID ${p.pid()} не завершился после force kill" }
+                }
+                check(!p.isAlive) { "$name PID ${p.pid()} ещё жив" }
             }
         }
+        ownedHandles += handle
+        return handle
     }
 
     /** macOS: root-процесс через osascript; лог — в файл, который читаем «хвостом». */
-    private inner class MacRootHandle(val session: Int, val pid: Long, val log: File) : Handle {
+    private inner class MacRootHandle(
+        val session: Int,
+        val pid: Long,
+        val startMillis: Long?,
+        val log: File,
+        val core: File,
+        val pidFile: File,
+    ) : Handle {
         @Volatile private var stopped = false
-        // ProcessHandle видит и процессы root — без запуска `ps` на каждый вопрос «жив ли».
-        override val alive get() = !stopped && ProcessHandle.of(pid).map { it.isAlive }.orElse(false)
+        override val alive: Boolean get() {
+            if (stopped) return false
+            // При mismatch executable/start identity живой PID остаётся неизвестным owned-риском:
+            // stop() обязан завершиться fail-closed, а не признать ресурс исчезнувшим.
+            return ProcessHandle.of(pid).map { it.isAlive }.orElse(false)
+        }
 
         init {
             thread(isDaemon = true, name = "sing-box-log") {
@@ -301,7 +547,11 @@ class CoreRunner(
                             bytes.decodeToString().lines().filter { it.isNotBlank() }.forEach(onLog)
                         }
                     }
-                    if (!alive) { onExit(session, 0, "sing-box"); break }
+                    if (!alive) {
+                        removePidFile(pidFile, ProcessLaunchIdentity(pid, startMillis))
+                        onExit(session, 0, "sing-box")
+                        break
+                    }
                     Thread.sleep(500)
                 }
             }
@@ -309,8 +559,12 @@ class CoreRunner(
 
         override fun stop() {
             if (stopped) return
-            osascript("do shell script \"kill $pid\" with administrator privileges")
-            stopped = true
+            if (alive) {
+                check(startMillis != null) { "root sing-box PID $pid не имеет start identity; kill запрещён" }
+                stopMacRootProcess(pid, core, startMillis)
+            }
+            stopped = true   // только после фактического завершения; иначе повторный disconnect снова попробует kill
+            removePidFile(pidFile, ProcessLaunchIdentity(pid, startMillis))
         }
     }
 
@@ -318,17 +572,23 @@ class CoreRunner(
         val log = File(dir, "sing-box.log").apply { writeText(""); Platform.privateFile(this) }
         fun q(f: File) = "'" + f.absolutePath.replace("'", "'\\''") + "'"
         val shell = "${q(core)} run -c ${q(config)} -D ${q(dir)} > ${q(log)} 2>&1 & echo \$!"
-        val out = osascript("do shell script \"${shell.replace("\\", "\\\\").replace("\"", "\\\"")}\" with administrator privileges")
+        val out = runOsascript("do shell script \"${shell.replace("\\", "\\\\").replace("\"", "\\\"")}\" with administrator privileges")
         val pid = out.trim().toLongOrNull() ?: error("Не удалось запустить ядро с правами администратора: ${out.trim()}")
-        return MacRootHandle(session, pid, log)
-    }
-
-    private fun osascript(script: String): String {
-        val p = ProcessBuilder("osascript", "-e", script).redirectErrorStream(true).start()
-        val out = p.inputStream.bufferedReader().readText()
-        if (!p.waitFor(120, TimeUnit.SECONDS)) { p.destroyForcibly(); error("Запрос прав администратора не завершился") }
-        if (p.exitValue() != 0) error(if ("-128" in out) "Запрос прав администратора отменён" else out.trim())
-        return out
+        val start = ProcessHandle.of(pid).flatMap { it.info().startInstant() }
+        val identity = ProcessLaunchIdentity(pid, if (start.isPresent) start.get().toEpochMilli() else null)
+        val pidFile = File(dir, CORE_PID)
+        val handle = MacRootHandle(session, pid, identity.startMillis, log, core, pidFile)
+        ownedHandles += handle
+        try {
+            Store.writePrivateAtomic(pidFile, identity.serialize())
+        } catch (e: Exception) {
+            val cleanup = runCatching { handle.stop() }
+            if (cleanup.isFailure) {
+                throw IllegalStateException("core.pid не записан и root sing-box PID $pid не остановлен: ${cleanup.exceptionOrNull()?.message}", e)
+            }
+            throw e
+        }
+        return handle
     }
 }
 
@@ -372,10 +632,7 @@ object Elevation {
         fun ps(s: String) = "'" + s.replace("'", "''") + "'"
         val argList = if (args.isEmpty()) "" else " -ArgumentList " + args.joinToString(",") { ps(if (' ' in it) "\"$it\"" else it) }
         val script = "Start-Process -FilePath ${ps(cmd)}$argList -Verb RunAs"
-        val p = ProcessBuilder("powershell", "-NoProfile", "-NonInteractive", "-Command", script)
-            .redirectErrorStream(true).start()
-        p.inputStream.readAllBytes()
-        return p.waitFor(60, TimeUnit.SECONDS) && p.exitValue() == 0
+        return runProcessBounded(60, "powershell", "-NoProfile", "-NonInteractive", "-Command", script).exitCode == 0
     }
 }
 
@@ -403,11 +660,9 @@ private object LinuxCaps {
         val pkexec = listOf("/usr/bin/pkexec", "/bin/pkexec").firstOrNull { File(it).canExecute() }
             ?: error("Не найден pkexec (polkit). Выполните вручную:\nsudo $setcap $CAPS ${copy.absolutePath}")
         log("Hydra: запрашиваю права на TUN (pkexec setcap)…")
-        val p = ProcessBuilder(pkexec, setcap, CAPS, copy.absolutePath).redirectErrorStream(true).start()
-        val out = p.inputStream.bufferedReader().readText()
-        if (!p.waitFor(180, TimeUnit.SECONDS)) { p.destroyForcibly(); error("Запрос прав не завершился за 3 минуты") }
-        check(p.exitValue() == 0) {
-            if (p.exitValue() == 126) "Запрос прав отменён" else "setcap не удался: ${out.trim()}"
+        val result = runProcessBounded(180, pkexec, setcap, CAPS, copy.absolutePath)
+        check(result.exitCode == 0) {
+            if (result.exitCode == 126) "Запрос прав отменён" else "setcap не удался: ${result.output.trim()}"
         }
         check(hasCaps(copy)) {
             "Capabilities не применились (раздел смонтирован с nosuid?). Выполните:\nsudo $setcap $CAPS ${copy.absolutePath}"
@@ -417,9 +672,7 @@ private object LinuxCaps {
 
     private fun hasCaps(f: File): Boolean {
         val getcap = listOf("/usr/sbin/getcap", "/sbin/getcap", "/usr/bin/getcap").firstOrNull { File(it).canExecute() } ?: return false
-        val p = ProcessBuilder(getcap, f.absolutePath).redirectErrorStream(true).start()
-        val out = p.inputStream.bufferedReader().readText()
-        if (!p.waitFor(10, TimeUnit.SECONDS)) { p.destroyForcibly(); return false }
-        return "cap_net_admin" in out
+        val result = runCatching { runProcessBounded(10, getcap, f.absolutePath) }.getOrNull() ?: return false
+        return "cap_net_admin" in result.output
     }
 }

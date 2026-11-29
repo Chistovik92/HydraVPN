@@ -489,6 +489,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val stats = VpnState.stats
     val speed = VpnState.speed
     val activeServer = VpnState.activeServer
+    val telegramProxy = VpnState.telegramProxy
     val connectedSince = VpnState.connectedSince
 
     private val _selectedId = MutableStateFlow<Long?>(null)
@@ -869,10 +870,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val backupMessage = _backupMessage.asStateFlow()
     fun dismissBackupMessage() { _backupMessage.value = null }
 
-    fun exportBackup(uri: android.net.Uri) = safeLaunch {
+    fun exportBackup(uri: android.net.Uri, password: String) = safeLaunch {
         val app = getApplication<Application>()
         _backupMessage.value = runCatching {
-            val text = ru.gidravpn.hydra.data.backup.BackupManager.export(app)
+            val text = ru.gidravpn.hydra.data.backup.BackupManager.export(app, password)
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 app.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) }
             }
@@ -880,7 +881,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }.getOrElse { app.getString(ru.gidravpn.hydra.R.string.msg_backup_save_failed, it.message ?: it.javaClass.simpleName) }
     }
 
-    fun importBackup(uri: android.net.Uri) = safeLaunch {
+    fun importBackup(uri: android.net.Uri, password: String? = null) = safeLaunch {
         if (state.value != ConnectionState.DISCONNECTED) {
             _backupMessage.value = getApplication<Application>().getString(ru.gidravpn.hydra.R.string.msg_backup_disconnect_first)
             return@safeLaunch
@@ -888,9 +889,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val app = getApplication<Application>()
         _backupMessage.value = runCatching {
             val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                app.contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) }
+                app.contentResolver.openInputStream(uri)!!.use {
+                    ru.gidravpn.hydra.data.backup.readBackupBytes(it).toString(Charsets.UTF_8)
+                }
             }
-            val s = ru.gidravpn.hydra.data.backup.BackupManager.import(app, text)
+            val s = ru.gidravpn.hydra.data.backup.BackupManager.import(app, text, password)
             _selectedId.value = vpnSettingsRepo.lastServerId.firstOrNull()
             LauncherIcon.apply(getApplication(), themeRepo.launcherIcon.first(), themeRepo.mode.first())
             VpnState.log("Восстановлено из копии: ${s.servers} серв., ${s.subscriptions} подп., ${s.settings} настроек")

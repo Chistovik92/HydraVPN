@@ -23,24 +23,24 @@ data class HydraPalette(
 )
 
 /**
- * Hydra Ambient — основная тема. Значения сняты с макета
- * `hydra_vpn_home_screen_fixed.html` (bg-abyss / bg-card / neon-emerald).
+ * Zola Ambient — основная тема: неоновая сетка цифрового сознания Арнима Золы.
+ * Палитра Marvel-HYDRA: #030604, #08110B, #00FF66, #00A843, #FF2A3C, #00E5FF.
  */
 val AmbientPalette = HydraPalette(
-    bg = Color(0xFF070A0D),
-    surface = Color(0xFF0E181B),
-    surfaceDim = Color(0xCC0E181B),
-    cardBg = Color(0x660E181B),
-    inputBg = Color(0xCC070A0D),
-    border = Color(0x3800E599),
+    bg = Color(0xFF030604),
+    surface = Color(0xFF08110B),
+    surfaceDim = Color(0xCC08110B),
+    cardBg = Color(0x6608110B),
+    inputBg = Color(0xCC030604),
+    border = Color(0x3800FF66),
     textPrimary = Color(0xFFF1F5F9),
     textSecondary = Color(0xFF94A3B8),
     textMuted = Color(0xFF64748B),
-    accent = Color(0xFF00E599),
-    accentSecondary = Color(0xFF38BDF8),
-    betaAccent = Color(0xFFC084FC),
-    success = Color(0xFF00E599),
-    danger = Color(0xFFEF4444),
+    accent = Color(0xFF00FF66),
+    accentSecondary = Color(0xFF00E5FF),
+    betaAccent = Color(0xFF00A843),
+    success = Color(0xFF00FF66),
+    danger = Color(0xFFFF2A3C),
 )
 
 /**

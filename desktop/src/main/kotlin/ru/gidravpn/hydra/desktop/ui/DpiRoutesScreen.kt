@@ -518,14 +518,25 @@ private fun DpiProbeSettingsSection(c: AppController, ui: UiState) {
 /** Передать Telegram локальный прокси Hydra (`tg://proxy?…` для TG WS, `tg://socks?…` для остального): Telegram спросит, включить ли. Прокси работает, пока Hydra подключена. */
 @Composable
 internal fun TelegramProxySection(c: AppController, ui: UiState, compact: Boolean = false) {
-    val port = remember(ui.data.settings.routing.routes) { c.telegramProxyPort() }
-    val tg = TgWsPreset.isApplied(ui.data.settings.routing.routes.rules)
+    val proxy = ui.telegramProxy
     val body: @Composable () -> Unit = {
-        if (!compact) Text("Передаёт Telegram прокси, который Hydra поднимает на этом компьютере. Telegram спросит, включить ли прокси.",
+        if (!compact) Text("Оба входа работают локально и одновременно: MTProto и SOCKS5. Telegram спросит, включить ли выбранный прокси.",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("Адрес 127.0.0.1:$port (${if (tg) "MTProto-прокси" else "SOCKS5"}) · ${if (tg) "Telegram по WebSocket" else "обход DPI"}", fontSize = 12.sp)
-        Button(onClick = { c.openTelegramProxy(port) }) { Text("Подключить Telegram к прокси") }
-        Text("Прокси работает, пока Hydra подключена.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        proxy.tgWsMtPort?.let { port ->
+            Text("MTProto · 127.0.0.1:$port · Telegram по WebSocket", fontSize = 12.sp)
+            Button(onClick = { c.openTelegramProxy(port) }) { Text("Подключить через MTProto") }
+        }
+        proxy.tgWsSocksPort?.let { port ->
+            Text("SOCKS5 · 127.0.0.1:$port · Telegram по WebSocket", fontSize = 12.sp)
+            Button(onClick = { c.openTelegramProxy(port) }) { Text("Подключить через SOCKS5") }
+        }
+        if (proxy.tgWsMtPort == null && proxy.tgWsSocksPort == null) proxy.dpiPort?.let { port ->
+            Text("SOCKS5 · 127.0.0.1:$port · обход DPI", fontSize = 12.sp)
+            Button(onClick = { c.openTelegramProxy(port) }) { Text("Подключить Telegram к прокси") }
+        }
+        if (proxy.endpointPort == null) Text("Локальный прокси не запущен. Включите TG WS и подключитесь к VPN.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        proxy.error?.let { Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.error) }
+        Text("Прокси работает, пока Hydra подключена. SOCKS5 поддерживает TCP; UDP звонков этот локальный вход не переносит.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     Section("Telegram через локальный прокси") { body() }
 }
@@ -540,8 +551,7 @@ internal fun TelegramHomeCard(c: AppController, ui: UiState) {
     val tgOn = TgWsPreset.isApplied(routes.rules)
     val byeDpi = routes.dpi.enabled || ui.selected?.protocolId == ru.gidravpn.hydra.data.model.Protocol.BYEDPI.id
     val hasProxy = tgOn || byeDpi
-    val connected = ui.status == Status.CONNECTED
-    val port = remember(routes) { c.telegramProxyPort() }
+    val proxy = ui.telegramProxy
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Telegram", style = MaterialTheme.typography.titleMedium)
@@ -549,17 +559,25 @@ internal fun TelegramHomeCard(c: AppController, ui: UiState) {
                 Text("Telegram по WebSocket (TG WS)", Modifier.weight(1f))
                 Switch(checked = tgOn, onCheckedChange = { c.toggleTgWsPreset() })
             }
-            if (hasProxy) {
-                Text("Адрес 127.0.0.1:$port (${if (tgOn) "MTProto-прокси" else "SOCKS5"}) · ${if (tgOn) "Telegram по WebSocket" else "обход DPI"}",
-                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
+            proxy.tgWsMtPort?.let { port ->
+                Text("MTProto · 127.0.0.1:$port", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Button(onClick = { c.openTelegramProxy(port) }) { Text("Открыть MTProto в Telegram") }
+            }
+            proxy.tgWsSocksPort?.let { port ->
+                Text("SOCKS5 · 127.0.0.1:$port", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Button(onClick = { c.openTelegramProxy(port) }) { Text("Открыть SOCKS5 в Telegram") }
+            }
+            if (proxy.tgWsMtPort == null && proxy.tgWsSocksPort == null) proxy.dpiPort?.let { port ->
+                Text("SOCKS5 · 127.0.0.1:$port · обход DPI", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Button(onClick = { c.openTelegramProxy(port) }) { Text("Подключить Telegram к прокси") }
+            }
+            if (!hasProxy) {
                 Text("Включите TG WS (или обход DPI во вкладке «Маршруты»), и Telegram будет подключаться через локальный прокси Hydra.",
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else if (proxy.endpointPort == null) {
+                Text("Сначала подключитесь: оба локальных входа появятся здесь после запуска.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Button(onClick = { c.openTelegramProxy(port) }, enabled = hasProxy && connected) { Text("Подключить Telegram к прокси") }
-            if (hasProxy && !connected) {
-                Text("Сначала подключитесь: прокси работает, пока Hydra подключена.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            proxy.error?.let { Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.error) }
         }
     }
 }

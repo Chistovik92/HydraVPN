@@ -10,6 +10,8 @@ import ru.gidravpn.hydra.desktop.HYDRA_DNS
 import ru.gidravpn.hydra.desktop.Os
 import ru.gidravpn.hydra.desktop.Platform
 import ru.gidravpn.hydra.desktop.UiState
+import ru.gidravpn.hydra.desktop.displayLanShare
+import ru.gidravpn.hydra.desktop.displayProxyEndpoint
 import ru.gidravpn.hydra.desktop.core.Autostart
 import java.awt.Component
 import java.io.File
@@ -136,7 +138,7 @@ internal class SettingsPanel(private val c: AppController) : Renderable {
         section("Оформление", row(JLabel("Тема:"), themeBox), row(JLabel("Иконка окна и трея:"), iconBox),
             note("Иконка меняется сразу; цвет акцента темы в Classic — после перезапуска. Classic светлая: тёмный фон тем есть в обычной Hydra.")),
         section("О программе",
-            JLabel("Hydra ${Platform.version} (Classic) · sing-box 1.14.5 · Xray-core 26.11.9 · ${System.getProperty("os.name")} ${System.getProperty("os.arch")}"),
+            JLabel("Hydra ${Platform.version} (Classic) · sing-box 1.14.6 · Xray-core 26.11.9 · ${System.getProperty("os.name")} ${System.getProperty("os.arch")}"),
             note("Данные: ${Platform.dataDir.absolutePath}"),
             note("Classic — упрощённая оболочка для 32-битных систем и Windows 7: те же ядра и настройки, что у обычной Hydra. " +
                 "Нет управления роутерами HydraVPN for Router (оно есть в обычной Hydra и на Android). " +
@@ -185,7 +187,8 @@ internal class SettingsPanel(private val c: AppController) : Renderable {
     override fun render(ui: UiState) {
         val s = ui.data.settings
         val r = s.routing
-        hint.isVisible = ui.active
+        hint.isVisible = ui.active || ui.blocked
+        proxy.text = "Системный прокси — HTTP/SOCKS5 на ${displayProxyEndpoint(ui)}, права администратора не нужны"
         proxy.set(s.mode == ConnectionMode.PROXY); tun.set(s.mode == ConnectionMode.TUN)
 
         val xrayBuilt = c.xrayAvailable
@@ -209,14 +212,15 @@ internal class SettingsPanel(private val c: AppController) : Renderable {
         port.sync(s.proxyPort.toString()); sysProxy.set(s.setSystemProxy)
 
         val l = s.lanShare
+        val shownLan = displayLanShare(ui)
         lan.set(l.enabled)
-        lanBox.isVisible = l.enabled
+        lanBox.isVisible = l.enabled || shownLan != null
         lanPort.sync(l.port.toString()); lanUser.sync(l.username); lanPass.sync(l.password)
         lanInfo.text = buildList {
-            if (s.mode == ConnectionMode.PROXY && l.port == s.proxyPort) add("Порт совпадает с локальным прокси — выберите другой.")
-            else if (!l.isUsable) add("Раздача не поднимется, пока не заданы порт, логин и пароль (от ${HotspotSettings.MIN_PASSWORD} символов).")
-            else localIps().takeIf { it.isNotEmpty() }?.let { ips ->
-                add("На устройстве укажите HTTP- или SOCKS5-прокси: " + ips.joinToString(" или ") { "$it:${l.port}" } + ", логин «${l.username}».")
+            if (l.enabled && s.mode == ConnectionMode.PROXY && l.port == s.proxyPort) add("Порт совпадает с локальным прокси — выберите другой.")
+            else if (l.enabled && !l.isUsable) add("Раздача не поднимется, пока не заданы порт, логин и пароль (от ${HotspotSettings.MIN_PASSWORD} символов).")
+            if (shownLan?.isUsable == true) localIps().takeIf { it.isNotEmpty() }?.let { ips ->
+                add("На устройстве укажите HTTP- или SOCKS5-прокси: " + ips.joinToString(" или ") { "$it:${shownLan.port}" } + ", логин «${shownLan.username}».")
             }
         }.joinToString(" ")
 

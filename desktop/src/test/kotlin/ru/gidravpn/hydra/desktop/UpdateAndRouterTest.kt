@@ -108,7 +108,7 @@ class AndroidAbiPickTest {
     }
 
     @Test fun oldUniversalReleaseStillWorks() {
-        val i = info("Hydra-full-0.7.1.apk", "Hydra-stub-0.7.1.apk")
+        val i = info("Hydra-full-0.7.1.apk", "Hydra-stub-0.7.1.apk").copy(version = "0.7.1")
         assertEquals("Hydra-full-0.7.1.apk", UpdateFeed.pickAndroid(i, false, listOf("arm64-v8a"))?.name)
         assertNull(UpdateFeed.pickAndroid(info("Hydra-full-0.7.2-x86_64.apk"), false, listOf("arm64-v8a")))
     }

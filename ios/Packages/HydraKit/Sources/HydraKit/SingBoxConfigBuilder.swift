@@ -18,7 +18,7 @@ public enum SingBoxConfigBuilder {
     public struct Options: Sendable {
         public var routing = RoutingSettings()
         public var geo: [GeoCountry] = []
-        public var hotspot: (port: Int, user: String, password: String)?
+        public var hotspot: HotspotSettings?
         /// olcRTC / OpenFlux (0.7.10): порт SOCKS5 клиента на 127.0.0.1 — единственный outbound «proxy».
         public var socksBridgePort: Int?
         public init() {}
@@ -56,10 +56,11 @@ public enum SingBoxConfigBuilder {
             "auto_route": true, "strict_route": false, "stack": "gvisor",
         ]
         var inbounds: [[String: Any]] = [tun]
-        if let h = o.hotspot, !h.password.isEmpty {
+        if let h = o.hotspot, h.enabled {
+            try h.validate()
             inbounds.append([
                 "type": "mixed", "tag": "hotspot-in", "listen": "0.0.0.0", "listen_port": h.port,
-                "users": [["username": h.user, "password": h.password]],
+                "users": [["username": h.trimmedUsername, "password": h.password]],
             ])
         }
         root["inbounds"] = inbounds
@@ -115,7 +116,7 @@ public enum SingBoxConfigBuilder {
     /// Конфиг с планом маршрутизации (0.7.13): правила, группы, цепочки, обход DPI. `geoPath` — база страны/набора (скачанная или вшитая).
     public static func buildJSON(_ profile: ServerProfile, _ o: Options, plan: RoutePlan, geoPath: (RouteKind, String) -> String?) throws -> (json: String, warnings: [String]) {
         var root = try build(profile, o)
-        let warnings = RoutePlanApplier.apply(&root, plan, geoPath: geoPath)
+        let warnings = try RoutePlanApplier.apply(&root, plan, geoPath: geoPath)
         let data = try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys])
         return (String(data: data, encoding: .utf8) ?? "{}", warnings)
     }

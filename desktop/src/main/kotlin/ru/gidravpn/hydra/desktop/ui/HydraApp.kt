@@ -1,5 +1,7 @@
 package ru.gidravpn.hydra.desktop.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,10 +25,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material.icons.filled.Search
@@ -34,6 +32,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -53,13 +52,10 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -77,22 +73,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import ru.gidravpn.hydra.data.model.GeoRoutingMode
 import ru.gidravpn.hydra.data.model.ServerLocation
 import ru.gidravpn.hydra.data.model.ServerProfile
-import ru.gidravpn.hydra.data.model.TlsFragmentMode
 import ru.gidravpn.hydra.desktop.AppController
 import ru.gidravpn.hydra.desktop.AppTheme
-import ru.gidravpn.hydra.desktop.ConnectionMode
 import ru.gidravpn.hydra.desktop.colors
 import androidx.compose.ui.graphics.compositeOver
-import ru.gidravpn.hydra.desktop.Os
 import ru.gidravpn.hydra.desktop.Platform
 import ru.gidravpn.hydra.desktop.Status
 import ru.gidravpn.hydra.desktop.UiState
@@ -105,8 +98,10 @@ import java.util.Date
 
 /** Акцент текущей темы (0.7.9: темы как на Android — см. [AppTheme]). */
 internal val Accent: Color @Composable get() = MaterialTheme.colorScheme.primary
-internal val Danger = Color(0xFFEF4444)
+internal val Danger = Color(0xFFFF2A3C)
 internal val Warn = Color(0xFFEAB308)
+internal val ZolaDim = Color(0xFF00A843)
+internal val ZolaBorder = Color(0xFF163822)
 
 private fun colorSchemeFor(theme: AppTheme) = theme.colors().let { c ->
     darkColorScheme(
@@ -133,42 +128,26 @@ fun HydraApp(c: AppController, ui: UiState, onRelaunchAdmin: () -> Unit, startTa
     val colors = remember(theme) { colorSchemeFor(theme) }
     MaterialTheme(colorScheme = colors) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Row(Modifier.fillMaxSize()) {
-                // Семь пунктов не помещаются в окно минимальной высоты (560) — рельсу можно прокрутить.
-                Box(Modifier.fillMaxHeight().background(MaterialTheme.colorScheme.surface)) {
-                NavigationRail(Modifier.verticalScroll(rememberScrollState()), containerColor = Color.Transparent) {
-                    Spacer(Modifier.height(12.dp))
-                    Tab.entries.forEach { t ->
-                        NavigationRailItem(
-                            selected = tab == t,
-                            onClick = { tab = t },
-                            icon = {
-                                Icon(when (t) {
-                                    Tab.HOME -> Icons.Default.Home
-                                    Tab.SERVERS -> Icons.AutoMirrored.Filled.List
-                                    Tab.SUBS -> Icons.Default.Share
-                                    Tab.ROUTING -> Icons.Default.Place
-                                    Tab.ROUTERS -> Icons.Default.Build
-                                    Tab.MYSERVERS -> Icons.Default.Add
-                                    Tab.SETTINGS -> Icons.Default.Settings
-                                    Tab.LOG -> Icons.Default.Info
-                                }, contentDescription = t.title)
-                            },
-                            label = { Text(t.title, fontSize = 12.sp) },
-                        )
-                    }
-                }
-                }
-                Box(Modifier.fillMaxSize().padding(24.dp)) {
-                    when (tab) {
-                        Tab.HOME -> HomeScreen(c, ui, onRelaunchAdmin, openServers = { tab = Tab.SERVERS })
-                        Tab.SERVERS -> ServersScreen(c, ui, openMyServers = { tab = Tab.MYSERVERS })
-                        Tab.SUBS -> SubscriptionsScreen(c, ui)
-                        Tab.ROUTING -> RoutingScreen(c, ui)
-                        Tab.ROUTERS -> RoutersScreen(c, ui)
-                        Tab.MYSERVERS -> MyServersScreen(c, ui)
-                        Tab.SETTINGS -> SettingsScreen(c, ui)
-                        Tab.LOG -> LogScreen(c, ui)
+            Box(Modifier.fillMaxSize()) {
+                ZolaCrtGrid()
+                Row(Modifier.fillMaxSize()) {
+                    ZolaSidebar(tab) { tab = it }
+                    Column(Modifier.fillMaxSize().padding(16.dp)) {
+                        ZolaTopStatusBar(ui)
+                        Spacer(Modifier.height(12.dp))
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            when (tab) {
+                                Tab.HOME -> ZolaHomeScreen(c, ui, onRelaunchAdmin,
+                                    openServers = { tab = Tab.SERVERS }, openLog = { tab = Tab.LOG })
+                                Tab.SERVERS -> ServersScreen(c, ui, openMyServers = { tab = Tab.MYSERVERS })
+                                Tab.SUBS -> SubscriptionsScreen(c, ui)
+                                Tab.ROUTING -> RoutingScreen(c, ui)
+                                Tab.ROUTERS -> RoutersScreen(c, ui)
+                                Tab.MYSERVERS -> MyServersScreen(c, ui)
+                                Tab.SETTINGS -> SettingsScreen(c, ui)
+                                Tab.LOG -> LogScreen(c, ui)
+                            }
+                        }
                     }
                 }
             }
@@ -183,129 +162,101 @@ fun HydraApp(c: AppController, ui: UiState, onRelaunchAdmin: () -> Unit, startTa
     }
 }
 
-// ============================================================== Главная
 @Composable
-private fun HomeScreen(c: AppController, ui: UiState, onRelaunchAdmin: () -> Unit, openServers: () -> Unit) {
-    val settings = ui.data.settings
-    // Прокрутка: в окне минимальной высоты кольцо, карточки и счётчики раньше обрезались.
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(Modifier.height(24.dp))
-        val ringColor = when (ui.status) {
-            Status.CONNECTED -> if (ui.serverPingMs != null) Accent else Warn
-            Status.CONNECTING, Status.STOPPING -> Warn
-            Status.ERROR -> Danger
-            Status.DISCONNECTED -> MaterialTheme.colorScheme.onSurfaceVariant
+private fun ZolaCrtGrid() {
+    Canvas(Modifier.fillMaxSize()) {
+        val step = 36.dp.toPx()
+        val lineColor = ZolaDim.copy(alpha = 0.055f)
+        var x = 0f
+        while (x <= size.width) {
+            drawLine(lineColor, Offset(x, 0f), Offset(x, size.height), 1f)
+            x += step
         }
-        // Сервера нет — ведём туда, где его берут, а не показываем «Выберите сервер».
-        val tapRing = { if (ui.selected == null && !ui.active) openServers() else c.toggle() }
-        // 0.8.2-rc1: «Управление с клавиатуры». Выключено (по умолчанию) — кольцо не берёт фокус, Пробел и Enter его не нажимают;
-        // раньше `clickable` делал кольцо фокусируемым, и случайный пробел включал или отключал VPN.
-        val keyboard = settings.keyboardControl
-        val ringFocus = remember { FocusRequester() }
-        LaunchedEffect(keyboard) { if (keyboard) runCatching { ringFocus.requestFocus() } }
-        val ringInput = if (keyboard) {
-            Modifier.focusRequester(ringFocus).clickable(enabled = ui.status != Status.STOPPING, onClick = tapRing)
-        } else {
-            Modifier.pointerInput(ui.status, ui.selected, ui.active) {
-                detectTapGestures { if (ui.status != Status.STOPPING) tapRing() }
-            }
+        var y = 0f
+        while (y <= size.height) {
+            drawLine(lineColor, Offset(0f, y), Offset(size.width, y), 1f)
+            y += step
         }
-        Box(
-            Modifier.size(180.dp).clip(CircleShape)
-                .border(6.dp, ringColor, CircleShape)
-                .background(MaterialTheme.colorScheme.surface)
-                .then(ringInput),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (ui.status == Status.CONNECTING || ui.status == Status.STOPPING) {
-                CircularProgressIndicator(color = Warn)
-            } else {
-                Text(if (ui.active) "ОТКЛЮЧИТЬ" else "ПОДКЛЮЧИТЬ", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = ringColor)
-            }
-        }
-        Spacer(Modifier.height(20.dp))
-        Text(ui.statusText, style = MaterialTheme.typography.titleMedium, color = if (ui.status == Status.ERROR) Danger else MaterialTheme.colorScheme.onSurface)
-        ui.serverPingMs?.let { Text("Пинг до сервера: $it мс", color = Accent, fontSize = 13.sp) }
-        if (ui.blocked) {
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = { c.disconnect() }) { Text("Снять блокировку (kill switch)") }
-        }
-        ui.update?.let { u ->
-            Spacer(Modifier.height(8.dp))
-            UpdateBanner(c, ui, u)
-        }
-        Spacer(Modifier.height(20.dp))
+    }
+}
 
-        Card(Modifier.widthIn(max = 520.dp).fillMaxWidth().clickable(enabled = !ui.active) { openServers() },
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-            Column(Modifier.padding(16.dp)) {
-                Text("Сервер", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                val s = ui.selected
-                if (s == null) Text("Не выбран — добавьте ссылку или подписку", fontWeight = FontWeight.Medium)
-                else {
-                    ServerNameRow(s) { Text(ServerLocation.bareName(s), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    val engine = DesktopConfig.engineFor(s, settings, c.xrayAvailable)
-                    Text(s.summary + " · " + DesktopConfig.engineText(s, settings, c.xrayAvailable, ::engineLabel), fontSize = 12.sp,
-                        color = if (engine == null) Danger else MaterialTheme.colorScheme.onSurfaceVariant)
-                    DesktopConfig.realityWarning(s, settings, c.xrayAvailable)?.let { Text(it, fontSize = 12.sp, color = Danger) }
-                }
-            }
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ZolaTopStatusBar(ui: UiState) {
+    val shape = CutCornerShape(topEnd = 12.dp, bottomStart = 12.dp)
+    val statusColor = when (ui.status) {
+        Status.CONNECTED -> Accent
+        Status.CONNECTING, Status.STOPPING -> Warn
+        Status.ERROR, Status.DISCONNECTED -> Danger
+    }
+    FlowRow(
+        Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, ZolaBorder, shape).padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 12.dp)) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(statusColor))
+            Spacer(Modifier.width(10.dp))
+            Text(
+                "HYDRA // ZOLA-OS v${Platform.version} [CAMP LEHIGH NODE]",
+                color = Accent,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        if (ui.data.subscriptions.any { it.botPanel.isNotEmpty() }) {
-            Spacer(Modifier.height(12.dp))
-            AccountStatus(ui)
-        }
-        Spacer(Modifier.height(12.dp))
-        ChipRow(center = true) {
-            ConnectionMode.entries.forEach { m ->
-                FilterChip(
-                    selected = settings.mode == m,
-                    enabled = !ui.active,
-                    onClick = { c.updateSettings { it.copy(mode = m) } },
-                    // В подключённом состоянии режим не меняется, но подпись должна читаться (особенно в AMOLED).
-                    colors = FilterChipDefaults.filterChipColors(disabledLabelColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
-                        disabledSelectedContainerColor = MaterialTheme.colorScheme.secondaryContainer),
-                    label = { Text(if (m == ConnectionMode.PROXY) "Системный прокси" else "TUN (весь трафик)") },
-                )
-            }
-        }
-        // Права администратора: кнопка всегда под рукой (TUN, службы, системный прокси для всех пользователей).
-        Spacer(Modifier.height(8.dp))
-        ChipRow(center = true) {
-            Text(if (c.isElevated) "Запущена от администратора" else "Обычные права", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            OutlinedButton(onClick = onRelaunchAdmin, enabled = !c.isElevated) { Text("Запустить от имени администратора") }
-        }
-        if (ui.active) {
-            Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-                Stat("↓ ${speed(ui.downSpeed)}", "всего ${bytes(ui.downTotal)}")
-                Stat("↑ ${speed(ui.upSpeed)}", "всего ${bytes(ui.upTotal)}")
-            }
-        }
-        // Telegram всегда на главном экране: переключатель TG WS и кнопка «Подключить Telegram к прокси».
-        Spacer(Modifier.height(16.dp))
-        Box(Modifier.widthIn(max = 520.dp)) { TelegramHomeCard(c, ui) }
-        if (ui.needsElevation) {
-            Spacer(Modifier.height(16.dp))
-            Card(Modifier.widthIn(max = 520.dp).fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                Column(Modifier.padding(16.dp)) {
-                    Text("Для режима TUN Hydra нужно запустить от имени администратора (так Windows разрешает создать сетевой адаптер).")
-                    Spacer(Modifier.height(8.dp))
-                    ChipRow {
-                        Button(onClick = onRelaunchAdmin) { Text("Перезапустить от администратора") }
-                        OutlinedButton(onClick = { c.updateSettings { it.copy(mode = ConnectionMode.PROXY) }; c.connect() }) { Text("Подключить как прокси") }
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(16.dp))
+        Text(
+            "TIMELINE: EARTH-616  ·  CORE: ${ui.selected?.protocol?.displayName?.substringBefore(" (") ?: "—"}",
+            color = MaterialTheme.colorScheme.secondary,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 11.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
 @Composable
-private fun Stat(big: String, small: String) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
-    Text(big, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-    Text(small, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun ZolaSidebar(selected: Tab, onSelect: (Tab) -> Unit) {
+    Column(
+        Modifier.width(124.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, ZolaBorder).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Text("ZOLA\nOS", color = Danger, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold,
+            fontSize = 14.sp, lineHeight = 15.sp, textAlign = TextAlign.Center)
+        Text("CAMP LEHIGH", color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Monospace, fontSize = 8.sp)
+        HorizontalDivider(Modifier.padding(vertical = 5.dp), color = ZolaBorder)
+        Tab.entries.forEach { tab ->
+            val active = selected == tab
+            val contentColor = if (active) Accent else MaterialTheme.colorScheme.onSurfaceVariant
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(7.dp))
+                    .background(if (active) Accent.copy(alpha = 0.13f) else Color.Transparent)
+                    .border(1.dp, if (active) ZolaDim else Color.Transparent, RoundedCornerShape(7.dp))
+                    .clickable { onSelect(tab) }.padding(vertical = 7.dp, horizontal = 3.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(when (tab) {
+                    Tab.HOME -> Icons.Default.Home
+                    Tab.SERVERS -> Icons.AutoMirrored.Filled.List
+                    Tab.SUBS -> Icons.Default.Share
+                    Tab.ROUTING -> Icons.Default.Place
+                    Tab.ROUTERS -> Icons.Default.Build
+                    Tab.MYSERVERS -> Icons.Default.Add
+                    Tab.SETTINGS -> Icons.Default.Settings
+                    Tab.LOG -> Icons.Default.Info
+                }, contentDescription = tab.title, tint = contentColor, modifier = Modifier.size(19.dp))
+                Spacer(Modifier.height(3.dp))
+                Text(tab.title, color = contentColor, fontSize = 10.sp, maxLines = 2,
+                    overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            }
+        }
+    }
 }
 
 // ============================================================== Серверы
@@ -530,7 +481,8 @@ internal fun Header(title: String, actions: @Composable () -> Unit) {
     FlowRow(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.SpaceBetween,
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.height(40.dp).padding(end = 16.dp), contentAlignment = Alignment.CenterStart) {
-            Text(title, style = MaterialTheme.typography.headlineSmall)
+            Text(title, style = MaterialTheme.typography.headlineSmall, color = Accent,
+                fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { actions() }
     }
@@ -547,7 +499,11 @@ internal fun ChipRow(center: Boolean = false, content: @Composable () -> Unit) {
 
 @Composable
 internal fun Section(title: String, content: @Composable () -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, ZolaBorder),
+    ) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold)
             HorizontalDivider()
@@ -571,8 +527,6 @@ internal fun bytes(b: Long): String = when {
     b >= 1L shl 10 -> "%.0f КБ".format(b / 1024.0)
     else -> "$b Б"
 }
-
-private fun speed(b: Long) = bytes(b) + "/с"
 
 private fun date(ms: Long, time: Boolean = false): String =
     SimpleDateFormat(if (time) "dd.MM.yyyy HH:mm" else "dd.MM.yyyy").format(Date(ms))

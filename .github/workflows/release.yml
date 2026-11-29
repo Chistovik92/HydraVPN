@@ -55,9 +55,8 @@ jobs:
     uses: ./.github/workflows/installer-nonadmin.yml
     with:
       artifact: hydra-desktop-windows-x64
-      # 0.8.2-rc2: обновление пре-релиза поверх пре-релиза (у rc1 MSI-версия 0.8.2 — как у беты; ошибка 1638 у владельца).
-      # Каждый следующий кандидат ставит сюда предыдущий пре-релиз.
-      old_tag: v0.8.2-rc1
+      # Стабильный выпуск проверяет штатное обновление с предыдущего стабильного выпуска.
+      old_tag: v0.8.4
 
   publish:
     needs: [ desktop, ios, awg-server, installer-nonadmin ]
@@ -120,16 +119,23 @@ jobs:
           done
           [ $missing -eq 0 ] || exit 1
 
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "Hydra-full-$VERSION-arm64-v8a.apk" --dir /tmp/apk
-          # Список — в переменную: `unzip | grep -q` под pipefail падает от SIGPIPE,
-          # когда grep выходит на первом совпадении (так сорвалась публикация 0.6.25).
-          so="$(unzip -Z1 "/tmp/apk/Hydra-full-$VERSION-arm64-v8a.apk" | grep -E '^lib/[^/]+/libbox\.so$' || true)"
-          [ -n "$so" ] || { echo "::error::в full-APK нет lib/*/libbox.so"; exit 1; }
-          echo "$so" | sed 's/^/  ядро: /'
-          xr="$(unzip -Z1 "/tmp/apk/Hydra-full-$VERSION-arm64-v8a.apk" | grep -E '^assets/libxray\.dex$' || true)"
-          [ -n "$xr" ] || { echo "::error::в full-APK нет assets/libxray.dex — ядро Xray не встроено"; exit 1; }
-          echo "  Xray: $xr"
-          echo "Все платформы на месте, ядро в full-APK есть."
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "Hydra-full-$VERSION-*.apk" --dir /tmp/apk
+          # Проверяем каждый опубликованный ABI, а не только arm64: локальный release.sh и финальный
+          # asset gate должны отклонять один и тот же неполный native payload.
+          for abi in arm64-v8a armeabi-v7a x86_64 x86; do
+            apk="/tmp/apk/Hydra-full-$VERSION-$abi.apk"
+            entries="$(unzip -Z1 "$apk")"
+            grep -qxF "lib/$abi/libbox.so" <<<"$entries" || { echo "::error::в $apk нет lib/$abi/libbox.so"; exit 1; }
+            grep -qxF "assets/libxray.dex" <<<"$entries" || { echo "::error::в $apk нет assets/libxray.dex"; exit 1; }
+            for lib in libciadpi.so libopenflux.so libolcrtc.so libwg-go.so libtrusttunnel.so; do
+              grep -qxF "lib/$abi/$lib" <<<"$entries" || { echo "::error::в $apk нет lib/$abi/$lib"; exit 1; }
+            done
+            tt="/tmp/apk/libtrusttunnel-$abi.so"
+            unzip -p "$apk" "lib/$abi/libtrusttunnel.so" > "$tt"
+            bash scripts/check-trusttunnel-elf.sh "$abi" "$tt"
+            echo "  $abi: sing-box, Xray, ByeDPI, OpenFlux, olcRTC, AmneziaWG и executable TrustTunnel на месте"
+          done
+          echo "Все платформы на месте, полный native payload есть в каждом full-APK."
 
       - name: Опубликовать
         run: |

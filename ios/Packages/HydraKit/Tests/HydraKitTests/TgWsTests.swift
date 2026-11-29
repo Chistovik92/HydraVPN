@@ -181,14 +181,14 @@ final class TgWsTests: XCTestCase {
         var plan = RoutePlan()
         plan.rules = TgWsPreset.rules()
         XCTAssertTrue(plan.needsTgWs)
-        XCTAssertTrue(RoutePlanApplier.apply(&cfg, plan).isEmpty)
+        XCTAssertTrue(try RoutePlanApplier.apply(&cfg, plan).isEmpty)
         let outs = cfg["outbounds"] as? [[String: Any]] ?? []
         let tg = outs.first { ($0["tag"] as? String) == "tgws" }
         XCTAssertEqual(tg?["server_port"] as? Int, RouteTarget.tgwsPort)
         XCTAssertEqual(tg?["type"] as? String, "socks")
         let rules = (cfg["route"] as? [String: Any])?["rules"] as? [[String: Any]] ?? []
         XCTAssertTrue(rules.contains { ($0["outbound"] as? String) == "tgws" && ($0["ip_cidr"] as? [String])?.contains("91.108.0.0/16") == true })
-        XCTAssertFalse(plan.withoutTgWs().needsTgWs)
+        XCTAssertFalse(try plan.withoutTgWs().needsTgWs)
     }
 
     func testProbeSettingsJsonRoundTripAndLimits() {

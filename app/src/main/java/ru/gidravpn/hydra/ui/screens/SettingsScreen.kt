@@ -26,6 +26,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import ru.gidravpn.hydra.R
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +45,8 @@ import ru.gidravpn.hydra.ui.components.Label
 import ru.gidravpn.hydra.ui.components.clickableNoRipple
 import ru.gidravpn.hydra.ui.theme.*
 import ru.gidravpn.hydra.vpn.HydraQsTileService
+import ru.gidravpn.hydra.vpn.HotspotRuntime
+import ru.gidravpn.hydra.data.model.HotspotSettings
 
 /** Подэкраны Настроек — Split и Логи переехали сюда из верхнего уровня навигации. */
 private enum class SettingsSection { HUB, TUNNEL, SECURITY, ROUTES, ROUTING, GEO, HOTSPOT, LOGS, THEME, LANGUAGE, BACKUP, ABOUT }
@@ -88,7 +91,7 @@ private fun SettingsHub(onSelect: (SettingsSection) -> Unit) {
         HubRow("🌍", stringResource(R.string.set_geo), stringResource(R.string.set_geo_sub), AccentIndigo) { onSelect(SettingsSection.GEO) }
         HubRow("📡", stringResource(R.string.hotspot_hub_title), stringResource(R.string.hotspot_hub_subtitle), AccentIndigo) { onSelect(SettingsSection.HOTSPOT) }
         HubRow("📋", stringResource(R.string.set_logs), stringResource(R.string.set_logs_sub), TextSecondary) { onSelect(SettingsSection.LOGS) }
-        HubRow("🎨", stringResource(R.string.theme_title), "Ambient · Stealth · AMOLED · Material You", AccentCyan) { onSelect(SettingsSection.THEME) }
+        HubRow("🎨", stringResource(R.string.theme_title), "Zola · Red Skull · Winter Soldier · Material You", AccentCyan) { onSelect(SettingsSection.THEME) }
         HubRow("🌍", stringResource(R.string.set_language), stringResource(R.string.set_language_sub), AccentIndigo) { onSelect(SettingsSection.LANGUAGE) }
         HubRow("💾", stringResource(R.string.set_backup), stringResource(R.string.set_backup_sub), AccentViolet) { onSelect(SettingsSection.BACKUP) }
         HubRow("ℹ️", stringResource(R.string.set_about), stringResource(R.string.set_about_sub), TextSecondary) { onSelect(SettingsSection.ABOUT) }
@@ -717,6 +720,9 @@ private fun ThemeContent(vm: MainViewModel) {
                         LauncherIconChoice.STEALTH -> R.string.icon_stealth
                         LauncherIconChoice.OCEAN -> R.string.icon_ocean
                         LauncherIconChoice.AMBER -> R.string.icon_amber
+                        LauncherIconChoice.HYDRA_ONE -> R.string.icon_hydra_one
+                        LauncherIconChoice.HYDRA_TWO -> R.string.icon_hydra_two
+                        LauncherIconChoice.HYDRA_THREE -> R.string.icon_hydra_three
                     }
                 ),
                 subtitle = "",
@@ -785,7 +791,18 @@ private fun HotspotContent(vm: MainViewModel) {
     val hideSecrets by vm.hideSecrets.collectAsState()
     var showPass by remember { mutableStateOf(false) }
     var invalid by remember { mutableStateOf(false) }
-    val addresses = remember(hs.enabled) { localAddresses() }
+    var addresses by remember { mutableStateOf(localAddresses()) }
+    // Listener привязан к 0.0.0.0, но DHCP/Wi-Fi/точка доступа могут сменить адрес уже при открытом экране.
+    LaunchedEffect(hs.enabled) {
+        if (!hs.enabled) {
+            addresses = emptyList()
+            return@LaunchedEffect
+        }
+        while (true) {
+            addresses = localAddresses()
+            kotlinx.coroutines.delay(3_000)
+        }
+    }
 
     val fieldColors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
         focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary,
@@ -835,10 +852,9 @@ private fun HotspotContent(vm: MainViewModel) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 RoutingSaveButton {
                     val port = portText.toIntOrNull()
-                    if (port != null && port in ru.gidravpn.hydra.data.model.HotspotSettings.PORT_RANGE &&
-                        userText.isNotBlank() &&
-                        passText.length >= ru.gidravpn.hydra.data.model.HotspotSettings.MIN_PASSWORD
-                    ) {
+                    if (port != null && runCatching {
+                        HotspotRuntime.validate(HotspotSettings(enabled = true, port = port, username = userText, password = passText))
+                    }.isSuccess) {
                         vm.setHotspotPort(port)
                         vm.setHotspotCredentials(userText, passText)
                     } else invalid = true
@@ -861,7 +877,7 @@ private fun HotspotContent(vm: MainViewModel) {
             } else {
                 val copiedMsg = stringResource(R.string.hotspot_copied)
                 addresses.forEach { (iface, ip) ->
-                    val socks = "socks5://${hs.username}:${hs.password}@$ip:${hs.port}"
+                    val socks = HotspotRuntime.proxyUrl(hs, ip)
                     Card(Modifier.fillMaxWidth()) {
                         Text("$iface · $ip:${hs.port}", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         Text("SOCKS5 / HTTP", color = TextMuted, fontSize = 11.sp)
@@ -924,13 +940,25 @@ private fun BackupContent(vm: MainViewModel) {
     val context = LocalContext.current
     var confirmImport by remember { mutableStateOf<android.net.Uri?>(null) }
     var confirmReset by remember { mutableStateOf(false) }
+    var showExportPassword by remember { mutableStateOf(false) }
+    var exportPassword by remember { mutableStateOf("") }
+    var exportConfirmation by remember { mutableStateOf("") }
+    var pendingExportPassword by remember { mutableStateOf<String?>(null) }
+    var importPassword by remember { mutableStateOf("") }
 
     val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
-    ) { uri -> uri?.let { vm.exportBackup(it) } }
+    ) { uri ->
+        val password = pendingExportPassword
+        pendingExportPassword = null
+        if (uri != null && password != null) vm.exportBackup(uri, password)
+    }
     val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
-    ) { uri -> confirmImport = uri }
+    ) { uri ->
+        importPassword = ""
+        confirmImport = uri
+    }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -952,8 +980,9 @@ stringResource(R.string.backup_save_desc),
             )
             Spacer(Modifier.height(12.dp))
             BackupActionButton(stringResource(R.string.backup_save_btn), AccentCyan) {
-                val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
-                exportLauncher.launchSafe(context, "hydra-backup-$date.json")
+                exportPassword = ""
+                exportConfirmation = ""
+                showExportPassword = true
             }
         }
 
@@ -978,14 +1007,51 @@ stringResource(R.string.backup_reset_desc),
         }
     }
 
+    if (showExportPassword) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showExportPassword = false },
+            containerColor = Surface, titleContentColor = TextPrimary, textContentColor = TextSecondary,
+            title = { Text(stringResource(R.string.backup_password_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(stringResource(R.string.backup_password_desc), fontSize = 12.sp)
+                    BackupPasswordField(exportPassword, { exportPassword = it }, stringResource(R.string.backup_password_hint))
+                    BackupPasswordField(exportConfirmation, { exportConfirmation = it }, stringResource(R.string.backup_password_repeat))
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    enabled = exportPassword.length >= 8 && exportPassword == exportConfirmation,
+                    onClick = {
+                        pendingExportPassword = exportPassword
+                        showExportPassword = false
+                        val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+                        exportLauncher.launchSafe(context, "hydra-backup-$date.json")
+                    },
+                ) { Text(stringResource(R.string.backup_password_continue), color = AccentCyan) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { showExportPassword = false }) { Text(stringResource(R.string.action_cancel)) }
+            },
+        )
+    }
+
     confirmImport?.let { uri ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmImport = null },
             containerColor = Surface, titleContentColor = TextPrimary, textContentColor = TextSecondary,
             title = { Text(stringResource(R.string.backup_restore_q)) },
-            text = { Text(stringResource(R.string.backup_restore_q_desc)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(stringResource(R.string.backup_restore_q_desc), fontSize = 12.sp)
+                    BackupPasswordField(importPassword, { importPassword = it }, stringResource(R.string.backup_import_password_hint))
+                }
+            },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = { vm.importBackup(uri); confirmImport = null }) {
+                androidx.compose.material3.TextButton(onClick = {
+                    vm.importBackup(uri, importPassword.ifEmpty { null })
+                    confirmImport = null
+                }) {
                     Text(stringResource(R.string.backup_replace), color = Danger)
                 }
             },
@@ -1010,6 +1076,18 @@ stringResource(R.string.backup_reset_desc),
             },
         )
     }
+}
+
+@Composable
+private fun BackupPasswordField(value: String, onValueChange: (String) -> Unit, label: String) {
+    androidx.compose.material3.OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        label = { Text(label) },
+        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+    )
 }
 
 @Composable

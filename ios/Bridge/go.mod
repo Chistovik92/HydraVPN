@@ -5,7 +5,7 @@ go 1.26.6
 require (
 	github.com/openlibrecommunity/olcrtc v0.0.0-20260930093851-f3ad8fb7c0d0
 	github.com/sagernet/gomobile v0.1.12
-	github.com/sagernet/sing-box v1.14.5
+	github.com/sagernet/sing-box v1.14.6
 	openflux-mobile v0.0.0
 )
 
@@ -41,7 +41,7 @@ require (
 	github.com/creack/pty v1.1.24 // indirect
 	github.com/cretz/bine v0.2.0 // indirect
 	github.com/database64128/netx-go v0.1.1 // indirect
-	github.com/database64128/tfo-go/v2 v2.3.3 // indirect
+	github.com/database64128/tfo-go/v2 v2.4.2 // indirect
 	github.com/dblohm7/wingoes v0.0.0-20240119213807-a09d6be7affa // indirect
 	github.com/dennwc/iters v1.2.2 // indirect
 	github.com/dgryski/go-camellia v0.0.0-20191119043421-69a8a13fb23d // indirect
@@ -187,7 +187,7 @@ require (
 	github.com/sagernet/netlink v0.0.0-20261125120807-b006b90aa077 // indirect
 	github.com/sagernet/nftables v0.3.0-mod.4.0.20261114074246-0b310c3e010b // indirect
 	github.com/sagernet/quic-go v0.61.0-sing-box-mod.15 // indirect
-	github.com/sagernet/sing v0.9.7-0.20261125120655-610c8699131b // indirect
+	github.com/sagernet/sing v0.9.7-0.20261127131305-db09250ecaed // indirect
 	github.com/sagernet/sing-cloudflared v0.1.4-0.20261125132439-71e2e5ed8ed0 // indirect
 	github.com/sagernet/sing-mux v0.3.10-0.20261125130604-6c5b46f55eeb // indirect
 	github.com/sagernet/sing-openconnect v0.1.1-0.20261126032024-f641df2c35c6 // indirect
@@ -245,7 +245,7 @@ require (
 	golang.org/x/net v0.59.0 // indirect
 	golang.org/x/oauth2 v0.36.0 // indirect
 	golang.org/x/sync v0.23.0 // indirect
-	golang.org/x/sys v0.48.0 // indirect
+	golang.org/x/sys v0.49.0 // indirect
 	golang.org/x/term v0.46.0 // indirect
 	golang.org/x/text v0.42.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
@@ -288,7 +288,7 @@ replace (
 	github.com/pion/stun/v3 => github.com/pion/stun/v3 v3.1.5
 	github.com/pion/turn/v5 => github.com/pion/turn/v5 v5.1.2
 	github.com/pion/webrtc/v4 => github.com/pion/webrtc/v4 v4.2.22
-	// sing-box v1.14.5 (клон — build.sh); REALITY-патч (#4520) с 1.14.5 в апстриме и накладывается условно.
+	// sing-box v1.14.6 (клон — build.sh); REALITY-патч (#4520) с 1.14.5 в апстриме и накладывается условно.
 	github.com/sagernet/sing-box => ./third_party/sing-box
 	openflux-mobile => ./third_party/OpenFlux/mobile
 )
