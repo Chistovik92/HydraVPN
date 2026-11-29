@@ -26,7 +26,7 @@ public enum ServerProtocol: String, Codable, CaseIterable, Sendable {
     case shadowsocks = "ss"
     case hysteria2, tuic, wireguard
     case amneziaWG = "awg"
-    case wdtt, olcrtc, openflux
+    case wdtt, olcrtc, openflux, trusttunnel
     case byedpi
 
     public var displayName: String {
@@ -45,6 +45,7 @@ public enum ServerProtocol: String, Codable, CaseIterable, Sendable {
         case .wdtt: "WDTT"
         case .olcrtc: "olcRTC"
         case .openflux: "OpenFlux"
+        case .trusttunnel: "TrustTunnel"
         case .byedpi: "Обход DPI (ByeDPI)"
         }
     }
@@ -60,6 +61,7 @@ public enum ServerProtocol: String, Codable, CaseIterable, Sendable {
         case .wireguard: "WG"
         case .amneziaWG: "AWG"
         case .openflux: "OFX"
+        case .trusttunnel: "TT"
         case .byedpi: "DPI"
         default: String(rawValue.prefix(3)).uppercased()
         }
@@ -75,7 +77,7 @@ public enum ServerProtocol: String, Codable, CaseIterable, Sendable {
         // SSTP/L2TP: PPP-стек перенесён (HydraKit/PPP), транспорт MS-SSTP ждёт исправления и проверки на
         // живом сервере — Android-реализация расходится со спецификацией (см. docs/ROADMAP.md, 0.6.25).
         case .sstp, .l2tp: .notYetOnIOS
-        case .olcrtc, .openflux: .socksBridge
+        case .olcrtc, .openflux, .trusttunnel: .socksBridge
         case .byedpi: .byeDpi
         case .pptp, .wdtt: .unavailable
         }
@@ -97,6 +99,7 @@ public enum ServerProtocol: String, Codable, CaseIterable, Sendable {
         case "wdtt": .wdtt
         case "olcrtc": .olcrtc
         case "openflux": .openflux
+        case "tt", "trusttunnel": .trusttunnel
         case "byedpi": .byedpi
         default: nil
         }

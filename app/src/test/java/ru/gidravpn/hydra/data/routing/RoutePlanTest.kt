@@ -265,12 +265,12 @@ class RoutePlanTest {
         assertEquals(g2.tag, cfg.rules()[2].getString("outbound"))
     }
 
-    @Test fun nodeChainsOfAnyDepthAndLoopsAreCut() {
+    @Test fun nodeChainsOfAnyDepth() {
         val cfg = base()
         val a = nodeOf(trojan, 1); val b = nodeOf(trojan, 2); val c = nodeOf(trojan, 3)
         val plan = RoutePlan(
             nodes = listOf(RouteNode(a.tag, a.outbound, RouteTarget.node(2)), RouteNode(b.tag, b.outbound, RouteTarget.node(3)),
-                RouteNode(c.tag, c.outbound, RouteTarget.node(1))),   // 1→2→3→1: последнее звено — петля
+                RouteNode(c.tag, c.outbound)),
             proxyVia = RouteTarget.node(1),
         )
         val warn = RoutePlanApplier.apply(cfg, plan)
@@ -280,7 +280,22 @@ class RoutePlanTest {
         assertEquals("node-2", o.getValue("node-1").getString("detour"))
         assertEquals("node-3", o.getValue("node-2").getString("detour"))
         assertFalse(o.getValue("node-3").has("detour"))
-        assertEquals(1, warn.size)
+        assertTrue(warn.isEmpty())
+    }
+
+    @Test fun nodeChainLoopFailsClosed() {
+        val cfg = base()
+        val a = nodeOf(trojan, 1); val b = nodeOf(trojan, 2); val c = nodeOf(trojan, 3)
+        val plan = RoutePlan(
+            nodes = listOf(RouteNode(a.tag, a.outbound, RouteTarget.node(2)), RouteNode(b.tag, b.outbound, RouteTarget.node(3)),
+                RouteNode(c.tag, c.outbound, RouteTarget.node(1))),
+            proxyVia = RouteTarget.node(1),
+        )
+
+        val error = runCatching { RoutePlanApplier.apply(cfg, plan) }.exceptionOrNull()
+
+        assertTrue(error is IllegalStateException)
+        assertFalse(cfg.outs().first { it.getString("tag") == "node-3" }.has("detour"))
     }
 
     @Test fun domainRulesToDirectGetLocalDnsRule() {

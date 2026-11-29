@@ -53,6 +53,9 @@ public enum ManualLink {
     private static let path = f("path", "Путь / serviceName", "Path / serviceName", showIf: ("type", tlsTransports))
     private static let host = f("host", "Host (заголовок)", "Host header", showIf: ("type", ["ws", "httpupgrade", "xhttp", "h2"]))
     private static func sni(_ showIf: (String, Set<String>)? = nil) -> Field { f("sni", "SNI (имя сервера TLS)", "SNI (TLS server name)", showIf: showIf) }
+    private static let upstreamTrustTunnel = f("upstream", "Транспорт", "Transport", .choice, def: "http2", choices: ["http2", "http3"])
+    private static let tlsProfileTrustTunnel = f("tls_profile", "Отпечаток TLS", "TLS fingerprint", .choice, def: "chrome",
+        choices: ["chrome", "chrome_canary", "safari", "firefox", "okhttp", "openssl", "boringssl"])
     private static func fp(_ showIf: (String, Set<String>)? = nil) -> Field {
         f("fp", "Отпечаток TLS (uTLS)", "TLS fingerprint (uTLS)", .choice, def: "chrome", choices: ["chrome", "firefox", "safari", "ios", "edge", "random"], showIf: showIf)
     }
@@ -60,7 +63,7 @@ public enum ManualLink {
         f("insecure", "Не проверять сертификат", "Skip certificate check", .choice, def: "no", choices: ["no", "yes"], showIf: showIf)
     }
 
-    public static let supported = ["vless", "vmess", "trojan", "ss", "hysteria2", "tuic", "wireguard", "awg", "sstp", "l2tp", "pptp", "openflux", "olcrtc", "byedpi"]
+    public static let supported = ["vless", "vmess", "trojan", "ss", "hysteria2", "tuic", "wireguard", "awg", "sstp", "l2tp", "pptp", "openflux", "olcrtc", "byedpi", "trusttunnel"]
 
     public static func fields(_ id: String) -> [Field] {
         switch id {
@@ -136,6 +139,12 @@ public enum ManualLink {
         case "byedpi":
             return [f("strategy", "Стратегия (аргументы ciadpi; пусто — по умолчанию)", "Strategy (ciadpi arguments; empty = default)", .multiline,
                       hintRu: "Например: -o1 -At,r,s -d1", hintEn: "E.g. -o1 -At,r,s -d1")]
+        case "trusttunnel":
+            return address(443) + [
+                f("username", "Пользователь", "Username", required: true),
+                f("password", "Пароль", "Password", .secret, required: true),
+                sni(), upstreamTrustTunnel, tlsProfileTrustTunnel, insecure(),
+            ]
         default:
             return []
         }
@@ -230,6 +239,11 @@ public enum ManualLink {
         case "byedpi":
             let strat = s("strategy").replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
             return "byedpi://?s=\(enc(strat))" + (n.isEmpty ? "#" + enc("Обход DPI") : frag)
+        case "trusttunnel":
+            return "trusttunnel://\(enc(s("username"))):\(enc(s("password")))@\(addr)?" + q([
+                ("sni", s("sni")), ("hostname", s("sni")), ("upstream", s("upstream")),
+                ("tls_profile", s("tls_profile")), ("insecure", ins),
+            ]) + frag
         default:
             return nil
         }

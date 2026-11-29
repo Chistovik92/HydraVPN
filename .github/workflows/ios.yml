@@ -3,9 +3,9 @@ name: iOS CI
 # iOS-клиент (Фаза 12). Локально у разработчика нет Mac — компилятор и тесты живут здесь.
 on:
   push:
-    paths: [ 'ios/**', '.github/workflows/ios.yml', 'app/src/main/res/values*/strings*.xml', 'scripts/android-strings-to-ios.sh' ]
+    paths: [ 'ios/**', '.github/workflows/ios.yml', 'app/src/main/res/values*/strings*.xml', 'scripts/android-strings-to-ios.sh', 'scripts/build-trusttunnel-ios.sh', 'scripts/check-release-assets.sh' ]
   pull_request:
-    paths: [ 'ios/**', '.github/workflows/ios.yml' ]
+    paths: [ 'ios/**', '.github/workflows/ios.yml', 'scripts/build-trusttunnel-ios.sh', 'scripts/check-release-assets.sh' ]
   workflow_dispatch:
   workflow_call:   # release.yml: неподписанный .ipa в релиз
 
@@ -16,6 +16,7 @@ env:
   HYDRA_PRIVATE_DNS: ${{ secrets.HYDRA_PRIVATE_DNS }}
   SING_BOX_VERSION: "1.14.6"
   AWG_APPLE_COMMIT: "9d5ee60edefa95b933a738dd7cda671dd18021fc"
+  TRUSTTUNNEL_CLIENT_COMMIT: "232f151ea9864849a422666f1ce73ddc1bb4de3a"
 
 jobs:
   # Переносимая логика: парсеры, конфиг sing-box, резервная копия, маска ключей.
@@ -25,6 +26,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: swift test
         run: swift test --package-path ios/Packages/HydraKit
+      - name: TrustTunnel static contracts
+        run: python3 -m unittest discover -s ios/Tests -p 'test_*.py'
 
   # Приложение + Network Extension + виджеты. Сборка без подписи: без аккаунта Apple Developer
   # приложение на iPhone не поставить, но компиляция всех трёх таргетов проверяется.
@@ -61,6 +64,26 @@ jobs:
         with:
           path: ios/Frameworks/Libbox.xcframework
           key: libbox-ios-${{ env.SING_BOX_VERSION }}-bridge-${{ hashFiles('ios/Bridge/go.sum', 'ios/Bridge/**/*.go', 'ios/Bridge/build.sh', 'ios/Bridge/go.mod', 'scripts/sing-box-reality-mlkem.patch') }}
+      # TrustTunnel: pinned upstream C++/Objective-C++ client, in-process в Network Extension.
+      - name: Restore VpnClientFramework.xcframework
+        id: trusttunnel
+        uses: actions/cache/restore@v4
+        with:
+          path: ios/Frameworks/VpnClientFramework.xcframework
+          key: trusttunnel-ios-${{ env.TRUSTTUNNEL_CLIENT_COMMIT }}-${{ hashFiles('scripts/build-trusttunnel-ios.sh', 'ios/HydraTunnel/**', 'ios/project.yml') }}
+      - name: Build TrustTunnel VpnClientFramework.xcframework
+        if: steps.trusttunnel.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p ios/Frameworks
+          rm -rf ios/Frameworks/VpnClientFramework.xcframework
+          TRUSTTUNNEL_COMMIT="$TRUSTTUNNEL_CLIENT_COMMIT" bash scripts/build-trusttunnel-ios.sh
+      - name: Save VpnClientFramework.xcframework
+        if: steps.trusttunnel.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ios/Frameworks/VpnClientFramework.xcframework
+          key: trusttunnel-ios-${{ env.TRUSTTUNNEL_CLIENT_COMMIT }}-${{ hashFiles('scripts/build-trusttunnel-ios.sh', 'ios/HydraTunnel/**', 'ios/project.yml') }}
       # AmneziaWG: WireGuardKit из amneziawg-apple на зафиксированном коммите + libwg-go.a (amneziawg-go).
       - name: Restore amneziawg-apple
         id: awg
@@ -117,6 +140,13 @@ jobs:
           cd ios/build/Build/Products/Release-iphoneos
           mkdir -p Payload && cp -R Hydra.app Payload/
           zip -qr "$GITHUB_WORKSPACE/Hydra-ios-unsigned.ipa" Payload
+      - name: Проверить TrustTunnel внутри готового IPA
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/.*MARKETING_VERSION: "\([^"]*\)".*/\1/p' ios/project.yml | head -1)"
+          stage="$RUNNER_TEMP/ios-asset"; mkdir -p "$stage"
+          cp Hydra-ios-unsigned.ipa "$stage/Hydra-ios-$version-unsigned.ipa"
+          bash scripts/check-release-assets.sh ios "$version" "$stage"
       - uses: actions/upload-artifact@v4
         with:
           name: hydra-ios-unsigned

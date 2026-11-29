@@ -45,6 +45,21 @@ class CoreKillTest {
         )
     }
 
+    @Test fun staleRecoveryDiscoversSidecar24PidFile() {
+        val dir = Files.createTempDirectory("hydra-sidecar-24-stale").toFile()
+        try {
+            File(dir, "sidecar-24.pid").writeText("123 456")
+            File(dir, "sidecar-24.pid.tmp").writeText("not a pid file")
+            File(dir, "sidecar-x.pid").writeText("not a numeric sidecar")
+
+            val names = CoreRunner.stalePidNames(dir)
+
+            assertTrue("sidecar-24.pid" in names, "recovery must not stop at the old 0..23 bound")
+            assertFalse("sidecar-24.pid.tmp" in names)
+            assertFalse("sidecar-x.pid" in names)
+        } finally { dir.deleteRecursively() }
+    }
+
     @Test fun processIdentityUsesFullExecutablePath() {
         val p = longRunning()
         try {

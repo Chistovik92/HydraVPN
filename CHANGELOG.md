@@ -10,6 +10,9 @@
   показывают вымышленные failover/метрики.
 
 ### Сетевые исправления и безопасность
+- TrustTunnel на Desktop использует pinned platform `trusttunnel_client` → loopback SOCKS5 → sing-box;
+  Android сохраняет четыре native ABI, iOS использует in-process dynamic VpnClientFramework. Приватный TOML
+  содержит inline PEM, native kill switch включён; отсутствующий binary/неверная архитектура не подменяются direct.
 - TG WS: независимые фактические MTProto- и SOCKS5-listeners; preset без listener не выдаётся за запущенный
   прокси. Обязательные TGWS/ByeDPI-цепочки fail-closed, TGWS NETWORK пересекается с TCP.
 - LAN-раздача: authenticated mixed-inbound, текущие routing-правила, ранний отказ на неподдерживаемых движках,
@@ -38,6 +41,9 @@
   lint и свежие stub/native release-сборки — **PASS**. Во всех четырёх full-APK проверены native payload и
   TrustTunnel ELF; подпись совпадает с официальным 0.8.4, versionCode повышается 90 → 91.
 - Desktop `:desktop:test --rerun-tasks` — **260 tests**, 237 passed, 23 skipped, 0 failures/errors; Lite компилируется.
+  После дополнительных TrustTunnel lifecycle/UI fixes требуется новый полный прогон; старый результат не подменяет его.
+- Официальный Windows TrustTunnel client v1.3.0 против official Linux endpoint v1.3.1: HTTP/2 и HTTP/3 — HTTP 200;
+  negative control после остановки endpoint — curl 97 для обоих upstream. Это не полный Hydra Desktop lifecycle E2E.
 - XCTest/Xcode/IPA, macOS privileged lifecycle, живые VPN/TG WS/LAN/TrustTunnel, обновление на устройствах и
   Remnawave-стенд обязательны перед публикацией и не заявляются как проверенные на Windows.
 - Полный `release.sh --dry-run` и публикация требуют чистого синхронизированного дерева; живые device/staging gates

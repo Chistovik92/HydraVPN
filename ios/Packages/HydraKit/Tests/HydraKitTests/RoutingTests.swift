@@ -78,7 +78,7 @@ final class RoutingTests: XCTestCase {
     func testGroupsAndChains() throws {
         var cfg = try base()
         var plan = RoutePlan()
-        let a = node(trojan, 1, via: RouteTarget.node(2)), b = node(trojan, 2, via: RouteTarget.node(3)), c = node(trojan, 3, via: RouteTarget.node(1))
+        let a = node(trojan, 1, via: RouteTarget.node(2)), b = node(trojan, 2, via: RouteTarget.node(3)), c = node(trojan, 3)
         plan.nodes = [a, b, c]
         plan.proxyVia = RouteTarget.node(1)
         let g1 = RouteGroup(name: "Fast", type: RouteGroup.urltest, members: [RouteTarget.proxy, RouteTarget.node(1), "node-99"])
@@ -89,10 +89,43 @@ final class RoutingTests: XCTestCase {
         XCTAssertEqual(o["proxy"]?["detour"] as? String, "node-1")
         XCTAssertEqual(o["node-1"]?["detour"] as? String, "node-2")
         XCTAssertEqual(o["node-2"]?["detour"] as? String, "node-3")
-        XCTAssertNil(o["node-3"]?["detour"])                         // замыкание цепочки отсекается
-        XCTAssertEqual(warn.count, 1)
+        XCTAssertNil(o["node-3"]?["detour"])
+        XCTAssertTrue(warn.isEmpty)
         XCTAssertEqual(o[g1.tag]?["type"] as? String, "urltest")
         XCTAssertEqual(o[g1.tag]?["outbounds"] as? [String], ["proxy", "node-1"])
+    }
+
+    func testEveryBrokenExplicitChainIsRejected() throws {
+        var loop = RoutePlan()
+        loop.nodes = [
+            node(trojan, 1, via: RouteTarget.node(2)),
+            node(trojan, 2, via: RouteTarget.node(1)),
+        ]
+        loop.proxyVia = RouteTarget.node(1)
+        var loopCfg = try base()
+        XCTAssertThrowsError(try RoutePlanApplier.apply(&loopCfg, loop))
+
+        var missing = RoutePlan()
+        missing.proxyVia = RouteTarget.node(99)
+        var missingCfg = try base()
+        XCTAssertThrowsError(try RoutePlanApplier.apply(&missingCfg, missing))
+
+        var missingNode = RoutePlan()
+        missingNode.nodes = [node(trojan, 2, via: RouteTarget.node(99))]
+        var missingNodeCfg = try base()
+        XCTAssertThrowsError(try RoutePlanApplier.apply(&missingNodeCfg, missingNode))
+
+        var selfReference = RoutePlan()
+        selfReference.proxyVia = RouteTarget.proxy
+        var selfCfg = try base()
+        XCTAssertThrowsError(try RoutePlanApplier.apply(&selfCfg, selfReference))
+
+        var longLoop = RoutePlan()
+        longLoop.nodes = (0..<20).map { i in
+            node(trojan, Int64(i), via: RouteTarget.node(Int64((i + 1) % 20)))
+        }
+        var longLoopCfg = try base()
+        XCTAssertThrowsError(try RoutePlanApplier.apply(&longLoopCfg, longLoop))
     }
 
     func testChainThroughDpiAndDirectViaDpi() throws {
@@ -171,14 +204,13 @@ final class RoutingTests: XCTestCase {
         XCTAssertThrowsError(try RoutePlanApplier.apply(&impossible, main))
     }
 
-    func testUdpProtocolIsNotChained() throws {
+    func testUdpProtocolExplicitChainIsRejected() throws {
         let hy2 = ServerProfile(id: 3, name: "h", protocolId: "hysteria2", address: "203.0.113.30", port: 443, uuidOrPassword: "p", sni: "x.com")
         var cfg = try SingBoxConfigBuilder.build(hy2, SingBoxConfigBuilder.Options())
         var plan = RoutePlan()
         plan.dpi.enabled = true
         plan.proxyVia = RouteTarget.dpi
-        XCTAssertEqual(try RoutePlanApplier.apply(&cfg, plan).count, 1)
-        XCTAssertNil(outs(cfg).first { ($0["tag"] as? String) == "proxy" }?["detour"])
+        XCTAssertThrowsError(try RoutePlanApplier.apply(&cfg, plan))
     }
 
     func testDomainRulesToDirectGetLocalDnsRuleAndGeoSetsUseJsonSource() throws {

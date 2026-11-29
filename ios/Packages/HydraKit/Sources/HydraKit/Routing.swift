@@ -96,6 +96,7 @@ public struct RouteNode: @unchecked Sendable {
 public enum RoutePlanError: Error, LocalizedError {
     case tgWsExplicitChainRequired
     case tgWsChainNotApplied(tag: String)
+    case explicitChainNotApplied(tag: String, via: String)
 
     public var errorDescription: String? {
         switch self {
@@ -103,6 +104,8 @@ public enum RoutePlanError: Error, LocalizedError {
             return "явная цепочка требует TG WS, но он не запустился"
         case .tgWsChainNotApplied(let tag):
             return "явная цепочка «tgws → \(tag)» не применена — подключение без неё запрещено"
+        case .explicitChainNotApplied(let tag, let via):
+            return "явная цепочка «\(via) → \(tag)» не применена — подключение без неё запрещено"
         }
     }
 }
@@ -184,13 +187,12 @@ public enum RoutePlanApplier {
         if plan.needsTgWs { add(tgWsOutbound()) }
         plan.nodes.forEach { add($0.outbound) }
 
-        // Цепочки: «выход → через выход»; глубина любая, петли отсекаются.
+        // Цепочки: «выход → через выход»; любая петля делает явный маршрут неприменимым.
         func loops(_ tag: String, _ via: String) -> Bool {
             var cur: String? = via
-            var guardCount = 0
-            while let c = cur, guardCount < 16 {
-                if c == tag { return true }
-                guardCount += 1
+            var visited = Set<String>()
+            while let c = cur {
+                if c == tag || !visited.insert(c).inserted { return true }
                 cur = index(c).flatMap { outbounds[$0]["detour"] as? String }
             }
             return false
@@ -210,11 +212,19 @@ public enum RoutePlanApplier {
                 let applied = index(n.tag).flatMap { outbounds[$0]["detour"] as? String } == RouteTarget.tgws
                 guard applied else { throw RoutePlanError.tgWsChainNotApplied(tag: n.tag) }
             }
+            if let via = n.via {
+                let applied = index(n.tag).flatMap { outbounds[$0]["detour"] as? String } == via
+                guard applied else { throw RoutePlanError.explicitChainNotApplied(tag: n.tag, via: via) }
+            }
         }
         chain(RouteTarget.proxy, plan.proxyVia)
         if plan.proxyVia == RouteTarget.tgws {
             let applied = index(RouteTarget.proxy).flatMap { outbounds[$0]["detour"] as? String } == RouteTarget.tgws
             guard applied else { throw RoutePlanError.tgWsChainNotApplied(tag: RouteTarget.proxy) }
+        }
+        if let via = plan.proxyVia {
+            let applied = index(RouteTarget.proxy).flatMap { outbounds[$0]["detour"] as? String } == via
+            guard applied else { throw RoutePlanError.explicitChainNotApplied(tag: RouteTarget.proxy, via: via) }
         }
 
         // Группы выходов.

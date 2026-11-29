@@ -271,26 +271,42 @@ internal class CoreRunner(
         private const val CORE_PID = "core.pid"
         private const val XRAY_PID = "xray.pid"
         private const val SIDECAR_PID = "sidecar.pid"
+        private val EXTRA_SIDECAR_PID = Regex("sidecar-\\d+\\.pid")
+
+        internal fun stalePidNames(dir: File): List<String> =
+            listOf(CORE_PID, XRAY_PID, SIDECAR_PID) + dir.list().orEmpty().filter { EXTRA_SIDECAR_PID.matches(it) }.sorted()
 
         /**
          * На Windows дочерний процесс переживает падение родителя: ядро прошлого
          * запуска держало бы порты. Гасим его, если pid всё ещё принадлежит нашему ядру.
          */
         fun killStale() {
-            val names = listOf(CORE_PID, XRAY_PID, SIDECAR_PID) + (0 until 24).map { "sidecar-$it.pid" }
+            val names = stalePidNames(Platform.runDir)
             val failures = mutableListOf<String>()
             names.forEach { name ->
                 try { killStale(name) } catch (e: Exception) { failures += "$name: ${e.message ?: e}" }
             }
             // Остатки прошлого запуска, если Hydra упала: конфиги с паролями серверов и ключи клиентов узлов.
-            runCatching {
-                Platform.runDir.listFiles()?.filter {
-                    it.name == "config.json" || it.name == "xray.json" ||
-                        (it.name.startsWith("openflux-") && it.name.endsWith(".key")) || (it.name.startsWith("olcrtc-client-") && it.name.endsWith(".yaml"))
-                }?.forEach { runCatching { it.delete() } }
-            }
+            try { cleanupStaleSecrets(Platform.runDir) } catch (e: Exception) { failures += "stale secrets: ${e.message ?: e}" }
             check(failures.isEmpty()) { failures.joinToString("; ") }
         }
+
+        /** Остатки приватных конфигов после падения; имена других файлов в run-каталоге не затрагиваются. */
+        fun cleanupStaleSecrets(dir: File) {
+            val secrets = dir.listFiles()?.filter {
+                it.name == "config.json" || it.name == "xray.json" ||
+                    (it.name.startsWith("openflux-") && it.name.endsWith(".key")) ||
+                    (it.name.startsWith("olcrtc-client-") && it.name.endsWith(".yaml")) ||
+                    (it.name.startsWith("trusttunnel-") && (it.name.endsWith(".toml") || it.name.endsWith(".toml.tmp")))
+            }.orEmpty()
+            val result = cleanupSecretFiles(secrets)
+            check(result.isComplete) { result.errorMessage ?: "неизвестная ошибка удаления stale secrets" }
+        }
+
+        /** Удаление приватных файлов — наблюдаемый cleanup-шаг: false от File.delete не теряется. */
+        internal fun cleanupSecretFiles(files: List<File>): StopResult = runCleanupSteps(files.map { f ->
+            "удаление ${f.name}" to { if (f.exists() && !f.delete()) error("файл не удалён") }
+        })
 
         /** Завершает процесс вместе с потомками; успех означает фактическую смерть, а не отправку kill. */
         fun killTree(p: Process) {
@@ -367,7 +383,7 @@ internal class CoreRunner(
 
         private fun ownCoreBinaries(): List<File> = listOfNotNull(
             Platform.bundledCore(), Platform.bundledXray(), Platform.bundledOpenFlux(),
-            Platform.bundledOlcRtc(), Platform.bundledByeDpi(),
+            Platform.bundledOlcRtc(), Platform.bundledByeDpi(), Platform.bundledTrustTunnel(),
             File(Platform.dataDir, "bin/sing-box").takeIf { it.isFile },
         )
 
@@ -385,7 +401,7 @@ internal class CoreRunner(
             val current = ProcessHandle.of(pid).orElse(null) ?: return
             if (!current.isAlive) return
             check(isOwnedProcess(current, listOf(core))) { "PID $pid сменил executable до force kill; SIGKILL не выполнялся" }
-            if (expectedStartMillis != null) check(hasStartIdentity(current, expectedStartMillis)) {
+            check(hasStartIdentity(current, expectedStartMillis)) {
                 "PID $pid сменил start identity до force kill; SIGKILL не выполнялся"
             }
             runOsascript("do shell script \"kill -KILL $pid\" with administrator privileges")
@@ -494,7 +510,19 @@ internal class CoreRunner(
         val start = p.toHandle().info().startInstant()
         val identity = ProcessLaunchIdentity(p.pid(), if (start.isPresent) start.get().toEpochMilli() else null)
         val pidFile = File(dir, pidName)
-        runCatching { Store.writePrivateAtomic(pidFile, identity.serialize()) }
+        try {
+            Store.writePrivateAtomic(pidFile, identity.serialize())
+        } catch (e: Exception) {
+            val cleanup = runCatching {
+                killTree(p)
+                verifyStopped(listOf(p))
+            }
+            if (!p.isAlive) spawned.remove(p)
+            if (cleanup.isFailure) {
+                throw IllegalStateException("$pidName не записан и $name PID ${p.pid()} не остановлен: ${cleanup.exceptionOrNull()?.message}", e)
+            }
+            throw e
+        }
         thread(isDaemon = true, name = "$name-log") {
             runCatching { p.inputStream.bufferedReader().forEachLine { onLog(tag(it)) } }
             val code = runCatching { p.waitFor() }.getOrDefault(-1)

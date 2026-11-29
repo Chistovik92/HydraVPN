@@ -1,0 +1,171 @@
+#!/usr/bin/env bash
+# Проверяет ГОТОВЫЕ release-артефакты, а не исходники или промежуточный app-image.
+# Использование: scripts/check-release-assets.sh <windows-x64|linux-x64|linux-arm64|macos-arm64|macos-x64|classic|ios> <version> <assets-dir>
+set -euo pipefail
+
+KIND="${1:?target}"
+VERSION="${2:?version}"
+DIR="${3:?assets directory}"
+DIR="$(cd "$DIR" && pwd)"
+WORK="$(mktemp -d)"
+MOUNT=""
+cleanup() {
+  if [[ -n "$MOUNT" ]]; then hdiutil detach "$MOUNT" >/dev/null 2>&1 || true; fi
+  rm -rf "$WORK"
+}
+trap cleanup EXIT
+fail() { echo "::error::$*" >&2; exit 1; }
+need() { command -v "$1" >/dev/null 2>&1 || fail "для проверки $KIND нужен $1"; }
+
+assert_arch() {
+  local file="$1" expected="$2" actual
+  actual="$(file -b "$file")"
+  grep -qE "$expected" <<<"$actual" || fail "$file: неправильная архитектура ($actual; ожидалось $expected)"
+}
+
+assert_cores() {
+  local root="$1" suffix="$2" expected="$3" core path
+  for core in sing-box xray openflux olcrtc ciadpi trusttunnel; do
+    path="$root/$core$suffix"
+    [[ -f "$path" ]] || fail "в готовом пакете нет $path"
+    assert_arch "$path" "$expected"
+    if [[ "$core" == trusttunnel && "$suffix" != .exe ]]; then
+      [[ -x "$path" ]] || fail "$path не исполняемый"
+    fi
+  done
+  [[ -d "$root/geo/geoip" ]] || fail "в готовом пакете нет $root/geo/geoip"
+}
+
+assert_classic_cores() {
+  local root="$1" suffix="$2" expected="$3" core path
+  for core in sing-box xray openflux olcrtc ciadpi trusttunnel; do
+    path="$root/$core$suffix"
+    [[ -f "$path" ]] || fail "в Classic-пакете нет $path"
+    assert_arch "$path" "$expected"
+  done
+}
+
+find_resources() {
+  local root="$1" result
+  result="$(find "$root" -type f -name trusttunnel.exe -path '*/app/resources/*' -print -quit)"
+  [[ -n "$result" ]] || fail "в $root не найден app/resources/trusttunnel.exe"
+  dirname "$result"
+}
+
+check_windows() {
+  local base="$DIR/Hydra-desktop-$VERSION-windows-x64" resources
+  need unzip; need file; need 7z
+  mkdir -p "$WORK/portable"
+  unzip -q "$base-portable.zip" -d "$WORK/portable"
+  assert_cores "$WORK/portable/Hydra/app/resources" .exe 'PE32\+ executable.*x86-64'
+  "$WORK/portable/Hydra/app/resources/trusttunnel.exe" --version | grep -qi trusttunnel \
+    || fail "portable TrustTunnel не запускается"
+
+  mkdir -p "$WORK/exe"
+  7z x -y "$base.exe" -o"$WORK/exe" >/dev/null
+  resources="$(find_resources "$WORK/exe")"
+  assert_cores "$resources" .exe 'PE32\+ executable.*x86-64'
+
+  need msiexec; need cygpath
+  mkdir -p "$WORK/msi"
+  msiexec //a "$(cygpath -w "$base.msi")" //qn TARGETDIR="$(cygpath -w "$WORK/msi")" \
+    || fail "не удалось распаковать MSI"
+  resources="$(find_resources "$WORK/msi")"
+  assert_cores "$resources" .exe 'PE32\+ executable.*x86-64'
+  echo "Windows x64 MSI/EXE/portable: все ядра и TrustTunnel — OK"
+}
+
+check_linux() {
+  local arch="$1" expected="$2" base="$DIR/Hydra-desktop-$VERSION-linux-$arch" root
+  need dpkg-deb; need rpm2cpio; need cpio; need file
+  mkdir -p "$WORK/deb" "$WORK/rpm" "$WORK/tar" "$WORK/appimage"
+  dpkg-deb -x "$base.deb" "$WORK/deb"
+  assert_cores "$WORK/deb/opt/hydra-vpn/lib/app/resources" "" "$expected"
+  (cd "$WORK/rpm" && rpm2cpio "$base.rpm" | cpio -idm --quiet)
+  assert_cores "$WORK/rpm/opt/hydra-vpn/lib/app/resources" "" "$expected"
+  tar -xzf "$base.tar.gz" -C "$WORK/tar"
+  assert_cores "$WORK/tar/Hydra/lib/app/resources" "" "$expected"
+  chmod +x "$base.AppImage"
+  (cd "$WORK/appimage" && "$base.AppImage" --appimage-extract >/dev/null)
+  root="$WORK/appimage/squashfs-root/Hydra/lib/app/resources"
+  assert_cores "$root" "" "$expected"
+  "$root/trusttunnel" --version | grep -qi trusttunnel || fail "AppImage TrustTunnel не запускается"
+  echo "Linux $arch DEB/RPM/tar.gz/AppImage: все ядра и TrustTunnel — OK"
+}
+
+check_macos() {
+  local arch="$1" expected="$2" dmg="$DIR/Hydra-desktop-$VERSION-macos-$arch.dmg" app resources
+  need hdiutil; need file
+  MOUNT="$WORK/mnt"; mkdir -p "$MOUNT"
+  hdiutil attach -nobrowse -readonly -mountpoint "$MOUNT" "$dmg" >/dev/null
+  app="$(find "$MOUNT" -type d -name Hydra.app -print -quit)"
+  [[ -n "$app" ]] || fail "в $dmg нет Hydra.app"
+  resources="$app/Contents/app/resources"
+  assert_cores "$resources" "" "$expected"
+  "$resources/trusttunnel" --version | grep -qi trusttunnel || fail "macOS TrustTunnel не запускается"
+  hdiutil detach "$MOUNT" >/dev/null; MOUNT=""
+  echo "macOS $arch DMG: все ядра и TrustTunnel — OK"
+}
+
+check_classic() {
+  need unzip; need tar; need file
+  local target ext root expected suffix
+  for target in windows-x86 windows-x64 linux-x86 linux-armv7; do
+    case "$target" in
+      windows-x86) ext=zip; suffix=.exe; expected='PE32 executable.*Intel 80386' ;;
+      windows-x64) ext=zip; suffix=.exe; expected='PE32\+ executable.*x86-64' ;;
+      linux-x86) ext=tar.gz; suffix=""; expected='ELF 32-bit.*Intel 80386' ;;
+      linux-armv7) ext=tar.gz; suffix=""; expected='ELF 32-bit.*ARM' ;;
+    esac
+    local archive="$DIR/Hydra-desktop-$VERSION-$target-classic.$ext"
+    root="$WORK/$target"; mkdir -p "$root"
+    if [[ "$ext" == zip ]]; then unzip -q "$archive" -d "$root"; else tar -xzf "$archive" -C "$root"; fi
+    assert_classic_cores "$root/Hydra/resources" "$suffix" "$expected"
+  done
+  echo "Classic Windows x86/x64 и Linux x86/armv7: все ядра и TrustTunnel — OK"
+}
+
+check_ios() {
+  local ipa="$DIR/Hydra-ios-$VERSION-unsigned.ipa" tunnel appex framework dependency
+  need unzip; need file; need nm; need otool; need strings
+  mkdir -p "$WORK/ipa"
+  unzip -q "$ipa" -d "$WORK/ipa"
+  appex="$WORK/ipa/Payload/Hydra.app/PlugIns/HydraTunnel.appex"
+  tunnel="$appex/HydraTunnel"
+  [[ -f "$tunnel" ]] || fail "в IPA нет HydraTunnel.appex/HydraTunnel"
+  assert_arch "$tunnel" 'Mach-O 64-bit executable arm64'
+  if find "$WORK/ipa/Payload" -type f -name trusttunnel_client -print -quit | grep -q .; then
+    fail "iOS содержит subprocess trusttunnel_client вместо in-process framework"
+  fi
+  framework="$appex/Frameworks/VpnClientFramework.framework/VpnClientFramework"
+  [[ -f "$framework" ]] || fail "dynamic VpnClientFramework отсутствует в Frameworks HydraTunnel.appex"
+  assert_arch "$framework" 'Mach-O 64-bit dynamically linked shared library arm64'
+  otool -L "$tunnel" | awk '{print $1}' | grep -Fxq '@rpath/VpnClientFramework.framework/VpnClientFramework' \
+    || fail "HydraTunnel не линкует exact @rpath/VpnClientFramework"
+  otool -l "$tunnel" | grep -A2 'cmd LC_RPATH' | grep -q '@executable_path/Frameworks' \
+    || fail "в HydraTunnel нет LC_RPATH @executable_path/Frameworks"
+  otool -D "$framework" | grep -q '^@rpath/VpnClientFramework.framework/VpnClientFramework$' \
+    || fail "VpnClientFramework имеет неправильный install name"
+  nm -gU "$framework" | grep -q '_OBJC_CLASS_\$_VpnClient' \
+    || fail "VpnClientFramework не экспортирует Objective-C class VpnClient"
+  strings "$framework" | grep -q 'startSocks' || fail "VpnClientFramework не содержит SOCKS-адаптер startSocks"
+  # Все сторонние зависимости должны быть статически внутри framework; внешний неизвестный dylib недопустим.
+  while IFS= read -r dependency; do
+    case "$dependency" in
+      /usr/lib/*|/System/Library/*|@rpath/VpnClientFramework.framework/VpnClientFramework) ;;
+      *) fail "неожиданная transitive dependency VpnClientFramework: $dependency" ;;
+    esac
+  done < <(otool -L "$framework" | tail -n +2 | awk '{print $1}')
+  echo "iOS IPA: arm64 Network Extension, dynamic TrustTunnel, install name/runpath/dependencies — OK"
+}
+
+case "$KIND" in
+  windows-x64) check_windows ;;
+  linux-x64) check_linux x64 'ELF 64-bit.*x86-64' ;;
+  linux-arm64) check_linux arm64 'ELF 64-bit.*aarch64|ELF 64-bit.*ARM aarch64' ;;
+  macos-arm64) check_macos arm64 'arm64' ;;
+  macos-x64) check_macos x64 'x86_64' ;;
+  classic) check_classic ;;
+  ios) check_ios ;;
+  *) fail "неизвестная цель $KIND" ;;
+esac

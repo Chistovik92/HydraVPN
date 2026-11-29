@@ -17,7 +17,7 @@ data class EngineToggles(
     val openFlux: Boolean = true,
     val preferXray: Boolean = false,
 ) {
-    enum class Kind { SINGBOX, XRAY, AWG, PPP, OLCRTC, OPENFLUX, BYEDPI }
+    enum class Kind { SINGBOX, XRAY, AWG, PPP, OLCRTC, OPENFLUX, TRUSTTUNNEL, BYEDPI }
 
     /** Кто обслужит протокол; null — ни одно подходящее ядро не включено (или протокол недоступен). */
     fun engineFor(protocol: Protocol?, xrayAvailable: Boolean): Kind? {
@@ -41,8 +41,9 @@ data class EngineToggles(
             Engine.OLCRTC -> if (olcRtc) Kind.OLCRTC else null
             Engine.OPENFLUX -> if (openFlux) Kind.OPENFLUX else null
             Engine.BYEDPI -> Kind.BYEDPI  // отдельного тумблера нет: это обход DPI, а не VPN-протокол
-            // TrustTunnel выбирается напрямую по протоколу в NativeCoreFactory (нативный trusttunnel_client); отдельного тумблера нет.
-            Engine.TRUSTTUNNEL, Engine.WDTT, Engine.UNAVAILABLE -> null
+            // TrustTunnel выбирается напрямую по протоколу; sing-box остаётся лишь его SOCKS-мостом, отдельного тумблера нет.
+            Engine.TRUSTTUNNEL -> Kind.TRUSTTUNNEL
+            Engine.WDTT, Engine.UNAVAILABLE -> null
         }
     }
 

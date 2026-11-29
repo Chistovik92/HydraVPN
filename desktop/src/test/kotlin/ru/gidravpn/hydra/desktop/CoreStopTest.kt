@@ -11,6 +11,7 @@ import kotlinx.coroutines.withTimeout
 import ru.gidravpn.hydra.desktop.core.CoreRunner
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -18,6 +19,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -38,6 +40,22 @@ class CoreStopTest {
         assertTrue(result.failures[0].contains("process is still alive"))
         assertTrue(result.failures[1].contains("secrets"))
         assertTrue(result.errorMessage!!.contains("delete failed"))
+    }
+
+    @Test fun staleTrustTunnelDirectoryFailsCleanupAndCanBeRetried() {
+        val dir = Files.createTempDirectory("hydra-tt-stale-directory").toFile()
+        try {
+            val secret = File(dir, "trusttunnel-15443.toml").apply { mkdir() }
+            File(secret, "blocker").writeText("File.delete cannot remove a non-empty directory")
+
+            val error = assertFailsWith<IllegalStateException> { CoreRunner.cleanupStaleSecrets(dir) }
+            assertTrue(error.message!!.contains("trusttunnel-15443.toml"))
+            assertTrue(secret.isDirectory)
+
+            File(secret, "blocker").delete()
+            CoreRunner.cleanupStaleSecrets(dir)
+            assertFalse(secret.exists(), "retry must remove the stale secret after the blocker is gone")
+        } finally { dir.deleteRecursively() }
     }
 
     @Test fun successfulCleanupHasNoError() {
@@ -61,6 +79,45 @@ class CoreStopTest {
         } finally {
             p.destroyForcibly()
             p.waitFor(5, TimeUnit.SECONDS)
+        }
+    }
+
+    @Test fun ordinaryPidPersistenceFailureKillsSpawnedProcessBeforeLoggerStarts() {
+        val dir = Files.createTempDirectory("hydra-pid-write-failure").toFile()
+        val logs = AtomicInteger()
+        val exits = AtomicInteger()
+        val runner = CoreRunner(onLog = { logs.incrementAndGet() }, onExit = { _, _, _ -> exits.incrementAndGet() })
+        var spawnedPid: Long? = null
+        try {
+            val blockedPidFile = File(dir, "core.pid").apply { mkdir() }
+            File(blockedPidFile, "blocker").writeText("keep the target non-empty")
+            val windows = System.getProperty("os.name").lowercase().contains("win")
+            val command = if (windows) listOf("ping", "-n", "60", "127.0.0.1")
+            else listOf("sh", "-c", "echo ordinary-core-log; sleep 60")
+            val spawn = CoreRunner::class.java.declaredMethods.single { it.name == "spawn" }.apply { isAccessible = true }
+
+            val failure = runCatching {
+                spawn.invoke(runner, 7, "ordinary-test", command, "core.pid", dir, { line: String -> line })
+            }.exceptionOrNull()
+            val identityFile = File(dir, "core.pid.tmp")
+            if (identityFile.isFile) spawnedPid = identityFile.readText().substringBefore(' ').toLongOrNull()
+
+            assertTrue(failure is java.lang.reflect.InvocationTargetException, "PID persistence failure must abort spawn")
+            val pid = assertNotNull(spawnedPid, "the process identity must remain available for test cleanup")
+            assertFalse(ProcessHandle.of(pid).map { it.isAlive }.orElse(false), "the new process must be dead before spawn fails")
+            assertFalse(runner.hasOwnedProcesses, "a dead process must not remain registered as owned")
+            assertEquals(0, logs.get(), "the logger must not start after PID persistence failed")
+            assertEquals(0, exits.get(), "a failed spawn must not emit an asynchronous exit callback")
+        } finally {
+            spawnedPid?.let { pid ->
+                ProcessHandle.of(pid).ifPresent { handle ->
+                    if (handle.isAlive) {
+                        handle.destroyForcibly()
+                        runCatching { handle.onExit().get(5, TimeUnit.SECONDS) }
+                    }
+                }
+            }
+            dir.deleteRecursively()
         }
     }
 

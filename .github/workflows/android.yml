@@ -41,7 +41,7 @@ jobs:
       - name: Generate wrapper
         run: gradle wrapper --gradle-version 8.9
       - name: Unit tests (JVM + Robolectric, incl. debug/release Room migrations)
-        run: ./gradlew :app:testStubDebugUnitTest :app:testStubReleaseUnitTest --stacktrace
+        run: ./gradlew :shared:testDebugUnitTest :shared:testReleaseUnitTest :app:testStubDebugUnitTest :app:testStubReleaseUnitTest --stacktrace
       - name: Assemble stub (no native .aar required)
         run: ./gradlew :app:assembleStubDebug --stacktrace
       # Долг 0.8.1 (0.8.2-a4): фикс http-подписок в rc1 не действовал в release — манифест не ссылался на

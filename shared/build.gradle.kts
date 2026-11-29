@@ -26,6 +26,11 @@ kotlin {
                 implementation("com.github.mwiede:jsch:0.2.20")
             }
         }
+        val commonTest by getting {
+            dependencies {
+                implementation(kotlin("test"))
+            }
+        }
         val androidMain by getting {
             dependencies {
                 implementation("androidx.room:room-runtime:2.6.1")

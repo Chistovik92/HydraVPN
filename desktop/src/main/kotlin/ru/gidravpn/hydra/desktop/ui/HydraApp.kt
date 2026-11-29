@@ -326,8 +326,8 @@ private fun ServersScreen(c: AppController, ui: UiState, openMyServers: () -> Un
 
 @Composable
 private fun ServerRow(c: AppController, ui: UiState, s: ServerProfile, onDelete: () -> Unit) {
-    val supported = DesktopConfig.isSupported(s)
-    val engine = DesktopConfig.engineFor(s, ui.data.settings, c.xrayAvailable)
+    val supported = DesktopConfig.isSupported(s, c.trustTunnelAvailable)
+    val engine = DesktopConfig.engineFor(s, ui.data.settings, c.xrayAvailable, c.trustTunnelAvailable)
     val selected = ui.data.settings.selectedServerId == s.id
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
@@ -344,7 +344,7 @@ private fun ServerRow(c: AppController, ui: UiState, s: ServerProfile, onDelete:
                 (s.protocol?.displayName ?: s.protocolId) + " · " + s.address + ":" + s.port + " · " +
                     when {
                         !supported -> "на ПК недоступно"
-                        else -> DesktopConfig.engineText(s, ui.data.settings, c.xrayAvailable, ::engineLabel)
+                        else -> DesktopConfig.engineText(s, ui.data.settings, c.xrayAvailable, c.trustTunnelAvailable, ::engineLabel)
                     },
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
@@ -544,6 +544,7 @@ internal fun engineLabel(kind: ru.gidravpn.hydra.data.model.EngineToggles.Kind?)
     ru.gidravpn.hydra.data.model.EngineToggles.Kind.SINGBOX -> "sing-box"
     ru.gidravpn.hydra.data.model.EngineToggles.Kind.OLCRTC -> "olcRTC (BETA)"
     ru.gidravpn.hydra.data.model.EngineToggles.Kind.OPENFLUX -> "OpenFlux (BETA)"
+    ru.gidravpn.hydra.data.model.EngineToggles.Kind.TRUSTTUNNEL -> "TrustTunnel"
     null -> "ядро выключено"
     else -> kind.name
 }

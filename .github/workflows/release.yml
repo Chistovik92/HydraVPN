@@ -58,8 +58,47 @@ jobs:
       # Стабильный выпуск проверяет штатное обновление с предыдущего стабильного выпуска.
       old_tag: v0.8.4
 
+  # Независимо от сборочных jobs распаковываем именно готовые assets на их родных ОС.
+  verify-payloads:
+    needs: [ desktop, ios ]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: windows-x64, runner: windows-latest, artifact: hydra-desktop-windows-x64, os: windows }
+          - { target: linux-x64, runner: ubuntu-24.04, artifact: hydra-desktop-linux-x64, os: linux }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm, artifact: hydra-desktop-linux-arm64, os: linux }
+          - { target: macos-arm64, runner: macos-15, artifact: hydra-desktop-macos-arm64, os: macos }
+          - { target: macos-x64, runner: macos-15-intel, artifact: hydra-desktop-macos-x64, os: macos }
+          - { target: classic, runner: ubuntu-24.04, artifact: hydra-desktop-classic, os: linux }
+          - { target: ios, runner: macos-15, artifact: hydra-ios-unsigned, os: macos }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - name: Подготовить распаковку DEB/RPM
+        if: matrix.os == 'linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q rpm cpio file
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: assets
+      - name: Версия и имя iOS asset
+        run: |
+          set -euo pipefail
+          v="$(sed -n 's/.*versionName *= *"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)"
+          [ "v$v" = "${{ inputs.tag || github.ref_name }}" ] || { echo "::error::versionName=$v не совпадает с тегом"; exit 1; }
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+          if [ "${{ matrix.target }}" = ios ]; then mv assets/Hydra-ios-unsigned.ipa "assets/Hydra-ios-$v-unsigned.ipa"; fi
+      - name: Проверить ядра внутри готового ${{ matrix.target }} asset
+        run: bash scripts/check-release-assets.sh "${{ matrix.target }}" "$VERSION" assets
+
   publish:
-    needs: [ desktop, ios, awg-server, installer-nonadmin ]
+    needs: [ desktop, ios, awg-server, installer-nonadmin, verify-payloads ]
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}

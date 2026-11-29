@@ -13,8 +13,9 @@ import java.io.File
  * Схема — [SocksBridgeCore]: нативный `trusttunnel_client` (TrustTunnelClient,
  * Apache-2.0, `libtrusttunnel.so` в `app/libs/trusttunnel/<abi>/`, см.
  * `scripts/build-trusttunnel.sh`) поднимается подпроцессом в режиме
- * **SOCKS5** на `127.0.0.1:$socksPort` (системный TUN и killswitch у него
- * выключены), а sing-box берёт на себя tun/маршрутизацию/DNS/split
+ * **SOCKS5** на `127.0.0.1:$socksPort` (системный TUN у него выключен,
+ * `killswitch_enabled=true` не даёт recovery уйти в direct), а sing-box берёт
+ * на себя tun/маршрутизацию/DNS/split
  * (`SingBoxConfigBuilder.buildXrayBridge`). Свой Go/Rust-рантайм в своём
  * процессе → нет конфликта с libbox.
  *
@@ -37,7 +38,7 @@ class TrustTunnelCore : SocksBridgeCore() {
     override fun prepare(ctx: Context, profile: ServerProfile, secrets: MutableList<File>): List<String> {
         val cfg: TrustTunnelConfig = TrustTunnelArgs.toConfig(profile)
         // `certificate` upstream — PEM-строка (не путь); экранируем в TOML. Конфиг → файл 0600, удаляется в stop().
-        val toml = TrustTunnelArgs.buildToml(cfg, socksPort, certificatePath = null)
+        val toml = TrustTunnelArgs.buildToml(cfg, socksPort)
         val configFile = secretFile(ctx, "trusttunnel.client.toml", toml, secrets)
         return TrustTunnelArgs.processArgs(configFile.path)
     }

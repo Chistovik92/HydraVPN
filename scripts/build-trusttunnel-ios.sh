@@ -1,0 +1,308 @@
+#!/usr/bin/env bash
+# Build the pinned in-process TrustTunnel Apple wrapper for HydraTunnel.
+# Output (ignored by git): ios/Frameworks/VpnClientFramework.xcframework
+# Slices: iOS arm64 + iOS Simulator arm64/x86_64. No macOS slice and no CLI subprocess.
+set -euo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+WORK="${1:-$(mktemp -d)/TrustTunnelClient}"
+TRUSTTUNNEL_REF="${TRUSTTUNNEL_REF:-v1.3.0}"
+TRUSTTUNNEL_COMMIT="${TRUSTTUNNEL_COMMIT:-232f151ea9864849a422666f1ce73ddc1bb4de3a}"
+PYTHON="${PYTHON:-python3}"
+BUILD="${TRUSTTUNNEL_IOS_BUILD_DIR:-$WORK/build-hydra-ios}"
+DEST="$REPO/ios/Frameworks/VpnClientFramework.xcframework"
+
+[[ "$(uname -s)" == "Darwin" ]] || {
+  echo "Ошибка: VpnClientFramework.xcframework можно собрать только на macOS с Xcode" >&2
+  exit 1
+}
+for tool in git cmake ninja xcodebuild xcode-select xcrun lipo otool nm c++filt install_name_tool; do
+  command -v "$tool" >/dev/null || { echo "Ошибка: нужен $tool" >&2; exit 1; }
+done
+command -v "$PYTHON" >/dev/null || { echo "Ошибка: нужен python3" >&2; exit 1; }
+xcode-select -p >/dev/null || { echo "Ошибка: выберите Xcode через xcode-select" >&2; exit 1; }
+
+if [[ "${TRUSTTUNNEL_SKIP_GIT:-0}" != "1" ]]; then
+  if [[ ! -d "$WORK/.git" ]]; then
+    git init -q "$WORK"
+    git -C "$WORK" remote add origin https://github.com/TrustTunnel/TrustTunnelClient.git
+  fi
+  git -C "$WORK" fetch -q --depth 1 origin "$TRUSTTUNNEL_REF"
+  git -C "$WORK" checkout -q FETCH_HEAD
+fi
+[[ "$(git -C "$WORK" rev-parse HEAD)" == "$TRUSTTUNNEL_COMMIT" ]] || {
+  echo "Ошибка: TrustTunnelClient HEAD не совпадает с $TRUSTTUNNEL_COMMIT" >&2
+  exit 1
+}
+echo "TrustTunnelClient: $TRUSTTUNNEL_REF ($TRUSTTUNNEL_COMMIT)"
+
+# Strict, idempotent adapter patch. AutoSetup + [listener.socks] is the upstream SOCKS API;
+# the framework remains the upstream-supported SHARED VpnClientFramework (native libs link into it).
+# Hydra supplies the physical NWInterface index: upstream's TUN network-manager index is not valid
+# when sing-box, rather than TrustTunnel, owns the system TUN.
+"$PYTHON" - "$WORK" <<'PY'
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+
+
+def replace_once(path: Path, old: str, new: str):
+    text = path.read_text(encoding="utf-8")
+    if new and new in text:
+        return
+    if not new and old not in text:
+        return
+    if text.count(old) != 1:
+        raise SystemExit(f"Unexpected upstream contract in {path}: expected exactly one {old!r}")
+    path.write_bytes(text.replace(old, new).encode("utf-8"))
+
+
+header = root / "platform/apple/VpnClient/VpnClient.h"
+replace_once(header,
+    '#import <Foundation/Foundation.h>\n',
+    '#import <Foundation/Foundation.h>\n#include <stdint.h>\n')
+replace_once(header,
+    '- (instancetype)initWithConfig:(NSString *)config\n',
+    '- (nullable instancetype)initWithConfig:(NSString *)config\n')
+replace_once(header,
+    '- (bool)start:(NEPacketTunnelFlow *)tunnelFlow fallIntoRecovery:(BOOL)fallIntoRecovery;\n',
+    '''- (bool)start:(NEPacketTunnelFlow *)tunnelFlow fallIntoRecovery:(BOOL)fallIntoRecovery;
+/// AutoSetup creates [listener.socks]. It never touches NEPacketTunnelFlow.
+- (bool)startSocks;
+/// Physical wifi/cellular/wired interface supplied by Hydra NWPathMonitor; zero fails closed.
+- (void)setOutboundInterfaceIndex:(uint32_t)index;
+- (void)notifyNetworkChange:(BOOL)available;
+''')
+
+source = root / "platform/apple/VpnClient/VpnClient.mm"
+replace_once(source, '#import "VpnClient.h"\n', '#import "VpnClient.h"\n#include <atomic>\n')
+replace_once(source,
+    '''static bool protectSocket(ag::SocketProtectEvent *event) {
+    char if_name[IF_NAMESIZE] = "not set";
+    uint32_t idx = ag::vpn_network_manager_get_outbound_interface();
+''',
+    '''static bool protectSocket(ag::SocketProtectEvent *event, uint32_t idx) {
+    char if_name[IF_NAMESIZE] = "not set";
+    if (idx == 0) {
+        errlog(g_logger, "Hydra physical outbound interface is unknown; refusing connection");
+        return false;
+    }
+''')
+replace_once(source,
+    '''    if (idx == 0) {
+        return !ag::vpn_network_manager_get_tunnel_active();
+    }
+''',
+    '')
+replace_once(source,
+    '''    }
+    return true;
+}
+
+static _Nullable SecCertificateRef convertCertificate(X509 *cert) {
+''',
+    '''    } else {
+        errlog(g_logger, "Unsupported outbound socket family");
+        return false;
+    }
+    return true;
+}
+
+static _Nullable SecCertificateRef convertCertificate(X509 *cert) {
+''')
+replace_once(source,
+    '''    std::unique_ptr<ag::AutoNetworkMonitor> _network_monitor;
+    NEPacketTunnelFlow *_tunnelFlow;
+''',
+    '''    std::unique_ptr<ag::AutoNetworkMonitor> _network_monitor;
+    std::atomic<uint32_t> _outboundInterfaceIndex{0};
+    NEPacketTunnelFlow *_tunnelFlow;
+''')
+replace_once(source,
+    '''        ag::vpn_post_quantum_group_set_enabled(trusttunnel_config->post_quantum_group_enabled);
+        ag::VpnCallbacks callbacks = {
+''',
+    '''        ag::vpn_post_quantum_group_set_enabled(trusttunnel_config->post_quantum_group_enabled);
+        __weak VpnClient *weakClient = self;
+        ag::VpnCallbacks callbacks = {
+''')
+replace_once(source,
+    '''            .protect_handler = [](ag::SocketProtectEvent *event) {
+                event->result = protectSocket(event)
+                    ? 0
+                    : -1;
+            },
+''',
+    '''            .protect_handler = [weakClient](ag::SocketProtectEvent *event) {
+                __strong VpnClient *strongClient = weakClient;
+                const uint32_t idx = strongClient
+                    ? strongClient->_outboundInterfaceIndex.load(std::memory_order_acquire)
+                    : 0;
+                event->result = protectSocket(event, idx) ? 0 : -1;
+            },
+''')
+replace_once(source,
+    '''            .client_output_handler = [self](ag::VpnClientOutputEvent *event) {
+                @autoreleasepool {
+''',
+    '''            .client_output_handler = [weakClient](ag::VpnClientOutputEvent *event) {
+                @autoreleasepool {
+                    __strong VpnClient *strongClient = weakClient;
+                    if (!strongClient || !strongClient->_tunnelFlow) {
+                        return;
+                    }
+''')
+replace_once(source,
+    '''                    [self->_tunnelFlow writePackets:@[packet] withProtocols:@[@(event->family)]];
+''',
+    '''                    [strongClient->_tunnelFlow writePackets:@[packet] withProtocols:@[@(event->family)]];
+''')
+replace_once(source,
+    '''- (void)dealloc {
+    _network_monitor->stop();
+    _network_monitor = nullptr;
+}
+''',
+    '''- (void)dealloc {
+    if (_network_monitor) {
+        _network_monitor->stop();
+        _network_monitor = nullptr;
+    }
+}
+''')
+replace_once(source,
+    '''- (bool)stop {
+    return _native_client->disconnect();
+}
+''',
+    '''- (bool)stop {
+    // Upstream disconnect() is an integer status: zero means success.
+    return _native_client->disconnect() == 0;
+}
+''')
+replace_once(source,
+    '''- (bool)start:(NEPacketTunnelFlow *)tunnelFlow fallIntoRecovery:(BOOL)fallIntoRecovery {
+''',
+    '''- (bool)startSocks {
+    auto error = _native_client->connect(ag::TrustTunnelClient::AutoSetup{},
+                                         ag::TrustTunnelClient::ConnectOptions{});
+    if (error) {
+        errlog(g_logger, "Failed to connect SOCKS client: {}", error->pretty_str());
+        return false;
+    }
+    return true;
+}
+
+- (void)setOutboundInterfaceIndex:(uint32_t)index {
+    _outboundInterfaceIndex.store(index, std::memory_order_release);
+}
+
+- (void)notifyNetworkChange:(BOOL)available {
+    _native_client->notify_network_change(available ? ag::VPN_NS_CONNECTED : ag::VPN_NS_NOT_CONNECTED);
+}
+
+- (bool)start:(NEPacketTunnelFlow *)tunnelFlow fallIntoRecovery:(BOOL)fallIntoRecovery {
+''')
+
+cmake = root / "platform/apple/VpnClient/CMakeLists.txt"
+replace_once(cmake,
+    '''    set(CMAKE_XCODE_ATTRIBUTE_BITCODE_GENERATION_MODE bitcode CACHE INTERNAL "")
+    add_compile_options(-fembed-bitcode)
+''',
+    '''    # Modern Xcode and HydraVPN use ENABLE_BITCODE=NO.
+''')
+
+patched = source.read_text(encoding="utf-8")
+for required in ("IP_BOUND_IF", "IPV6_BOUND_IF", "get_interface_address", "bind(event->fd"):
+    if required not in patched:
+        raise SystemExit(f"Missing required socket protection: {required}")
+if "vpn_network_manager_get_outbound_interface" in patched:
+    raise SystemExit("TrustTunnel TUN outbound index must not drive Hydra socket protection")
+if "return !ag::vpn_network_manager_get_tunnel_active()" in patched:
+    raise SystemExit("idx=0 must fail closed, never inherit upstream TUN-state success")
+PY
+
+# Conan and Python dependencies stay inside the pinned checkout/venv.
+(
+  cd "$WORK"
+  "$PYTHON" -m venv env
+  # shellcheck disable=SC1091
+  source env/bin/activate
+  python -m pip install -q -r requirements.txt 'conan~=2.12'
+  export CONAN_HOME="${CONAN_HOME:-$WORK/.conan2}"
+  export CARGO_NET_GIT_FETCH_WITH_CLI="${CARGO_NET_GIT_FETCH_WITH_CLI:-true}"
+  if [[ "${SKIP_CONAN_BOOTSTRAP:-0}" != "1" ]]; then
+    python scripts/bootstrap_conan_deps.py
+  fi
+)
+# shellcheck disable=SC1091
+source "$WORK/env/bin/activate"
+export CONAN_HOME="${CONAN_HOME:-$WORK/.conan2}"
+export TT_CLIENT_VERSION="${TRUSTTUNNEL_REF#v}"
+rm -rf "$BUILD"
+
+build_slice() {
+  local slice="$1" target_os="$2" sysroot="$3" arch="$4"
+  local dir="$BUILD/framework-$slice"
+  cmake -S "$WORK/platform/apple/VpnClient" -B "$dir" -GNinja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_SYSTEM_NAME=iOS \
+    -DCMAKE_OSX_SYSROOT="$sysroot" \
+    -DCMAKE_OSX_ARCHITECTURES="$arch" \
+    -DCMAKE_OSX_DEPLOYMENT_TARGET=17.0 \
+    -DCMAKE_CXX_FLAGS=-stdlib=libc++ \
+    -DCMAKE_XCODE_ATTRIBUTE_DEBUG_INFORMATION_FORMAT=dwarf \
+    -DTARGET_OS:STRING="$target_os"
+  cmake --build "$dir" --target VpnClientFramework --verbose
+}
+
+build_slice ios ios iphoneos arm64
+build_slice iphonesimulator-arm64 iphonesimulator iphonesimulator arm64
+build_slice iphonesimulator-x86_64 iphonesimulator iphonesimulator x86_64
+
+# Match the official dynamic framework layout; combine only the two simulator architectures.
+mkdir -p "$BUILD/framework-iphonesimulator"
+cp -R "$BUILD/framework-iphonesimulator-arm64/VpnClientFramework.framework" \
+  "$BUILD/framework-iphonesimulator/VpnClientFramework.framework"
+lipo -create \
+  "$BUILD/framework-iphonesimulator-arm64/VpnClientFramework.framework/VpnClientFramework" \
+  "$BUILD/framework-iphonesimulator-x86_64/VpnClientFramework.framework/VpnClientFramework" \
+  -output "$BUILD/framework-iphonesimulator/VpnClientFramework.framework/VpnClientFramework.fat"
+mv "$BUILD/framework-iphonesimulator/VpnClientFramework.framework/VpnClientFramework.fat" \
+  "$BUILD/framework-iphonesimulator/VpnClientFramework.framework/VpnClientFramework"
+
+# Xcode embed+sign требует предсказуемый install name; не оставляем абсолютный build path.
+for binary in \
+  "$BUILD/framework-ios/VpnClientFramework.framework/VpnClientFramework" \
+  "$BUILD/framework-iphonesimulator/VpnClientFramework.framework/VpnClientFramework"; do
+  install_name_tool -id @rpath/VpnClientFramework.framework/VpnClientFramework "$binary"
+done
+
+for binary in \
+  "$BUILD/framework-ios/VpnClientFramework.framework/VpnClientFramework" \
+  "$BUILD/framework-iphonesimulator/VpnClientFramework.framework/VpnClientFramework"; do
+  otool -hv "$binary" | grep -q MH_DYLIB || { echo "Ошибка: $binary не dynamic framework" >&2; exit 1; }
+  nm -u "$binary" | c++filt | grep -E 'ag::TrustTunnelClient|trusttunnel_deeplink_' && {
+    echo "Ошибка: unresolved TrustTunnel symbols в $binary" >&2
+    exit 1
+  }
+  nm -gU "$binary" | grep -q '_OBJC_CLASS_\$_VpnClient' || {
+    echo "Ошибка: нет exported Objective-C class VpnClient в $binary" >&2
+    exit 1
+  }
+done
+lipo -info "$BUILD/framework-ios/VpnClientFramework.framework/VpnClientFramework" | grep -q arm64
+SIM_INFO="$(lipo -info "$BUILD/framework-iphonesimulator/VpnClientFramework.framework/VpnClientFramework")"
+[[ "$SIM_INFO" == *arm64* && "$SIM_INFO" == *x86_64* ]] || { echo "Ошибка: $SIM_INFO" >&2; exit 1; }
+
+mkdir -p "$REPO/ios/Frameworks"
+rm -rf "$DEST.tmp"
+xcodebuild -create-xcframework \
+  -framework "$BUILD/framework-ios/VpnClientFramework.framework" \
+  -framework "$BUILD/framework-iphonesimulator/VpnClientFramework.framework" \
+  -output "$DEST.tmp"
+rm -rf "$DEST"
+mv "$DEST.tmp" "$DEST"
+echo "Готово: dynamic ios/Frameworks/VpnClientFramework.xcframework (iOS + Simulator)."
+echo "Xcode target должен embed+sign framework; LD_RUNPATH_SEARCH_PATHS=@executable_path/Frameworks."

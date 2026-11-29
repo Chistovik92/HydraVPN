@@ -14,9 +14,9 @@ package ru.gidravpn.hydra.data.model
  *
  * Источники конфигурации (все приводятся к одному `[endpoint]`):
  *  - ручной ввод (host/port + username/password + SNI + upstream);
- *  - `tt://` deep-link (экспорт `trusttunnel_client --export-deeplink`;
- *    канонический декодер — нативный `trusttunnel_deeplink_decode`
- *    (deeplink-ffi); [TrustTunnelLink.parse] — совместимое подмножество);
+ *  - `tt://` deep-link: iOS имеет pure-Swift decoder официального binary TLV;
+ *    Android/Desktop принимают human-readable URI и `[endpoint]` TOML, а binary
+ *    ссылку отклоняют (см. [TrustTunnelLink.parse]);
  *  - `trusttunnel_client.toml` (TOML `[endpoint]`, см. `TrustTunnelArgs`).
  */
 data class TrustTunnelConfig(
@@ -56,8 +56,9 @@ data class TrustTunnelConfig(
 
         companion object {
             fun parse(s: String?): UpstreamProtocol = when (s?.trim()?.lowercase()) {
+                null, "", "http2", "h2" -> HTTP2
                 "http3", "h3", "quic" -> HTTP3
-                else -> HTTP2   // `auto` не бывает в deep-link; auto→http2 как upstream
+                else -> throw IllegalArgumentException("Unsupported TrustTunnel upstream protocol")
             }
         }
     }

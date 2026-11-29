@@ -155,6 +155,7 @@ class TrayController(
             ru.gidravpn.hydra.data.model.EngineToggles.Kind.SINGBOX -> "sing-box"
             ru.gidravpn.hydra.data.model.EngineToggles.Kind.OLCRTC -> "olcRTC"
             ru.gidravpn.hydra.data.model.EngineToggles.Kind.OPENFLUX -> "OpenFlux"
+            ru.gidravpn.hydra.data.model.EngineToggles.Kind.TRUSTTUNNEL -> "TrustTunnel"
             else -> kind.name
         }
 

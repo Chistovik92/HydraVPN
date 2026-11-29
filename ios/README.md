@@ -1,4 +1,4 @@
-# Hydra для iOS (состояние на 0.7.16; iOS в 0.7.16 не менялся)
+# Hydra для iOS (состояние на 0.8.5-a)
 
 Нативный клиент на SwiftUI с ядром sing-box в Network Extension — тот же подход, что у
 официального клиента sing-box для Apple. Стратегия и почему не Kotlin Multiplatform сейчас —
@@ -9,7 +9,7 @@
 | Каталог | Что внутри |
 |---|---|
 | `Packages/HydraKit` | Переносимая логика (только Foundation): модели, парсер ссылок и подписок, WireGuard/AmneziaWG `.conf`, конфиг sing-box, синхронизация подписок, резервная копия **в формате Android**, маска ключей, локация. Тесты — `swift test`. |
-| `HydraTunnel` | Network Extension (`NEPacketTunnelProvider`): собирает конфиг из общего состояния в App Group и поднимает Libbox. geo-базы `.srs` — те же файлы, что в Android-ассетах. |
+| `HydraTunnel` | Network Extension (`NEPacketTunnelProvider`): собирает конфиг из общего состояния в App Group и поднимает Libbox. ByeDPI, TG WS, olcRTC/OpenFlux и TrustTunnel работают внутри расширения; TrustTunnel использует dynamic VpnClientFramework → loopback SOCKS5 → sing-box. geo-базы `.srs` — те же файлы, что в Android-ассетах. |
 | `Hydra` | Приложение: Главная, Серверы, Профиль (аккаунт бота), Роутеры, Настройки; блокировка Face ID / кодом; фоновое автообновление подписок. |
 | `HydraAWG` | Network Extension для AmneziaWG: WireGuardKit и amneziawg-go из `Vendor/amneziawg-apple` (свой Go-рантайм — отдельный процесс). |
 | `HydraWidgets` | Виджет (экран «Домой» и экран блокировки: локация, статус, кнопка), кнопка Пункта управления (iOS 18). |
@@ -29,7 +29,8 @@
 | Раздельное туннелирование по IP/доменам | ✅ |
 | Kill Switch | ✅ `includeAllNetworks` |
 | Обход DPI (ByeDPI), мастер подбора, правила, группы, цепочки, geo-базы (0.7.13) | ✅ ByeDPI — статической библиотекой `CiaDPI` внутри расширения; интерфейс 0.7.13 |
-| Вкладки «Маршрутизации» (0.7.14), настройки подбора и «Подключить Telegram к прокси» (0.7.15), Telegram по WebSocket | — в очереди (ROADMAP, «Очередь после 0.7.15») |
+| Маршрутизации, ByeDPI, Telegram по WebSocket | ✅ ByeDPI и olcRTC/OpenFlux — in-process; TG WS поднимает независимые loopback SOCKS5 и MTProto listeners |
+| TrustTunnel | ✅ in-process dynamic VpnClientFramework, AutoSetup SOCKS5 → sing-box; требуется проверка Network Extension на устройстве |
 | Автоподключение при запуске/загрузке, переподключение | ✅ правила On-Demand |
 | Плитка в шторке, виджет, ярлыки | ✅ виджет, Пункт управления, «Команды» |
 | Блокировка приложения, скрытие ключей | ✅ Face ID / Touch ID / код |
@@ -38,7 +39,7 @@
 | Темы, 5 языков | ✅ (язык — в Настройках iOS для приложения) |
 | Раздельное туннелирование по приложениям | ❌ iOS разрешает только через MDM |
 | Xray Core | ❌ второй Go-рантайм в процессе расширения несовместим с Libbox; VLESS/REALITY/Vision работает через sing-box |
-| olcRTC, OpenFlux | ❌ iOS запрещает подпроцессы |
+| olcRTC, OpenFlux | ✅ in-process через общую Go-сборку Libbox.xcframework, без подпроцессов |
 | AmneziaWG 1.0 – 3.x | ✅ отдельное расширение на WireGuardKit из amneziawg-apple |
 | SSTP / L2TP | ⏳ PPP-стек перенесён и покрыт RFC-тестами; транспорт MS-SSTP ждёт исправления и проверки на сервере (на Android он расходится со спецификацией) |
 | Проверка и загрузка обновлений | ✅ раз в сутки; `.ipa` скачивается (SHA-256) и отдаётся в «Поделиться» — установка через AltStore/Sideloadly: iOS не даёт приложению поставить себя само |
@@ -54,11 +55,15 @@
 mkdir -p ios/Frameworks
 bash ios/Bridge/build.sh "$PWD/ios/Frameworks"
 
-# 2. amneziawg-apple (коммит — AWG_APPLE_COMMIT в .github/workflows/ios.yml), нужен Go 1.26
+# 2. TrustTunnel: pinned dynamic VpnClientFramework.xcframework (iOS + Simulator)
+# Скрипт проверяет commit, собирает зависимости в локальном venv/Conan home и патчит SOCKS-адаптер.
+bash scripts/build-trusttunnel-ios.sh
+
+# 3. amneziawg-apple (коммит — AWG_APPLE_COMMIT в .github/workflows/ios.yml), нужен Go 1.26
 git clone https://github.com/amnezia-vpn/amneziawg-apple ios/Vendor/amneziawg-apple
 make -C ios/Vendor/amneziawg-apple/Sources/WireGuardKitGo PLATFORM_NAME=iphoneos ARCHS=arm64
 
-# 3. Локализации и проект
+# 4. Локализации и проект
 bash scripts/android-strings-to-ios.sh
 brew install xcodegen && cd ios && xcodegen generate && open Hydra.xcodeproj
 ```

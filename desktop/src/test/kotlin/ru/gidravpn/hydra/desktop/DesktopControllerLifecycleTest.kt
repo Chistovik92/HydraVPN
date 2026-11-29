@@ -34,6 +34,8 @@ class DesktopControllerLifecycleTest {
         val startCalls = AtomicInteger()
         val stopCalls = AtomicInteger()
         @Volatile var lastMode: ConnectionMode? = null
+        @Volatile var startAction: (() -> Unit)? = null
+        @Volatile var exitCallback: ((Int, Int, String) -> Unit)? = null
 
         override fun attachInProcess(c: AutoCloseable) = error("unexpected in-process listener in this test")
 
@@ -49,6 +51,7 @@ class DesktopControllerLifecycleTest {
             lastMode = mode
             startCalls.incrementAndGet()
             started.countDown()
+            startAction?.invoke()
         }
 
         override fun stop(): CoreRunner.StopResult {
@@ -117,7 +120,7 @@ class DesktopControllerLifecycleTest {
             scope = scope,
             store = Store(file),
             background = false,
-            coreFactory = { _, _ -> core },
+            coreFactory = { _, exit -> core.apply { exitCallback = exit } },
             startupCleanupAction = startupCleanup,
             restoreSystemProxyAction = restoreProxy,
             pptpRuntime = pptp,
@@ -244,6 +247,23 @@ class DesktopControllerLifecycleTest {
             pptp.releaseConnect.countDown()
             scope.cancel()
         }
+    }
+
+    @Test fun startupFailureAfterCoreExitDoesNotAutoReconnect() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val core = FakeCore()
+        core.startAction = {
+            core.exitCallback?.invoke(1, 1, "sing-box")
+            error("start failed after core exit")
+        }
+        val c = controller(scope, core, settings = settings().copy(autoReconnect = true))
+        try {
+            c.connect()
+            await { c.ui.value.status == Status.ERROR && c.ui.value.statusText.contains("start failed after core exit") }
+            Thread.sleep(ReconnectPolicy.backoffMs(0) + 500)
+            assertEquals(1, core.startCalls.get(), "startup failure must be terminal even when onExit arrived first")
+            assertEquals(Status.ERROR, c.ui.value.status)
+        } finally { scope.cancel() }
     }
 
     @Test fun listenerCollisionStartsNeitherCoreNorTgWsListeners() {

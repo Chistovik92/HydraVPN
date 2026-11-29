@@ -98,6 +98,9 @@ object Platform {
     /** ByeDPI (`ciadpi`, MIT) — обход DPI (0.7.13); готовый бинарь релиза или сборка из исходников метки. */
     fun bundledByeDpi(): File? = bundled("ciadpi", "HYDRA_BYEDPI")
 
+    /** TrustTunnelClient v1.3.0 (`trusttunnel_client` в архиве → `trusttunnel` в пакете, Apache-2.0). */
+    fun bundledTrustTunnel(): File? = bundled("trusttunnel", "HYDRA_TRUSTTUNNEL")
+
     /** Скачанные geo-базы (0.7.13): имеют приоритет над вшитыми из [geoDir]. */
     val geoStore: ru.gidravpn.hydra.data.geo.GeoStore by lazy { ru.gidravpn.hydra.data.geo.GeoStore(File(dataDir, "geo")) }
 

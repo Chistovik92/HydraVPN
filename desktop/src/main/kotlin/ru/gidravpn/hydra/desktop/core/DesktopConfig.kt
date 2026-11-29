@@ -20,6 +20,7 @@ import ru.gidravpn.hydra.data.subscription.XrayConfigBuilder
 import ru.gidravpn.hydra.desktop.ConnectionMode
 import ru.gidravpn.hydra.desktop.DesktopSettings
 import ru.gidravpn.hydra.desktop.Os
+import ru.gidravpn.hydra.desktop.Platform
 import java.io.File
 
 /**
@@ -39,19 +40,35 @@ object DesktopConfig {
     class UnsupportedProtocol(val profile: ServerProfile) :
         IllegalArgumentException("Протокол «${profile.protocol?.displayName ?: profile.protocolId}» на ПК пока не поддерживается")
 
-    /** На ПК работают протоколы ядер sing-box и Xray (Xray обслуживает их подмножество), а также olcRTC и OpenFlux (0.7.4, BETA). */
-    fun isSupported(p: ServerProfile): Boolean =
-        p.protocol?.engine in SUPPORTED_ENGINES || (p.protocol == Protocol.PPTP && WindowsPptp.available)
+    /** На ПК работают протоколы sing-box/Xray, olcRTC, OpenFlux, ByeDPI и TrustTunnel (SOCKS-sidecar + sing-box). */
+    fun isSupported(p: ServerProfile, trustTunnelAvailable: Boolean = Platform.bundledTrustTunnel() != null): Boolean =
+        (p.protocol?.engine in SUPPORTED_ENGINES && (p.protocol != Protocol.TRUSTTUNNEL || trustTunnelAvailable)) ||
+            (p.protocol == Protocol.PPTP && WindowsPptp.available)
 
-    private val SUPPORTED_ENGINES = setOf(Engine.SINGBOX, Engine.OLCRTC, Engine.OPENFLUX, Engine.BYEDPI)
+    private val SUPPORTED_ENGINES = setOf(Engine.SINGBOX, Engine.OLCRTC, Engine.OPENFLUX, Engine.BYEDPI, Engine.TRUSTTUNNEL)
 
-    /** Кто обслужит профиль с текущими тумблерами движков; null — подходящий движок выключен. */
-    fun engineFor(p: ServerProfile, settings: DesktopSettings, xrayAvailable: Boolean): EngineToggles.Kind? =
-        if (!isSupported(p) || p.protocol == Protocol.PPTP) null else settings.engines.engineFor(p, xrayAvailable)
+    /** TrustTunnel — отдельное ядро; sing-box остаётся его обязательным SOCKS-мостом, отдельного тумблера нет. */
+    fun engineFor(
+        p: ServerProfile,
+        settings: DesktopSettings,
+        xrayAvailable: Boolean,
+        trustTunnelAvailable: Boolean = Platform.bundledTrustTunnel() != null,
+    ): EngineToggles.Kind? = when {
+        !isSupported(p, trustTunnelAvailable) || p.protocol == Protocol.PPTP -> null
+        p.protocol == Protocol.TRUSTTUNNEL -> EngineToggles.Kind.TRUSTTUNNEL
+        else -> settings.engines.engineFor(p, xrayAvailable)
+    }
 
     /** A5 (0.8.2-a4): подпись ядра с причиной выбора — «Xray (REALITY)», если Xray взят из-за REALITY. */
-    fun engineText(p: ServerProfile, settings: DesktopSettings, xrayAvailable: Boolean, label: (EngineToggles.Kind?) -> String): String {
-        val k = engineFor(p, settings, xrayAvailable)
+    fun engineText(
+        p: ServerProfile,
+        settings: DesktopSettings,
+        xrayAvailable: Boolean,
+        trustTunnelAvailable: Boolean = Platform.bundledTrustTunnel() != null,
+        label: (EngineToggles.Kind?) -> String,
+    ): String {
+        val k = engineFor(p, settings, xrayAvailable, trustTunnelAvailable)
+        if (p.protocol == Protocol.TRUSTTUNNEL && k != null) return "TrustTunnel"
         return label(k) + if (k != null && settings.engines.isRealityViaXray(p, xrayAvailable)) " (REALITY)" else ""
     }
 
@@ -98,10 +115,11 @@ object DesktopConfig {
         bypassPaths: List<String> = emptyList(),
         plan: RoutePlan? = null,
         geoStore: GeoStore? = null,
+        trustTunnelAvailable: Boolean = Platform.bundledTrustTunnel() != null,
         onWarn: (String) -> Unit = {},
     ): JSONObject {
         validateLanShare(settings)
-        if (!isSupported(profile) || profile.protocol == Protocol.PPTP) throw UnsupportedProtocol(profile)
+        if (!isSupported(profile, trustTunnelAvailable) || profile.protocol == Protocol.PPTP) throw UnsupportedProtocol(profile)
         val r = settings.routing
 
         val split = SplitTunnel(netMode = r.netMode, netRules = r.netRules)

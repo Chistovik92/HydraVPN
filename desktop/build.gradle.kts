@@ -253,6 +253,54 @@ val downloadOpenFlux by tasks.registering {
     }
 }
 
+// ---- TrustTunnelClient v1.3.0: обязательный SOCKS5-sidecar ------------------------------------------------
+// В архиве `trusttunnel_client`; в пакете — `trusttunnel`. certificate в TOML — inline PEM, см. pinned config.cpp.
+val trustTunnelVersion = "1.3.0"
+val trustTunnelBinaries = mapOf(
+    "windows-x64" to ("trusttunnel_client-v1.3.0-windows-x86_64.zip" to "3c149e575fc3614cc184030b6a5188dc57f3d9c5cb91a264de6206d4416e5338"),
+    "windows-arm64" to ("trusttunnel_client-v1.3.0-windows-aarch64.zip" to "4e1b0e02c806980e87f21f8d6e2f73da2376eb0cf748369a4e162ced38513571"),
+    "linux-x64" to ("trusttunnel_client-v1.3.0-linux-x86_64.tar.gz" to "99e764bb2c080f7a60c441b51ad75fa7ec00e6c8a80afe36030af37201ba32f7"),
+    "linux-arm64" to ("trusttunnel_client-v1.3.0-linux-aarch64.tar.gz" to "837ec64520d546cdf8e7a327614589f64dc6c4f30e408e3788de7bfaef05b52b"),
+    "macos-x64" to ("trusttunnel_client-v1.3.0-macos-universal.tar.gz" to "2896dd6e0ddeed6b379c5a7be72b26ba1bbc7ad830182ebc2d1f880965925186"),
+    "macos-arm64" to ("trusttunnel_client-v1.3.0-macos-universal.tar.gz" to "2896dd6e0ddeed6b379c5a7be72b26ba1bbc7ad830182ebc2d1f880965925186"),
+)
+
+val downloadTrustTunnel by tasks.registering {
+    group = "hydra"
+    val target = hostTarget()
+    val (asset, sha256) = trustTunnelBinaries.getValue(target)
+    val windows = target.startsWith("windows")
+    val clientExe = if (windows) "trusttunnel_client.exe" else "trusttunnel_client"
+    val exe = if (windows) "trusttunnel.exe" else "trusttunnel"
+    val outDir = appResourcesDir.map { it.dir(target) }
+    outputs.dir(outDir)
+    inputs.property("trusttunnel", "$trustTunnelVersion-$asset-$sha256")
+    doLast {
+        val cache = coreCacheDir.get().asFile.apply { mkdirs() }
+        val file = cache.resolve("TrustTunnel-$trustTunnelVersion-$asset")
+        fun sha(f: File) = MessageDigest.getInstance("SHA-256").digest(f.readBytes()).joinToString("") { "%02x".format(it) }
+        if (!file.exists() || sha(file) != sha256) {
+            fetchPinned(listOf(
+                "https://github.com/TrustTunnel/TrustTunnelClient/releases/download/v$trustTunnelVersion/$asset",
+                "$depsMirror/TrustTunnel-$trustTunnelVersion-$asset",
+            ), file, sha256)
+        }
+        val actual = sha(file)
+        check(actual == sha256) { "SHA-256 ${file.name} не совпал: $actual (ожидался $sha256)" }
+        val dest = outDir.get().asFile.apply { mkdirs() }
+        copy {
+            from(if (windows) zipTree(file) else tarTree(resources.gzip(file)))
+            include("**/$clientExe", "**/LICENSE", "**/LICENSE.txt")
+            eachFile { path = if (name == "LICENSE" || name == "LICENSE.txt") "LICENSE-trusttunnel" else exe }
+            includeEmptyDirs = false
+            into(dest)
+        }
+        check(dest.resolve(exe).isFile) { "В $asset нет $clientExe — пакет без обязательного TrustTunnel не собирается" }
+        check(dest.resolve("LICENSE-trusttunnel").isFile) { "В $asset нет LICENSE — пакет TrustTunnel не собирается" }
+        dest.resolve(exe).setExecutable(true, false)
+    }
+}
+
 // ---- ByeDPI (0.7.13): обход DPI без сервера -----------------------------------------------------------------------
 // `ciadpi` (github.com/hufrea/byedpi, MIT) — локальный SOCKS5, режущий и подделывающий первые пакеты соединения.
 // Готовые бинари релиза v0.17.3 (SHA-256 закреплены); для macOS релиз бинарей не выпускает — собираем из исходников
@@ -349,7 +397,7 @@ val buildOlcRtc by tasks.registering {
 
 val hydraAppResources by tasks.registering {
     group = "hydra"
-    dependsOn(downloadSingBox, downloadXray, downloadOpenFlux, downloadByeDpi, buildOlcRtc, syncGeoAssets)
+    dependsOn(downloadSingBox, downloadXray, downloadOpenFlux, downloadTrustTunnel, downloadByeDpi, buildOlcRtc, syncGeoAssets)
 }
 
 // ---- Иконки: PNG/ICO/ICNS из одной 1024px-иконки iOS ---------------------------
@@ -536,7 +584,7 @@ tasks.matching { it.name == "prepareAppResources" }.configureEach {
     dependsOn(hydraAppResources)
     // Compose копирует ресурсы без бита исполнения — ядро в пакете было бы «Permission denied».
     (this as? AbstractCopyTask)?.eachFile {
-        if (name in setOf("sing-box", "xray", "openflux", "olcrtc", "ciadpi")) permissions { unix("rwxr-xr-x") }
+        if (name in setOf("sing-box", "xray", "openflux", "olcrtc", "ciadpi", "trusttunnel")) permissions { unix("rwxr-xr-x") }
     }
 }
 tasks.matching { it.name.startsWith("package") || it.name.startsWith("createDistributable") || it.name.startsWith("createReleaseDistributable") }
@@ -546,7 +594,7 @@ tasks.matching { it.name.startsWith("package") || it.name.startsWith("createDist
 // образе: из него же собираются DEB/RPM (--app-image) и DMG в scripts/package-desktop.sh.
 tasks.matching { it.name == "createDistributable" || it.name == "createReleaseDistributable" }.configureEach {
     doLast {
-        outputs.files.asFileTree.matching { include("**/resources/sing-box", "**/resources/xray", "**/resources/openflux", "**/resources/olcrtc", "**/resources/ciadpi") }.forEach { it.setExecutable(true, false) }
+        outputs.files.asFileTree.matching { include("**/resources/sing-box", "**/resources/xray", "**/resources/openflux", "**/resources/olcrtc", "**/resources/ciadpi", "**/resources/trusttunnel") }.forEach { it.setExecutable(true, false) }
     }
 }
 
@@ -646,6 +694,10 @@ data class Classic(
     val openFluxSrc: Triple<String, String, String>? = null,
     /** Готовый ciadpi (ByeDPI) из релиза: имя файла релиза и SHA-256 (0.7.13). */
     val byeDpi: Pair<String, String>? = null,
+    /** Официальный TrustTunnelClient asset; у linux-x86 вместо него используется trustTunnelSource. */
+    val trustTunnel: Pair<String, String>? = null,
+    /** Собрать настоящий Linux i686 клиент из закреплённых исходников, а не подменять его другим ELF. */
+    val trustTunnelSource: Boolean = false,
     /** JRE, которая кладётся в архив (Windows). Linux берёт Java системы. */
     val jre: Triple<String, String, String>? = null,   // url, имя файла, sha256
 )
@@ -659,6 +711,7 @@ val classicTargets = listOf(
         "Xray-win7-32.zip", "48a8b160a0f45d21bd56aa81d74c2420758fa72abac75b4b6faf45767c5ef48f",
         olcRtc = Triple("windows", "386", ""), openFluxSrc = Triple("windows", "386", ""),
         byeDpi = "byedpi-17.3-i686-w64.zip" to "3f3d0af999371cfa623bd641738a42785e107a9d829b38480ed3d942dafea28a",
+        trustTunnel = "trusttunnel_client-v1.3.0-windows-i686.zip" to "875b1e6e4bd000cb2cbd6db070b6c8ca4845a564ace1ce2cf7f7da627b88b455",
         jre = Triple("https://github.com/adoptium/temurin11-binaries/releases/download/jdk-11.0.29%2B7/OpenJDK11U-jre_x86-32_windows_hotspot_11.0.29_7.zip",
             "OpenJDK11U-jre_x86-32_windows_hotspot_11.0.29_7.zip", "b747698a05a39391a58b9caac30310275e4e6bd9fef92d6c149cba310d91d2be")),
     Classic("windows-x64", "WindowsX64", "windows", "x64",
@@ -666,20 +719,68 @@ val classicTargets = listOf(
         "Xray-win7-64.zip", "df87ef380c58d3e2286b4e49834f4b6a4819a8155ebf9124b4610b0d8148af7e",
         olcRtc = Triple("windows", "amd64", ""), openFluxSrc = Triple("windows", "amd64", ""),
         byeDpi = "byedpi-17.3-x86_64-w64.zip" to "70d2c94147193cb915f9c6eb5144b8d404dacbcfa90bda2383b6b211afafa456",
+        trustTunnel = "trusttunnel_client-v1.3.0-windows-x86_64.zip" to "3c149e575fc3614cc184030b6a5188dc57f3d9c5cb91a264de6206d4416e5338",
         jre = Triple("https://github.com/adoptium/temurin11-binaries/releases/download/jdk-11.0.32.1%2B1/OpenJDK11U-jre_x64_windows_hotspot_11.0.32.1_1.zip",
             "OpenJDK11U-jre_x64_windows_hotspot_11.0.32.1_1.zip", "f8c7da672f5dba36b6f870608820b6b598cfae91296929f1b8f21ef2f1e8a0dd")),
     Classic("linux-x86", "LinuxX86", "linux", "x86",
         "sing-box-$singBoxVersion-linux-386.tar.gz", "322ca7412c5e418c97d35b8539f2aa9efe53f8650fffa9a8c09d546fd5275357",
         "Xray-linux-32.zip", "225343a01db48e23c1d3091e7fa45971b0d12c20943927846a4a87da374e384d",
         olcRtc = Triple("linux", "386", ""), openFluxSrc = Triple("linux", "386", ""),
-        byeDpi = "byedpi-17.3-i686.tar.gz" to "655452c2f8e1e3a99b021043b0a68f57927c97010efe19b06ac3b9949fd784ed"),
+        byeDpi = "byedpi-17.3-i686.tar.gz" to "655452c2f8e1e3a99b021043b0a68f57927c97010efe19b06ac3b9949fd784ed",
+        trustTunnelSource = true),
     Classic("linux-armv7", "LinuxArmv7", "linux", "armv7",
         "sing-box-$singBoxVersion-linux-armv7.tar.gz", "ab9352bdabcd481258566fef3dccc7738e8b022cef99993c707d0225be21466d",
         "Xray-linux-arm32-v7a.zip", "19c51e08a6562705fb1cb032a84fd87df21d7e27b194f035be7e754dbe3a97b3",
         openFlux = "openflux-linux-arm" to "1a6aed5fa8044e758e0a9c542781d2c307af5170d8648b2bd2d336b4d47acf12",
         olcRtc = Triple("linux", "arm", "7"),
-        byeDpi = "byedpi-17.3-armv7l.tar.gz" to "d231b95fc130a40994ef593ac87498ad8614e003b263e3a453bd62af096abb0c"),
+        byeDpi = "byedpi-17.3-armv7l.tar.gz" to "d231b95fc130a40994ef593ac87498ad8614e003b263e3a453bd62af096abb0c",
+        trustTunnel = "trusttunnel_client-v1.3.0-linux-armv7.tar.gz" to "19a0c479df4b2bce0ea3ea09777fc78be2918d0f7e8360279e1eee543284ac01"),
 )
+
+// У upstream v1.3.0 нет Linux i686 asset. Собираем его отдельно из pinned-исходников;
+// задача ничего не ставит системно и работает в Linux x86_64 либо через Ubuntu WSL на Windows.
+val trustTunnelLinuxI686Artifacts = layout.buildDirectory.dir("trusttunnel-linux-i686/artifacts")
+val buildTrustTunnelLinuxI686 = tasks.register<Exec>("buildTrustTunnelLinuxI686") {
+    group = "hydra classic"
+    description = "TrustTunnelClient v$trustTunnelVersion: настоящий статический Linux i686 source build и SOCKS smoke test"
+    val script = rootProject.file("scripts/build-trusttunnel-linux-i686.sh")
+    inputs.file(script)
+    outputs.files(
+        trustTunnelLinuxI686Artifacts.map { it.file("trusttunnel_client") },
+        trustTunnelLinuxI686Artifacts.map { it.file("LICENSE-trusttunnel") },
+        trustTunnelLinuxI686Artifacts.map { it.file("trusttunnel_client-v$trustTunnelVersion-linux-i686-source.tar.gz") },
+    )
+    if (System.getProperty("os.name").startsWith("Windows")) {
+        val path = script.absolutePath.replace('\\', '/')
+        val wslPath = "/mnt/${path.substringBefore(':').lowercase()}/${path.substringAfter(':').trimStart('/')}"
+        commandLine("wsl.exe", "-d", "Ubuntu", "--", "bash", "--noprofile", "--norc", wslPath)
+    } else {
+        commandLine("bash", "--noprofile", "--norc", script.absolutePath)
+    }
+}
+
+/** Fail-closed ELF gate, работающий и на Windows без внешнего readelf. */
+fun assertLinuxI686TrustTunnel(binary: File) {
+    val bytes = binary.readBytes()
+    fun u16(offset: Int) = (bytes[offset].toInt() and 0xff) or ((bytes[offset + 1].toInt() and 0xff) shl 8)
+    fun u32(offset: Int) = (0 until 4).fold(0L) { value, i ->
+        value or ((bytes[offset + i].toLong() and 0xff) shl (8 * i))
+    }
+    check(bytes.size >= 52 && bytes.take(4).toByteArray().contentEquals(byteArrayOf(0x7f, 'E'.code.toByte(), 'L'.code.toByte(), 'F'.code.toByte()))) {
+        "$binary: не ELF"
+    }
+    check(bytes[4].toInt() == 1) { "$binary: ожидался ELF32" }
+    check(bytes[5].toInt() == 1) { "$binary: ожидался little-endian ELF" }
+    check(u16(16) == 2 && u16(18) == 3) { "$binary: ожидался ET_EXEC/EM_386, а не подменённая архитектура" }
+    val phoff = u32(28)
+    val phentsize = u16(42)
+    val phnum = u16(44)
+    check(phentsize >= 32 && phoff + phentsize.toLong() * phnum <= bytes.size) { "$binary: повреждённая таблица program headers" }
+    for (i in 0 until phnum) {
+        val type = u32((phoff + i.toLong() * phentsize).toInt())
+        check(type != 3L) { "$binary: PT_INTERP найден; требуется статический Linux i686" }
+    }
+}
 
 // ---- olcRTC и OpenFlux: кросс-сборка из закреплённых коммитов (чистый Go, без cgo) ---------------------------------
 fun buildOlcRtc(goos: String, goarch: String, goarm: String, dest: File) =
@@ -772,12 +873,19 @@ val classicDistTasks = classicTargets.map { t ->
         group = "hydra classic"
         description = "Раскладка Hydra Classic для ${t.id}"
         dependsOn("liteJar")
+        if (t.trustTunnelSource) {
+            dependsOn(buildTrustTunnelLinuxI686)
+            inputs.files(buildTrustTunnelLinuxI686.map { it.outputs.files })
+        }
         val liteRuntime = configurations.getByName("liteRuntimeClasspath")
         inputs.files(liteRuntime)
         inputs.files(tasks.named("liteJar").map { it.outputs.files })
-        inputs.property("t", t.toString() + singBoxVersion + xrayVersion + olcRtcCommit + openFluxCommit)
+        inputs.property("t", t.toString() + singBoxVersion + xrayVersion + trustTunnelVersion + olcRtcCommit + openFluxCommit)
         outputs.dir(root)
         doLast {
+            check(t.trustTunnelSource || t.trustTunnel != null) {
+                "TrustTunnel обязателен для Classic ${t.id}: нужен официальный asset или явно реализованный source build"
+            }
             val out = root.get().asFile
             out.deleteRecursively()
             val res = File(out, "resources").apply { mkdirs() }
@@ -791,8 +899,8 @@ val classicDistTasks = classicTargets.map { t ->
                 val tree = if (archive.name.endsWith(".zip")) zipTree(archive) else tarTree(resources.gzip(archive))
                 copy {
                     from(tree)
-                    include("**/$wanted", "**/LICENSE")
-                    eachFile { path = if (name == "LICENSE") (license ?: "LICENSE") else outName }
+                    include("**/$wanted", "**/LICENSE", "**/LICENSE.txt")
+                    eachFile { path = if (name == "LICENSE" || name == "LICENSE.txt") (license ?: name) else outName }
                     includeEmptyDirs = false
                     into(res)
                 }
@@ -801,6 +909,22 @@ val classicDistTasks = classicTargets.map { t ->
                 "sing-box$exe", "sing-box$exe", "LICENSE-sing-box")
             val xrayFile = fetch("https://github.com/XTLS/Xray-core/releases/download/v$xrayVersion/${t.xrayAsset}", t.xraySha, t.xrayAsset, "Xray-$xrayVersion-${t.xrayAsset.removePrefix("Xray-")}")
             extract(xrayFile, "xray$exe", "xray$exe", "LICENSE-xray")
+            if (t.trustTunnelSource) {
+                val artifacts = trustTunnelLinuxI686Artifacts.get().asFile
+                val client = File(artifacts, "trusttunnel_client")
+                val license = File(artifacts, "LICENSE-trusttunnel")
+                check(client.isFile && license.length() > 0) { "Linux i686 source build не создал TrustTunnelClient и LICENSE" }
+                client.copyTo(File(res, "trusttunnel"), overwrite = true)
+                license.copyTo(File(res, "LICENSE-trusttunnel"), overwrite = true)
+                assertLinuxI686TrustTunnel(File(res, "trusttunnel"))
+            } else {
+                val trustTunnel = checkNotNull(t.trustTunnel) { "TrustTunnel обязателен для Classic ${t.id}" }
+                trustTunnel.let { (asset, sha) ->
+                    val f = fetch("https://github.com/TrustTunnel/TrustTunnelClient/releases/download/v$trustTunnelVersion/$asset", sha,
+                        "TrustTunnel-$trustTunnelVersion-$asset", "TrustTunnel-$trustTunnelVersion-$asset")
+                    extract(f, "trusttunnel_client$exe", "trusttunnel$exe", "LICENSE-trusttunnel")
+                }
+            }
             t.openFlux?.let { (asset, sha) ->
                 val f = fetch("https://github.com/p1neappleXpress/OpenFlux/releases/download/v$openFluxVersion/$asset", sha, "OpenFlux-$openFluxVersion-$asset", "OpenFlux-$openFluxVersion-$asset")
                 f.copyTo(File(res, "openflux$exe"), overwrite = true)
@@ -829,6 +953,9 @@ val classicDistTasks = classicTargets.map { t ->
             // Бит исполнения: Gradle-архив берёт его из файла.
             res.listFiles()?.filter { it.isFile && !it.name.startsWith("LICENSE") }?.forEach { it.setExecutable(true, false) }
             check(File(res, "sing-box$exe").isFile && File(res, "xray$exe").isFile) { "в раскладке нет ядер" }
+            check(File(res, "trusttunnel$exe").isFile && File(res, "LICENSE-trusttunnel").isFile) {
+                "в раскладке ${t.id} нет обязательного TrustTunnelClient или его LICENSE"
+            }
         }
     }
     val name = "classicDist${t.taskSuffix}"
@@ -847,7 +974,7 @@ val classicDistTasks = classicTargets.map { t ->
         configureCommon()
         compression = Compression.GZIP
         // Бит исполнения задаём явно: на Windows-машине сборки файловая система его не хранит.
-        filesMatching(listOf("**/hydra.sh", "**/resources/sing-box", "**/resources/xray", "**/resources/openflux", "**/resources/olcrtc", "**/resources/ciadpi")) {
+        filesMatching(listOf("**/hydra.sh", "**/resources/sing-box", "**/resources/xray", "**/resources/openflux", "**/resources/olcrtc", "**/resources/ciadpi", "**/resources/trusttunnel")) {
             permissions { unix("rwxr-xr-x") }
         }
     }

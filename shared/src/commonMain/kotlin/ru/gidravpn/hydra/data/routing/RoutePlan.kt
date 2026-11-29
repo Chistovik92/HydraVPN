@@ -157,11 +157,11 @@ object RoutePlanApplier {
                 else -> o.put("detour", via)
             }
         }
-        plan.nodes.forEach {
-            chain(it.tag, it.via)
-            if (it.via == RouteTarget.TGWS) {
-                check(byTag(it.tag)?.optString("detour") == it.via) {
-                    "явная цепочка «${it.via} → ${it.tag}» не применена — подключение этого узла без неё запрещено"
+        plan.nodes.forEach { node ->
+            chain(node.tag, node.via)
+            node.via?.let { via ->
+                check(byTag(node.tag)?.optString("detour") == via) {
+                    "явная цепочка «$via → ${node.tag}» не применена — подключение этого узла без неё запрещено"
                 }
             }
         }

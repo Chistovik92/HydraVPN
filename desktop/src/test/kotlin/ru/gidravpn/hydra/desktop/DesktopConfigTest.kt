@@ -1,6 +1,7 @@
 package ru.gidravpn.hydra.desktop
 
 import org.json.JSONObject
+import ru.gidravpn.hydra.data.model.EngineToggles
 import ru.gidravpn.hydra.data.model.GeoRoutingMode
 import ru.gidravpn.hydra.data.model.HotspotSettings
 import ru.gidravpn.hydra.data.model.MtuPreset
@@ -18,6 +19,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class DesktopConfigTest {
@@ -182,6 +184,39 @@ class DesktopConfigTest {
             File(dir.parentFile, "openflux-e2e-client.args").writeText(
                 ru.gidravpn.hydra.data.subscription.OpenFluxArgs.build(of, 18091, "@KEYFILE@").joinToString("\n"))
         }
+        writeTrustTunnelE2eConfigs()
+    }
+
+    /** Локальный Windows E2E: профиль и все секреты остаются в ignored desktop/build, конфиги создаёт production builder. */
+    private fun writeTrustTunnelE2eConfigs() {
+        val profileFile = System.getProperty("hydra.trustTunnelE2EProfile")?.takeIf { it.isNotBlank() }?.let(::File) ?: return
+        val client = System.getProperty("hydra.trustTunnelE2EClient")?.takeIf { it.isNotBlank() }?.let(::File)
+            ?: error("hydra.trustTunnelE2EClient is required for TrustTunnel E2E")
+        val out = System.getProperty("hydra.trustTunnelE2EOutput")?.takeIf { it.isNotBlank() }?.let(::File)
+            ?: error("hydra.trustTunnelE2EOutput is required for TrustTunnel E2E")
+        out.mkdirs()
+        val json = JSONObject(profileFile.readText())
+        val profile = ServerProfile(
+            name = json.optString("name", "TrustTunnel E2E"),
+            protocolId = Protocol.TRUSTTUNNEL.id,
+            address = json.getString("address"),
+            port = json.getInt("port"),
+            transport = json.optString("transport", "http2"),
+            sni = json.optString("sni"),
+            uuidOrPassword = json.optString("uuidOrPassword"),
+            extra = json.optJSONObject("extra")?.toString() ?: json.optString("extra", "{}"),
+        )
+        val sidecar = TrustTunnelDesktop.sidecar(profile, 18092, client, out)
+        File(out, "client.args").writeText(sidecar.args.joinToString("\n"))
+        for (mode in ConnectionMode.entries) {
+            val cfg = DesktopConfig.build(
+                profile, DesktopSettings(mode = mode, proxyPort = 12080), Os.WINDOWS,
+                DesktopConfig.Api(19090, "secret"), null,
+                bridge = DesktopConfig.XrayBridge(sidecar.socksPort, null),
+                bypassPaths = listOf(client.absolutePath), trustTunnelAvailable = true,
+            )
+            File(out, "sing-box-${mode.name.lowercase()}.json").writeText(cfg.toString(2))
+        }
     }
 
     @Test
@@ -192,6 +227,54 @@ class DesktopConfigTest {
         val ep = cfg.getJSONArray("endpoints").getJSONObject(0)
         assertEquals("10.8.0.2/32", ep.getJSONArray("address").getString(0))
         assertEquals("example.com", ep.getJSONArray("peers").getJSONObject(0).getString("address"))
+    }
+
+    @Test
+    fun `trusttunnel has its own kind and requires the bundled client`() {
+        val profile = ServerProfile(
+            name = "TT", protocolId = Protocol.TRUSTTUNNEL.id, address = "vpn.example.com", port = 443,
+            uuidOrPassword = "user:password",
+        )
+        val settings = DesktopSettings(singBoxEnabled = false, xrayEnabled = false, olcRtcEnabled = false, openFluxEnabled = false)
+
+        assertTrue(DesktopConfig.isSupported(profile, trustTunnelAvailable = true))
+        assertFalse(DesktopConfig.isSupported(profile, trustTunnelAvailable = false))
+        assertEquals(EngineToggles.Kind.TRUSTTUNNEL,
+            DesktopConfig.engineFor(profile, settings, xrayAvailable = false, trustTunnelAvailable = true))
+        assertNull(DesktopConfig.engineFor(profile, settings, xrayAvailable = false, trustTunnelAvailable = false))
+        assertEquals(EngineToggles.Kind.TRUSTTUNNEL, EngineToggles(singBox = false).engineFor(Protocol.TRUSTTUNNEL, xrayAvailable = false))
+        assertEquals("TrustTunnel", DesktopConfig.engineText(profile, settings, xrayAvailable = false, trustTunnelAvailable = true) { it?.name ?: "off" })
+        assertEquals("off", DesktopConfig.engineText(profile, settings, xrayAvailable = false, trustTunnelAvailable = false) { it?.name ?: "off" })
+        assertEquals("TrustTunnel", ru.gidravpn.hydra.desktop.ui.engineLabel(EngineToggles.Kind.TRUSTTUNNEL))
+        assertEquals("TrustTunnel", ru.gidravpn.hydra.desktop.tray.TrayController.engineLabel(EngineToggles.Kind.TRUSTTUNNEL))
+        assertEquals("TrustTunnel", verificationEngineName(EngineToggles.Kind.TRUSTTUNNEL))
+    }
+
+    @Test
+    fun `trusttunnel sing-box config is a loopback socks bridge with client bypass`() {
+        val profile = ServerProfile(
+            name = "TT", protocolId = Protocol.TRUSTTUNNEL.id, address = "vpn.example.com", port = 443,
+            uuidOrPassword = "user:password",
+        )
+        val client = if (Platform.os == Os.WINDOWS) "C:\\Hydra\\trusttunnel.exe" else "/opt/Hydra/trusttunnel"
+        val cfg = DesktopConfig.build(
+            profile, DesktopSettings(mode = ConnectionMode.TUN), Os.LINUX, api, null,
+            bridge = DesktopConfig.XrayBridge(18092, null), bypassPaths = listOf(client), trustTunnelAvailable = true,
+        )
+
+        val proxy = cfg.getJSONArray("outbounds").let { out ->
+            (0 until out.length()).map { out.getJSONObject(it) }.single { it.optString("tag") == "proxy" }
+        }
+        assertEquals("socks", proxy.getString("type"))
+        assertEquals("127.0.0.1", proxy.getString("server"))
+        assertEquals(18092, proxy.getInt("server_port"))
+        assertTrue(cfg.getJSONObject("route").getJSONArray("rules").let { rules ->
+            (0 until rules.length()).map { rules.getJSONObject(it) }.any { rule ->
+                val paths = rule.optJSONArray("process_path")
+                rule.optString("outbound") == "direct" && paths != null &&
+                    (0 until paths.length()).any { paths.getString(it) == client }
+            }
+        })
     }
 
     @Test

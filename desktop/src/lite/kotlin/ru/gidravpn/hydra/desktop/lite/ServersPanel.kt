@@ -52,7 +52,11 @@ internal class ServersPanel(private val c: AppController) : JPanel(BorderLayout(
         list.selectionMode = ListSelectionModel.SINGLE_SELECTION
         list.cellRenderer = ListCellRenderer<ServerProfile> { _, s, _, isSel, _ -> cell(s, isSel) }
         list.addMouseListener(object : MouseAdapter() {
-            override fun mouseClicked(e: MouseEvent) { if (e.clickCount == 2) chosen()?.let { if (!active) c.select(it.id) } }
+            override fun mouseClicked(e: MouseEvent) {
+                if (e.clickCount == 2) chosen()?.let {
+                    if (!active && DesktopConfig.isSupported(it, c.trustTunnelAvailable)) c.select(it.id)
+                }
+            }
         })
         list.addListSelectionListener { updateButtons() }
 
@@ -70,8 +74,8 @@ internal class ServersPanel(private val c: AppController) : JPanel(BorderLayout(
 
     private fun cell(s: ServerProfile, isSel: Boolean): Component {
         val ui = ui
-        val supported = DesktopConfig.isSupported(s)
-        val engine = ui?.let { DesktopConfig.engineFor(s, it.data.settings, c.xrayAvailable) }
+        val supported = DesktopConfig.isSupported(s, c.trustTunnelAvailable)
+        val engine = ui?.let { DesktopConfig.engineFor(s, it.data.settings, c.xrayAvailable, c.trustTunnelAvailable) }
         val picked = s.id == selectedId
         val pingText = when {
             s.pingMs == -2 -> "нет ответа"
@@ -95,7 +99,7 @@ internal class ServersPanel(private val c: AppController) : JPanel(BorderLayout(
 
     private fun updateButtons() {
         val s = chosen()
-        select.isEnabled = s != null && !active && DesktopConfig.isSupported(s)
+        select.isEnabled = s != null && !active && DesktopConfig.isSupported(s, c.trustTunnelAvailable)
         share.isEnabled = s != null
         delete.isEnabled = s != null && !(active && ui?.connectedId == s.id)
     }

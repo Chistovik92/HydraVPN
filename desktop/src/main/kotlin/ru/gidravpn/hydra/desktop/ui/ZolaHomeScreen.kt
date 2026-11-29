@@ -288,7 +288,7 @@ private fun ZolaNodePanel(
     val settings = ui.data.settings
     val priority = listOf(Protocol.TRUSTTUNNEL.id, Protocol.VLESS.id, Protocol.HYSTERIA2.id)
     val choices = ui.data.servers
-        .filter { DesktopConfig.isSupported(it) && it.protocol != null }
+        .filter { DesktopConfig.isSupported(it, c.trustTunnelAvailable) && it.protocol != null }
         .distinctBy { it.protocolId }
         .sortedWith(compareBy({ priority.indexOf(it.protocolId).let { i -> if (i < 0) Int.MAX_VALUE else i } }, { it.protocol?.displayName ?: it.protocolId }))
     ZolaPanel {
@@ -327,7 +327,8 @@ private fun ZolaNodePanel(
                 }
                 Text("${server.address}:${server.port} · ${protocolName(server)}", color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                val noEngine = server.protocol != Protocol.PPTP && DesktopConfig.engineFor(server, settings, c.xrayAvailable) == null
+                val noEngine = server.protocol != Protocol.PPTP &&
+                    DesktopConfig.engineFor(server, settings, c.xrayAvailable, c.trustTunnelAvailable) == null
                 Text(actualEngineText(c, ui, server), color = if (noEngine) Danger else ZolaDim, fontSize = 11.sp)
                 DesktopConfig.realityWarning(server, settings, c.xrayAvailable)?.let {
                     Text(it, color = Danger, fontSize = 11.sp)
@@ -586,7 +587,7 @@ private object WindowsMotion {
 
 private fun actualEngineText(c: AppController, ui: UiState, server: ServerProfile): String =
     if (server.protocol == Protocol.PPTP) "Windows RAS"
-    else DesktopConfig.engineText(server, ui.data.settings, c.xrayAvailable, ::engineLabel)
+    else DesktopConfig.engineText(server, ui.data.settings, c.xrayAvailable, c.trustTunnelAvailable, ::engineLabel)
 
 private fun protocolName(server: ServerProfile): String = when (server.protocol) {
     Protocol.VLESS -> "VLESS"

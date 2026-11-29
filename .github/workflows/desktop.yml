@@ -11,9 +11,9 @@ name: Desktop CI
 on:
   push:
     branches: [ master, main ]
-    paths: [ 'desktop/**', 'shared/**', 'scripts/desktop-e2e.sh', 'scripts/package-desktop.sh', '.github/workflows/desktop.yml', 'settings.gradle.kts', 'build.gradle.kts' ]
+    paths: [ 'desktop/**', 'shared/**', 'scripts/desktop-e2e.sh', 'scripts/desktop-trusttunnel-ci-e2e.sh', 'scripts/package-desktop.sh', '.github/workflows/desktop.yml', 'settings.gradle.kts', 'build.gradle.kts' ]
   pull_request:
-    paths: [ 'desktop/**', 'shared/**', 'scripts/desktop-e2e.sh', 'scripts/package-desktop.sh', '.github/workflows/desktop.yml' ]
+    paths: [ 'desktop/**', 'shared/**', 'scripts/desktop-e2e.sh', 'scripts/desktop-trusttunnel-ci-e2e.sh', 'scripts/package-desktop.sh', '.github/workflows/desktop.yml' ]
   workflow_dispatch:
     inputs:
       package:
@@ -68,7 +68,7 @@ jobs:
           go-version: stable
 
       - name: Тесты (конфиги, парсеры, хранилище, рендер UI)
-        run: gradle :desktop:downloadSingBox :desktop:downloadXray :desktop:downloadOpenFlux :desktop:buildOlcRtc :desktop:test --stacktrace
+        run: gradle :desktop:downloadSingBox :desktop:downloadXray :desktop:downloadOpenFlux :desktop:downloadTrustTunnel :desktop:buildOlcRtc :shared:desktopTest :desktop:test --stacktrace
 
       - name: sing-box check каждого конфига
         run: |
@@ -105,6 +105,9 @@ jobs:
             sleep 20
             bash scripts/desktop-e2e.sh "$core" desktop/build/singbox-configs ${{ matrix.os }} all "$xray" "$openflux"
           }
+
+      - name: TrustTunnel live E2E (h2+h3, PROXY HTTP+SOCKS и TUN)
+        run: bash scripts/desktop-trusttunnel-ci-e2e.sh ${{ matrix.target }} ${{ matrix.os }}
 
       - name: Пакеты + дымовой запуск
         if: inputs.package
@@ -174,6 +177,7 @@ jobs:
           check windows-x64 zip 'Hydra/Hydra\.vbs' 'Hydra/jre/bin/javaw\.exe' 'Hydra/resources/sing-box\.exe' 'Hydra/resources/xray\.exe' 'Hydra/resources/olcrtc\.exe' 'Hydra/resources/openflux\.exe' 'Hydra/resources/ciadpi\.exe' 'Hydra/lib/hydra-classic\.jar'
           check linux-x86 tar.gz 'Hydra/hydra\.sh' 'Hydra/resources/sing-box$' 'Hydra/resources/xray$' 'Hydra/resources/olcrtc$' 'Hydra/resources/openflux$' 'Hydra/resources/ciadpi$' 'Hydra/lib/hydra-classic\.jar'
           check linux-armv7 tar.gz 'Hydra/hydra\.sh' 'Hydra/resources/sing-box$' 'Hydra/resources/xray$' 'Hydra/resources/olcrtc$' 'Hydra/resources/openflux$' 'Hydra/resources/ciadpi$' 'Hydra/lib/hydra-classic\.jar'
+          bash scripts/check-release-assets.sh classic "$VERSION" "$D"
 
       - name: Архитектура ядер внутри архивов
         run: |

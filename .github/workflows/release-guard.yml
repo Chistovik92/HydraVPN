@@ -40,7 +40,8 @@ jobs:
 
           # С 0.6.25 релиз — все платформы (см. release.yml). Старые теги не трогаем.
           v="${TAG#v}"
-          if [ "$(printf '%s\n0.6.25\n' "$v" | sort -V | head -1)" = "0.6.25" ]; then
+          base="${v%%-*}"
+          if [ "$(printf '%s\n0.6.25\n' "$base" | sort -V | head -1)" = "0.6.25" ]; then
             for p in "windows-x64.msi" "windows-x64.exe" "windows-x64-portable.zip" \
                      "linux-x64.deb" "linux-x64.rpm" "linux-x64.AppImage" "linux-x64.tar.gz" \
                      "linux-arm64.deb" "linux-arm64.rpm" "linux-arm64.AppImage" "linux-arm64.tar.gz" \
@@ -51,7 +52,7 @@ jobs:
             echo "$assets" | grep -qxF "Hydra-ios-$v-unsigned.ipa" || { echo "::error::нет Hydra-ios-$v-unsigned.ipa"; exit 1; }
           fi
 
-          if [ "$(printf '%s\n0.8.5\n' "$v" | sort -V | head -1)" = "0.8.5" ]; then
+          if [ "$(printf '%s\n0.8.5\n' "$base" | sort -V | head -1)" = "0.8.5" ]; then
             for abi in arm64-v8a armeabi-v7a x86_64 x86; do
               echo "$assets" | grep -qxF "Hydra-full-$v-$abi.apk" \
                 || { echo "::error::нет Hydra-full-$v-$abi.apk"; exit 1; }
@@ -66,7 +67,8 @@ jobs:
         run: |
           set -euo pipefail
           v="${TAG#v}"
-          if [ "$(printf '%s\n0.8.5\n' "$v" | sort -V | head -1)" = "0.8.5" ]; then
+          base="${v%%-*}"
+          if [ "$(printf '%s\n0.8.5\n' "$base" | sort -V | head -1)" = "0.8.5" ]; then
             gh release download "$TAG" --repo "$REPO" --pattern "Hydra-full-$v-*.apk" --dir /tmp/rg
             for abi in arm64-v8a armeabi-v7a x86_64 x86; do
               apk="/tmp/rg/Hydra-full-$v-$abi.apk"
@@ -90,3 +92,53 @@ jobs:
             fi
             echo "Ядро на месте:"; echo "$so" | sed 's/^/  /'
           fi
+
+
+  # Проверка уже опубликованных Desktop/iOS файлов на родных ОС. Это не заменяет живой VPN E2E,
+  # но не даёт выдать пакет без платформенного ядра за полнофункциональный.
+  verify-desktop-ios-payloads:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: windows-x64, runner: windows-latest, os: windows }
+          - { target: linux-x64, runner: ubuntu-24.04, os: linux }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm, os: linux }
+          - { target: macos-arm64, runner: macos-15, os: macos }
+          - { target: macos-x64, runner: macos-15-intel, os: macos }
+          - { target: classic, runner: ubuntu-24.04, os: linux }
+          - { target: ios, runner: macos-15, os: macos }
+    runs-on: ${{ matrix.runner }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      REPO: ${{ github.repository }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+      - name: Подготовить распаковку DEB/RPM
+        if: matrix.os == 'linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q rpm cpio file
+      - name: Проверить применимость gate 0.8.5+
+        run: |
+          v="${TAG#v}"
+          base="${v%%-*}"
+          if [ "$(printf '%s\n0.8.5\n' "$base" | sort -V | head -1)" = "0.8.5" ]; then echo "PAYLOAD_GATE=true" >> "$GITHUB_ENV"; else echo "PAYLOAD_GATE=false" >> "$GITHUB_ENV"; fi
+      - name: Скачать опубликованный ${{ matrix.target }} asset
+        if: env.PAYLOAD_GATE == 'true'
+        run: |
+          set -euo pipefail
+          v="${TAG#v}"; mkdir -p assets
+          case "${{ matrix.target }}" in
+            windows-x64) gh release download "$TAG" --repo "$REPO" --pattern "Hydra-desktop-$v-windows-x64.msi" --pattern "Hydra-desktop-$v-windows-x64.exe" --pattern "Hydra-desktop-$v-windows-x64-portable.zip" --dir assets ;;
+            macos-*|linux-*) gh release download "$TAG" --repo "$REPO" --pattern "Hydra-desktop-$v-${{ matrix.target }}.*" --dir assets ;;
+            classic) gh release download "$TAG" --repo "$REPO" --pattern "Hydra-desktop-$v-*-classic.*" --dir assets ;;
+            ios) gh release download "$TAG" --repo "$REPO" --pattern "Hydra-ios-$v-unsigned.ipa" --dir assets ;;
+          esac
+      - name: Проверить native payload в ${{ matrix.target }}
+        if: env.PAYLOAD_GATE == 'true'
+        run: bash scripts/check-release-assets.sh "${{ matrix.target }}" "${TAG#v}" assets

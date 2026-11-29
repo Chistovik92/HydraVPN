@@ -4,4 +4,6 @@ Frameworks/
 build/
 DerivedData/
 *.ipa
+__pycache__/
+*.pyc
 Vendor/

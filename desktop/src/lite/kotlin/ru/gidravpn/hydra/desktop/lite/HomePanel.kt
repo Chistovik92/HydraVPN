@@ -100,9 +100,9 @@ internal class HomePanel(
             serverInfo.text = "Добавьте ссылку или подписку на вкладке «Серверы»"
         } else {
             server.text = "${sel.flag} ${sel.name}"
-            val engine = DesktopConfig.engineFor(sel, s, c.xrayAvailable)
+            val engine = DesktopConfig.engineFor(sel, s, c.xrayAvailable, c.trustTunnelAvailable)
             val warn = DesktopConfig.realityWarning(sel, s, c.xrayAvailable)
-            serverInfo.text = sel.summary + " · " + DesktopConfig.engineText(sel, s, c.xrayAvailable) { k -> k?.let { TrayController.engineLabel(it) } ?: "ядро выключено" } +
+            serverInfo.text = sel.summary + " · " + DesktopConfig.engineText(sel, s, c.xrayAvailable, c.trustTunnelAvailable) { k -> k?.let { TrayController.engineLabel(it) } ?: "ядро выключено" } +
                 (warn?.let { " · $it" } ?: "")
             serverInfo.foreground = if (engine == null || warn != null) Danger else Muted
         }

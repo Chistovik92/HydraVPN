@@ -46,6 +46,7 @@ import ru.gidravpn.hydra.data.subscription.SingBoxConfigBuilder
 import ru.gidravpn.hydra.data.model.HotspotSettings
 import ru.gidravpn.hydra.data.model.NetRuleType
 import ru.gidravpn.hydra.data.model.NetworkRule
+import ru.gidravpn.hydra.data.model.Protocol
 import ru.gidravpn.hydra.data.model.ServerProfile
 import ru.gidravpn.hydra.data.model.SplitTunnelMode
 import ru.gidravpn.hydra.data.model.Subscription
@@ -257,6 +258,17 @@ internal fun runApplicationQuit(shutdown: () -> Boolean, exit: () -> Unit): Bool
     return true
 }
 
+internal fun verificationEngineName(kind: EngineToggles.Kind): String = when (kind) {
+    EngineToggles.Kind.SINGBOX -> "sing-box"
+    EngineToggles.Kind.XRAY -> "Xray"
+    EngineToggles.Kind.AWG -> "AmneziaWG"
+    EngineToggles.Kind.PPP -> "PPP"
+    EngineToggles.Kind.OLCRTC -> "olcRTC"
+    EngineToggles.Kind.OPENFLUX -> "OpenFlux"
+    EngineToggles.Kind.TRUSTTUNNEL -> "TrustTunnel"
+    EngineToggles.Kind.BYEDPI -> "ByeDPI"
+}
+
 /** Endpoint активного proxy, а не отредактированный порт следующего подключения. */
 internal fun operationalProxyEndpoint(ui: UiState): String? = ui.operationalSettings
     ?.takeIf { (ui.active || ui.blocked) && it.mode == ConnectionMode.PROXY }
@@ -339,6 +351,8 @@ class AppController internal constructor(
     private val startupCleanupAction: (() -> Unit)? = null,
     private val restoreSystemProxyAction: (() -> Unit)? = null,
     private val pptpRuntime: PptpRuntime = SystemPptpRuntime,
+    private val trustTunnelAvailability: () -> Boolean = { Platform.bundledTrustTunnel() != null },
+    private val trustTunnelFactory: (ServerProfile, Int) -> Sidecar = { profile, port -> TrustTunnelDesktop.sidecar(profile, port) },
 ) {
 
     private val _ui = MutableStateFlow(UiState(data = store.load()))
@@ -390,6 +404,7 @@ class AppController internal constructor(
     /** Клиенты olcRTC и OpenFlux есть в пакете (0.7.4). */
     val olcRtcAvailable: Boolean by lazy { Platform.bundledOlcRtc() != null }
     val openFluxAvailable: Boolean by lazy { Platform.bundledOpenFlux() != null }
+    val trustTunnelAvailable: Boolean by lazy { trustTunnelAvailability() }
 
     private val runner = coreFactory(
         { line -> appendLog(line) },
@@ -463,7 +478,13 @@ class AppController internal constructor(
     fun updateRouting(block: (RoutingSettings) -> RoutingSettings) =
         updateSettings { it.copy(routing = block(it.routing)) }
 
-    fun select(id: Long) = updateSettings { it.copy(selectedServerId = id) }
+    fun select(id: Long) {
+        val profile = _ui.value.data.servers.firstOrNull { it.id == id }
+        if (profile?.protocol == Protocol.TRUSTTUNNEL && !trustTunnelAvailable) {
+            return toast("TrustTunnel не входит в эту сборку Hydra — выберите другой сервер")
+        }
+        updateSettings { it.copy(selectedServerId = id) }
+    }
 
     private fun nextId(ids: List<Long>) = (ids.maxOrNull() ?: 0L) + 1
 
@@ -508,7 +529,7 @@ class AppController internal constructor(
             s.copy(servers = s.servers + added,
                 settings = if (s.settings.selectedServerId == null) s.settings.copy(selectedServerId = first) else s.settings)
         }
-        val unsupported = valid.count { !DesktopConfig.isSupported(it) }
+        val unsupported = valid.count { !DesktopConfig.isSupported(it, trustTunnelAvailable) }
         toast("Добавлено серверов: ${valid.size}" + if (unsupported > 0) " (на ПК недоступно: $unsupported)" else "")
     }
 
@@ -848,7 +869,7 @@ class AppController internal constructor(
             EngineToggles.Kind.XRAY -> it.copy(xrayEnabled = enabled)
             EngineToggles.Kind.OLCRTC -> it.copy(olcRtcEnabled = enabled)
             EngineToggles.Kind.OPENFLUX -> it.copy(openFluxEnabled = enabled)
-            EngineToggles.Kind.BYEDPI -> it   // тумблера нет
+            EngineToggles.Kind.TRUSTTUNNEL, EngineToggles.Kind.BYEDPI -> it   // тумблера нет
             else -> it
         }
     }
@@ -941,11 +962,11 @@ class AppController internal constructor(
         }
         val profile = st.selected ?: return toast("Выберите сервер")
         val settings = st.data.settings
-        if (!DesktopConfig.isSupported(profile)) {
+        if (!DesktopConfig.isSupported(profile, trustTunnelAvailable)) {
             return toast("«${profile.protocol?.displayName ?: profile.protocolId}» на ПК пока недоступен — выберите другой сервер")
         }
         if (profile.protocol == ru.gidravpn.hydra.data.model.Protocol.PPTP) return connectPptp(profile)
-        val engine = DesktopConfig.engineFor(profile, settings, xrayAvailable)
+        val engine = DesktopConfig.engineFor(profile, settings, xrayAvailable, trustTunnelAvailable)
             ?: return toast("Для «${profile.protocol?.displayName}» не включено ни одно ядро — Настройки → Движки")
         userStopped = false
         reconnectAttempt = 0
@@ -1045,7 +1066,8 @@ class AppController internal constructor(
         if (teardownFailed) return
         if (hasOwnedResources()) return failTeardown("прежний owned-ресурс ещё не остановлен", sessionId)
         if (userStopped) return
-        // Клиенты узлов пишут ключи в файлы 0600 ещё до запуска; если запуск сорвался раньше runner.start, чистим их сами.
+        // Клиенты пишут приватные конфиги ещё до runner.start; при срыве подготовки чистим их сами.
+        var sidecar: Sidecar? = null
         var extras: MutableList<Sidecar> = mutableListOf()
         try {
             DesktopConfig.validateLanShare(settings)
@@ -1054,10 +1076,11 @@ class AppController internal constructor(
             if (settings.lanShare.isUsable) ensurePortFree(settings.lanShare.port, "раздачи в сеть", any = true)
             val ports = DynamicPortAllocator(settings)
             val api = DesktopConfig.Api(ports.next(), randomSecret())
-            val sidecar: Sidecar? = when (engine) {
-                EngineToggles.Kind.OLCRTC -> olcRtcSidecar(profile, ports)
-                EngineToggles.Kind.OPENFLUX -> openFluxSidecar(profile, ports)
-                EngineToggles.Kind.BYEDPI -> byeDpiSidecar(profile, ports)
+            sidecar = when {
+                profile.protocol == Protocol.TRUSTTUNNEL -> trustTunnelFactory(profile, ports.next())
+                engine == EngineToggles.Kind.OLCRTC -> olcRtcSidecar(profile, ports)
+                engine == EngineToggles.Kind.OPENFLUX -> openFluxSidecar(profile, ports)
+                engine == EngineToggles.Kind.BYEDPI -> byeDpiSidecar(profile, ports)
                 else -> null
             }
             val bridge = when {
@@ -1077,7 +1100,8 @@ class AppController internal constructor(
             val appInTunnel = settings.appThroughVpn && plan?.needsTgWs != true
             val bypass = listOfNotNull(Platform.processExecutable.takeUnless { appInTunnel }, bridge?.takeIf { engine == EngineToggles.Kind.XRAY }?.let { Platform.bundledXray()?.absolutePath }, sidecar?.exe?.absolutePath) +
                 extras.map { it.exe.absolutePath }
-            val config = DesktopConfig.build(profile, settings, Platform.os, api, Platform.geoDir(), bridge, bypass, plan, Platform.geoStore) { appendLog("Маршрутизация: $it") }
+            val config = DesktopConfig.build(profile, settings, Platform.os, api, Platform.geoDir(), bridge, bypass, plan, Platform.geoStore,
+                trustTunnelAvailable = trustTunnelAvailable) { appendLog("Маршрутизация: $it") }
             runner.start(sessionId, config.toString(2), settings.mode, xrayConfig, bridge?.port ?: 0, sidecar, extras)
             if (session != sessionId) {   // пока ядро поднималось, нажали «Отключить»
                 val stopped = runner.stop()
@@ -1108,9 +1132,9 @@ class AppController internal constructor(
                 watchServerPing(sessionId, profile)
             }
         } catch (e: NeedsElevation) {
+            userStopped = true
             exitHandled = sessionId   // останов ядер после неудачного старта — не авария: onCoreExit не запускает цикл переподключений
-            val stopped = runner.stop()
-            extras.forEach { sc -> sc.secrets.forEach { runCatching { it.delete() } } }
+            val stopped = stopWithPreparedSecrets(sidecar, extras)
             // Результат нужен и устаревшему сеансу: новый connect не должен начаться поверх неполного cleanup.
             if (!stopped.isComplete || hasOwnedResources()) teardownFailed = true
             if (session == sessionId) {
@@ -1124,9 +1148,9 @@ class AppController internal constructor(
                 }
             }
         } catch (e: Exception) {
+            userStopped = true
             exitHandled = sessionId
-            val stopped = runner.stop()
-            extras.forEach { sc -> sc.secrets.forEach { runCatching { it.delete() } } }
+            val stopped = stopWithPreparedSecrets(sidecar, extras)
             // Результат нужен и устаревшему сеансу: новый connect не должен начаться поверх неполного cleanup.
             if (!stopped.isComplete || hasOwnedResources()) teardownFailed = true
             if (session == sessionId) {
@@ -1141,11 +1165,19 @@ class AppController internal constructor(
         }
     }
 
+    /** До runner.start секреты известны только controller: их удаление тоже входит в fail-closed результат. */
+    private fun stopWithPreparedSecrets(sidecar: Sidecar?, extras: List<Sidecar>): CoreRunner.StopResult {
+        val stopped = runner.stop()
+        val secrets = (listOfNotNull(sidecar) + extras).flatMap { it.secrets }
+        val cleaned = CoreRunner.cleanupSecretFiles(secrets)
+        return CoreRunner.StopResult((stopped.failures + cleaned.failures).distinct())
+    }
+
     /** Реальная проверка: HTTP-запрос через outbound proxy. Без неё «Подключено» = только «процесс жив». */
     private suspend fun verify(clash: ClashApi, sessionId: Int, settings: DesktopSettings, engine: EngineToggles.Kind) {
         var lastError = ""
         val how = (if (settings.mode == ConnectionMode.TUN) "TUN, весь трафик" else "прокси 127.0.0.1:${settings.proxyPort}") +
-            when (engine) { EngineToggles.Kind.XRAY -> " · Xray"; EngineToggles.Kind.OLCRTC -> " · olcRTC"; EngineToggles.Kind.OPENFLUX -> " · OpenFlux"; EngineToggles.Kind.BYEDPI -> " · ByeDPI"; else -> " · sing-box" }
+            " · ${verificationEngineName(engine)}"
         repeat(4) { attempt ->
             delay(if (attempt == 0) 1200 else 2000)
             if (session != sessionId || !runner.isAlive) return
@@ -1213,7 +1245,7 @@ class AppController internal constructor(
         val st = _ui.value
         val sessionId = session
         val profile = st.data.servers.firstOrNull { it.id == st.connectedId } ?: return
-        val engine = DesktopConfig.engineFor(profile, st.data.settings, xrayAvailable) ?: return
+        val engine = DesktopConfig.engineFor(profile, st.data.settings, xrayAvailable, trustTunnelAvailable) ?: return
         scope.launch(Dispatchers.IO) {
             connLock.withLock {
                 if (userStopped || session != sessionId) return@launch
@@ -1307,7 +1339,7 @@ class AppController internal constructor(
         val blocked = keepBlocked(settings)
         val died = "Ядро $core остановилось (код $code)" + (reason?.let { ": $it" } ?: "")
         val profile = st.data.servers.firstOrNull { it.id == st.connectedId }
-        val engine = profile?.let { DesktopConfig.engineFor(it, settings, xrayAvailable) }
+        val engine = profile?.let { DesktopConfig.engineFor(it, settings, xrayAvailable, trustTunnelAvailable) }
         scope.launch(Dispatchers.IO) {
             connLock.withLock {
                 if (userStopped || sessionId != session) return@launch
@@ -1450,16 +1482,25 @@ class AppController internal constructor(
         return Sidecar("ByeDPI", exe, DpiArgs.build(strategy, port), port, readyTimeoutMs = 8_000)
     }
 
-    /** Узел маршрутизации на движке-подпроцессе (OpenFlux, olcRTC): свой клиент на свободном порту, выход — socks на него. */
-    private fun nodeSocks(p: ServerProfile, tag: String, extras: MutableList<Sidecar>, ports: DynamicPortAllocator): JSONObject? = runCatching {
-        val sc = when (p.protocol?.engine) {
-            Engine.OPENFLUX -> openFluxSidecar(p, ports)
-            Engine.OLCRTC -> olcRtcSidecar(p, ports)
-            else -> return null
+    /** Узел маршрутизации на движке-подпроцессе: свой клиент на свободном порту, выход — socks на него. */
+    private fun nodeSocks(p: ServerProfile, tag: String, extras: MutableList<Sidecar>, ports: DynamicPortAllocator): JSONObject? {
+        if (p.protocol == Protocol.TRUSTTUNNEL) {
+            // Обязательный узел нельзя молча заменить direct/proxy: ошибка подготовки отменяет весь запуск.
+            check(trustTunnelAvailable) { "TrustTunnel не входит в эту сборку Hydra — выберите другой сервер" }
+            val sc = trustTunnelFactory(p, ports.next())
+            extras += sc
+            return JSONObject().put("type", "socks").put("tag", tag).put("server", "127.0.0.1").put("server_port", sc.socksPort).put("version", "5")
         }
-        extras += sc
-        JSONObject().put("type", "socks").put("tag", tag).put("server", "127.0.0.1").put("server_port", sc.socksPort).put("version", "5")
-    }.getOrElse { appendLog("Маршрутизация: узел $tag не подготовлен — ${it.message}"); null }
+        return runCatching {
+            val sc = when (p.protocol?.engine) {
+                Engine.OPENFLUX -> openFluxSidecar(p, ports)
+                Engine.OLCRTC -> olcRtcSidecar(p, ports)
+                else -> null
+            } ?: return@runCatching null
+            extras += sc
+            JSONObject().put("type", "socks").put("tag", tag).put("server", "127.0.0.1").put("server_port", sc.socksPort).put("version", "5")
+        }.getOrElse { appendLog("Маршрутизация: узел $tag не подготовлен — ${it.message}"); null }
+    }
 
     /** План маршрутизации для подключения: правила по программам, группы, цепочки, ByeDPI. null — настроек нет. */
     private fun buildPlan(profile: ServerProfile, settings: DesktopSettings, extras: MutableList<Sidecar>, ports: DynamicPortAllocator, sessionId: Int): RoutePlan? {

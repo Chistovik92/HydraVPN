@@ -10,11 +10,15 @@ import NetworkExtension
 /// и отдаёт ядру fd utun-интерфейса.
 final class TunnelPlatformInterface: NSObject, LibboxPlatformInterfaceProtocol, LibboxCommandServerHandlerProtocol {
     private unowned let tunnel: PacketTunnelProvider
+    private let session: UInt64
     private var networkSettings: NEPacketTunnelNetworkSettings?
     private var monitor: NWPathMonitor?
     private var lastNetworkPath: String?
 
-    init(_ tunnel: PacketTunnelProvider) { self.tunnel = tunnel }
+    init(_ tunnel: PacketTunnelProvider, session: UInt64) {
+        self.tunnel = tunnel
+        self.session = session
+    }
 
     func reset() {
         networkSettings = nil
@@ -233,7 +237,7 @@ final class TunnelPlatformInterface: NSObject, LibboxPlatformInterfaceProtocol, 
     // MARK: - CommandServerHandler
 
     // Внешняя RPC-команда ManagedService.StopService, а не уведомление об аварийном завершении ядра.
-    func serviceStop() throws { tunnel.serviceClosed() }
+    func serviceStop() throws { tunnel.serviceClosed(session: session) }
     func serviceReload() throws {}
     func getSystemProxyStatus() throws -> LibboxSystemProxyStatus {
         let status = LibboxSystemProxyStatus()

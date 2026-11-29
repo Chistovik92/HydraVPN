@@ -12,15 +12,27 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     /// Telegram через WebSocket (0.7.20): локальный SOCKS5, живёт столько же, сколько туннель.
     private var tgWs: TgWsServer?
     private var tgWsSession = TelegramProxyRuntime.Session()
+    /// In-process TrustTunnel (AutoSetup + SOCKS), не использует packetFlow.
+    private var trustTunnel: TrustTunnelRunner?
+    // Native callbacks только ставят async-событие, поэтому reentrant cleanup больше не нужен.
     private let cleanupLock = NSLock()
-    private var tunnelCleanedUp = false
-    private lazy var platform = TunnelPlatformInterface(self)
+    // Глобальные sidecar stop не должны пересекаться с final rollback или подготовкой новой сессии.
+    private let cleanupExecutionLock = NSLock()
+    private let startGate = DispatchSemaphore(value: 1)
+    private var nextSessionID: UInt64 = 0
+    private var activeSessionID: UInt64?
+    private var pendingStopSessionID: UInt64?
+    private var tunnelCleanedUp = true
+    private var platform: TunnelPlatformInterface?
 
     override func startTunnel(options: [String: NSObject]?) async throws {
-        prepareForStart()
+        let session = prepareForStart()
         var started = false
-        // Единый путь отката: конфиг, hotspot, sidecar или libbox могут упасть на любом шаге.
-        defer { if !started { cleanupTunnel() } }
+        // Failed start всегда завершается последним snapshot cleanup: ранний stop мог предшествовать поздним sidecar.
+        defer {
+            if !started { cleanupTunnel(session: session, final: true) }
+            startGate.signal()
+        }
         store.appendLog("Туннель: запуск")
         var setupError: NSError?
         let setup = LibboxSetupOptions()
@@ -43,6 +55,11 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         guard engine == .singBox || engine == .socksBridge || engine == .byeDpi else {
             throw fail("\(server.serverProtocol?.displayName ?? server.protocolId): протокол пока не поддерживается на iOS")
         }
+        // detour на loopback SOCKS не заставляет независимый native sidecar идти через предыдущий узел.
+        // Не запускаем такой sidecar вообще: иначе endpoint успеет выйти напрямую до проверки конфига.
+        guard viaOf(server) == nil || engine == .singBox else {
+            throw fail("Маршрутизация: цепочка для \(server.serverProtocol?.displayName ?? server.protocolId) не поддерживается на iOS")
+        }
 
         var o = SingBoxConfigBuilder.Options()
         let hotspot = HotspotSettings(enabled: state.app.hotspotEnabled, port: state.app.hotspotPort,
@@ -50,7 +67,29 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         do { try hotspot.validate() }
         catch { throw fail("Хотспот-прокси: \(error.localizedDescription)") }
         o.hotspot = hotspot
-        if engine == .socksBridge {
+        if server.serverProtocol == .trusttunnel {
+            // Сначала ждём upstream connected И listener; только затем разрешаем sing-box SOCKS outbound.
+            let runner = TrustTunnelRunner(log: { [store] in store.appendLog($0) }, onFailure: { [weak self] in
+                self?.trustTunnelFailed($0, session: session)
+            })
+            cleanupLock.lock()
+            let publishCancelled = !isSessionActiveLocked(session)
+            if !publishCancelled { trustTunnel = runner }
+            cleanupLock.unlock()
+            guard !publishCancelled else {
+                runner.stop()
+                throw fail("TrustTunnel: туннель отменён до запуска")
+            }
+            do {
+                try await runner.start(profile: server, port: Self.trustTunnelPort)
+            } catch {
+                throw fail("TrustTunnel: \(error.localizedDescription)")
+            }
+            guard isSessionActive(session) else {
+                throw fail("TrustTunnel: отключён во время запуска")
+            }
+            o.socksBridgePort = Self.trustTunnelPort
+        } else if engine == .socksBridge {
             // 0.7.10: клиент olcRTC / OpenFlux — внутри этого же расширения, sing-box ходит к нему мостом.
             try startBridgeClient(server, port: Self.bridgePort)
             o.socksBridgePort = Self.bridgePort
@@ -66,56 +105,99 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         }
         o.routing = state.routing
         o.geo = geoCountries(state.routing)
-        let config = try buildConfig(server, o, state: state, engine: engine)
+        let config = try buildConfig(server, o, state: state, engine: engine, session: session)
         store.appendLog("Подключение к \(server.address)… (sing-box \(LibboxVersion()))")
 
-        // В libbox 1.14 CommandServer создаёт и владеет sing-box service.
+        // Каждая сессия получает собственный handler: поздний serviceStop старого server не отменит новую сессию.
+        let sessionPlatform = TunnelPlatformInterface(self, session: session)
         var serverError: NSError?
-        let createdServer = LibboxNewCommandServer(platform, platform, &serverError)
+        let createdServer = LibboxNewCommandServer(sessionPlatform, sessionPlatform, &serverError)
         if let serverError {
             throw fail("создание командного сервера: \(serverError.localizedDescription)")
         }
         guard let server0 = createdServer else {
             throw fail("создание командного сервера: неизвестная ошибка")
         }
-        commandServer = server0
-        do {
-            try server0.start()
-            try server0.startOrReloadService(config, options: LibboxOverrideOptions())
-        } catch {
-            throw fail("запуск: \(error.localizedDescription)")
+        cleanupLock.lock()
+        guard isSessionActiveLocked(session) else {
+            cleanupLock.unlock()
+            server0.close()
+            sessionPlatform.reset()
+            throw fail("запуск отменён до старта sing-box")
         }
-        store.appendLog("Подключено: \(ServerLocation.label(server))")
+        commandServer = server0
+        platform = sessionPlatform
+        cleanupLock.unlock()
+
+        // start/reload и close сериализованы operation lock; cleanupLock native start не удерживается.
+        cleanupExecutionLock.lock()
+        defer { cleanupExecutionLock.unlock() }
+        // Cleanup мог закрыть server сразу после publication, до получения operation lock этим запуском.
+        guard isSessionActive(session) else {
+            throw fail("запуск отменён до старта sing-box")
+        }
+        do { try server0.start() }
+        catch { throw fail("запуск: \(error.localizedDescription)") }
+        // serviceClosed синхронно выставляет pending stop, поэтому reload после stop не выполняется.
+        guard isSessionActive(session) else {
+            throw fail("запуск отменён во время старта sing-box")
+        }
+        do { try server0.startOrReloadService(config, options: LibboxOverrideOptions()) }
+        catch { throw fail("запуск: \(error.localizedDescription)") }
+        cleanupLock.lock()
+        guard isSessionActiveLocked(session) else {
+            cleanupLock.unlock()
+            throw fail("запуск отменён во время старта sing-box")
+        }
         started = true
+        cleanupLock.unlock()
+        store.appendLog("Подключено: \(ServerLocation.label(server))")
     }
 
     override func stopTunnel(with reason: NEProviderStopReason) async {
         store.appendLog("Туннель: остановка (\(reason.rawValue))")
-        cleanupTunnel()
+        cleanupLock.lock()
+        let session = activeSessionID
+        cleanupLock.unlock()
+        if let session { cleanupTunnel(session: session) }
     }
 
-    override func sleep() async { commandServer?.pause() }
+    override func sleep() async {
+        trustTunnel?.notifySleep()
+        commandServer?.pause()
+    }
     // Wake() в libbox 1.14 на iOS не снимает pause: wakeNow() сохраняет реальное пробуждение.
-    override func wake() { commandServer?.wakeNow() }
+    override func wake() {
+        trustTunnel?.notifyWake()
+        commandServer?.wakeNow()
+    }
 
     /// Сообщения от приложения: пока только «пинг» статистики.
     override func handleAppMessage(_ messageData: Data) async -> Data? { messageData }
 
     func log(_ line: String) { store.appendLog(line) }
 
-    func serviceClosed() {
-        store.appendLog("Ошибка: ядро sing-box остановилось")
-        cleanupTunnel()
-        cancelTunnelWithError(NSError(domain: "Hydra", code: 2, userInfo: [NSLocalizedDescriptionKey: "sing-box stopped"]))
+    /// Native callback синхронно фиксирует stop, но close/cancel выполняются только async вне native стека.
+    func serviceClosed(session: UInt64) {
+        cleanupLock.lock()
+        if activeSessionID == session && !tunnelCleanedUp {
+            pendingStopSessionID = session
+        }
+        cleanupLock.unlock()
+        DispatchQueue.global().async { [weak self] in
+            self?.handleServiceClosed(session: session)
+        }
     }
 
+    /// Отдельный loopback-порт, чтобы не конфликтовать с olcRTC/OpenFlux и ByeDPI.
+    private static let trustTunnelPort = 10811
     /// Локальный SOCKS5 клиента olcRTC / OpenFlux (тот же, что у OlcRtcCore на Android).
     private static let bridgePort = 10809
     /// SOCKS5 ByeDPI в профиле «Обход DPI» (как ByeDpiCore на Android).
     private static let byeDpiPort = DpiSettings.defaultPort + 2
 
     /// Конфиг sing-box с планом маршрутизации (0.7.13): правила, группы, цепочки, обход DPI, скачанные geo-базы.
-    private func buildConfig(_ server: ServerProfile, _ o: SingBoxConfigBuilder.Options, state: HydraState, engine: Engine?) throws -> String {
+    private func buildConfig(_ server: ServerProfile, _ o: SingBoxConfigBuilder.Options, state: HydraState, engine: Engine?, session: UInt64) throws -> String {
         let cfg = state.routing.routeConfig
         // На iOS нет правил по приложениям и процессам (система не сообщает, какое приложение открыло соединение).
         let kinds = Set(RouteKind.allCases).subtracting([.app, .process])
@@ -129,23 +211,21 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                                           })
         if plan.needsDpi {
             if engine == .byeDpi {
-                // В процессе один экземпляр ByeDPI: профиль «Обход DPI» уже занял его.
-                store.appendLog("ByeDPI: профиль «Обход DPI» уже использует движок — дополнительный обход отключён")
-                plan = plan.withoutDpi()
+                // В процессе один экземпляр ByeDPI: обязательный маршрут нельзя молча исключить.
+                throw fail("Маршрутизация: обязательный ByeDPI недоступен — профиль «Обход DPI» уже использует движок")
             } else {
                 do {
                     try ByeDpiRunner.shared.start(args: DpiArgs.build(plan.dpi.strategy, port: plan.dpi.port, sni: plan.dpi.fakeSni), port: plan.dpi.port)
                     store.appendLog("ByeDPI: запущен (\(plan.dpi.strategy))")
                 } catch {
-                    // Без обхода DPI соединение лучше, чем никакого.
-                    store.appendLog("ByeDPI: не запущен, продолжаем без него — \(error.localizedDescription)")
-                    plan = plan.withoutDpi()
+                    throw fail("Маршрутизация: обязательный ByeDPI не запущен — \(error.localizedDescription)")
                 }
             }
         }
         if plan.needsTgWs {
             // 0.7.20: Telegram через WebSocket - внутри расширения (подпроцессы iOS запрещает, как и для ByeDPI).
             let tg = TgWsServer { [store] in store.appendLog($0) }
+            var endpoints: TelegramProxyEndpoints?
             do {
                 try tg.start(port: UInt16(RouteTarget.tgwsPort))
                 // MTProto-прокси рядом со SOCKS5: ошибка порта - не повод отказываться от TG WS.
@@ -154,13 +234,26 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                     try tg.startMtProto(port: UInt16(RouteTarget.tgwsMtPort))
                     mtProtoPort = RouteTarget.tgwsMtPort
                 } catch { store.appendLog("TG WS: MTProto-прокси не запущен (\(error.localizedDescription)) - работает только SOCKS5") }
-                TelegramProxyRuntime.publish(TelegramProxyEndpoints(mtProtoPort: mtProtoPort, socksPort: RouteTarget.tgwsPort), session: tgWsSession, store: store)
-                tgWs = tg
+                endpoints = TelegramProxyEndpoints(mtProtoPort: mtProtoPort, socksPort: RouteTarget.tgwsPort)
             } catch {
                 TelegramProxyRuntime.clear(session: tgWsSession, store: store)
                 store.appendLog("TG WS: не запущен (\(error.localizedDescription)) - продолжаем без него")
                 tg.stop()
                 plan = try plan.withoutTgWs()
+            }
+            if let endpoints {
+                // Cleanup мог уже снять старую сессию: listener нельзя опубликовать после её отмены.
+                cleanupLock.lock()
+                let publish = isSessionActiveLocked(session)
+                if publish {
+                    tgWs = tg
+                    TelegramProxyRuntime.publish(endpoints, session: tgWsSession, store: store)
+                }
+                cleanupLock.unlock()
+                guard publish else {
+                    tg.stop()
+                    throw fail("запуск отменён во время запуска TG WS")
+                }
             }
         }
         let geoStore = GeoStore(directory: store.geoDirectory)
@@ -214,29 +307,65 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         store.appendLog("\(s.serverProtocol?.displayName ?? s.protocolId): клиент запущен, SOCKS5 127.0.0.1:\(port)")
     }
 
-    private func prepareForStart() {
+    private func prepareForStart() -> UInt64 {
+        startGate.wait()
+        // stopTunnel предыдущей сессии может ещё останавливать глобальные sidecar на другом потоке.
+        cleanupExecutionLock.lock()
         cleanupLock.lock()
+        nextSessionID += 1
+        let session = nextSessionID
+        activeSessionID = session
+        pendingStopSessionID = nil
         tunnelCleanedUp = false
+        commandServer = nil
+        trustTunnel = nil
+        tgWs = nil
+        platform = nil
         tgWsSession = TelegramProxyRuntime.Session()
-        let session = tgWsSession
+        let proxySession = tgWsSession
         cleanupLock.unlock()
+        cleanupExecutionLock.unlock()
         // Новая сессия сразу становится владельцем даже пустого состояния: старая очистка уже не сможет его стереть.
-        TelegramProxyRuntime.publish(TelegramProxyEndpoints(), session: session, store: store)
+        TelegramProxyRuntime.publish(TelegramProxyEndpoints(), session: proxySession, store: store)
+        return session
     }
 
-    /// Идемпотентный полный откат для failed start, обычной остановки и fatal callback.
-    private func cleanupTunnel() {
+    private func isSessionActive(_ session: UInt64) -> Bool {
         cleanupLock.lock()
-        guard !tunnelCleanedUp else {
+        defer { cleanupLock.unlock() }
+        return isSessionActiveLocked(session)
+    }
+
+    private func isSessionActiveLocked(_ session: UInt64) -> Bool {
+        activeSessionID == session && !tunnelCleanedUp && pendingStopSessionID != session
+    }
+
+    /// Идемпотентный откат только своей сессии; final повторяет snapshot после раннего cleanup ради поздних sidecar.
+    @discardableResult
+    private func cleanupTunnel(session: UInt64, final: Bool = false) -> Bool {
+        // Дожидаемся предыдущего cleanup целиком: его глобальные stop не должны выполняться уже в новой сессии.
+        cleanupExecutionLock.lock()
+        defer { cleanupExecutionLock.unlock() }
+        cleanupLock.lock()
+        guard activeSessionID == session else {
             cleanupLock.unlock()
-            return
+            return false
+        }
+        let cancelledActiveSession = !tunnelCleanedUp
+        guard cancelledActiveSession || final else {
+            cleanupLock.unlock()
+            return false
         }
         tunnelCleanedUp = true
         let server = commandServer
         commandServer = nil
+        let trustTunnel = self.trustTunnel
+        self.trustTunnel = nil
         let tg = tgWs
         tgWs = nil
-        let session = tgWsSession
+        let proxySession = tgWsSession
+        let platform = self.platform
+        self.platform = nil
         cleanupLock.unlock()
 
         if let server {
@@ -247,12 +376,34 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             }
             server.close()
         }
+        // Сначала sing-box прекращает новые SOCKS-сессии, затем выгружается нативный клиент.
+        trustTunnel?.stop()
         tg?.stop()
-        TelegramProxyRuntime.clear(session: session, store: store)
+        TelegramProxyRuntime.clear(session: proxySession, store: store)
         HydraolcStop()
         HydrafluxStop()
         ByeDpiRunner.shared.stop()
-        platform.reset()
+        platform?.reset()
+        return cancelledActiveSession
+    }
+
+    private func trustTunnelFailed(_ message: String, session: UInt64) {
+        guard cleanupTunnel(session: session) else { return }
+        store.appendLog("Ошибка: \(message)")
+        cancelTunnelWithError(NSError(domain: "Hydra", code: 3,
+            userInfo: [NSLocalizedDescriptionKey: "TrustTunnel disconnected"]))
+    }
+
+    private func handleServiceClosed(session: UInt64) {
+        cleanupTunnel(session: session)
+        cleanupLock.lock()
+        // Final rollback мог выполнить cleanup раньше; pending marker всё равно даёт ровно один fatal cancel.
+        let shouldCancel = activeSessionID == session && pendingStopSessionID == session
+        if shouldCancel { pendingStopSessionID = nil }
+        cleanupLock.unlock()
+        guard shouldCancel else { return }
+        store.appendLog("Ошибка: ядро sing-box остановилось")
+        cancelTunnelWithError(NSError(domain: "Hydra", code: 2, userInfo: [NSLocalizedDescriptionKey: "sing-box stopped"]))
     }
 
     private func fail(_ message: String) -> NSError {

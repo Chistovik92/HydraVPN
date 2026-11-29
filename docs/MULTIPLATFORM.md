@@ -6,10 +6,10 @@
 | Платформа | Клиент | Ядро | Сборка / проверка |
 |---|---|---|---|
 | Android | `app/` (Jetpack Compose) | libbox (sing-box 1.14.6), Xray, AWG, olcRTC, OpenFlux, SSTP/L2TP | локально `scripts/release.sh` (подпись) + `android.yml` |
-| Windows 10/11 x64 | `desktop/` (Compose Desktop) | sing-box 1.14.6 + Xray-core 26.11.9 процессами | `desktop.yml` на `windows-latest`: MSI, EXE, portable ZIP |
-| Linux x64 / arm64 | `desktop/` | sing-box 1.14.6 + Xray-core 26.11.9 процессами | `ubuntu-24.04`, `ubuntu-24.04-arm`: DEB, RPM, AppImage, tar.gz |
-| macOS 12+ arm64 / x64 | `desktop/` | sing-box 1.14.6 + Xray-core 26.11.9 процессами | `macos-15`, `macos-15-intel`: DMG (ad-hoc подпись) |
-| iOS | `ios/` (SwiftUI + Network Extension) | Libbox.xcframework, WireGuardKit (AWG) | `ios.yml`: неподписанный `.ipa` |
+| Windows 10/11 x64 | `desktop/` (Compose Desktop) | sing-box 1.14.6 + Xray-core 26.11.9 + TrustTunnel процессами | `desktop.yml` на `windows-latest`: MSI, EXE, portable ZIP |
+| Linux x64 / arm64 | `desktop/` | sing-box 1.14.6 + Xray-core 26.11.9 + TrustTunnel процессами | `ubuntu-24.04`, `ubuntu-24.04-arm`: DEB, RPM, AppImage, tar.gz |
+| macOS 12+ arm64 / x64 | `desktop/` | sing-box 1.14.6 + Xray-core 26.11.9 + TrustTunnel процессами | `macos-15`, `macos-15-intel`: DMG (ad-hoc подпись) |
+| iOS | `ios/` (SwiftUI + Network Extension) | Libbox.xcframework, WireGuardKit (AWG), in-process VpnClientFramework (TrustTunnel) | `ios.yml`: неподписанный `.ipa` |
 
 ## Архитектура
 
@@ -27,7 +27,9 @@ HydraVPN/
 
 - **Движки** — как на Android: sing-box (все протоколы ПК) и Xray-core (VLESS/VMess/Trojan/SS).
   Xray поднимается отдельным процессом с socks-inbound на 127.0.0.1 **с паролем**, sing-box —
-  мост к нему (TUN/прокси, DNS, все правила маршрутизации). Выбор — `EngineToggles` из `:shared`,
+  мост к нему (TUN/прокси, DNS, все правила маршрутизации). TrustTunnel аналогично использует
+  отдельный pinned `trusttunnel_client` → loopback SOCKS5 → sing-box; профиль без родного binary
+  недоступен. Выбор — `EngineToggles` из `:shared`,
   тумблеры в Настройки → Движки. В TUN трафик самого Hydra и процесса Xray идёт мимо туннеля
   (`process_path` → direct), адрес сервера для Xray разрешается до подъёма туннеля.
 - **Маршрутизация** — раздельное туннелирование по программам (`process_name`/`process_path`,
@@ -77,9 +79,10 @@ Android-специфичные Room-сущности и `VpnCore` находят
 
 ## Ограничения (честно)
 
-- На ПК только протоколы ядер sing-box и Xray: VLESS/REALITY, VMess, Trojan, Shadowsocks,
-  Hysteria2, TUIC, WireGuard, а также olcRTC/OpenFlux/ByeDPI и PPTP на Windows. AmneziaWG,
-  SSTP, L2TP, TrustTunnel и WDTT — только Android; iOS TrustTunnel не поддерживает.
+- На ПК доступны протоколы ядер sing-box и Xray: VLESS/REALITY, VMess, Trojan, Shadowsocks,
+  Hysteria2, TUIC, WireGuard, а также TrustTunnel, olcRTC/OpenFlux/ByeDPI и PPTP на Windows.
+  AmneziaWG, SSTP, L2TP и WDTT — только Android; iOS TrustTunnel работает через in-process
+  dynamic VpnClientFramework и SOCKS5-мост, без подпроцесса.
 - Kill switch на ПК — только в режиме «Системный прокси» (прокси ОС остаётся на мёртвый порт).
   В TUN блокировки на уровне брандмауэра нет: при обрыве до переподключения трафик идёт напрямую.
 - Раздельное туннелирование по программам в режиме «Системный прокси» касается только программ,

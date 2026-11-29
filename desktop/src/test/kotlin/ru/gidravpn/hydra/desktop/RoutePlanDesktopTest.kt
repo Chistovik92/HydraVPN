@@ -75,7 +75,7 @@ class RoutePlanDesktopTest {
         val plan = RoutePlanFactory.build(routes, withChain, setOf(RouteKind.PROCESS, RouteKind.SUFFIX), { id -> if (id == 2L) trojan else null })
         assertTrue(plan.needsDpi)
         val warnings = mutableListOf<String>()
-        val cfg = DesktopConfig.build(withChain, settings, Os.LINUX, api, null, null, emptyList(), plan, null, warnings::add)
+        val cfg = DesktopConfig.build(withChain, settings, Os.LINUX, api, null, null, emptyList(), plan, null, onWarn = warnings::add)
         dumpDir?.let { File(it, "desktop-routeplan-dpi.json").writeText(cfg.toString(2)) }
         assertTrue(warnings.isEmpty(), warnings.toString())
         val outs = cfg.objs("outbounds").associateBy { it.getString("tag") }

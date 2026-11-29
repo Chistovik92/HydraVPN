@@ -17,6 +17,7 @@
 #   scripts/release.sh --yes           # без интерактивного подтверждения
 #   scripts/release.sh --no-wait       # не ждать сборки остальных платформ в CI
 #   scripts/release.sh --notes FILE    # взять текст релиза из файла
+#   scripts/release.sh --reissue-draft-tag # явно перенести тег ТОЛЬКО для черновика
 #
 set -euo pipefail
 
@@ -26,6 +27,7 @@ DRY_RUN=0
 ASSUME_YES=0
 WAIT=1
 NOTES_FILE=""
+REISSUE_DRAFT=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -33,6 +35,7 @@ while [[ $# -gt 0 ]]; do
     --yes|-y)  ASSUME_YES=1; shift ;;
     --no-wait) WAIT=0; shift ;;
     --notes)   NOTES_FILE="${2:-}"; shift 2 ;;
+    --reissue-draft-tag) REISSUE_DRAFT=1; shift ;;
     *) echo "Неизвестный аргумент: $1" >&2; exit 2 ;;
   esac
 done
@@ -162,7 +165,9 @@ fi
 
 # --- 3. Сборка Android --------------------------------------------------------
 step "Тесты (включая миграции release) и lint"
-"$GRADLE" :app:testStubDebugUnitTest :app:testStubReleaseUnitTest :app:lintStubDebug --stacktrace
+"$GRADLE" :shared:testDebugUnitTest :shared:testReleaseUnitTest \
+  :app:testStubDebugUnitTest :app:testStubReleaseUnitTest \
+  :app:testNativeDebugUnitTest :app:testNativeReleaseUnitTest :app:lintStubDebug --stacktrace
 
 step "Сборка stub-варианта"
 "$GRADLE" :app:assembleStubRelease
@@ -304,14 +309,50 @@ if [[ -z "$NOTES_FILE" ]]; then
 | Любой Linux | AppImage: \`chmod +x\` и запустить; tar.gz: \`Hydra/bin/Hydra\`. Системный прокси ставится в GNOME и KDE; для TUN система один раз спросит пароль (pkexec). |
 | Android | Установить APK; если не встал — другая архитектура, см. таблицу. Режим VPN система подтверждает сама. |
 
-**Протоколы на ПК:** VLESS (в т.ч. REALITY), VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard; подписки; olcRTC и OpenFlux — BETA. AmneziaWG, SSTP, L2TP, WDTT и TrustTunnel — пока только Android.
+**Протоколы на ПК:** VLESS (в т.ч. REALITY), VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard, TrustTunnel; подписки; olcRTC и OpenFlux — BETA. AmneziaWG, SSTP, L2TP и WDTT — пока только Android.
 EOF
 fi
 
-git tag -a "$TAG" -m "Hydra $VERSION"
-git push origin "$TAG"
-
+# Существующий опубликованный релиз никогда не изменяем. Перенести тег черновика
+# можно только отдельным флагом; force-with-lease фиксирует ожидаемый remote object.
+RELEASE_EXISTS=0
 if "$GH" release view "$TAG" >/dev/null 2>&1; then
+  RELEASE_EXISTS=1
+  IS_DRAFT="$("$GH" release view "$TAG" --json isDraft --jq '.isDraft')"
+  [[ "$IS_DRAFT" == "true" ]] || err "релиз $TAG уже опубликован — перевыпуск и замена assets запрещены"
+fi
+
+HEAD_COMMIT="$(git rev-parse HEAD)"
+LOCAL_COMMIT="$(git rev-parse -q --verify "refs/tags/$TAG^{commit}" 2>/dev/null || true)"
+REMOTE_REFS="$(git ls-remote --tags origin "refs/tags/$TAG" "refs/tags/$TAG^{}")"
+REMOTE_OID="$(awk -v ref="refs/tags/$TAG" '$2 == ref { print $1; exit }' <<<"$REMOTE_REFS")"
+REMOTE_COMMIT="$(awk -v ref="refs/tags/$TAG^{}" '$2 == ref { print $1; exit }' <<<"$REMOTE_REFS")"
+[[ -n "$REMOTE_COMMIT" ]] || REMOTE_COMMIT="$REMOTE_OID"
+
+if [[ -n "$REMOTE_COMMIT" && "$REMOTE_COMMIT" != "$HEAD_COMMIT" ]]; then
+  [[ $REISSUE_DRAFT -eq 1 ]] || err \
+"remote-тег $TAG указывает на $REMOTE_COMMIT, а HEAD — $HEAD_COMMIT.
+       Для явного перевыпуска ЧЕРНОВИКА используйте --reissue-draft-tag после подтверждения владельца."
+  [[ $RELEASE_EXISTS -eq 1 ]] || err "перенос существующего remote-тега без черновика $TAG запрещён"
+  echo "    перевыпуск черновика: $TAG $REMOTE_COMMIT -> $HEAD_COMMIT"
+  git tag -f -a "$TAG" -m "Hydra $VERSION" HEAD
+  git push origin --force-with-lease="refs/tags/$TAG:$REMOTE_OID" "refs/tags/$TAG:refs/tags/$TAG"
+elif [[ -z "$REMOTE_COMMIT" && -n "$LOCAL_COMMIT" && "$LOCAL_COMMIT" != "$HEAD_COMMIT" ]]; then
+  [[ $REISSUE_DRAFT -eq 1 ]] || err \
+"локальный тег $TAG указывает на $LOCAL_COMMIT, а HEAD — $HEAD_COMMIT.
+       Для явного перевыпуска используйте --reissue-draft-tag после подтверждения владельца."
+  git tag -f -a "$TAG" -m "Hydra $VERSION" HEAD
+  git push origin "refs/tags/$TAG:refs/tags/$TAG"
+else
+  if [[ -z "$REMOTE_COMMIT" ]]; then
+    if [[ -z "$LOCAL_COMMIT" ]]; then git tag -a "$TAG" -m "Hydra $VERSION" HEAD; fi
+    git push origin "refs/tags/$TAG:refs/tags/$TAG"
+  else
+    echo "    remote-тег $TAG уже указывает на HEAD; используем его без переноса"
+  fi
+fi
+
+if [[ $RELEASE_EXISTS -eq 1 ]]; then
   "$GH" release upload "$TAG" "${FULL_APKS[@]}" "$STUB_APK" --clobber
 else
   PRE=(); [[ "$VERSION" == *-* ]] && PRE=(--prerelease)   # 0.8.0-rc1 и т. п.: пре-релиз, не «последний»

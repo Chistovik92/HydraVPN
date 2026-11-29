@@ -77,6 +77,10 @@ targets:
       # gomobile собирает статический фреймворк — встраивать не нужно, только линковать.
       - framework: Frameworks/Libbox.xcframework
         embed: false
+      # TrustTunnelClient v1.3.0: официальный dynamic VpnClientFramework с Hydra SOCKS-адаптером.
+      - framework: Frameworks/VpnClientFramework.xcframework
+        embed: true
+        codeSign: true
       - sdk: UIKit.framework
       - sdk: libresolv.tbd
     settings:
@@ -85,6 +89,8 @@ targets:
         INFOPLIST_FILE: HydraTunnel/Info.plist
         CODE_SIGN_ENTITLEMENTS: HydraTunnel/HydraTunnel.entitlements
         OTHER_LDFLAGS: ["-lresolv"]
+        # Динамический TrustTunnel framework встраивается и подписывается внутри .appex.
+        LD_RUNPATH_SEARCH_PATHS: ["$(inherited)", "@executable_path/Frameworks"]
 
   HydraWidgets:
     type: app-extension
