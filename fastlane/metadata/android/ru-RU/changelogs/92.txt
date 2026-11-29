@@ -1,0 +1,1 @@
+0.8.5-b - бета с полным покрытием платформ выпуска: терминальный интерфейс Zola, независимые MTProto/SOCKS5 TG WS, безопасная LAN-раздача, зашифрованная резервная копия Android, надёжный lifecycle Desktop, TrustTunnel на Android/Desktop/iOS, sing-box 1.14.6 и исправленные release-gates Windows/Linux ARM64/Classic/iOS.

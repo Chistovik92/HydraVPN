@@ -10,6 +10,7 @@ import ru.gidravpn.hydra.data.routing.RouteTarget
 import ru.gidravpn.hydra.data.tgws.TgWsPreset
 import ru.gidravpn.hydra.data.tgws.TgWsProxy
 import java.io.IOException
+import java.net.BindException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -251,12 +252,32 @@ class TgWsProxyTest {
             p.stop()
             assertFalse(p.running)
             for (port in listOf(socks, mt)) {
-                ServerSocket(port, 1, InetAddress.getByName("127.0.0.1")).use { }
+                // Проверка с ожиданием: на Linux close слушателя отложен до выхода accept-потока из accept().
+                awaitPortReleased(port)
             }
         } finally {
             failClose.set(false)
             if (p.running) p.stop()
             client?.close()
+        }
+    }
+
+    /**
+     * Порт свободен, когда его снова можно занять слушателем. На Linux close() слушателя отложен (JDK NioSocketImpl):
+     * пока поток accept-цикла не выйдет из заблокированного accept(), fd остаётся открытым и bind падает с BindException.
+     * Это гонка stop() ↔ accept-потока, а не утечка — поэтому проверяем с повторами и дедлайном, а не один раз
+     * (однократная проверка падала на медленном linux-arm64-раннере CI).
+     */
+    private fun awaitPortReleased(port: Int, timeoutMs: Long = 10_000) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (true) {
+            try {
+                ServerSocket(port, 1, InetAddress.getByName("127.0.0.1")).use { }
+                return
+            } catch (e: BindException) {
+                if (System.currentTimeMillis() >= deadline) throw AssertionError("порт $port не освободился после stop()", e)
+                Thread.sleep(25)
+            }
         }
     }
 

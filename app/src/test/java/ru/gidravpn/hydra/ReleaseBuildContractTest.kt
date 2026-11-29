@@ -91,7 +91,7 @@ class ReleaseBuildContractTest {
         )
         for (threshold in listOf("0.6.25", "0.8.5")) {
             assertTrue(
-                "Prereleases such as 0.8.5-a must not disable the $threshold gate",
+                "Prereleases such as 0.8.5-b must not disable the $threshold gate",
                 "printf '%s\\n$threshold\\n' \"\$base\"" in releaseGuard,
             )
             assertFalse(

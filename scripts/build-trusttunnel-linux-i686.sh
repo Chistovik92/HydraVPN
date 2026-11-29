@@ -284,11 +284,39 @@ check_elf "$BINARY"
 # отрицательная проверка потери endpoint без прямого fallback. Убиваем только созданные здесь PID.
 # Endpoint собирается для host x86_64 только для smoke. В WSL нет c++; используем
 # тот же pinned Zig через локальный wrapper, ничего не устанавливая в систему.
+# boring-sys передаёт cmake clang-флаг с Rust-тройплом (--target=x86_64-unknown-linux-gnu),
+# а Zig 0.17 не принимает vendor-компонент 'unknown' (unable to parse target query:
+# UnknownOperatingSystem). Wrapper переводит такие флаги в тройпл Zig (x86_64-linux-gnu,
+# как и рабочий -target x86-linux-musl у клиента); остальные аргументы проходят как есть.
+# Для bindgen из boring-sys нужен системный libclang с resource-заголовками clang,
+# а для финальной линковки — libstdc++-dev дефолтного gcc (на GitHub ubuntu-раннерах
+# всё есть из коробки; в чистом WSL: sudo apt-get install libclang-18-dev g++).
 HOST_TOOLS="$TOOLS/host-bin"
 mkdir -p "$HOST_TOOLS"
 cat > "$HOST_TOOLS/c++" <<EOF
 #!/usr/bin/env bash
-exec "$TOOLS/zig-0.17.0/zig" c++ "\$@"
+args=()
+while [[ \$# -gt 0 ]]; do
+    case "\$1" in
+        --target=*|-target=*)
+            triple="\${1#*=}"
+            if [[ -n "\$triple" ]]; then
+                args+=(-target "\${triple/-unknown-/-}")
+            fi
+            ;;
+        --target|-target)
+            if [[ \$# -ge 2 ]]; then
+                args+=(-target "\${2/-unknown-/-}")
+                shift
+            fi
+            ;;
+        *)
+            args+=("\$1")
+            ;;
+    esac
+    shift
+done
+exec "$TOOLS/zig-0.17.0/zig" c++ "\${args[@]}"
 EOF
 chmod +x "$HOST_TOOLS/c++"
 PATH="$HOST_TOOLS:$PATH" cargo build --locked --release --manifest-path "$ENDPOINT_SRC/Cargo.toml" --bin trusttunnel_endpoint

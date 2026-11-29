@@ -62,13 +62,14 @@ public struct TrustTunnelLifecycle: Equatable, Sendable {
         return true
     }
 
-    /// true только для первого перехода в stopped; повторный stop безопасен и ничего не делает.
+    /// true только при переходе в stopped из idle/starting/running;
+    /// из stopping/stopped/failed — безопасный no-op: failed-сессия уже завершилась сама.
     @discardableResult
     public mutating func stop() -> Bool {
         switch phase {
-        case .stopped, .stopping:
+        case .stopped, .stopping, .failed:
             return false
-        case .idle, .starting, .running, .failed:
+        case .idle, .starting, .running:
             phase = .stopped
             nativeConnected = false
             listenerReady = false

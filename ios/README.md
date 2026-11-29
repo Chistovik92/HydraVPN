@@ -1,4 +1,4 @@
-# Hydra для iOS (состояние на 0.8.5-a)
+# Hydra для iOS (состояние на 0.8.5-b)
 
 Нативный клиент на SwiftUI с ядром sing-box в Network Extension — тот же подход, что у
 официального клиента sing-box для Apple. Стратегия и почему не Kotlin Multiplatform сейчас —

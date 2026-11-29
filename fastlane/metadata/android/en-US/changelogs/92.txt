@@ -1,0 +1,1 @@
+0.8.5-b - beta with full platform release coverage: Zola terminal UI, independent TG WS MTProto/SOCKS5 listeners, authenticated LAN sharing, encrypted Android backups, reliable Desktop lifecycle, TrustTunnel on Android/Desktop/iOS, sing-box 1.14.6, and fixed Windows/Linux ARM64/Classic/iOS release gates.

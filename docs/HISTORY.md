@@ -95,7 +95,8 @@
 | 0.8.3-a | 04.11.2026 | — | — | альфа (ветка `claude/0-8-3-alpha`): Xray-core/libXray 26.10.31, панели s-ui 1.6.7 / Remnawave 3.4.8 / PasarGuard v0.1.11; настоящий пинг на главной ПК; пинг в «Моих серверах» (ПК и Android); фикс Linux self-update (Simply Linux) |
 | 0.8.3 | 20.11.2026 | `8693155` | `v0.8.3` | выпуск: одна иконка в меню Linux, amneziawg-go 3.1.20261116, s-ui 1.6.8, Remnawave 3.4.11 |
 | 0.8.4 | 28.11.2026 | `7f5a16a` | `v0.8.4` | выпуск: TrustTunnel, аудит протоколов, dragon-иконки, sing-box 1.14.5 и обновления панелей |
-| 0.8.5-a | подготовка 29.11.2026 | — | — | альфа (ветка `claude/0-8-5-alpha`): Zola UI, независимые TG WS listeners, безопасная LAN-раздача, encrypted Android backup, lifecycle Desktop, sing-box 1.14.6 и усиленные release gates; тег ещё не создан |
+| 0.8.5-a | 29.11.2026 | `343f20e` | `v0.8.5-a` | альфа (ветка `claude/0-8-5-alpha`), опубликована 29.11.2026 as-is pre-release: Zola UI, независимые TG WS listeners, безопасная LAN-раздача, encrypted Android backup, lifecycle Desktop, sing-box 1.14.6 и усиленные release gates. CI release gate не пройден — опубликованы только фактически собранные assets (Android, Linux x64, macOS, AWG) |
+| 0.8.5-b | подготовка 29.11.2026 | — | — | бета (ветка `claude/0-8-5-alpha`), versionCode 92: объём 0.8.5-a плюс исправления упавших release-gates Windows/Linux ARM64/Classic/iOS для полного покрытия платформ |
 
 Пропуски в нумерации — не потерянные релизы:
 

@@ -46,7 +46,23 @@ done
 chmod +x "$CLIENT" "$SB" 2>/dev/null || true
 
 # A unique, ignored workspace is never shared with (or removed from) another run.
-WORK="$(mktemp -d "$ROOT/desktop/build/trusttunnel-ci-e2e-$TARGET.XXXXXXXX")"
+if [[ "$OS_NAME" == windows ]]; then
+  # MAX_PATH guard: cl.exe must open the deepest aws-lc-sys source include,
+  # <WORK>\cargo-home\registry\src\index.crates.io-*\aws-lc-sys-0.44.0\aws-lc\crypto\
+  # fipsmodule\rand\entropy\..\..\..\..\third_party\jitterentropy\jitterentropy-library\
+  # jitterentropy.h — 193 chars past the workspace root under the hard 259-char
+  # MAX_PATH cap. The checkout path (D:\a\HydraVPN\HydraVPN\desktop\build\...) already
+  # exceeds that budget (C1083 on the jitterentropy include), so on Windows the
+  # workspace lives in the short MSYS /tmp — the user TEMP on the system volume.
+  WORK="$(mktemp -d "${TMPDIR:-/tmp}/tt-e2e-win.XXXXXXXX")"
+  win_work="$(cygpath -w "$WORK")"
+  if [[ "${#win_work}" -gt 66 ]]; then
+    echo "::error::Windows workspace path is too long for the pinned aws-lc-sys source build (MAX_PATH): $win_work" >&2
+    exit 2
+  fi
+else
+  WORK="$(mktemp -d "$ROOT/desktop/build/trusttunnel-ci-e2e-$TARGET.XXXXXXXX")"
+fi
 SECRETS="$WORK/secrets"
 DOWNLOADS="$WORK/downloads"
 mkdir -p "$SECRETS" "$DOWNLOADS"

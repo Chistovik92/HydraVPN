@@ -49,6 +49,38 @@
 - Полный `release.sh --dry-run` и публикация требуют чистого синхронизированного дерева; живые device/staging gates
   и macOS/iOS-проверки остаются обязательными независимо от успешных JVM/ELF-проверок.
 
+## [0.8.5-b] — бета: полный платформенный выпуск 0.8.5
+
+Тот же объём, что 0.8.5-a (раздел ниже), плюс исправления всех четырёх упавших CI-gates релиза 0.8.5-a —
+бета впервые собирает и публикует все платформы: Windows x64 и Classic, Linux x64/ARM64 и Classic,
+macOS x64/ARM64, Android и iOS IPA.
+
+### Исправления release-gates
+- **iOS HydraKit**: `TrustTunnelLifecycle.stop()` из состояния `.failed` возвращает `false` (no-op) — упавшая
+  сессия уже завершилась сама, а `true` означает остановку живого сеанса. Тест
+  `testLifecycleFailsStartAndStopsIdempotently` не ослаблен; повторный stop и остальные состояния без изменений.
+- **Desktop Linux ARM64**: `TgWsProxyTest` — гонка отложенного close слушателя в JDK (`NioSocketImpl` держит
+  fd в LISTEN, пока accept-поток не выйдет из `accept()`; Linux-конфликт LISTEN не обходится `SO_REUSEADDR`).
+  Проверка освобождения порта после `stop()` теперь с повторами и дедлайном 10 с; реальная утечка валит тест.
+- **Desktop Windows x64**: source-build official TrustTunnel endpoint 1.3.1 в CI переносится в короткий
+  workspace `${TMPDIR:-/tmp}/tt-e2e-win.*`: путь к `jitterentropy.h` из `aws-lc-sys` 0.44.0 в чекауте достигал
+  265 символов против MAX_PATH 259 (`cl.exe` C1083), новый layout — 242 с fail-fast guard по длине пути.
+- **Classic**: host-обёртка `c++` в `scripts/build-trusttunnel-linux-i686.sh` переводит Rust-тройпл
+  `x86_64-unknown-linux-gnu` (cmake-флаги boring-sys 4.22.0) в Zig-тройпл `x86_64-linux-gnu` — Zig 0.17
+  не принимает vendor-компонент `unknown`. Полная сборка endpoint (boringssl → quiche → binary) и smoke
+  проверены в WSL.
+
+### Версии и выпуск
+- Android `versionCode = 92`, `versionName = 0.8.5-b`; iOS `0.8.5-b`, build `92`; Desktop наследует версию
+  Android (пакеты Windows/Linux — `0.8.530`, macOS — `1.8.5`). Бета готовится в `claude/0-8-5-alpha`
+  и не вливается в `master`; публикация `v0.8.5-b` — автоматически после успешных gates всех платформ.
+- Опубликованный as-is пре-релиз 0.8.5-a не изменяется.
+
+### Известные ограничения
+- Та же гонка stop→start теоретически возможна и в прод-коде TG WS (быстрый рестарт фиксированного порта
+  10881 на Linux) — не регрессия 0.8.5-b, требует отдельного прод-фикса с живой проверкой.
+- XCTest и сборка IPA для iOS-фикса подтверждаются только CI (macOS): на Windows runtime-проверки недоступны.
+
 ## [0.8.4] — релиз TrustTunnel, аудит протоколов, dragon-иконки
 
 ### Новые возможности
