@@ -334,12 +334,17 @@ SIM_INFO="$(lipo -info "$BUILD/framework-iphonesimulator/VpnClientFramework.fram
 [[ "$SIM_INFO" == *arm64* && "$SIM_INFO" == *x86_64* ]] || { echo "Ошибка: $SIM_INFO" >&2; exit 1; }
 
 mkdir -p "$REPO/ios/Frameworks"
-rm -rf "$DEST.tmp"
+# Xcode 16.4 xcodebuild validates that -output ends with the literal extension
+# 'xcframework' (CI 0.8.5-b run 46323136205: "the output path must end with the
+# extension 'xcframework'" for DEST.tmp). Build under a temp path that carries
+# the extension, then move into place - same atomicity as before.
+XCTMP="$BUILD/VpnClientFramework.xcframework"
+rm -rf "$XCTMP"
 xcodebuild -create-xcframework \
   -framework "$BUILD/framework-ios/VpnClientFramework.framework" \
   -framework "$BUILD/framework-iphonesimulator/VpnClientFramework.framework" \
-  -output "$DEST.tmp"
+  -output "$XCTMP"
 rm -rf "$DEST"
-mv "$DEST.tmp" "$DEST"
+mv "$XCTMP" "$DEST"
 echo "Готово: dynamic ios/Frameworks/VpnClientFramework.xcframework (iOS + Simulator)."
 echo "Xcode target должен embed+sign framework; LD_RUNPATH_SEARCH_PATHS=@executable_path/Frameworks."
