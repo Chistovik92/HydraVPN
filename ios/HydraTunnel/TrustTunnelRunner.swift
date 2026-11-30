@@ -40,7 +40,7 @@ final class TrustTunnelRunner {
     private var lifecycle = TrustTunnelLifecycle()
     private var client: VpnClient?
     private var pathMonitor: NWPathMonitor?
-    private var lastPath: NWPath?
+    private var lastPath: Network.NWPath?
     private var physicalInterfaceIndex: UInt32 = 0
     private var pathContinuation: CheckedContinuation<UInt32, Error>?
     private var startContinuation: CheckedContinuation<Void, Error>?
@@ -188,7 +188,7 @@ final class TrustTunnelRunner {
         continuation?.resume(throwing: RunnerError.physicalInterfaceTimeout)
     }
 
-    private func handlePath(_ path: NWPath) {
+    private func handlePath(_ path: Network.NWPath) {
         let index = Self.physicalInterfaceIndex(path)
         lock.lock()
         if path == lastPath {
@@ -219,7 +219,7 @@ final class TrustTunnelRunner {
     }
 
     /// Только реальный физический транспорт. `.other`, utun, loopback и VPN-интерфейсы не выбираются.
-    private static func physicalInterfaceIndex(_ path: NWPath) -> UInt32? {
+    private static func physicalInterfaceIndex(_ path: Network.NWPath) -> UInt32? {
         guard path.status == .satisfied else { return nil }
         return path.availableInterfaces.first(where: { interface in
             guard interface.index > 0, !interface.name.hasPrefix("utun"), !interface.name.hasPrefix("lo") else { return false }
@@ -237,7 +237,8 @@ final class TrustTunnelRunner {
             return
         }
         let listener = Task { [weak self] in
-            await self?.probeListenerUntilReady(port: port)
+            guard let self else { return }
+            await self.probeListenerUntilReady(port: port)
         }
         listenerTask = listener
         let timeoutTask = Task { [weak self] in
