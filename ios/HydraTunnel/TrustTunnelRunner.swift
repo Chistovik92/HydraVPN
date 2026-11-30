@@ -231,7 +231,7 @@ final class TrustTunnelRunner {
             if interface.index > 0 && !interface.name.hasPrefix("utun") && !interface.name.hasPrefix("lo") {
                 switch interface.type {
                 case .wifi, .cellular, .wiredEthernet:
-                    return interface.index
+                    return UInt32(interface.index)
                 default:
                     break
                 }
