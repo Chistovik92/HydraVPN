@@ -221,7 +221,7 @@ final class TrustTunnelRunner {
     /// Только реальный физический транспорт. `.other`, utun, loopback и VPN-интерфейсы не выбираются.
     private static func physicalInterfaceIndex(_ path: Network.NWPath) -> UInt32? {
         guard path.status == .satisfied else { return nil }
-        return path.availableInterfaces.first(where: { interface in
+        return path.availableInterfaces.first(where: { (interface: Network.NWInterface) in
             guard interface.index > 0, !interface.name.hasPrefix("utun"), !interface.name.hasPrefix("lo") else { return false }
             switch interface.type {
             case .wifi, .cellular, .wiredEthernet: true
@@ -280,7 +280,10 @@ final class TrustTunnelRunner {
     private func probeListenerUntilReady(port: UInt16) async {
         while !Task.isCancelled {
             if await probeListenerOnce(port: port) {
-                stateQueue.async { [weak self] in self?.listenerDidBecomeReady() }
+                stateQueue.async { [weak self] in
+                    guard let self else { return }
+                    self.listenerDidBecomeReady()
+                }
                 return
             }
             do { try await Task.sleep(nanoseconds: 100_000_000) } catch { return }
