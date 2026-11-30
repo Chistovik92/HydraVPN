@@ -142,13 +142,18 @@ check_ios() {
   assert_arch "$framework" 'Mach-O 64-bit dynamically linked shared library arm64'
   otool -L "$tunnel" | awk '{print $1}' | grep -Fxq '@rpath/VpnClientFramework.framework/VpnClientFramework' \
     || fail "HydraTunnel не линкует exact @rpath/VpnClientFramework"
-  otool -l "$tunnel" | grep -A2 'cmd LC_RPATH' | grep -q '@executable_path/Frameworks' \
+  # grep -q closes the pipe on the first match; nm/strings/otool with large
+  # output then die on SIGPIPE and under set -o pipefail a PASSING check fails
+  # (iOS CI 0.8.5-b run 46320309109 - the same race c2b6c0e fixed in
+  # build-trusttunnel-ios.sh). grep without -q drains the pipe; the exit code
+  # is identical.
+  otool -l "$tunnel" | grep -A2 'cmd LC_RPATH' | grep '@executable_path/Frameworks' >/dev/null \
     || fail "в HydraTunnel нет LC_RPATH @executable_path/Frameworks"
-  otool -D "$framework" | grep -q '^@rpath/VpnClientFramework.framework/VpnClientFramework$' \
+  otool -D "$framework" | grep '^@rpath/VpnClientFramework.framework/VpnClientFramework$' >/dev/null \
     || fail "VpnClientFramework имеет неправильный install name"
-  nm -gU "$framework" | grep -q '_OBJC_CLASS_\$_VpnClient' \
+  nm -gU "$framework" | grep '_OBJC_CLASS_\$_VpnClient' >/dev/null \
     || fail "VpnClientFramework не экспортирует Objective-C class VpnClient"
-  strings "$framework" | grep -q 'startSocks' || fail "VpnClientFramework не содержит SOCKS-адаптер startSocks"
+  strings "$framework" | grep 'startSocks' >/dev/null || fail "VpnClientFramework не содержит SOCKS-адаптер startSocks"
   # Все сторонние зависимости должны быть статически внутри framework; внешний неизвестный dylib недопустим.
   while IFS= read -r dependency; do
     case "$dependency" in
