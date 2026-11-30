@@ -206,7 +206,7 @@ private struct HomeContent: View {
     }
 
     private var telegramCard: some View {
-        let enabled = TgWsPreset.isApplied(model.state.routes.rules)
+        let enabled = TgWsPreset.isApplied(model.state.routing.routeConfig.rules)
         let presentation = TelegramProxyPresentation(isConnected: model.status == .connected, endpoints: model.telegramProxy)
         return TacticalCard(theme: theme, prominent: presentation.isRunning) {
             HStack(spacing: 10) {
@@ -221,12 +221,14 @@ private struct HomeContent: View {
                 Spacer(minLength: 4)
                 Toggle("", isOn: Binding(get: { enabled }, set: { on in
                     model.mutate { state in
+                        var r = state.routing.routeConfig
                         let preset = TgWsPreset.rules()
                         if on {
-                            for rule in preset where !state.routes.rules.contains(rule) { state.routes.rules.append(rule) }
+                            for rule in preset where !r.rules.contains(rule) { r.rules.append(rule) }
                         } else {
-                            state.routes.rules.removeAll { preset.contains($0) }
+                            r.rules.removeAll { preset.contains($0) }
                         }
+                        state.routing.routes = r
                     }
                     model.applyTunnelSettings()
                 }))
