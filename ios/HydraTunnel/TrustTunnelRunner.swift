@@ -221,13 +221,21 @@ final class TrustTunnelRunner {
     /// Только реальный физический транспорт. `.other`, utun, loopback и VPN-интерфейсы не выбираются.
     private static func physicalInterfaceIndex(_ path: Network.NWPath) -> UInt32? {
         guard path.status == .satisfied else { return nil }
-        return path.availableInterfaces.first(where: { (interface: Network.NWInterface) in
+        // guard + a bare switch-expression leaves the (where:)-closure return type
+        // unsolved in WMO Swift 5.10 (Bool path from guard vs Void fallthrough),
+        // so `first(where:)` cannot be solved: "type of expression is ambiguous"
+        // on `})?.index` (runs 46331455847/46336117423). Explicit returns + the
+        // trailing-closure shape match TunnelPlatformInterface.swift.
+        let physical = path.availableInterfaces.first { interface in
             guard interface.index > 0, !interface.name.hasPrefix("utun"), !interface.name.hasPrefix("lo") else { return false }
             switch interface.type {
-            case .wifi, .cellular, .wiredEthernet: true
-            default: false
+            case .wifi, .cellular, .wiredEthernet:
+                return true
+            default:
+                return false
             }
-        })?.index
+        }
+        return physical?.index
     }
 
     private func startReadinessTasks(port: UInt16, timeout: TimeInterval) {
