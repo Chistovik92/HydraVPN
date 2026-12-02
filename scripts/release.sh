@@ -43,6 +43,21 @@ done
 step() { printf '\n==> %s\n' "$*"; }
 err()  { printf '\nОШИБКА: %s\n' "$*" >&2; exit 1; }
 
+
+# unzip в Git Bash Windows отсутствует (машина владельца, релизы 0.8.5-b2+):
+# печатаем запись архива фолбэком через python zipfile (бинарно, stdout).
+zip_entry() { # <архив> <запись> -> stdout; unzip, иначе python
+  local zipf="$1" entry="$2"
+  if command -v unzip >/dev/null 2>&1; then
+    unzip -p "$zipf" "$entry"
+  else
+    python - "$zipf" "$entry" <<'PYEOF'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as z:
+    sys.stdout.buffer.write(z.read(sys.argv[2]))
+PYEOF
+  fi
+}
 # --- 1. Версия ----------------------------------------------------------------
 VERSION="$(sed -n 's/.*versionName *= *"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)"
 [[ -n "$VERSION" ]] || err "не удалось прочитать versionName из app/build.gradle.kts"
@@ -76,7 +91,7 @@ LIBBOX_VERSION="$(tr -d '\r\n' < app/libs/libbox.aar.version 2>/dev/null || true
 [[ "$LIBBOX_VERSION" == "$EXPECTED_LIBBOX_VERSION" ]] || err \
 "app/libs/libbox.aar.version содержит '$LIBBOX_VERSION', ожидается sing-box $EXPECTED_LIBBOX_VERSION.
        Пересоберите: scripts/build-libbox.sh"
-[[ "$(unzip -p app/libs/libbox.aar jni/arm64-v8a/libbox.so | grep -acF "$EXPECTED_LIBBOX_VERSION")" -ge 1 ]] || err \
+[[ "$(zip_entry app/libs/libbox.aar jni/arm64-v8a/libbox.so | grep -acF "$EXPECTED_LIBBOX_VERSION")" -ge 1 ]] || err \
 "внутри app/libs/libbox.aar не найдена версия sing-box $EXPECTED_LIBBOX_VERSION — AAR устарел или собран не из закреплённого тега.
        Пересоберите: scripts/build-libbox.sh"
 echo "    libbox.aar: sing-box $EXPECTED_LIBBOX_VERSION (метка и встроенная версия совпадают)"
@@ -88,7 +103,7 @@ echo "    libbox.aar: sing-box $EXPECTED_LIBBOX_VERSION (метка и встр�
        Соберите его по docs/BUILD.md (раздел 2.2) или положите готовый .aar."
 # Xray в AAR — тот же коммит, что закреплён в scripts/fetch-libxray.sh (и у ПК): иначе уедет старое ядро (как OpenFlux в 0.7.8).
 XRAY_COMMIT="$(sed -n 's/^LIBXRAY_XRAY_COMMIT="\([0-9a-f]*\)".*/\1/p' scripts/fetch-libxray.sh | head -1)"
-unzip -p app/libs/libXray.aar jni/arm64-v8a/libgojni.so | grep -ac "xtls/xray-core.*$XRAY_COMMIT" >/dev/null || err \
+zip_entry app/libs/libXray.aar jni/arm64-v8a/libgojni.so | grep -ac "xtls/xray-core.*$XRAY_COMMIT" >/dev/null || err \
 "в app/libs/libXray.aar не Xray-core $XRAY_COMMIT — ядро устарело.
        Обновите: scripts/fetch-libxray.sh"
 echo "    libXray.aar на месте (Xray-core $XRAY_COMMIT)"
@@ -225,7 +240,7 @@ for i in "${!ABIS[@]}"; do
        Без него часть протоколов не работает — публикация отменена."
   done
   TT_ELF="$(mktemp)"
-  unzip -p "$src" "lib/$abi/libtrusttunnel.so" > "$TT_ELF"
+  zip_entry "$src" "lib/$abi/libtrusttunnel.so" > "$TT_ELF"
   bash scripts/check-trusttunnel-elf.sh "$abi" "$TT_ELF" || {
     rm -f "$TT_ELF"
     err "в $src лежит shared library вместо executable trusttunnel_client ($abi)"
