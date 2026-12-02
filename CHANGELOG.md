@@ -29,7 +29,7 @@
 
 ### Зависимости и выпуск
 - Android `versionCode = 91`, `versionName = 0.8.5-a`; iOS `0.8.5-a`, build `91`; Desktop наследует версию Android.
-  Альфа готовится в `claude/0-8-5-alpha` и не вливается в `master`.
+  Альфа опубликована 29.11.2026 as-is с частичным набором assets (общий CI gate не пройден) и не вливается в `master`.
 - sing-box **1.14.6** на всех платформах, десять официальных SHA-256 Desktop/Classic. Remnawave panel **3.4.11**,
   node **3.4.6**, Caddy **2.11.9-alpine**.
 - Release gate сверяет версию `libbox.aar` с pin и проверяет полный native payload каждого ABI; TrustTunnel во всех
@@ -51,9 +51,11 @@
 
 ## [0.8.5-b] — бета: полный платформенный выпуск 0.8.5
 
-Тот же объём, что 0.8.5-a (раздел ниже), плюс исправления всех четырёх упавших CI-gates релиза 0.8.5-a —
-бета впервые собирает и публикует все платформы: Windows x64 и Classic, Linux x64/ARM64 и Classic,
-macOS x64/ARM64, Android и iOS IPA.
+Тот же объём, что 0.8.5-a (раздел ниже), плюс исправления всех четырёх упавших CI-gates релиза 0.8.5-a.
+Цель беты — впервые собрать и опубликовать все платформы: Windows x64 и Classic, Linux x64/ARM64 и Classic,
+macOS x64/ARM64, Android и iOS IPA. Фактически релиз опубликован 30.11.2026 **вручную as-is без Linux x64
+и Classic** — оба джоба упали на резолве KSP до сборки ([issue #58](https://github.com/Chistovik92/HydraVPN/issues/58));
+полный платформенный выпуск — 0.8.5-b2 (подробности — «Публикация as-is» ниже).
 
 ### Исправления release-gates
 - **iOS HydraKit**: `TrustTunnelLifecycle.stop()` из состояния `.failed` возвращает `false` (no-op) — упавшая
@@ -88,11 +90,21 @@ macOS x64/ARM64, Android и iOS IPA.
   PNG растянут на весь foreground-слой 108dp, чёрный background под фон исходника; иконка занимает всю
   маску лаунчера вместо белого квадрата (minSdk 26, растровых fallback не нужно).
 
+### Публикация as-is
+- Тег `v0.8.5-b` (`fe1a597`) и черновик созданы `scripts/release.sh`; публикация планировалась автоматически
+  после успешных gates всех платформ. Фактически `desktop/linux-x64` и `desktop/classic` упали на резолве
+  KSP 2.0.20-1.0.25 до тестов и сборки (`UnknownPluginException`, cache-400; те же шаги зелёные в пяти других
+  desktop-джобах — вероятный флейк Gradle Plugin Portal,
+  [issue #58](https://github.com/Chistovik92/HydraVPN/issues/58)), publish-гейт не сработал, и релиз опубликован
+  30.11.2026 вручную as-is: 21 ассет, без Linux x64 и Classic.
+- Verify-гейты честно красные на отсутствие этих ассетов; перезапуск verify не чинит. Полный платформенный
+  выпуск — 0.8.5-b2: устранение issue #58, publish и verify срабатывают сами.
+
 ### Версии и выпуск
 - Android `versionCode = 92`, `versionName = 0.8.5-b`; iOS `0.8.5-b`, build `92`; Desktop наследует версию
-  Android (пакеты Windows/Linux — `0.8.530`, macOS — `1.8.5`). Бета готовится в `claude/0-8-5-alpha`
-  и не вливается в `master`; публикация `v0.8.5-b` — автоматически после успешных gates всех платформ.
-- Опубликованный as-is пре-релиз 0.8.5-a не изменяется.
+  Android (пакеты Windows/Linux — `0.8.530`, macOS — `1.8.5`). Бета живёт в `claude/0-8-5-alpha`
+  и не вливается в `master`.
+- Опубликованные as-is пре-релизы 0.8.5-a и 0.8.5-b не изменяются; полный платформенный выпуск — 0.8.5-b2.
 
 ### Известные ограничения
 - Та же гонка stop→start теоретически возможна и в прод-коде TG WS (быстрый рестарт фиксированного порта

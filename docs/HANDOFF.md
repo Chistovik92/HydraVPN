@@ -11,7 +11,7 @@
 - Стек: Kotlin + Jetpack Compose, minSdk 26, compileSdk 35
 - Лицензия: **GPL-3.0** (`LICENSE`), сторонние компоненты — `THIRD_PARTY_NOTICES.md`
 - Сайт: https://gidravpn.ru · Telegram: https://t.me/+WWJFBZVhxBs4ZmNi
-- Последний стабильный выпуск: **0.8.4** (28.11.2026, versionCode 90, тег `v0.8.4`). Пре-релиз **0.8.5-a** (versionCode 91) опубликован 29.11.2026 as-is с частичным набором assets — общий CI gate не пройден. В работе — бета **0.8.5-b** (versionCode 92, ветка `claude/0-8-5-alpha`): Zola UI, надёжность TG WS/LAN и исправления release-gates всех платформ; статус и честные ограничения — [`docs/versions/0.8.5.md`](versions/0.8.5.md).
+- Последний стабильный выпуск: **0.8.4** (28.11.2026, versionCode 90, тег `v0.8.4`). Пре-релизы: **0.8.5-a** (versionCode 91) — 29.11.2026 as-is с частичным набором assets; **0.8.5-b** (versionCode 92, тег `v0.8.5-b` → `fe1a597`) — 30.11.2026 вручную as-is: 21 ассет, без Linux x64 и Classic (резолв KSP, issue #58). В работе — **0.8.5-b2** (versionCode 93, ветка `claude/0-8-5-alpha`): устранение issue #58 и полный платформенный прогон; статус и честные ограничения — [`docs/versions/0.8.5.md`](versions/0.8.5.md).
 - Флейворы сборки: `stub` (симуляция, без нативных `.aar`, собирается и в CI) и
   `native` (реальные ядра, требует `.aar`/`.so`).
 
