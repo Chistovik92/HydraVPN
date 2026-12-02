@@ -163,6 +163,24 @@ else
   echo "    дерево чистое, HEAD = origin/master"
 fi
 
+# --- 2b. issue #58 (0.8.5-b): plugin resolve pre-flight ---------------------------
+# UnknownPluginException on linux-x64/classic CI was a transient plugin-repository
+# flake (the KSP marker exists on both Maven Central and the Plugin Portal). Warm-up
+# retries with --refresh-dependencies also clear negative metadata-cache entries.
+step "Plugin resolve pre-flight (issue #58)"
+resolve_ok=0
+for attempt in 1 2 3; do
+  if [[ $attempt -eq 1 ]]; then
+    "$GRADLE" help && resolve_ok=1
+  else
+    "$GRADLE" help --refresh-dependencies && resolve_ok=1
+  fi
+  [[ $resolve_ok -eq 1 ]] && break
+  echo "    plugin resolve attempt $attempt/3 failed; retry in $((attempt * 30))s (issue #58)"
+  sleep $((attempt * 30))
+done
+[[ $resolve_ok -eq 1 ]] || err "Gradle plugin resolve failed 3 attempts (2-3 with --refresh-dependencies): check network / pluginManagement repositories (issue #58)"
+
 # --- 3. Сборка Android --------------------------------------------------------
 step "Тесты (включая миграции release) и lint"
 "$GRADLE" :shared:testDebugUnitTest :shared:testReleaseUnitTest \

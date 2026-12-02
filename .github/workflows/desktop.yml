@@ -67,6 +67,26 @@ jobs:
         with:
           go-version: stable
 
+      # issue #58 (0.8.5-b): прогрев резолва плагинов до тяжёлых шагов.
+      # UnknownPluginException был транзиентным сбоем репозиториев плагинов (маркер KSP
+      # есть и на Maven Central, и на Plugin Portal); ретраи + --refresh-dependencies
+      # на попытках 2-3 также чистят негативные записи metadata-кеша Gradle.
+      - name: Прогрев резолва плагинов Gradle (issue #58)
+        shell: bash
+        run: |
+          set -uo pipefail
+          resolve_ok=0
+          refresh=""
+          for attempt in 1 2 3; do
+            if gradle help $refresh; then resolve_ok=1; break; fi
+            echo "::warning::plugin resolve attempt $attempt/3 failed; retry in $((attempt * 30))s (issue #58)"
+            sleep $((attempt * 30))
+            refresh="--refresh-dependencies"
+          done
+          if [ "$resolve_ok" -ne 1 ]; then
+            echo "::error::Gradle plugins did not resolve in 3 attempts (attempts 2-3 with --refresh-dependencies) - issue #58"
+            exit 1
+          fi
       - name: Тесты (конфиги, парсеры, хранилище, рендер UI)
         run: gradle :desktop:downloadSingBox :desktop:downloadXray :desktop:downloadOpenFlux :desktop:downloadTrustTunnel :desktop:buildOlcRtc :shared:desktopTest :desktop:test --stacktrace
 
@@ -156,6 +176,23 @@ jobs:
 
       - run: sudo apt-get update -q && sudo apt-get install -y -q xvfb file
 
+      # issue #58 (0.8.5-b): прогрев резолва плагинов до сборки Classic.
+      - name: Прогрев резолва плагинов Gradle (issue #58)
+        shell: bash
+        run: |
+          set -uo pipefail
+          resolve_ok=0
+          refresh=""
+          for attempt in 1 2 3; do
+            if gradle help $refresh; then resolve_ok=1; break; fi
+            echo "::warning::plugin resolve attempt $attempt/3 failed; retry in $((attempt * 30))s (issue #58)"
+            sleep $((attempt * 30))
+            refresh="--refresh-dependencies"
+          done
+          if [ "$resolve_ok" -ne 1 ]; then
+            echo "::error::Gradle plugins did not resolve in 3 attempts (attempts 2-3 with --refresh-dependencies) - issue #58"
+            exit 1
+          fi
       - name: Сборка архивов Classic
         run: gradle :desktop:classicDist --stacktrace
 
