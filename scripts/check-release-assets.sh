@@ -54,19 +54,29 @@ find_resources() {
 
 check_windows() {
   local base="$DIR/Hydra-desktop-$VERSION-windows-x64" resources
-  need unzip; need file; need 7z
+  need unzip; need file; need msiexec; need cygpath
   mkdir -p "$WORK/portable"
   unzip -q "$base-portable.zip" -d "$WORK/portable"
   assert_cores "$WORK/portable/Hydra/app/resources" .exe 'PE32\+ executable.*x86-64'
   "$WORK/portable/Hydra/app/resources/trusttunnel.exe" --version | grep -qi trusttunnel \
     || fail "portable TrustTunnel не запускается"
 
+  # jpackage-EXE — это стаб, к которому приложен MSI; packageExe пересобирает MSI,
+  # поэтому встроенный MSI не совпадает с .msi-ассетом байт-в-байт, и проверять EXE
+  # надо по его собственному payload. 7z не понимает такую обёртку: разворачивает
+  # встроенный MSI в безымянные потоки без app/ (run 46932769648). Вырезаем
+  # встроенный MSI по магии OLE-заголовка и ставим административно, как и ассет.
+  local exe_msi off
+  exe_msi="$WORK/exe-embedded.msi"
+  off="$(LC_ALL=C grep -aobm1 $'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1' "$base.exe" | cut -d: -f1)"
+  [[ -n "$off" ]] || fail "в $base.exe не найден встроенный MSI (OLE-магия)"
+  tail -c +"$((off + 1))" "$base.exe" > "$exe_msi"
   mkdir -p "$WORK/exe"
-  7z x -y "$base.exe" -o"$WORK/exe" >/dev/null
+  msiexec //a "$(cygpath -w "$exe_msi")" //qn TARGETDIR="$(cygpath -w "$WORK/exe")" \
+    || fail "не удалось распаковать встроенный MSI из $base.exe"
   resources="$(find_resources "$WORK/exe")"
   assert_cores "$resources" .exe 'PE32\+ executable.*x86-64'
 
-  need msiexec; need cygpath
   mkdir -p "$WORK/msi"
   msiexec //a "$(cygpath -w "$base.msi")" //qn TARGETDIR="$(cygpath -w "$WORK/msi")" \
     || fail "не удалось распаковать MSI"
@@ -76,7 +86,11 @@ check_windows() {
 }
 
 check_linux() {
-  local arch="$1" expected="$2" base="$DIR/Hydra-desktop-$VERSION-linux-$arch" root
+  # bash 5.x (Linux-раннеры) раскрывает все слова одного local ДО присваивания:
+  # $arch в том же операторе не установлен ("arch: unbound variable", run 46932769648).
+  # На macOS (bash 3.2) паттерн прощался. Делим на два оператора.
+  local arch="$1" expected="$2" root
+  local base="$DIR/Hydra-desktop-$VERSION-linux-$arch"
   need dpkg-deb; need rpm2cpio; need cpio; need file
   mkdir -p "$WORK/deb" "$WORK/rpm" "$WORK/tar" "$WORK/appimage"
   dpkg-deb -x "$base.deb" "$WORK/deb"
@@ -94,7 +108,10 @@ check_linux() {
 }
 
 check_macos() {
-  local arch="$1" expected="$2" dmg="$DIR/Hydra-desktop-$VERSION-macos-$arch.dmg" app resources
+  # тот же local-паттерн, что и в check_linux: macOS-раннеры пока на bash 3.2 и прощают
+  # его, но образы обновляются — чиним превентивно.
+  local arch="$1" expected="$2" app resources
+  local dmg="$DIR/Hydra-desktop-$VERSION-macos-$arch.dmg"
   need hdiutil; need file
   MOUNT="$WORK/mnt"; mkdir -p "$MOUNT"
   hdiutil attach -nobrowse -readonly -mountpoint "$MOUNT" "$dmg" >/dev/null
