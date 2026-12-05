@@ -65,6 +65,28 @@ public enum LinkBuilder {
             return openFluxLink(p, e)
         case .byedpi:
             return ByeDpiLink.build(p)
+        case .anytls:
+            var q: [(String, String)] = []
+            if !p.sni.isEmpty { q.append(("sni", p.sni)) }
+            if !p.alpn.isEmpty { q.append(("alpn", p.alpn)) }
+            if e["insecure"] as? Bool == true { q.append(("insecure", "1")) }
+            if !p.fingerprint.isEmpty && p.fingerprint != "chrome" { q.append(("fp", p.fingerprint)) }
+            return "anytls://\(enc(p.uuidOrPassword))@\(host(p.address)):\(p.port)\(q.isEmpty ? "" : "?" + query(q))#\(name)"
+        case .snell:
+            var q: [(String, String)] = [("psk", p.uuidOrPassword), ("version", s("version").isEmpty ? "4" : s("version"))]
+            if !s("userkey").isEmpty { q.append(("userkey", s("userkey"))) }
+            return "snell://\(host(p.address)):\(p.port)?\(query(q))#\(name)"
+        case .ssh:
+            var q: [(String, String)] = []
+            let key = s("private_key")
+            if !key.isEmpty {
+                q.append(("private_key", key))
+                if !s("private_key_passphrase").isEmpty { q.append(("private_key_passphrase", s("private_key_passphrase"))) }
+            }
+            if !s("host_key").isEmpty { q.append(("host_key", s("host_key"))) }
+            let userInfo = key.isEmpty && !p.uuidOrPassword.isEmpty
+                ? "\(enc(s("username"))):\(enc(p.uuidOrPassword))" : enc(s("username"))
+            return "ssh://\(userInfo)@\(host(p.address)):\(p.port)\(q.isEmpty ? "" : "?" + query(q))#\(name)"
         default:
             return nil
         }

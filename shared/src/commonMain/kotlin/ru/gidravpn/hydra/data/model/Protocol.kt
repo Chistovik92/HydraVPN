@@ -25,6 +25,10 @@ enum class Protocol(
     SHADOWSOCKS("ss",    "Shadowsocks",              Engine.SINGBOX, shortCode = "SS"),
     HYSTERIA2 ("hysteria2", "Hysteria2",             Engine.SINGBOX, shortCode = "HY2"),
     TUIC      ("tuic",   "TUIC v5",                  Engine.SINGBOX, shortCode = "TUIC"),
+    // 0.8.6: протоколы из самого sing-box 1.14.7 (без новых движков)
+    ANYTLS    ("anytls", "AnyTLS",                   Engine.SINGBOX, shortCode = "AT"),
+    SSH       ("ssh",    "SSH",                      Engine.SINGBOX, shortCode = "SSH"),
+    SNELL     ("snell",  "Snell",                    Engine.SINGBOX, shortCode = "SN"),
     WIREGUARD ("wireguard", "WireGuard",             Engine.SINGBOX, shortCode = "WG"),
     AMNEZIAWG ("awg",    "AmneziaWG",                Engine.AWG,     shortCode = "AWG"),
     WDTT      ("wdtt",   "WDTT (WG over TURN, VK)",   Engine.WDTT,  beta = true),
@@ -45,6 +49,9 @@ enum class Protocol(
             "ss", "shadowsocks" -> SHADOWSOCKS
             "hysteria2", "hy2" -> HYSTERIA2
             "tuic" -> TUIC
+            "anytls" -> ANYTLS
+            "ssh" -> SSH
+            "snell" -> SNELL
             "wireguard", "wg" -> WIREGUARD
             "awg", "amnezia" -> AMNEZIAWG
             "wdtt" -> WDTT

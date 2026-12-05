@@ -63,9 +63,9 @@ val linuxPkgVersion: String = winPkgVersion
 
 // ---- Ядро sing-box -------------------------------------------------------------
 // Та же версия, что libbox в Android и Libbox.xcframework в iOS (ios.yml).
-// SHA-256 архивов с https://github.com/SagerNet/sing-box/releases/tag/v1.14.6 .
+// SHA-256 архивов с https://github.com/SagerNet/sing-box/releases/tag/v1.14.7 .
 // 1.14.5+: фикс REALITY/X25519MLKEM768 (SagerNet/sing-box#4520) вошёл в апстрим — патч больше не нужен.
-val singBoxVersion = "1.14.6"
+val singBoxVersion = "1.14.7"
 
 data class CoreArchive(val target: String, val archive: String, val sha256: String) {
     val isZip get() = archive.endsWith(".zip")
@@ -73,12 +73,12 @@ data class CoreArchive(val target: String, val archive: String, val sha256: Stri
 }
 
 val coreArchives = listOf(
-    CoreArchive("windows-x64", "windows-amd64.zip", "c298c9c295d320ac838aa284a36121cd6f1450feb6768b56fa4ed59f0d24517b"),
-    CoreArchive("windows-arm64", "windows-arm64.zip", "1c74feb669e3f1e8d75589739ab4a7f33d8035f48b16ad980ac91078d871a840"),
-    CoreArchive("linux-x64", "linux-amd64.tar.gz", "273e16c1c7881bee94d71e2e38f5bbb5e14971995fd8dd4e145394bf6d23311b"),
-    CoreArchive("linux-arm64", "linux-arm64.tar.gz", "7c38264607307de3d2d715f231833b329d84720da4cfd820400ff7ec7ca0d5ea"),
-    CoreArchive("macos-x64", "darwin-amd64.tar.gz", "7613bc6d825c402a56fcce8ea00ac3abd31aacfaf85980c071a990e26f6d9c79"),
-    CoreArchive("macos-arm64", "darwin-arm64.tar.gz", "86846438c4e4f1ae15dacf3567fe8cedbc33381162d0a474d921755683aa8174"),
+    CoreArchive("windows-x64", "windows-amd64.zip", "61b1041bf371c8c275fca15987419110a1a4f4fae3221d89b40c6b4b84cb9924"),
+    CoreArchive("windows-arm64", "windows-arm64.zip", "0a4d610880ce8f0a262bd766380ba989190a863b794a26b891cc8ac47f60a909"),
+    CoreArchive("linux-x64", "linux-amd64.tar.gz", "f75e976ec0159c7d4734708d66247303a3f5c923614aa37c5764bfd82e57b97a"),
+    CoreArchive("linux-arm64", "linux-arm64.tar.gz", "281d1ac13395622b14c79db146403fdae6d16b1eb7ac421dfbc29e55a6e0d54a"),
+    CoreArchive("macos-x64", "darwin-amd64.tar.gz", "f43d03b64526300b6fd2137f9981302b82d62cc2b37a60ff242c458249e833d9"),
+    CoreArchive("macos-arm64", "darwin-arm64.tar.gz", "51856cf9ee9fcf7878bb0aadf6ac8579474a0bbf22621aa6ad5214012ddd436b"),
 )
 
 /** Цель текущей машины в терминах каталогов ресурсов Compose (<os>-<arch>). */
@@ -707,7 +707,7 @@ val classicTargets = listOf(
     // olcRTC и OpenFlux (0.7.10) собраны обычным Go и работают только с Windows 8.1/10: на Windows 7 Hydra Classic их
     // не предлагает (Platform.goClientsSupported), на 32-битной Windows 10 — работают.
     Classic("windows-x86", "WindowsX86", "windows", "x86",
-        "sing-box-$singBoxVersion-windows-386-legacy-windows-7.zip", "0e891eb3205b070680ab784e24b4d99627c227e7733f3bf067d77f84d3a1ac41",
+        "sing-box-$singBoxVersion-windows-386-legacy-windows-7.zip", "55def80876b7f27a9fd23fc8cf24a7fb1219829feca15a277e37865094a13cd2",
         "Xray-win7-32.zip", "48a8b160a0f45d21bd56aa81d74c2420758fa72abac75b4b6faf45767c5ef48f",
         olcRtc = Triple("windows", "386", ""), openFluxSrc = Triple("windows", "386", ""),
         byeDpi = "byedpi-17.3-i686-w64.zip" to "3f3d0af999371cfa623bd641738a42785e107a9d829b38480ed3d942dafea28a",
@@ -715,7 +715,7 @@ val classicTargets = listOf(
         jre = Triple("https://github.com/adoptium/temurin11-binaries/releases/download/jdk-11.0.29%2B7/OpenJDK11U-jre_x86-32_windows_hotspot_11.0.29_7.zip",
             "OpenJDK11U-jre_x86-32_windows_hotspot_11.0.29_7.zip", "b747698a05a39391a58b9caac30310275e4e6bd9fef92d6c149cba310d91d2be")),
     Classic("windows-x64", "WindowsX64", "windows", "x64",
-        "sing-box-$singBoxVersion-windows-amd64-legacy-windows-7.zip", "9eb6e9c1187d9a1957b240704db72951c5ab13f8eab9bbfce692797b15d91d27",
+        "sing-box-$singBoxVersion-windows-amd64-legacy-windows-7.zip", "99dd26468b805cdfa735f49d8bdfc762d2ca05c0b2d8e570edd7fb7f94e7e756",
         "Xray-win7-64.zip", "df87ef380c58d3e2286b4e49834f4b6a4819a8155ebf9124b4610b0d8148af7e",
         olcRtc = Triple("windows", "amd64", ""), openFluxSrc = Triple("windows", "amd64", ""),
         byeDpi = "byedpi-17.3-x86_64-w64.zip" to "70d2c94147193cb915f9c6eb5144b8d404dacbcfa90bda2383b6b211afafa456",
@@ -723,13 +723,13 @@ val classicTargets = listOf(
         jre = Triple("https://github.com/adoptium/temurin11-binaries/releases/download/jdk-11.0.32.1%2B1/OpenJDK11U-jre_x64_windows_hotspot_11.0.32.1_1.zip",
             "OpenJDK11U-jre_x64_windows_hotspot_11.0.32.1_1.zip", "f8c7da672f5dba36b6f870608820b6b598cfae91296929f1b8f21ef2f1e8a0dd")),
     Classic("linux-x86", "LinuxX86", "linux", "x86",
-        "sing-box-$singBoxVersion-linux-386.tar.gz", "322ca7412c5e418c97d35b8539f2aa9efe53f8650fffa9a8c09d546fd5275357",
+        "sing-box-$singBoxVersion-linux-386.tar.gz", "b1490c0d5aab354595e26ff2b4aa48294a9ba1320b6ebce699516c8e21722891",
         "Xray-linux-32.zip", "225343a01db48e23c1d3091e7fa45971b0d12c20943927846a4a87da374e384d",
         olcRtc = Triple("linux", "386", ""), openFluxSrc = Triple("linux", "386", ""),
         byeDpi = "byedpi-17.3-i686.tar.gz" to "655452c2f8e1e3a99b021043b0a68f57927c97010efe19b06ac3b9949fd784ed",
         trustTunnelSource = true),
     Classic("linux-armv7", "LinuxArmv7", "linux", "armv7",
-        "sing-box-$singBoxVersion-linux-armv7.tar.gz", "ab9352bdabcd481258566fef3dccc7738e8b022cef99993c707d0225be21466d",
+        "sing-box-$singBoxVersion-linux-armv7.tar.gz", "3695bf5b0aad5479743337f300fe561c4334ea185ba83d4ac7579422386143d6",
         "Xray-linux-arm32-v7a.zip", "19c51e08a6562705fb1cb032a84fd87df21d7e27b194f035be7e754dbe3a97b3",
         openFlux = "openflux-linux-arm" to "1a6aed5fa8044e758e0a9c542781d2c307af5170d8648b2bd2d336b4d47acf12",
         olcRtc = Triple("linux", "arm", "7"),

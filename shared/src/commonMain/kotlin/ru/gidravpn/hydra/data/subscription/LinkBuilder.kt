@@ -28,6 +28,9 @@ object LinkBuilder {
             Protocol.SHADOWSOCKS -> shadowsocks(p, extra)
             Protocol.HYSTERIA2 -> hysteria2(p, extra)
             Protocol.TUIC -> tuic(p, extra)
+            Protocol.ANYTLS -> anytls(p, extra)
+            Protocol.SNELL -> snell(p, extra)
+            Protocol.SSH -> ssh(p, extra)
             Protocol.SSTP, Protocol.L2TP -> userPass(p, extra, protocol.id)
             Protocol.WIREGUARD -> wireguard(p, "wireguard")
             Protocol.AMNEZIAWG -> wireguard(p, "awg")
@@ -107,6 +110,41 @@ object LinkBuilder {
         val qs = if (q.isEmpty()) "" else "?${query(q)}"
         val pass = extra.optString("password")
         return "tuic://${p.uuidOrPassword}:${enc(pass)}@${host(p.address)}:${p.port}$qs#${enc(p.name)}"
+    }
+
+    // anytls://password@host:port?sni=...#name
+    private fun anytls(p: ServerProfile, extra: JSONObject): String {
+        val q = linkedMapOf<String, String>()
+        if (p.sni.isNotEmpty()) q["sni"] = p.sni
+        if (p.alpn.isNotEmpty()) q["alpn"] = p.alpn
+        if (extra.optBoolean("insecure", false)) q["insecure"] = "1"
+        extra.optString("fingerprint").takeIf { it.isNotEmpty() && it != "chrome" }?.let { q["fp"] = it }
+        val qs = if (q.isEmpty()) "" else "?${query(q)}"
+        return "anytls://${enc(p.uuidOrPassword)}@${host(p.address)}:${p.port}$qs#${enc(p.name)}"
+    }
+
+    // snell://host:port?psk=...&version=4#name
+    private fun snell(p: ServerProfile, extra: JSONObject): String {
+        val q = linkedMapOf<String, String>()
+        q["psk"] = p.uuidOrPassword
+        q["version"] = extra.optInt("version", 4).toString()
+        extra.optString("userkey").takeIf { it.isNotEmpty() }?.let { q["userkey"] = it }
+        return "snell://${host(p.address)}:${p.port}?${query(q)}#${enc(p.name)}"
+    }
+
+    // ssh://user:password@host:port#name | ssh://user@host:port?private_key=...&host_key=...
+    private fun ssh(p: ServerProfile, extra: JSONObject): String {
+        val q = linkedMapOf<String, String>()
+        extra.optString("private_key").takeIf { it.isNotEmpty() }?.let {
+            q["private_key"] = it
+            extra.optString("private_key_passphrase").takeIf { p -> p.isNotEmpty() }?.let { p -> q["private_key_passphrase"] = p }
+        }
+        extra.optString("host_key").takeIf { it.isNotEmpty() }?.let { q["host_key"] = it }
+        val qs = if (q.isEmpty()) "" else "?${query(q)}"
+        val user = enc(extra.optString("username"))
+        val userInfo = if (extra.optString("private_key").isEmpty() && p.uuidOrPassword.isNotEmpty())
+            "$user:${enc(p.uuidOrPassword)}" else user
+        return "ssh://$userInfo@${host(p.address)}:${p.port}$qs#${enc(p.name)}"
     }
 
     private fun userPass(p: ServerProfile, extra: JSONObject, scheme: String): String {

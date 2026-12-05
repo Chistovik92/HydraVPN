@@ -30,7 +30,7 @@ REALITY-патч (SagerNet/sing-box#4520) накладывается, тольк
 ```bash
 git clone https://github.com/SagerNet/sing-box
 cd sing-box
-git checkout v1.14.6          # версия, против которой собран/проверен Hydra
+git checkout v1.14.7          # версия, против которой собран/проверен Hydra
 # до 1.14.4 включительно: правка REALITY для Xray-core >= 26.9.8 (SagerNet/sing-box#4520);
 # с 1.14.5 фикс в апстриме — патч не нужен
 # git apply /path/to/Hydra/scripts/sing-box-reality-mlkem.patch
@@ -44,7 +44,7 @@ gomobile init
 TAGS="with_gvisor,with_quic,with_utls,with_clash_api,with_wireguard,with_conntrack"
 gomobile bind -v -androidapi 21 -javapkg=io.nekohasekai -libname=box \
   -tags "$TAGS" -trimpath -buildvcs=false \
-  -ldflags="-X github.com/sagernet/sing-box/constant.Version=1.14.6 -s -w -buildid= -checklinkname=0" \
+  -ldflags="-X github.com/sagernet/sing-box/constant.Version=1.14.7 -s -w -buildid= -checklinkname=0" \
   -o libbox.aar ./experimental/libbox
 
 cp libbox.aar /path/to/Hydra/app/libs/

@@ -57,7 +57,7 @@ object ManualLink {
     private val INSECURE = Field("insecure", "Не проверять сертификат", "Skip certificate check", Kind.CHOICE, default = "no", choices = listOf("no", "yes"))
 
     /** Протоколы, для которых есть ручная форма (WDTT — только ссылкой своего бота). */
-    val SUPPORTED = listOf("vless", "vmess", "trojan", "ss", "hysteria2", "tuic", "wireguard", "awg", "sstp", "l2tp", "pptp", "openflux", "olcrtc", "byedpi", "trusttunnel")
+    val SUPPORTED = listOf("vless", "vmess", "trojan", "ss", "hysteria2", "tuic", "wireguard", "awg", "sstp", "l2tp", "pptp", "openflux", "olcrtc", "byedpi", "trusttunnel", "anytls", "snell", "ssh")
 
     fun fields(protocolId: String): List<Field> = when (protocolId) {
         "vless" -> address(443) + listOf(
@@ -99,6 +99,21 @@ object ManualLink {
             SNI,
             Field("congestion_control", "Управление перегрузкой", "Congestion control", Kind.CHOICE, default = "bbr", choices = listOf("bbr", "cubic", "new_reno")),
             INSECURE,
+        )
+        // 0.8.6: протоколы из самого sing-box 1.14.7
+        "anytls" -> address(443) + listOf(
+            Field("password", "Пароль", "Password", Kind.SECRET, required = true),
+            SNI, FP, INSECURE,
+        )
+        "snell" -> address(443) + listOf(
+            Field("psk", "PSK (предварительный общий ключ)", "PSK (pre-shared key)", Kind.SECRET, required = true),
+            Field("version", "Версия", "Version", Kind.CHOICE, default = "4", choices = listOf("4", "6")),
+        )
+        "ssh" -> address(22) + listOf(
+            Field("user", "Пользователь", "Username", required = true),
+            Field("password", "Пароль (если вход по паролю)", "Password (if password auth)", Kind.SECRET),
+            Field("private_key", "Приватный ключ (если вход по ключу; целиком)", "Private key (if key auth; whole key)", Kind.MULTILINE),
+            Field("host_key", "Ключ хоста (SHA256:…; пусто — не проверять)", "Host key (SHA256:…; empty = no check)"),
         )
         "sstp", "l2tp", "pptp" -> address(when (protocolId) { "sstp" -> 443; "l2tp" -> 1701; else -> 1723 }) + listOf(
             Field("user", "Пользователь", "User", required = true),
@@ -198,6 +213,14 @@ object ManualLink {
                 "obfs" to (if (v["obfs-password"].isNullOrBlank()) null else "salamander"), "obfs-password" to v["obfs-password"], "insecure" to ins) + frag
             "tuic" -> "tuic://${enc(v["uuid"]!!)}:${enc(v["password"]!!)}@$addr?" + q("sni" to v["sni"], "congestion_control" to v["congestion_control"],
                 "alpn" to "h3", "allow_insecure" to ins) + frag
+            "anytls" -> "anytls://${enc(v["password"]!!)}@$addr?" + q("sni" to v["sni"], "fp" to v["fp"].takeIf { it != "chrome" },
+                "allowInsecure" to ins) + frag
+            "snell" -> "snell://$addr?" + q("psk" to v["psk"], "version" to v["version"]) + frag
+            "ssh" -> {
+                if (v["password"].isNullOrBlank() && v["private_key"].isNullOrBlank()) null
+                else "ssh://${enc(v["user"]!!)}" + (if (v["private_key"].isNullOrBlank()) ":${enc(v["password"]!!)}" else "") + "@$addr?" +
+                    q("private_key" to v["private_key"], "host_key" to v["host_key"]) + frag
+            }
             "sstp", "l2tp", "pptp" -> "$protocolId://${enc(v["user"]!!)}:${enc(v["password"].orEmpty())}@$addr" +
                 (q("tunnel_secret" to v["tunnel_secret"]).let { if (it.isEmpty()) "" else "?$it" }) + frag
             "wireguard", "awg" -> v["conf"].orEmpty().takeIf { it.isNotBlank() } ?: buildString {

@@ -28,6 +28,8 @@ public enum ServerProtocol: String, Codable, CaseIterable, Sendable {
     case amneziaWG = "awg"
     case wdtt, olcrtc, openflux, trusttunnel
     case byedpi
+    // 0.8.6: протоколы из самого sing-box 1.14.7
+    case anytls, ssh, snell
 
     public var displayName: String {
         switch self {
@@ -47,6 +49,9 @@ public enum ServerProtocol: String, Codable, CaseIterable, Sendable {
         case .openflux: "OpenFlux"
         case .trusttunnel: "TrustTunnel"
         case .byedpi: "Обход DPI (ByeDPI)"
+        case .anytls: "AnyTLS"
+        case .ssh: "SSH"
+        case .snell: "Snell"
         }
     }
 
@@ -72,7 +77,7 @@ public enum ServerProtocol: String, Codable, CaseIterable, Sendable {
 
     public var engine: Engine {
         switch self {
-        case .vless, .vmess, .trojan, .shadowsocks, .hysteria2, .tuic, .wireguard: .singBox
+        case .vless, .vmess, .trojan, .shadowsocks, .hysteria2, .tuic, .wireguard, .anytls, .ssh, .snell: .singBox
         case .amneziaWG: .amneziaWG
         // SSTP/L2TP: PPP-стек перенесён (HydraKit/PPP), транспорт MS-SSTP ждёт исправления и проверки на
         // живом сервере — Android-реализация расходится со спецификацией (см. docs/ROADMAP.md, 0.6.25).
@@ -101,6 +106,9 @@ public enum ServerProtocol: String, Codable, CaseIterable, Sendable {
         case "openflux": .openflux
         case "tt", "trusttunnel": .trusttunnel
         case "byedpi": .byedpi
+        case "anytls": .anytls
+        case "ssh": .ssh
+        case "snell": .snell
         default: nil
         }
     }

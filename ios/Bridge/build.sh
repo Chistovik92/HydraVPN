@@ -15,7 +15,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 OUT="${1:-$PWD}"
 
-SING_BOX_VERSION="${SING_BOX_VERSION:-1.14.6}"
+SING_BOX_VERSION="${SING_BOX_VERSION:-1.14.7}"
 # Тот же коммит OpenFlux, что у ПК и Android (scripts/build-openflux.sh, desktop/build.gradle.kts).
 OPENFLUX_REF="${OPENFLUX_REF:-f492a1a33b7581ad8f88118f97e0b866adda3cdc}"
 

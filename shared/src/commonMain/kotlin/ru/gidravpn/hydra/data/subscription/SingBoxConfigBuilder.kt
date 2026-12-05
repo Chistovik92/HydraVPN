@@ -309,6 +309,29 @@ object SingBoxConfigBuilder {
                     .put("congestion_control", extra.optString("congestion_control", "bbr"))
                 o.put("tls", tlsBlock(p, extra, quic = true))
             }
+            // 0.8.6: протоколы из самого sing-box 1.14.7
+            Protocol.ANYTLS -> {
+                o.put("type", "anytls").put("password", p.uuidOrPassword)
+                o.put("tls", tlsBlock(p, extra, tlsFragment))
+            }
+            Protocol.SNELL -> {
+                o.put("type", "snell")
+                    .put("psk", p.uuidOrPassword)
+                    .put("version", extra.optInt("version", 4))
+                if (extra.optString("userkey").isNotEmpty()) o.put("userkey", extra.optString("userkey"))
+            }
+            Protocol.SSH -> {
+                o.put("type", "ssh").put("user", extra.optString("username"))
+                val privateKey = extra.optString("private_key")
+                if (privateKey.isNotEmpty()) {
+                    o.put("private_key", privateKey)
+                    if (extra.optString("private_key_passphrase").isNotEmpty())
+                        o.put("private_key_passphrase", extra.optString("private_key_passphrase"))
+                } else {
+                    o.put("password", p.uuidOrPassword)
+                }
+                if (extra.optString("host_key").isNotEmpty()) o.put("host_key", JSONArray(listOf(extra.optString("host_key"))))
+            }
             else -> o.put("type", "direct")  // SSTP/L2TP/PPTP/AWG обрабатываются отдельными движками, не sing-box
         }
         return o

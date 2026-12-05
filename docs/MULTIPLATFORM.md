@@ -6,9 +6,9 @@
 | Платформа | Клиент | Ядро | Сборка / проверка |
 |---|---|---|---|
 | Android | `app/` (Jetpack Compose) | libbox (sing-box 1.14.6), Xray, AWG, olcRTC, OpenFlux, SSTP/L2TP | локально `scripts/release.sh` (подпись) + `android.yml` |
-| Windows 10/11 x64 | `desktop/` (Compose Desktop) | sing-box 1.14.6 + Xray-core 26.11.9 + TrustTunnel процессами | `desktop.yml` на `windows-latest`: MSI, EXE, portable ZIP |
-| Linux x64 / arm64 | `desktop/` | sing-box 1.14.6 + Xray-core 26.11.9 + TrustTunnel процессами | `ubuntu-24.04`, `ubuntu-24.04-arm`: DEB, RPM, AppImage, tar.gz |
-| macOS 12+ arm64 / x64 | `desktop/` | sing-box 1.14.6 + Xray-core 26.11.9 + TrustTunnel процессами | `macos-15`, `macos-15-intel`: DMG (ad-hoc подпись) |
+| Windows 10/11 x64 | `desktop/` (Compose Desktop) | sing-box 1.14.7 + Xray-core 26.11.9 + TrustTunnel процессами | `desktop.yml` на `windows-latest`: MSI, EXE, portable ZIP |
+| Linux x64 / arm64 | `desktop/` | sing-box 1.14.7 + Xray-core 26.11.9 + TrustTunnel процессами | `ubuntu-24.04`, `ubuntu-24.04-arm`: DEB, RPM, AppImage, tar.gz |
+| macOS 12+ arm64 / x64 | `desktop/` | sing-box 1.14.7 + Xray-core 26.11.9 + TrustTunnel процессами | `macos-15`, `macos-15-intel`: DMG (ad-hoc подпись) |
 | iOS | `ios/` (SwiftUI + Network Extension) | Libbox.xcframework, WireGuardKit (AWG), in-process VpnClientFramework (TrustTunnel) | `ios.yml`: неподписанный `.ipa` |
 
 ## Архитектура

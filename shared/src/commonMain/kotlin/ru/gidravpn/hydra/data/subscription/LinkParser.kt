@@ -47,6 +47,9 @@ object LinkParser {
             "ss"        -> parseShadowsocks(link)
             "hysteria2", "hy2" -> parseHysteria2(link)
             "tuic"      -> parseTuic(link)
+            "anytls"    -> parseAnyTls(link)
+            "snell"     -> parseSnell(link)
+            "ssh"       -> parseSsh(link)
             "wireguard", "wg" -> WireGuardParser.toProfile(link, "WireGuard", isAmnezia = false)
             "awg", "amnezia" -> WireGuardParser.toProfile(link, "AmneziaWG", isAmnezia = true)
             // 3x-ui (0.8.2-a2) отдаёт AmneziaWG как `vpn://` + base64 готового .conf; формат AmneziaVPN (сжатый JSON) сюда не подходит — null
@@ -219,6 +222,66 @@ object LinkParser {
                 put("password", pass)
                 put("congestion_control", q["congestion_control"] ?: "bbr")
                 if (insecureFlag(q)) put("insecure", true)
+            }.toString(),
+        )
+    }
+
+    // anytls://password@host:port?sni=...&insecure=1#name
+    private fun parseAnyTls(link: String): ServerProfile {
+        val uri = UriParser.parse(link)
+        val q = uri.queryMap()
+        return ServerProfile(
+            name = tag(uri) ?: "AnyTLS ${uri.host}",
+            protocolId = Protocol.ANYTLS.id,
+            address = uri.host.orEmpty().removeSurrounding("[", "]"),
+            port = uri.port.takeIf { it > 0 } ?: 443,
+            uuidOrPassword = urlDecode(uri.userInfo.orEmpty()),
+            sni = q["sni"].orEmpty(),
+            security = "tls",
+            alpn = q["alpn"].orEmpty(),
+            fingerprint = q["fp"] ?: "chrome",
+            extra = JSONObject().apply {
+                if (insecureFlag(q)) put("insecure", true)
+            }.toString(),
+        )
+    }
+
+    // snell://host:port?psk=...&version=4#name
+    private fun parseSnell(link: String): ServerProfile {
+        val uri = UriParser.parse(link)
+        val q = uri.queryMap()
+        return ServerProfile(
+            name = tag(uri) ?: "Snell ${uri.host}",
+            protocolId = Protocol.SNELL.id,
+            address = uri.host.orEmpty().removeSurrounding("[", "]"),
+            port = uri.port.takeIf { it > 0 } ?: 443,
+            uuidOrPassword = q["psk"].orEmpty(),
+            sni = q["sni"].orEmpty(),
+            extra = JSONObject().apply {
+                put("version", q["version"]?.toIntOrNull() ?: 4)
+                q["userkey"]?.let { put("userkey", it) }
+            }.toString(),
+        )
+    }
+
+    // ssh://user:password@host:port#name | ssh://user@host:port?private_key=...&host_key=...
+    private fun parseSsh(link: String): ServerProfile {
+        val uri = UriParser.parse(link)
+        val q = uri.queryMap()
+        val userInfo = uri.userInfo.orEmpty()
+        val user = urlDecode(userInfo.substringBefore(":"))
+        val pass = userInfo.substringAfter(":", "")
+        return ServerProfile(
+            name = tag(uri) ?: "SSH ${uri.host}",
+            protocolId = Protocol.SSH.id,
+            address = uri.host.orEmpty().removeSurrounding("[", "]"),
+            port = uri.port.takeIf { it > 0 } ?: 22,
+            uuidOrPassword = pass,
+            extra = JSONObject().apply {
+                put("username", user)
+                q["private_key"]?.let { put("private_key", it) }
+                q["private_key_passphrase"]?.let { put("private_key_passphrase", it) }
+                q["host_key"]?.let { put("host_key", it) }
             }.toString(),
         )
     }

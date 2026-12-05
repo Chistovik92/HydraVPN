@@ -63,7 +63,7 @@ public enum ManualLink {
         f("insecure", "Не проверять сертификат", "Skip certificate check", .choice, def: "no", choices: ["no", "yes"], showIf: showIf)
     }
 
-    public static let supported = ["vless", "vmess", "trojan", "ss", "hysteria2", "tuic", "wireguard", "awg", "sstp", "l2tp", "pptp", "openflux", "olcrtc", "byedpi", "trusttunnel"]
+    public static let supported = ["vless", "vmess", "trojan", "ss", "hysteria2", "tuic", "wireguard", "awg", "sstp", "l2tp", "pptp", "openflux", "olcrtc", "byedpi", "trusttunnel", "anytls", "snell", "ssh"]
 
     public static func fields(_ id: String) -> [Field] {
         switch id {
@@ -98,6 +98,19 @@ public enum ManualLink {
         case "tuic":
             return address(443) + [f("uuid", "UUID", "UUID", required: true), f("password", "Пароль", "Password", .secret, required: true), sni(),
                                    f("congestion_control", "Управление перегрузкой", "Congestion control", .choice, def: "bbr", choices: ["bbr", "cubic", "new_reno"]), insecure()]
+        // 0.8.6: протоколы из самого sing-box 1.14.7
+        case "anytls":
+            return address(443) + [f("password", "Пароль", "Password", .secret, required: true), sni(), fp(), insecure()]
+        case "snell":
+            return address(443) + [f("psk", "PSK (предварительный общий ключ)", "PSK (pre-shared key)", .secret, required: true),
+                                    f("version", "Версия", "Version", .choice, def: "4", choices: ["4", "6"])]
+        case "ssh":
+            return address(22) + [
+                f("user", "Пользователь", "Username", required: true),
+                f("password", "Пароль (если вход по паролю)", "Password (if password auth)", .secret),
+                f("private_key", "Приватный ключ (если вход по ключу; целиком)", "Private key (if key auth; whole key)", .multiline),
+                f("host_key", "Ключ хоста (SHA256:…; пусто — не проверять)", "Host key (SHA256:…; empty = no check)"),
+            ]
         case "sstp", "l2tp", "pptp":
             var r = address(id == "sstp" ? 443 : id == "l2tp" ? 1701 : 1723) +
                 [f("user", "Пользователь", "User", required: true), f("password", "Пароль", "Password", .secret)]
@@ -214,6 +227,15 @@ public enum ManualLink {
         case "tuic":
             return "tuic://\(enc(s("uuid"))):\(enc(s("password")))@\(addr)?" + q([("sni", s("sni")), ("congestion_control", s("congestion_control")),
                 ("alpn", "h3"), ("allow_insecure", ins)]) + frag
+        case "anytls":
+            return "anytls://\(enc(s("password")))@\(addr)?" + q([("sni", s("sni")), ("fp", s("fp") == "chrome" ? nil : s("fp")), ("allowInsecure", ins)]) + frag
+        case "snell":
+            return "snell://\(addr)?" + q([("psk", s("psk")), ("version", s("version"))]) + frag
+        case "ssh":
+            let key = s("private_key")
+            guard !key.isEmpty || !s("password").isEmpty else { return nil }
+            let userInfo = key.isEmpty ? "\(enc(s("user"))):\(enc(s("password")))" : enc(s("user"))
+            return "ssh://\(userInfo)@\(addr)?" + q([("private_key", key), ("host_key", s("host_key"))]) + frag
         case "sstp", "l2tp", "pptp":
             let extra = q([("tunnel_secret", v["tunnel_secret"])])
             return "\(id)://\(enc(s("user"))):\(enc(s("password")))@\(addr)" + (extra.isEmpty ? "" : "?" + extra) + frag

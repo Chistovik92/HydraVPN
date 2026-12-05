@@ -173,6 +173,22 @@ public enum SingBoxConfigBuilder {
             o["type"] = "tuic"; o["uuid"] = p.uuidOrPassword; o["password"] = str("password") ?? ""
             o["congestion_control"] = str("congestion_control") ?? "bbr"
             o["tls"] = tls(p, extra, .off)
+        case .anytls:
+            o["type"] = "anytls"; o["password"] = p.uuidOrPassword
+            o["tls"] = tls(p, extra, fragment)
+        case .snell:
+            o["type"] = "snell"; o["psk"] = p.uuidOrPassword
+            o["version"] = (extra["version"] as? NSNumber)?.intValue ?? 4
+            if let v = str("userkey"), !v.isEmpty { o["userkey"] = v }
+        case .ssh:
+            o["type"] = "ssh"; o["user"] = str("username") ?? ""
+            if let key = str("private_key"), !key.isEmpty {
+                o["private_key"] = key
+                if let v = str("private_key_passphrase"), !v.isEmpty { o["private_key_passphrase"] = v }
+            } else {
+                o["password"] = p.uuidOrPassword
+            }
+            if let v = str("host_key"), !v.isEmpty { o["host_key"] = [v] }
         default:
             throw BuildError.unsupported(p.serverProtocol?.displayName ?? p.protocolId)
         }
@@ -183,6 +199,8 @@ public enum SingBoxConfigBuilder {
         var t: [String: Any] = ["enabled": true, "server_name": p.sni.isEmpty ? p.address : p.sni]
         if !p.alpn.isEmpty { t["alpn"] = p.alpn.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } }
         t["utls"] = ["enabled": true, "fingerprint": p.fingerprint]
+        // insecure=1 в ссылке (самоподписанный сертификат сервера) — как в сборщике Android/ПК.
+        if extra["insecure"] as? Bool == true { t["insecure"] = true }
         if p.security == "reality", let pbk = extra["reality_pbk"] as? String {
             t["reality"] = ["enabled": true, "public_key": pbk, "short_id": (extra["reality_sid"] as? String) ?? ""]
         }

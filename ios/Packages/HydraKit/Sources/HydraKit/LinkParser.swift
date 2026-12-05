@@ -23,6 +23,9 @@ public enum LinkParser {
         case "ss": return parseShadowsocks(link)
         case "hysteria2", "hy2": return parseHysteria2(link)
         case "tuic": return parseTuic(link)
+        case "anytls": return parseAnyTls(link)
+        case "snell": return parseSnell(link)
+        case "ssh": return parseSsh(link)
         case "wireguard", "wg": return WireGuardParser.toProfile(link, fallbackName: "WireGuard", isAmnezia: false)
         case "awg", "amnezia": return WireGuardParser.toProfile(link, fallbackName: "AmneziaWG", isAmnezia: true)
         case "sstp": return parseUserPass(link, .sstp, 443)
@@ -249,6 +252,43 @@ public enum LinkParser {
             address: u.host, port: u.port ?? 443, uuidOrPassword: u.user,
             sni: u.query["sni"] ?? "", security: "tls", alpn: u.query["alpn"] ?? "h3",
             extra: json(["password": u.password, "congestion_control": u.query["congestion_control"] ?? "bbr"]))
+    }
+
+    // anytls://password@host:port?sni=...&insecure=1#name
+    private static func parseAnyTls(_ link: String) -> ServerProfile? {
+        guard let u = URLParts(link) else { return nil }
+        var extra: [String: Any] = [:]
+        if isInsecure(u.query) { extra["insecure"] = true }
+        return ServerProfile(
+            name: u.fragment ?? "AnyTLS \(u.host)", protocolId: ServerProtocol.anytls.rawValue,
+            address: u.host, port: u.port ?? 443, uuidOrPassword: urlDecode(u.userInfo),
+            sni: u.query["sni"] ?? "", security: "tls", alpn: u.query["alpn"] ?? "",
+            fingerprint: u.query["fp"] ?? "chrome", extra: json(extra))
+    }
+
+    // snell://host:port?psk=...&version=4#name
+    private static func parseSnell(_ link: String) -> ServerProfile? {
+        guard let u = URLParts(link) else { return nil }
+        var extra: [String: Any] = ["version": Int(u.query["version"] ?? "") ?? 4]
+        if let v = u.query["userkey"] { extra["userkey"] = v }
+        return ServerProfile(
+            name: u.fragment ?? "Snell \(u.host)", protocolId: ServerProtocol.snell.rawValue,
+            address: u.host, port: u.port ?? 443, uuidOrPassword: u.query["psk"] ?? "",
+            sni: u.query["sni"] ?? "", extra: json(extra))
+    }
+
+    // ssh://user:password@host:port#name | ssh://user@host:port?private_key=...&host_key=...
+    private static func parseSsh(_ link: String) -> ServerProfile? {
+        guard let u = URLParts(link) else { return nil }
+        var extra: [String: Any] = ["username": u.user]
+        for k in ["private_key", "private_key_passphrase", "host_key"] { if let v = u.query[k] { extra[k] = v } }
+        return ServerProfile(
+            name: u.fragment ?? "SSH \(u.host)", protocolId: ServerProtocol.ssh.rawValue,
+            address: u.host, port: u.port ?? 22, uuidOrPassword: u.password, extra: json(extra))
+    }
+
+    private static func isInsecure(_ q: [String: String]) -> Bool {
+        ["insecure", "allowInsecure", "allow_insecure"].contains { q[$0] == "1" || q[$0]?.lowercased() == "true" }
     }
 
     // MARK: - helpers
