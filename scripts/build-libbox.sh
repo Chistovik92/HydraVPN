@@ -1,19 +1,24 @@
 #!/usr/bin/env bash
 #
-# Ядро sing-box для Android: libbox.aar из исходников sing-box закреплённой версии + scripts/sing-box-reality-mlkem.patch
-# → app/libs/libbox.aar. Так же собирает CI (.github/workflows/android.yml) и iOS (ios/Bridge/build.sh).
+# Ядро sing-box для Android (0.8.6): libbox.aar из исходников форка hiddify/hiddify-sing-box (ветка v5),
+# закреплённого коммитом в desktop/build.gradle.kts (val hiddifyCommit), → app/libs/libbox.aar.
+# Так же собирает CI (.github/workflows/android.yml). iOS — ios/Bridge/build.sh.
 #
-# Правка (0.8.2-b, SagerNet/sing-box#4520): без неё sing-box не подключается по REALITY к Xray-core >= 26.9.8 (3x-ui 3.10).
-# Рядом кладутся app/libs/libbox.aar.patch — SHA-256 наложенного патча, и libbox.aar.version — версия ядра;
-# release.sh не выпустит APK, если меток нет или они не совпадают с текущими настройками.
+# У форка тот же путь модуля github.com/sagernet/sing-box, поэтому он заменяет исходный sing-box один к одному;
+# база — 1.15.0-alpha.16, сверх того — протоколы и транспорты Hiddify (см. docs/versions/0.8.6.md).
+# Правка REALITY (SagerNet/sing-box#4520) с 1.14.5 в апстриме — не нужна.
 #
-# Нужны: Go (сам скачает go1.26.0; workaround pidfd_android.go проверен для Android/arm64), Android NDK, git.
+# Рядом кладутся app/libs/libbox.aar.version (строка версии, вшитая в ядро) и libbox.aar.patch (метка для
+# release.sh: UPSTREAM-FIXED — патч не накладывается).
+#
+# Нужны: Go 1.27, Android NDK, git. 15 подмодулей форка (replace/…) скачиваются сами.
 # Использование:  scripts/build-libbox.sh [каталог-для-исходников]
 #
 set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SING_BOX_VERSION="$(sed -n 's/^val singBoxVersion = "\([^"]*\)".*/\1/p' "$REPO/desktop/build.gradle.kts" | head -1)"
-PATCH="$REPO/scripts/sing-box-reality-mlkem.patch"
+HIDDIFY_COMMIT="$(sed -n 's/^val hiddifyCommit = "\([^"]*\)".*/\1/p' "$REPO/desktop/build.gradle.kts" | head -1)"
+[[ -n "$SING_BOX_VERSION" && -n "$HIDDIFY_COMMIT" ]] || { echo "ОШИБКА: нет singBoxVersion/hiddifyCommit в desktop/build.gradle.kts" >&2; exit 1; }
 WORK="${1:-$(mktemp -d)}/sing-box"
 
 NDK="${ANDROID_NDK_HOME:-}"
@@ -23,35 +28,37 @@ if [[ -z "$NDK" ]]; then
 fi
 [[ -d "$NDK" ]] || { echo "ОШИБКА: не найден Android NDK (задайте ANDROID_NDK_HOME)" >&2; exit 1; }
 export ANDROID_NDK_HOME="$NDK"
-export GOTOOLCHAIN="${GOTOOLCHAIN:-go1.26.0}"
 
 rm -rf "$WORK"
-git -c advice.detachedHead=false clone -q --depth 1 --branch "v$SING_BOX_VERSION" https://github.com/SagerNet/sing-box "$WORK"
-# 1.14.5+: фикс #4520 вошёл в апстрим — патч накладывается, только если ещё применим к этой версии.
-PATCHED=0
-if git -C "$WORK" apply --check "$PATCH" 2>/dev/null; then
-    git -C "$WORK" apply "$PATCH"; PATCHED=1
-    echo "==> sing-box v$SING_BOX_VERSION + $(basename "$PATCH"), $(go version)"
-else
-    echo "==> sing-box v$SING_BOX_VERSION (фикс REALITY #4520 в апстриме, патч не нужен), $(go version)"
+git -c advice.detachedHead=false clone -q --depth 1 --branch v5 https://github.com/hiddify/hiddify-sing-box "$WORK"
+# Закреплённый коммит может быть не вершиной ветки — дочитываем его отдельно.
+if [[ "$(git -C "$WORK" rev-parse HEAD)" != "$HIDDIFY_COMMIT" ]]; then
+  git -C "$WORK" fetch -q --depth 1 origin "$HIDDIFY_COMMIT"
+  git -C "$WORK" -c advice.detachedHead=false checkout -q FETCH_HEAD
 fi
+[[ "$(git -C "$WORK" rev-parse HEAD)" == "$HIDDIFY_COMMIT" ]] || { echo "ОШИБКА: не получен коммит $HIDDIFY_COMMIT" >&2; exit 1; }
+git -C "$WORK" submodule update -q --init --depth 1
+# Версия вшивается коротким хешем — по ней release.sh проверяет, что в AAR ядро нужного коммита.
+SHORT="${HIDDIFY_COMMIT:0:7}"
+[[ "$SING_BOX_VERSION" == "hiddify-$SHORT" ]] || {
+    echo "ОШИБКА: singBoxVersion '$SING_BOX_VERSION' не соответствует hiddify-$SHORT (коммит $HIDDIFY_COMMIT)" >&2; exit 1; }
+echo "==> hiddify-sing-box $SHORT (hiddify/hiddify-sing-box, ветка v5), $(go version)"
 
-go install github.com/sagernet/gomobile/cmd/gomobile@v0.1.8
-go install github.com/sagernet/gomobile/cmd/gobind@v0.1.8
-GB="$(go env GOPATH)/bin"
-export PATH="$GB:$PATH"
+# gomobile закреплён в go.mod форка (v0.1.12).
 cd "$WORK"
+GOBIN="$(mktemp -d)" go install github.com/sagernet/gomobile/cmd/gomobile github.com/sagernet/gomobile/cmd/gobind
+export PATH="$GOBIN:$PATH"
 gomobile init
-TAGS="with_gvisor,with_quic,with_utls,with_clash_api,with_wireguard,with_conntrack"
-gomobile bind -v -androidapi 21 -javapkg=io.nekohasekai -libname=box \
+# with_gvisor — туннель (stack gvisor), with_quic/with_utls/with_wireguard/with_clash_api — как раньше;
+# with_awg, with_masque, with_kcp, with_sudoku, with_bond, with_call, with_xdrive — протоколы и группы Hiddify.
+# -checklinkname=0 и теги badlinkname,tfogo_checklinkname0 обязательны: иначе «invalid reference to os.checkPidfdOnce».
+TAGS="with_quic,with_wireguard,with_utls,with_clash_api,with_gvisor,with_awg,with_masque,with_kcp,with_sudoku,with_bond,with_call,with_xdrive,badlinkname,tfogo_checklinkname0"
+export GOFLAGS=-mod=mod
+gomobile bind -v -androidapi 24 -javapkg=io.nekohasekai -libname=box \
   -tags "$TAGS" -trimpath -buildvcs=false \
-  -ldflags="-X github.com/sagernet/sing-box/constant.Version=$SING_BOX_VERSION -s -w -buildid= -checklinkname=0" \
+  -ldflags="-X github.com/sagernet/sing-box/constant.Version=$SING_BOX_VERSION -s -w -checklinkname=0" \
   -o "$REPO/app/libs/libbox.aar" ./experimental/libbox
 printf '%s\n' "$SING_BOX_VERSION" > "$REPO/app/libs/libbox.aar.version"
-# Маркер для release.sh: SHA-256 наложенного патча или UPSTREAM-FIXED (фикс в апстриме, патч не нужен).
-if [[ "$PATCHED" -eq 1 ]]; then
-    tr -d '\r' < "$PATCH" | sha256sum | cut -d' ' -f1 > "$REPO/app/libs/libbox.aar.patch"
-else
-    printf 'UPSTREAM-FIXED\n' > "$REPO/app/libs/libbox.aar.patch"
-fi
-echo "==> app/libs/libbox.aar (sing-box $SING_BOX_VERSION, маркер: $(cat "$REPO/app/libs/libbox.aar.patch"))"
+# Маркер для release.sh: REALITY-патч не накладывается (фикс в апстриме с 1.14.5, в форке он тоже есть).
+printf 'UPSTREAM-FIXED\n' > "$REPO/app/libs/libbox.aar.patch"
+echo "==> app/libs/libbox.aar (hiddify-sing-box $SING_BOX_VERSION, коммит $HIDDIFY_COMMIT)"

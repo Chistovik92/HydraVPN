@@ -62,10 +62,13 @@ val macPkgVersion: String = pkgVersion.split('.').let { (a, b, c) -> "${a.toInt(
 val linuxPkgVersion: String = winPkgVersion
 
 // ---- Ядро sing-box -------------------------------------------------------------
-// Та же версия, что libbox в Android и Libbox.xcframework в iOS (ios.yml).
-// SHA-256 архивов с https://github.com/SagerNet/sing-box/releases/tag/v1.14.7 .
-// 1.14.5+: фикс REALITY/X25519MLKEM768 (SagerNet/sing-box#4520) вошёл в апстрим — патч больше не нужен.
-val singBoxVersion = "1.14.7"
+// 0.8.6: вместо исходного sing-box — форк hiddify/hiddify-sing-box (ветка v5), закреплённый коммитом.
+// Тот же путь модуля github.com/sagernet/sing-box, база 1.15.0-alpha.16 + протоколы и транспорты Hiddify.
+// singBoxVersion — строка, вшитая в ядро (проверяется release.sh в libbox.aar); та же для Android (libbox)
+// и iOS (Libbox.xcframework). Архивов у форка нет: scripts/build-core.sh собирает их из исходников и
+// scripts/mirror-deps.sh --publish кладёт в релиз `deps`; SHA-256 ниже — этих архивов.
+val singBoxVersion = "hiddify-8bbc71e"
+val hiddifyCommit = "8bbc71eefc85ae996c79ce36bd338a5926092114"
 
 data class CoreArchive(val target: String, val archive: String, val sha256: String) {
     val isZip get() = archive.endsWith(".zip")
@@ -73,13 +76,16 @@ data class CoreArchive(val target: String, val archive: String, val sha256: Stri
 }
 
 val coreArchives = listOf(
-    CoreArchive("windows-x64", "windows-amd64.zip", "61b1041bf371c8c275fca15987419110a1a4f4fae3221d89b40c6b4b84cb9924"),
-    CoreArchive("windows-arm64", "windows-arm64.zip", "0a4d610880ce8f0a262bd766380ba989190a863b794a26b891cc8ac47f60a909"),
-    CoreArchive("linux-x64", "linux-amd64.tar.gz", "f75e976ec0159c7d4734708d66247303a3f5c923614aa37c5764bfd82e57b97a"),
-    CoreArchive("linux-arm64", "linux-arm64.tar.gz", "281d1ac13395622b14c79db146403fdae6d16b1eb7ac421dfbc29e55a6e0d54a"),
-    CoreArchive("macos-x64", "darwin-amd64.tar.gz", "f43d03b64526300b6fd2137f9981302b82d62cc2b37a60ff242c458249e833d9"),
-    CoreArchive("macos-arm64", "darwin-arm64.tar.gz", "51856cf9ee9fcf7878bb0aadf6ac8579474a0bbf22621aa6ad5214012ddd436b"),
+    CoreArchive("windows-x64", "windows-amd64.zip", "735cfdfbd42a0d0aa571823f331965df5788049ea6d54412aec2d1f21655e38d"),
+    CoreArchive("windows-arm64", "windows-arm64.zip", "a02750a23b8e5cb777c3df535d76e8b4e0688459a3e8be60e62a6e3e58e4f11a"),
+    CoreArchive("linux-x64", "linux-amd64.tar.gz", "2219c3c75975494c649b4e98804bcca182de7d7083e5e5fe652032a24be826a7"),
+    CoreArchive("linux-arm64", "linux-arm64.tar.gz", "3e0aca5f0df54dcbe0ccf5d2c6cf2a540995bec345a63936dc3c22f787e1df6a"),
+    CoreArchive("macos-x64", "darwin-amd64.tar.gz", "470e933291e954548284e939c04cc8fbc9242c053e21786821a7edcc8b3a5c34"),
+    CoreArchive("macos-arm64", "darwin-arm64.tar.gz", "82ca41689580be6a88eecf2d27ff38675488913ba24a37014acbe27e3e1f0f13"),
 )
+
+/** Классический sing-box для Windows 7 (Classic, 32/64 бита): форк требует Go 1.27, а тот на Windows 7 не работает. */
+val singBoxClassicVersion = "1.14.7"
 
 /** Цель текущей машины в терминах каталогов ресурсов Compose (<os>-<arch>). */
 fun hostTarget(): String {
@@ -133,7 +139,7 @@ val downloadSingBox by tasks.registering {
         fun sha(f: File) = MessageDigest.getInstance("SHA-256").digest(f.readBytes())
             .joinToString("") { "%02x".format(it) }
         if (!file.exists() || sha(file) != core.sha256) {
-            fetchPinned(listOf("https://github.com/SagerNet/sing-box/releases/download/v$singBoxVersion/$archiveName", "$depsMirror/$archiveName"), file, core.sha256)
+            fetchPinned(listOf("$depsMirror/$archiveName"), file, core.sha256)
         }
         val actual = sha(file)
         check(actual == core.sha256) { "SHA-256 $archiveName не совпал: $actual (ожидался ${core.sha256})" }
@@ -704,10 +710,12 @@ data class Classic(
 
 val classicTargets = listOf(
     // Windows: ядра «legacy-windows-7» собраны патченым Go, который ещё работает на Windows 7; на новых системах тоже.
+    // 0.8.6: на Windows 7 остаётся исходный sing-box 1.14.7 (форк требует Go 1.27, он на Windows 7 не работает),
+    // поэтому новых протоколов Hiddify в Classic для Windows 7 нет.
     // olcRTC и OpenFlux (0.7.10) собраны обычным Go и работают только с Windows 8.1/10: на Windows 7 Hydra Classic их
     // не предлагает (Platform.goClientsSupported), на 32-битной Windows 10 — работают.
     Classic("windows-x86", "WindowsX86", "windows", "x86",
-        "sing-box-$singBoxVersion-windows-386-legacy-windows-7.zip", "55def80876b7f27a9fd23fc8cf24a7fb1219829feca15a277e37865094a13cd2",
+        "sing-box-$singBoxClassicVersion-windows-386-legacy-windows-7.zip", "55def80876b7f27a9fd23fc8cf24a7fb1219829feca15a277e37865094a13cd2",
         "Xray-win7-32.zip", "48a8b160a0f45d21bd56aa81d74c2420758fa72abac75b4b6faf45767c5ef48f",
         olcRtc = Triple("windows", "386", ""), openFluxSrc = Triple("windows", "386", ""),
         byeDpi = "byedpi-17.3-i686-w64.zip" to "3f3d0af999371cfa623bd641738a42785e107a9d829b38480ed3d942dafea28a",
@@ -715,7 +723,7 @@ val classicTargets = listOf(
         jre = Triple("https://github.com/adoptium/temurin11-binaries/releases/download/jdk-11.0.29%2B7/OpenJDK11U-jre_x86-32_windows_hotspot_11.0.29_7.zip",
             "OpenJDK11U-jre_x86-32_windows_hotspot_11.0.29_7.zip", "b747698a05a39391a58b9caac30310275e4e6bd9fef92d6c149cba310d91d2be")),
     Classic("windows-x64", "WindowsX64", "windows", "x64",
-        "sing-box-$singBoxVersion-windows-amd64-legacy-windows-7.zip", "99dd26468b805cdfa735f49d8bdfc762d2ca05c0b2d8e570edd7fb7f94e7e756",
+        "sing-box-$singBoxClassicVersion-windows-amd64-legacy-windows-7.zip", "99dd26468b805cdfa735f49d8bdfc762d2ca05c0b2d8e570edd7fb7f94e7e756",
         "Xray-win7-64.zip", "df87ef380c58d3e2286b4e49834f4b6a4819a8155ebf9124b4610b0d8148af7e",
         olcRtc = Triple("windows", "amd64", ""), openFluxSrc = Triple("windows", "amd64", ""),
         byeDpi = "byedpi-17.3-x86_64-w64.zip" to "70d2c94147193cb915f9c6eb5144b8d404dacbcfa90bda2383b6b211afafa456",
@@ -723,13 +731,13 @@ val classicTargets = listOf(
         jre = Triple("https://github.com/adoptium/temurin11-binaries/releases/download/jdk-11.0.32.1%2B1/OpenJDK11U-jre_x64_windows_hotspot_11.0.32.1_1.zip",
             "OpenJDK11U-jre_x64_windows_hotspot_11.0.32.1_1.zip", "f8c7da672f5dba36b6f870608820b6b598cfae91296929f1b8f21ef2f1e8a0dd")),
     Classic("linux-x86", "LinuxX86", "linux", "x86",
-        "sing-box-$singBoxVersion-linux-386.tar.gz", "b1490c0d5aab354595e26ff2b4aa48294a9ba1320b6ebce699516c8e21722891",
+        "sing-box-$singBoxVersion-linux-386.tar.gz", "b9a89c99ac5682169a52dd4f6b56a36013ac13333de68360319d7625b204f9db",
         "Xray-linux-32.zip", "225343a01db48e23c1d3091e7fa45971b0d12c20943927846a4a87da374e384d",
         olcRtc = Triple("linux", "386", ""), openFluxSrc = Triple("linux", "386", ""),
         byeDpi = "byedpi-17.3-i686.tar.gz" to "655452c2f8e1e3a99b021043b0a68f57927c97010efe19b06ac3b9949fd784ed",
         trustTunnelSource = true),
     Classic("linux-armv7", "LinuxArmv7", "linux", "armv7",
-        "sing-box-$singBoxVersion-linux-armv7.tar.gz", "3695bf5b0aad5479743337f300fe561c4334ea185ba83d4ac7579422386143d6",
+        "sing-box-$singBoxVersion-linux-armv7.tar.gz", "0b7e90dbd379a1953774beffbbbd8ef20380b3d3d742507ee3dcbf1e488f4a52",
         "Xray-linux-arm32-v7a.zip", "19c51e08a6562705fb1cb032a84fd87df21d7e27b194f035be7e754dbe3a97b3",
         openFlux = "openflux-linux-arm" to "1a6aed5fa8044e758e0a9c542781d2c307af5170d8648b2bd2d336b4d47acf12",
         olcRtc = Triple("linux", "arm", "7"),
@@ -905,7 +913,8 @@ val classicDistTasks = classicTargets.map { t ->
                     into(res)
                 }
             }
-            extract(fetch("https://github.com/SagerNet/sing-box/releases/download/v$singBoxVersion/${t.singBoxAsset}", t.singBoxSha, t.singBoxAsset, t.singBoxAsset),
+            // 0.8.6: ядро — сборка форка из релиза `deps`; для Windows 7 — исходный sing-box с того же зеркала.
+            extract(fetch("$depsMirror/${t.singBoxAsset}", t.singBoxSha, t.singBoxAsset),
                 "sing-box$exe", "sing-box$exe", "LICENSE-sing-box")
             val xrayFile = fetch("https://github.com/XTLS/Xray-core/releases/download/v$xrayVersion/${t.xrayAsset}", t.xraySha, t.xrayAsset, "Xray-$xrayVersion-${t.xrayAsset.removePrefix("Xray-")}")
             extract(xrayFile, "xray$exe", "xray$exe", "LICENSE-xray")

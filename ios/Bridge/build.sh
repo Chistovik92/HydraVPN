@@ -6,16 +6,23 @@
 # свой рантайм Go) в один бинарь не линкуются. Поэтому sing-box, olcRTC (пакет hydraolc) и OpenFlux (hydraflux)
 # собираются вместе; Swift видит прежний модуль `Libbox` плюс классы Hydraolc*/Hydraflux*.
 #
+# Ядро (0.8.6) — форк hiddify/hiddify-sing-box (ветка v5), закреплённый коммит в desktop/build.gradle.kts
+# (val hiddifyCommit). Тот же путь модуля, что у исходного sing-box, база 1.15.0-alpha.16 + протоколы Hiddify.
+#
 # Флаги и теги — как у cmd/internal/build_libbox sing-box для `-target apple -platform ios`; плюс
 # -checklinkname=0 (зависимости olcRTC и OpenFlux ссылаются на внутренности net — так собирают их апстримы).
 #
-# Нужны: macOS с Xcode, Go (версия из go.mod), git. Использование: ios/Bridge/build.sh [каталог-вывода]
+# Нужны: macOS с Xcode, Go 1.27 (версия из go.mod), git. Использование: ios/Bridge/build.sh [каталог-вывода]
 #
 set -euo pipefail
 cd "$(dirname "$0")"
 OUT="${1:-$PWD}"
 
-SING_BOX_VERSION="${SING_BOX_VERSION:-1.14.7}"
+ROOT="$PWD/../.."
+get() { sed -n "s/^val $1 = \"\([^\"]*\)\".*/\1/p" "$ROOT/desktop/build.gradle.kts" | head -1; }
+SING_BOX_VERSION="${SING_BOX_VERSION:-$(get singBoxVersion)}"
+HIDDIFY_COMMIT="${HIDDIFY_COMMIT:-$(get hiddifyCommit)}"
+[[ -n "$SING_BOX_VERSION" && -n "$HIDDIFY_COMMIT" ]] || { echo "ОШИБКА: нет singBoxVersion/hiddifyCommit в desktop/build.gradle.kts" >&2; exit 1; }
 # Тот же коммит OpenFlux, что у ПК и Android (scripts/build-openflux.sh, desktop/build.gradle.kts).
 OPENFLUX_REF="${OPENFLUX_REF:-f492a1a33b7581ad8f88118f97e0b866adda3cdc}"
 
@@ -45,26 +52,29 @@ find third_party/olcrtc/internal/protect -name '*.go' | while read -r f; do
 done
 echo "    olcRTC: $OLCRTC_REF + transport/v5 compatibility"
 
-# sing-box — тоже клоном (go.mod: replace → third_party/sing-box); правка REALITY (0.8.2-b, SagerNet/sing-box#4520)
-# нужна только до 1.14.4: без неё sing-box не подключается к серверам Xray-core >= 26.9.8 (3x-ui 3.10), а Xray на iOS нет.
+# Ядро — клоном (go.mod: replace → third_party/sing-box); 15 подмодулей (replace/…) — вместе с ним.
 rm -rf third_party/sing-box
-git -c advice.detachedHead=false clone -q --depth 1 --branch "v$SING_BOX_VERSION" https://github.com/SagerNet/sing-box third_party/sing-box
-# 1.14.5+: фикс #4520 вошёл в апстрим — патч накладывается, только если ещё применим.
-if git -C third_party/sing-box apply --check "$PWD/../../scripts/sing-box-reality-mlkem.patch" 2>/dev/null; then
-    git -C third_party/sing-box apply "$PWD/../../scripts/sing-box-reality-mlkem.patch"
-    echo "    sing-box: v$SING_BOX_VERSION + scripts/sing-box-reality-mlkem.patch"
-else
-    echo "    sing-box: v$SING_BOX_VERSION (фикс REALITY #4520 в апстриме, патч не нужен)"
+git -c advice.detachedHead=false clone -q --depth 1 --branch v5 https://github.com/hiddify/hiddify-sing-box third_party/sing-box
+# Закреплённый коммит может быть не вершиной ветки — дочитываем его отдельно.
+if [[ "$(git -C third_party/sing-box rev-parse HEAD)" != "$HIDDIFY_COMMIT" ]]; then
+  git -C third_party/sing-box fetch -q --depth 1 origin "$HIDDIFY_COMMIT"
+  git -C third_party/sing-box -c advice.detachedHead=false checkout -q FETCH_HEAD
 fi
+[[ "$(git -C third_party/sing-box rev-parse HEAD)" == "$HIDDIFY_COMMIT" ]] || { echo "ОШИБКА: не получен коммит $HIDDIFY_COMMIT" >&2; exit 1; }
+git -C third_party/sing-box submodule update -q --init --depth 1
+echo "    sing-box: hiddify-sing-box ${HIDDIFY_COMMIT:0:7} (ветка v5)"
 
-go install github.com/sagernet/gomobile/cmd/gomobile@v0.1.12
-go install github.com/sagernet/gomobile/cmd/gobind@v0.1.12
+# gomobile закреплён в go.mod моста.
+go install github.com/sagernet/gomobile/cmd/gomobile github.com/sagernet/gomobile/cmd/gobind
 export PATH="$PATH:$(go env GOPATH)/bin"
 gomobile init
 
-TAGS="with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api,with_conntrack,with_dhcp,with_low_memory"
+# with_gvisor, with_quic, with_wireguard, with_utls, with_clash_api, with_dhcp, with_low_memory — как раньше;
+# with_awg, with_masque, with_kcp, with_sudoku, with_bond, with_call, with_xdrive — протоколы и группы Hiddify.
+TAGS="with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api,with_dhcp,with_low_memory,with_awg,with_masque,with_kcp,with_sudoku,with_bond,with_call,with_xdrive,badlinkname,tfogo_checklinkname0"
+export GOFLAGS=-mod=mod
 gomobile bind -v -target ios -libname=box -trimpath -buildvcs=false \
-  -ldflags "-X github.com/sagernet/sing-box/constant.Version=$SING_BOX_VERSION -s -w -buildid= -checklinkname=0" \
+  -ldflags "-X github.com/sagernet/sing-box/constant.Version=$SING_BOX_VERSION -s -w -checklinkname=0" \
   -tags "$TAGS" -o "$OUT/Libbox.xcframework" \
   github.com/sagernet/sing-box/experimental/libbox ./hydraolc ./hydraflux
 echo "Готово: $OUT/Libbox.xcframework"

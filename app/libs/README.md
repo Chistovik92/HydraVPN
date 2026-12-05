@@ -2,7 +2,8 @@
 
 Сюда кладутся `.aar`, собранные через gomobile (см. ../../docs/BUILD.md):
 
-- `libbox.aar`  — sing-box (SagerNet/sing-box, experimental/libbox); рядом обязательные метки `libbox.aar.version` и `libbox.aar.patch`
+- `libbox.aar`  — sing-box: с 0.8.6 — форк hiddify/hiddify-sing-box, ветка `v5` (`scripts/build-libbox.sh`, `docs/BUILD.md` 2.1);
+  рядом обязательные метки `libbox.aar.version` (строка вида `hiddify-<хеш>`) и `libbox.aar.patch`
 - `libXray.aar` — Xray-core (XTLS/libXray)
 
 Файлы **не коммитятся** (.gitignore) — они большие, и мы не распространяем

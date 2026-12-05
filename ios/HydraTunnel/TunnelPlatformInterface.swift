@@ -212,6 +212,12 @@ final class TunnelPlatformInterface: NSObject, LibboxPlatformInterfaceProtocol, 
     func localDNSTransport() -> (any LibboxLocalDNSTransportProtocol)? { nil }
     func systemCertificates() -> (any LibboxStringIteratorProtocol)? { nil }
 
+    // 0.8.6: авто-редирект (Linux, nftables) форка hiddify-sing-box — на iOS не используется.
+    func usePlatformAutoRedirect() -> Bool { false }
+    func createAutoRedirect(_: Data?, handler: (any LibboxAutoRedirectHandlerProtocol)?) throws -> any LibboxAutoRedirectSessionProtocol {
+        throw unsupportedPlatformError
+    }
+
     // SSH/shell, neighbor, Tailscale и bridge не используются в Hydra на iOS.
     func usePlatformShell() -> Bool { false }
     func checkPlatformShell() throws { throw unsupportedPlatformError }

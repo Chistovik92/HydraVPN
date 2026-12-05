@@ -22,42 +22,45 @@ gradle wrapper --gradle-version 8.9   # один раз, если нет gradlew
 
 ### 2.1 sing-box → `libbox.aar`
 
-**С 0.8.2-b — `scripts/build-libbox.sh`:** клон закреплённой версии, для 1.14.6 — `GOTOOLCHAIN=go1.26.0`, рядом — метки `app/libs/libbox.aar.version` и `app/libs/libbox.aar.patch`
-(номер версии и SHA-256 наложенного патча либо `UPSTREAM-FIXED`, когда патч не нужен); `release.sh` без совпадающих меток и встроенной версии не выпустит APK.
-REALITY-патч (SagerNet/sing-box#4520) накладывается, только если применим: **с 1.14.5 фикс вошёл в апстрим** и патч не нужен.
-Ручной рецепт ниже — то же самое по шагам.
+**С 0.8.6 ядро — форк hiddify/hiddify-sing-box (ветка `v5`), а не исходный SagerNet/sing-box.** У форка тот же путь модуля
+`github.com/sagernet/sing-box` (база 1.15.0-alpha.16, Go 1.27), поэтому он заменяет исходный один к одному и добавляет протоколы
+и транспорты Hiddify (перечень и решения — `docs/versions/0.8.6.md`).
+
+**`scripts/build-libbox.sh`:** клонирует форк на коммите из `desktop/build.gradle.kts` (`val hiddifyCommit`), инициализирует его
+15 подмодулей (`replace/*`), ставит gomobile версии из `go.mod` форка (v0.1.12) и собирает `app/libs/libbox.aar` на четыре ABI.
+Рядом пишутся метки `libbox.aar.version` (строка `hiddify-<краткий хеш>`, она же вшита в ядро) и `libbox.aar.patch`
+(`UPSTREAM-FIXED`); `release.sh` без совпадающих меток и встроенной версии не выпустит APK. CI (`android.yml`) зовёт тот же скрипт.
+Нужны Go 1.27 и Android NDK.
 
 ```bash
-git clone https://github.com/SagerNet/sing-box
-cd sing-box
-git checkout v1.14.7          # версия, против которой собран/проверен Hydra
-# до 1.14.4 включительно: правка REALITY для Xray-core >= 26.9.8 (SagerNet/sing-box#4520);
-# с 1.14.5 фикс в апстриме — патч не нужен
-# git apply /path/to/Hydra/scripts/sing-box-reality-mlkem.patch
-# инструмент gomobile от SagerNet
-go install github.com/sagernet/gomobile/cmd/gomobile@v0.1.8
-go install github.com/sagernet/gomobile/cmd/gobind@v0.1.8
-export PATH="$PATH:$(go env GOPATH)/bin"
-gomobile init
-
-# набор фич (tun/quic/utls/clash-api и т.д.) задаётся build-тегами
-TAGS="with_gvisor,with_quic,with_utls,with_clash_api,with_wireguard,with_conntrack"
-gomobile bind -v -androidapi 21 -javapkg=io.nekohasekai -libname=box \
-  -tags "$TAGS" -trimpath -buildvcs=false \
-  -ldflags="-X github.com/sagernet/sing-box/constant.Version=1.14.7 -s -w -buildid= -checklinkname=0" \
-  -o libbox.aar ./experimental/libbox
-
-cp libbox.aar /path/to/Hydra/app/libs/
+scripts/build-libbox.sh            # → app/libs/libbox.aar и метки
 ```
 
-> **Сборка 1.14.6 (Windows, NDK r29):**
-> - требуется Go **1.26.0**; скрипт закрепляет его через `GOTOOLCHAIN=go1.26.0`, не полагаясь на случайную версию в PATH;
-> - прежняя ошибка `invalid reference to os.checkPidfdOnce` должна проверяться фактической сборкой всех ABI, а не скрываться сменой pin;
-> - `-checklinkname=0` обязателен (см. ldflags выше);
-> - `-libname=box` и `-androidapi 21` — как в официальном `cmd/internal/build_libbox`.
->
-> Готовые сборки также публикуют сторонние репозитории (например
-> `sing-box-for-android`); проверяйте соответствие версии и build-тегов.
+Теги сборки (одинаковы на всех платформах, кроме `with_gvisor`: на ПК туннель системный):
+
+```
+with_quic,with_wireguard,with_utls,with_clash_api,with_gvisor,
+with_awg,with_masque,with_kcp,with_sudoku,with_bond,with_call,with_xdrive,
+badlinkname,tfogo_checklinkname0
+```
+
+> **Замечания по сборке (Windows, NDK 29.0.14206865):**
+> - `-checklinkname=0` и теги `badlinkname,tfogo_checklinkname0` обязательны: иначе `link: invalid reference to os.checkPidfdOnce`;
+> - `-androidapi 24` (у `:app` minSdk 26);
+> - `-libname=box` и `-javapkg=io.nekohasekai` — как раньше;
+> - в `PlatformInterface` у форка три новых метода: `systemCertificates()`, `usePlatformAutoRedirect()`, `createAutoRedirect(...)`
+>   (`SingBoxCore.kt` на Android, `TunnelPlatformInterface.swift` на iOS).
+
+**ПК:** готовых релизов у форка нет. `scripts/build-core.sh` собирает девять архивов
+(`mirror/sing-box-hiddify-<хеш>-<цель>.{zip,tar.gz}`), `desktop/build.gradle.kts` закрепляет их SHA-256 и скачивает из релиза
+`deps` репозитория (`scripts/mirror-deps.sh --publish`). Для Windows 7 в Classic остаётся исходный sing-box 1.14.7
+(`val singBoxClassicVersion`): форку нужен Go 1.27, который на Windows 7 не работает, — новых протоколов Hiddify там нет.
+
+**iOS:** `ios/Bridge/build.sh` собирает форк вместе с olcRTC и OpenFlux одной сборкой gomobile; замены форка перенесены
+в `ios/Bridge/go.mod` (replace-директивы зависимости не наследуются).
+
+Правка REALITY (SagerNet/sing-box#4520, `scripts/sing-box-reality-mlkem.patch`) больше не накладывается: фикс есть
+в апстриме с 1.14.5 и в форке.
 
 ### 2.2 Xray-core → `libXray.aar`
 

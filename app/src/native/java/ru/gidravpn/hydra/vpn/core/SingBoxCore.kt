@@ -7,6 +7,8 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.HandlerThread
 import android.os.ParcelFileDescriptor
+import io.nekohasekai.libbox.AutoRedirectHandler
+import io.nekohasekai.libbox.AutoRedirectSession
 import io.nekohasekai.libbox.BridgeOptions
 import io.nekohasekai.libbox.BridgeSession
 import io.nekohasekai.libbox.ConnectionOwner
@@ -447,6 +449,17 @@ class HydraPlatformInterface(
 
     /** Очистка кэша DNS — системный DNS-резолвер пересоздаётся при следующем запросе. */
     override fun clearDNSCache() {}
+
+    // 0.8.6: три новых метода PlatformInterface форка hiddify-sing-box.
+
+    /** Системные корневые сертификаты: пусто — ядро берёт собственное хранилище (как в исходном sing-box). */
+    override fun systemCertificates(): StringIterator = StringIteratorImpl(emptyList())
+
+    /** Авто-редирект (Linux, nftables) на Android не используется — туннель открывает VpnService. */
+    override fun usePlatformAutoRedirect(): Boolean = false
+
+    override fun createAutoRedirect(options: ByteArray, handler: AutoRedirectHandler): AutoRedirectSession =
+        error("авто-редирект не поддерживается Hydra")
 }
 
 /** java.util.List<String> → libbox StringIterator. */

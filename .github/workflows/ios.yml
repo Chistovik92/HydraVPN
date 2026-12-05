@@ -14,7 +14,8 @@ env:
   HAS_ASC: ${{ secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' && secrets.ASC_KEY_P8 != '' && secrets.APPLE_TEAM_ID != '' }}
   # Приватный DNS Hydra VPN (секрет репозитория): нужен сборке, в исходниках его нет. Пусто — пункт DNS скрыт.
   HYDRA_PRIVATE_DNS: ${{ secrets.HYDRA_PRIVATE_DNS }}
-  SING_BOX_VERSION: "1.14.7"
+  SING_BOX_VERSION: "hiddify-8bbc71e"
+  HIDDIFY_COMMIT: "8bbc71eefc85ae996c79ce36bd338a5926092114"
   AWG_APPLE_COMMIT: "9d5ee60edefa95b933a738dd7cda671dd18021fc"
   TRUSTTUNNEL_CLIENT_COMMIT: "232f151ea9864849a422666f1ce73ddc1bb4de3a"
 
@@ -41,8 +42,8 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ios/Frameworks/Libbox.xcframework
-          key: libbox-ios-${{ env.SING_BOX_VERSION }}-bridge-${{ hashFiles('ios/Bridge/go.sum', 'ios/Bridge/**/*.go', 'ios/Bridge/build.sh', 'ios/Bridge/go.mod', 'scripts/sing-box-reality-mlkem.patch') }}
-      # 0.7.10: Go — по go.mod моста (OpenFlux требует 1.26.6; sing-box 1.14.6 — 1.26.0).
+          key: libbox-ios-${{ env.HIDDIFY_COMMIT }}-bridge-${{ hashFiles('ios/Bridge/go.sum', 'ios/Bridge/**/*.go', 'ios/Bridge/build.sh', 'ios/Bridge/go.mod') }}
+      # 0.7.10: Go — по go.mod моста. 0.8.6: Go 1.27 — его требует форк hiddify-sing-box.
       - uses: actions/setup-go@v5
         with:
           go-version-file: ios/Bridge/go.mod
@@ -63,7 +64,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: ios/Frameworks/Libbox.xcframework
-          key: libbox-ios-${{ env.SING_BOX_VERSION }}-bridge-${{ hashFiles('ios/Bridge/go.sum', 'ios/Bridge/**/*.go', 'ios/Bridge/build.sh', 'ios/Bridge/go.mod', 'scripts/sing-box-reality-mlkem.patch') }}
+          key: libbox-ios-${{ env.HIDDIFY_COMMIT }}-bridge-${{ hashFiles('ios/Bridge/go.sum', 'ios/Bridge/**/*.go', 'ios/Bridge/build.sh', 'ios/Bridge/go.mod') }}
       # TrustTunnel: pinned upstream C++/Objective-C++ client, in-process в Network Extension.
       - name: Restore VpnClientFramework.xcframework
         id: trusttunnel

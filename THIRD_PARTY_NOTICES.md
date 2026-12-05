@@ -10,7 +10,7 @@ Hydra распространяется под GPL-3.0 (см. [LICENSE](../LICENS
 
 | Компонент | Источник | Лицензия | Назначение |
 |---|---|---|---|
-| sing-box / libbox | github.com/SagerNet/sing-box | **GPL-3.0** | движок VLESS/VMess/Trojan/SS/Hysteria2/TUIC/WireGuard |
+| sing-box / libbox | github.com/hiddify/hiddify-sing-box (форк github.com/sagernet/sing-box, ветка `v5`) | **GPL-3.0** | ядро туннеля и протоколов (с 0.8.6; в Classic для Windows 7 — исходный SagerNet/sing-box 1.14.7, GPL-3.0) |
 | Xray-core / libXray | github.com/XTLS/Xray-core | **MPL-2.0** | альтернативный движок (XTLS Vision) |
 | amneziawg-go | github.com/amnezia-extensions/amneziawg-go | MIT (форк wireguard-go) | AmneziaWG 1.0/1.5/2.0 |
 | wireguard-go | git.zx2c4.com/wireguard-go | MIT | референс WG-стека (входит в amneziawg-go) |

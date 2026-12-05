@@ -15,6 +15,7 @@ class ReleaseBuildContractTest {
     private val iosWorkflow = File("../.github/workflows/ios.yml").readText()
     private val releaseGuard = File("../.github/workflows/release-guard.yml").readText()
     private val trustTunnelBuild = File("../scripts/build-trusttunnel.sh").readText()
+    private val buildLibbox = File("../scripts/build-libbox.sh").readText()
     private val packageDesktop = File("../scripts/package-desktop.sh").readText()
     private val linuxPackages = File("../scripts/check-linux-packages.sh").readText()
 
@@ -53,9 +54,11 @@ class ReleaseBuildContractTest {
         val cache = workflow.substringAfter("name: Cache libbox.aar").substringBefore("uses: actions/setup-go")
         assertTrue("Cache must preserve libbox version", cache.contains("app/libs/libbox.aar.version"))
         assertTrue("Cache must preserve REALITY patch marker", cache.contains("app/libs/libbox.aar.patch"))
+        // 0.8.6: CI собирает ядро тем же scripts/build-libbox.sh (форк hiddify-sing-box), что и локальная сборка.
+        assertTrue("CI must build libbox through scripts/build-libbox.sh", Regex("bash scripts/build-libbox\\.sh").containsMatchIn(workflow))
         assertTrue(
-            "Build must write the upstream-fix marker",
-            Regex("printf.*UPSTREAM-FIXED.*libbox\\.aar\\.patch").containsMatchIn(workflow),
+            "Build script must write the upstream-fix marker",
+            Regex("printf.*UPSTREAM-FIXED.*libbox\\.aar\\.patch").containsMatchIn(buildLibbox),
         )
     }
 

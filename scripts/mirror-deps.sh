@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 #
 # Зеркало сторонних сборок для Hydra: sing-box, Xray-core, OpenFlux (ПК/Classic) и libXray (Android).
+# Архивы sing-box (0.8.6) в апстриме не публикуются: их собирает scripts/build-core.sh прямо в mirror/
+# (форк hiddify-sing-box; исходный sing-box 1.14.7 остаётся только для Windows 7 в Classic).
 # Апстрим удаляет релизы (Xray v26.10.10 и v26.10.17 пропали), и сборка прежней версии перестаёт скачиваться. Скрипт берёт
 # закреплённые версии и SHA-256 из desktop/build.gradle.kts и scripts/fetch-libxray.sh, скачивает файлы, сверяет хеши и кладёт их
 # в каталог mirror/ под именами, которые ждут сборка ПК (`Xray-<версия>-<архив>.zip`) и fetch-libxray.sh (`libxray-android-<версия>.zip`).
@@ -16,6 +18,8 @@ GH="${GH:-$(command -v gh || true)}"
 if [[ -z "$GH" && -f "/mnt/c/Program Files/GitHub CLI/gh.exe" ]]; then GH="/mnt/c/Program Files/GitHub CLI/gh.exe"; fi
 [[ -n "$GH" ]] || { echo "Не найден gh. Укажите GH=/полный/путь/gh.exe" >&2; exit 2; }
 mkdir -p "$OUT"
+depsMirrorUrl="https://github.com/$GH_REPO/releases/download/deps"
+export GH_TOKEN="${GH_TOKEN:-$("$GH" auth token 2>/dev/null || true)}"; [[ -n "$GH_TOKEN" ]] || unset GH_TOKEN
 
 fetch() {   # url имя sha256
   local url="$1" name="$2" sha="$3"
@@ -25,23 +29,23 @@ fetch() {   # url имя sha256
   [[ "$(sha256sum "$OUT/$name" | cut -d' ' -f1)" == "$sha" ]] || { echo "ОШИБКА: SHA-256 $name не совпал с закреплённым" >&2; rm -f "$OUT/$name"; exit 1; }
 }
 
-# sing-box для обычной Desktop и Classic (включая legacy Windows 7).
+# sing-box для Desktop (сборка форка hiddify-sing-box — scripts/build-core.sh) и Classic (Linux — тот же форк,
+# Windows 7 — исходный sing-box 1.14.7). У форка релизов нет, всё берётся из общего релиза deps.
 SING_VERSION="$(sed -n 's/^val singBoxVersion = "\([^"]*\)".*/\1/p' "$REPO/desktop/build.gradle.kts")"
 [[ -n "$SING_VERSION" ]] || { echo "не нашёл singBoxVersion" >&2; exit 1; }
+SING_CLASSIC_VERSION="$(sed -n 's/^val singBoxClassicVersion = "\([^"]*\)".*/\1/p' "$REPO/desktop/build.gradle.kts")"
+[[ -n "$SING_CLASSIC_VERSION" ]] || { echo "не нашёл singBoxClassicVersion" >&2; exit 1; }
 while read -r archive sha; do
   name="sing-box-$SING_VERSION-$archive"
-  fetch "https://github.com/SagerNet/sing-box/releases/download/v$SING_VERSION/$name" "$name" "$sha"
+  fetch "$depsMirrorUrl/$name" "$name" "$sha"
 done < <(sed -n '/^val coreArchives/,/^)/p' "$REPO/desktop/build.gradle.kts" | sed -n 's/.*CoreArchive("[^"]*", "\([^"]*\)", "\([0-9a-f]\{64\}\)").*/\1 \2/p')
-# Официальный SagerNet не публикует legacy Windows 7: исполняемые файлы и лицензия
-# извлечены из выпущенных архивов Hydra Classic. Зеркало хранит их в общем релизе deps.
-while read -r asset sha; do
-  asset="${asset//\$singBoxVersion/$SING_VERSION}"
-  fetch "https://github.com/Chistovik92/HydraVPN/releases/download/deps/$asset" "$asset" "$sha"
-done < <(sed -n '/^val classicTargets/,/^)/p' "$REPO/desktop/build.gradle.kts" | sed -n 's/^[[:space:]]*"\(sing-box-[^"]*legacy-windows-7[^"]*\)", "\([0-9a-f]\{64\}\)",.*/\1 \2/p')
-while read -r asset sha; do
-  asset="${asset//\$singBoxVersion/$SING_VERSION}"
-  fetch "https://github.com/SagerNet/sing-box/releases/download/v$SING_VERSION/$asset" "$asset" "$sha"
-done < <(sed -n '/^val classicTargets/,/^)/p' "$REPO/desktop/build.gradle.kts" | sed -n 's/^[[:space:]]*"\(sing-box-[^"]*\)", "\([0-9a-f]\{64\}\)",.*/\1 \2/p' | grep -v legacy-windows-7)
+# Классические сборки: singBoxAsset в classicTargets записан с $singBoxVersion или $singBoxClassicVersion.
+while IFS= read -r line; do
+  asset="$(printf '%s' "$line" | sed -E 's/.*"(sing-box-[^"]*)", "([0-9a-f]{64})".*/\1/; s/\$singBoxVersion/'"$SING_VERSION"'/g; s/\$singBoxClassicVersion/'"$SING_CLASSIC_VERSION"'/g')"
+  sha="$(printf '%s' "$line" | sed -n -E 's/.*"([0-9a-f]{64})".*/\1/p')"
+  [[ -n "$sha" ]] || continue
+  fetch "$depsMirrorUrl/$asset" "$asset" "$sha"
+done < <(grep -E '^\s*"sing-box-' "$REPO/desktop/build.gradle.kts")
 
 # Xray-core для ПК: строки вида  "windows-x64" to ("windows-64" to "<sha256>"),
 XRAY_VERSION="$(sed -n 's/^val xrayVersion = "\([^"]*\)".*/\1/p' "$REPO/desktop/build.gradle.kts")"

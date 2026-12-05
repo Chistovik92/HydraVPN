@@ -69,13 +69,15 @@ jobs:
         run: ./gradlew :app:lintStubDebug
 
   # Full-сборка с настоящим ядром (Фаза 8). libbox.aar в git не лежит, поэтому собирается
-  # здесь из исходников sing-box той же версии и с теми же тегами, что в docs/BUILD.md 2.1,
-  # и кэшируется. Остальные ядра (Xray, AmneziaWG, olcRTC, OpenFlux) необязательны —
+  # здесь из исходников форка hiddify/hiddify-sing-box (0.8.6; закреплён в desktop/build.gradle.kts:
+  # singBoxVersion, hiddifyCommit) — так же, как scripts/build-libbox.sh, — и кэшируется.
+  # Остальные ядра (Xray, AmneziaWG, olcRTC, OpenFlux) необязательны —
   # сборка без них проходит, соответствующие протоколы честно отказывают при подключении.
   build-native:
     runs-on: ubuntu-latest
     env:
-      SING_BOX_VERSION: "1.14.7"
+      SING_BOX_VERSION: "hiddify-8bbc71e"
+      HIDDIFY_COMMIT: "8bbc71eefc85ae996c79ce36bd338a5926092114"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -92,32 +94,22 @@ jobs:
             app/libs/libbox.aar
             app/libs/libbox.aar.version
             app/libs/libbox.aar.patch
-          key: libbox-${{ env.SING_BOX_VERSION }}-${{ hashFiles('scripts/sing-box-reality-mlkem.patch') }}
+          key: libbox-${{ env.HIDDIFY_COMMIT }}-${{ hashFiles('scripts/build-libbox.sh') }}
       - uses: actions/setup-go@v5
         if: steps.libbox-cache.outputs.cache-hit != 'true'
         with:
-          go-version: '1.26.0'
-      - name: Build libbox.aar from sing-box sources
+          go-version: '1.27'
+      - name: Check that the pins match the repo
+        run: |
+          set -euo pipefail
+          grep -q "^val singBoxVersion = \"$SING_BOX_VERSION\"" desktop/build.gradle.kts
+          grep -q "^val hiddifyCommit = \"$HIDDIFY_COMMIT\"" desktop/build.gradle.kts
+      - name: Build libbox.aar from hiddify-sing-box sources
         if: steps.libbox-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
-          git clone --depth 1 --branch "v${SING_BOX_VERSION}" https://github.com/SagerNet/sing-box /tmp/sing-box
-          # REALITY к Xray-core >= 26.9.8: фикс #4520 вошёл в апстрим sing-box 1.14.5+, патч не накладывается.
-          go install github.com/sagernet/gomobile/cmd/gomobile@v0.1.8
-          go install github.com/sagernet/gomobile/cmd/gobind@v0.1.8
-          export PATH="$PATH:$(go env GOPATH)/bin"
           export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          gomobile init
-          cd /tmp/sing-box
-          TAGS="with_gvisor,with_quic,with_utls,with_clash_api,with_wireguard,with_conntrack"
-          gomobile bind -v -androidapi 21 -javapkg=io.nekohasekai -libname=box \
-            -tags "$TAGS" -trimpath -buildvcs=false \
-            -ldflags="-X github.com/sagernet/sing-box/constant.Version=${SING_BOX_VERSION} -s -w -buildid= -checklinkname=0" \
-            -o libbox.aar ./experimental/libbox
-          mkdir -p "$GITHUB_WORKSPACE/app/libs"
-          cp libbox.aar "$GITHUB_WORKSPACE/app/libs/"
-          printf '%s\n' "$SING_BOX_VERSION" > "$GITHUB_WORKSPACE/app/libs/libbox.aar.version"
-          printf '%s\n' 'UPSTREAM-FIXED' > "$GITHUB_WORKSPACE/app/libs/libbox.aar.patch"
+          bash scripts/build-libbox.sh /tmp
       - name: Generate wrapper
         run: gradle wrapper --gradle-version 8.9
       - name: Assemble native (full) debug
