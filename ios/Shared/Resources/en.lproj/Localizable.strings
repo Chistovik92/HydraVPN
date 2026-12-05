@@ -139,6 +139,10 @@
 "dpi_wiz_none" = "Nothing helped. Try «Thorough» or another connection.";
 "dpi_wiz_done" = "Done. «Use it» turns the bypass on for direct traffic; «Save as profile» adds a separate DPI-bypass profile.";
 "dpi_wiz_vpn_on" = "The VPN is on: the check would go through it. Turn it off for an honest result.";
+"dpi_wiz_ip_blocked" = "%1$@: servers do not answer even at the TCP level — your provider blocks by IP. DPI bypass cannot help here; connect through a VPN server.";
+"dpi_wiz_dns_hijack" = "%1$@: DNS returns only stub addresses — your provider hijacks DNS. DPI bypass cannot fix this: set «DNS (inside the tunnel)» to an encrypted one.";
+"dpi_wiz_unresolved" = "%1$@: the domains do not resolve to IP addresses. Check the connection and DNS.";
+"dpi_wiz_redirect" = "%1$@: over plain HTTP your provider answers with a redirect to a foreign site — the DPI is replacing answers, a bypass is needed.";
 "dpi_profile_name" = "DPI bypass";
 "dpi_t_title" = "Exit";
 "dpi_ps_title" = "Probe settings";

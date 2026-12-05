@@ -134,6 +134,16 @@ private fun DpiWizardSection(c: AppController, ui: UiState) {
             Text("$names: серверы не отвечают даже на уровне TCP — провайдер блокирует по IP. Обход DPI здесь не поможет, подключитесь через VPN-сервер.",
                 color = Danger, fontSize = 12.sp)
         }
+        // 0.8.6 (логика blockcheck2): подмена DNS, подмена ответа редиректом, неразрешающиеся домены.
+        if (probe.finished || probe.unresolved.isNotEmpty()) {
+            val names = { s: Set<String> -> s.joinToString(", ") { groupNames[it] ?: it } }
+            if (probe.dnsHijack.isNotEmpty()) Text("${names(probe.dnsHijack)}: DNS отдаёт только заглушки вместо адресов — провайдер подменяет DNS. Обход DPI это не исправит: выберите шифрованный «DNS (внутри туннеля)».",
+                color = Danger, fontSize = 12.sp)
+            if (probe.httpRedirect.isNotEmpty()) Text("${names(probe.httpRedirect)}: по обычному HTTP провайдер отвечает редиректом на чужой сайт — DPI подменяет ответы, обход нужен.",
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (probe.unresolved.isNotEmpty()) Text("${names(probe.unresolved)}: домены не разрешаются в IP-адреса. Проверьте подключение и DNS.",
+                color = Danger, fontSize = 12.sp)
+        }
         probe.baseline?.let { b ->
             Text(if (b.percent >= 95) "Без обхода уже открывается ${b.percent}% сайтов — скорее всего, обход вам не нужен." else "Без обхода открывается только ${b.percent}% сайтов.",
                 fontSize = 12.sp, color = if (b.percent >= 95) Accent else MaterialTheme.colorScheme.onSurfaceVariant)

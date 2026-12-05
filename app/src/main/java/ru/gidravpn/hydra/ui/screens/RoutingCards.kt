@@ -87,6 +87,13 @@ internal fun DpiWizardCard(vm: MainViewModel) {
             val names = DpiStrategies.GROUP_ORDER.filter { it in probe.ipBlocked }.joinToString(", ") { groupLabels[it] ?: it }
             Text(stringResource(R.string.dpi_wiz_ip_blocked, names), color = Danger, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
         }
+        // 0.8.6 (логика blockcheck2): подмена DNS, подмена ответа редиректом, неразрешающиеся домены.
+        fun names(s: Set<String>) = DpiStrategies.GROUP_ORDER.filter { it in s }.joinToString(", ") { groupLabels[it] ?: it }
+        if (probe.finished || probe.unresolved.isNotEmpty()) {
+            if (probe.dnsHijack.isNotEmpty()) Text(stringResource(R.string.dpi_wiz_dns_hijack, names(probe.dnsHijack)), color = Danger, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+            if (probe.httpRedirect.isNotEmpty()) Text(stringResource(R.string.dpi_wiz_redirect, names(probe.httpRedirect)), color = TextSecondary, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+            if (probe.unresolved.isNotEmpty()) Text(stringResource(R.string.dpi_wiz_unresolved, names(probe.unresolved)), color = Danger, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+        }
         probe.baseline?.let { b ->
             Text(if (b.percent >= 95) stringResource(R.string.dpi_wiz_base_ok, b.percent) else stringResource(R.string.dpi_wiz_base, b.percent),
                 color = if (b.percent >= 95) AccentCyan else TextSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))

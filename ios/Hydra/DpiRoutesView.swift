@@ -167,6 +167,14 @@ struct DpiRoutesView: View {
                 Text(b.percent >= 95 ? L("dpi_wiz_base_ok", b.percent) : L("dpi_wiz_base", b.percent))
                     .font(.caption).foregroundStyle(b.percent >= 95 ? Color.green : Color.hydraMuted)
             }
+            // Диагноз мастера (0.8.6, логика blockcheck2): по очереди — что нашлось.
+            if wizard.finished || !wizard.unresolved.isEmpty {
+                func names(_ s: Set<String>) -> String { DpiStrategies.groupOrder.filter { s.contains($0) }.map { groupLabel($0) }.joined(separator: ", ") }
+                if !wizard.dnsHijack.isEmpty { Text(L("dpi_wiz_dns_hijack", names(wizard.dnsHijack))).font(.caption).foregroundStyle(.red) }
+                if !wizard.httpRedirect.isEmpty { Text(L("dpi_wiz_redirect", names(wizard.httpRedirect))).font(.caption).foregroundStyle(.orange) }
+                if !wizard.ipBlocked.isEmpty { Text(L("dpi_wiz_ip_blocked", names(wizard.ipBlocked))).font(.caption).foregroundStyle(.red) }
+                if !wizard.unresolved.isEmpty { Text(L("dpi_wiz_unresolved", names(wizard.unresolved))).font(.caption).foregroundStyle(.red) }
+            }
             ForEach(Array(shownResults.enumerated()), id: \.element.id) { i, r in
                 resultRow(i, r)
             }

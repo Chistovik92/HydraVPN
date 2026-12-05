@@ -366,6 +366,15 @@ class RoutePlanTest {
         assertTrue(DpiStrategies.SITES.values.all { it.isNotEmpty() })
     }
 
+    @Test fun fullScanAddsTtlScanAfterPresets() {
+        // 0.8.6: режим «Тщательно» — 60 готовых + скан TTL фейка 1..12 (blockcheck2: MIN_TTL=1, MAX_TTL=12).
+        assertEquals(12, DpiStrategies.TTL_SCAN.size)
+        assertEquals("-f-1 -t1 -s1+s", DpiStrategies.TTL_SCAN.first())
+        assertEquals("-f-1 -t12 -s1+s", DpiStrategies.TTL_SCAN.last())
+        assertEquals(DpiStrategies.PRESETS + DpiStrategies.TTL_SCAN, DpiStrategies.FULL)
+        DpiStrategies.FULL.forEach { assertTrue(it, DpiArgs.isUsable(it)) }
+    }
+
     @Test fun jsonArrayHelperSanity() {
         assertEquals(0, JSONArray().length())
     }

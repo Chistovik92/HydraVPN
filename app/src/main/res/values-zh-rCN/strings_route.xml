@@ -60,5 +60,8 @@
     <string name="tgws_runtime_failed">未启动：%1$s。请重新连接 VPN；若仍无效，请关闭再开启该路由。</string>
     <string name="tgws_wizard_hint">Telegram did not open with any DPI strategy. Try the WebSocket route instead:</string>
     <string name="dpi_wiz_ip_blocked">%1$s：服务器在 TCP 层就无响应——运营商按 IP 封锁。绕过 DPI 在此无效，请通过 VPN 服务器连接。</string>
+    <string name="dpi_wiz_dns_hijack">%1$s：DNS 只返回占位地址——运营商劫持了 DNS。绕过 DPI 无法解决，请选择加密的「DNS（隧道内）」。</string>
+    <string name="dpi_wiz_unresolved">%1$s：域名无法解析为 IP 地址。请检查网络连接和 DNS。</string>
+    <string name="dpi_wiz_redirect">%1$s：通过普通 HTTP 访问时，运营商返回跳转到其他站点的重定向——DPI 正在替换响应，需要绕过。</string>
     <string name="servers_unreachable">unreachable</string>
 </resources>

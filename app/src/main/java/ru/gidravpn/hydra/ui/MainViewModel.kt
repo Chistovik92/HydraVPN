@@ -393,6 +393,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val finished: Boolean = false, val error: String? = null,
         /** Группы, заблокированные по IP: не открываются ни с одной стратегией и не отвечают даже по TCP. */
         val ipBlocked: Set<String> = emptySet(),
+        /** Группы, чьи домены не разрешаются в IP-адреса. */
+        val unresolved: Set<String> = emptySet(),
+        /** Группы, где DNS отдаёт только «пустые» адреса — провайдер подменяет DNS. */
+        val dnsHijack: Set<String> = emptySet(),
+        /** Группы, где закрытый по HTTPS сайт по обычному HTTP отвечает редиректом на чужой домен — DPI подменяет ответ. */
+        val httpRedirect: Set<String> = emptySet(),
     )
     private val _probe = MutableStateFlow(DpiProbeUi())
     val dpiProbe = _probe.asStateFlow()
@@ -413,7 +419,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             extraSite.trim().takeIf { it.isNotEmpty() }?.let { sites["custom"] = listOf(it) }
             if (sites.isEmpty()) sites["general"] = DpiStrategies.SITES.getValue("general")
             val own = ps.strategyLines().takeIf { ps.customStrategiesOn && it.isNotEmpty() }
-            val list = own ?: if (full) DpiStrategies.PRESETS else DpiStrategies.PRESETS.take(DpiProbe.QUICK)
+            val list = own ?: if (full) DpiStrategies.FULL else DpiStrategies.PRESETS.take(DpiProbe.QUICK)
             _probe.value = DpiProbeUi(running = true, total = list.size)
             val port = DpiSettings.PROBE_PORT
             try {
@@ -425,7 +431,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         // Копим все результаты (не только тройку лучших): в окне их можно просмотреть целиком и выбрать любой.
                         _probe.value = _probe.value.copy(done = i, total = n, results = (_probe.value.results + r).sortedByDescending { it.ratio })
                     },
-                    onIpBlocked = { blocked -> _probe.value = _probe.value.copy(ipBlocked = blocked) })
+                    // Диагноз (0.8.6, логика blockcheck2): DNS, HTTP-редирект, блокировка по IP, неразрешающиеся домены.
+                    onDiagnosed = { d -> _probe.value = _probe.value.copy(ipBlocked = d.ipBlocked, unresolved = d.unresolved, dnsHijack = d.dnsHijack, httpRedirect = d.httpRedirect) })
                 _probe.value = _probe.value.copy(running = false, finished = true, results = res)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e

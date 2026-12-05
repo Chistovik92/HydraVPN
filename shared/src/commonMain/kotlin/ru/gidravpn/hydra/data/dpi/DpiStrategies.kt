@@ -75,6 +75,19 @@ object DpiStrategies {
         "-d7 -s2 -a1",
     )
 
+    /**
+     * Скан TTL «фейка» — порт fake-класса blockcheck2 (25-fake.sh: `MIN_TTL=1`, `MAX_TTL=12`): фейковый пакет должен пройти
+     * через DPI, но не дойти до сервера, поэтому TTL подбирается. В ByeDPI — `--fake -1 --ttl N` с разрезом по SNI
+     * (для Windows это и рекомендованная связка «disorder + fake»: фейк перезаписывается при ретрансмиссии).
+     * Идёт после готовых стратегий в режиме «Тщательно» ([FULL]).
+     */
+    const val TTL_MIN = 1
+    const val TTL_MAX = 12
+    val TTL_SCAN: List<String> = (TTL_MIN..TTL_MAX).map { "-f-1 -t$it -s1+s" }
+
+    /** Полный список для режима «Тщательно»: готовые стратегии + скан TTL. */
+    val FULL: List<String> get() = PRESETS + TTL_SCAN
+
     /** Сайты проверки по группам (ключ — группа). */
     val SITES: Map<String, List<String>> = mapOf(
         "youtube" to listOf("youtu.be", "youtube.com", "i.ytimg.com", "i9.ytimg.com", "yt3.ggpht.com", "yt4.ggpht.com", "googleapis.com", "jnn-pa.googleapis.com", "googleusercontent.com", "signaler-pa.youtube.com", "youtubei.googleapis.com", "manifest.googlevideo.com", "yt3.googleusercontent.com"),

@@ -60,5 +60,8 @@
     <string name="tgws_runtime_failed">Not started: %1$s. Reconnect the VPN; if it persists, turn the route off and on again.</string>
     <string name="tgws_wizard_hint">Telegram did not open with any DPI strategy. Try the WebSocket route instead:</string>
     <string name="dpi_wiz_ip_blocked">%1$s: servers do not answer even at the TCP level — your provider blocks by IP. DPI bypass cannot help here; connect through a VPN server.</string>
+    <string name="dpi_wiz_dns_hijack">%1$s: DNS returns only stub addresses — your provider hijacks DNS. DPI bypass cannot fix this: set «DNS (inside the tunnel)» to an encrypted one.</string>
+    <string name="dpi_wiz_unresolved">%1$s: the domains do not resolve to IP addresses. Check the connection and DNS.</string>
+    <string name="dpi_wiz_redirect">%1$s: over plain HTTP your provider answers with a redirect to a foreign site — the DPI is replacing answers, a bypass is needed.</string>
     <string name="servers_unreachable">unreachable</string>
 </resources>

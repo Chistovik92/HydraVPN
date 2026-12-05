@@ -56,4 +56,7 @@
     <string name="tgws_runtime_unavailable">پیکربندی شده است. پورت‌های محلی فقط پس از راه‌اندازی موفق همراه VPN نمایش داده می‌شوند.</string>
     <string name="tgws_wizard_hint">Telegram did not open with any DPI strategy. Try the WebSocket route instead:</string>
     <string name="servers_unreachable">unreachable</string>
+    <string name="dpi_wiz_dns_hijack">%1$s: DNS فقط آدرس‌های جعلی برمی‌گرداند — ارائه‌دهندهٔ اینترنت DNS را دستکاری می‌کند. دور زدن DPI این را حل نمی‌کند؛ در تنظیمات یک «DNS (داخل تونل)» رمزگذاری‌شده انتخاب کنید.</string>
+    <string name="dpi_wiz_unresolved">%1$s: دامنه‌ها به آدرس IP تبدیل نمی‌شوند. اتصال و DNS را بررسی کنید.</string>
+    <string name="dpi_wiz_redirect">%1$s: در HTTP معمولی، ارائه‌دهنده به‌جای سایت، انتقال به سایت دیگری برمی‌گرداند — DPI پاسخ‌ها را جایگزین می‌کند؛ دور زدن لازم است.</string>
 </resources>

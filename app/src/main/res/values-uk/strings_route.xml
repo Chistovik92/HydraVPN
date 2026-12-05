@@ -60,5 +60,8 @@
     <string name="tgws_runtime_failed">Не запущено: %1$s. Перепідключіть VPN; якщо не допомогло — вимкніть маршрут і увімкніть знову.</string>
     <string name="tgws_wizard_hint">Telegram не открылся ни с одной стратегией DPI. Попробуйте путь через WebSocket:</string>
     <string name="dpi_wiz_ip_blocked">%1$s: сервери не відповідають навіть на рівні TCP — провайдер блокує за IP. Обхід DPI тут не допоможе, підключіться через VPN-сервер.</string>
+    <string name="dpi_wiz_dns_hijack">%1$s: DNS віддає лише заглушки замість адрес — провайдер підміняє DNS. Обхід DPI це не виправить: виберіть шифрований «DNS (всередині тунелю)».</string>
+    <string name="dpi_wiz_unresolved">%1$s: домени не резолвляться в IP-адреси. Перевірте підключення та DNS.</string>
+    <string name="dpi_wiz_redirect">%1$s: зі звичайного HTTP провайдер відповідає редиректом на чужий сайт — DPI підміняє відповіді, обхід потрібен.</string>
     <string name="servers_unreachable">недоступно</string>
 </resources>

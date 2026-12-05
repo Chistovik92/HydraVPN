@@ -139,6 +139,10 @@
 "dpi_wiz_none" = "没有任何策略有效。请尝试“全面”或更换网络。";
 "dpi_wiz_done" = "完成。“使用”会为直连流量启用绕过；“保存为配置”会添加独立的绕过 DPI 配置。";
 "dpi_wiz_vpn_on" = "VPN 已开启：检查会经过它。关闭后结果才准确。";
+"dpi_wiz_ip_blocked" = "%1$@：服务器在 TCP 层就无响应——运营商按 IP 封锁。绕过 DPI 在此无效，请通过 VPN 服务器连接。";
+"dpi_wiz_dns_hijack" = "%1$@：DNS 只返回占位地址——运营商劫持了 DNS。绕过 DPI 无法解决，请选择加密的「DNS（隧道内）」。";
+"dpi_wiz_unresolved" = "%1$@：域名无法解析为 IP 地址。请检查网络连接和 DNS。";
+"dpi_wiz_redirect" = "%1$@：通过普通 HTTP 访问时，运营商返回跳转到其他站点的重定向——DPI 正在替换响应，需要绕过。";
 "dpi_profile_name" = "绕过 DPI";
 "dpi_t_title" = "出口";
 "dpi_ps_title" = "Probe settings";
