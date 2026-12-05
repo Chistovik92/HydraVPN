@@ -99,6 +99,37 @@ Telegram по WebSocket и geo-базы. Для пользователя — р�
 определяет ЦОД, строит собственный obfuscated2 до ретранслятора и перешифровывает поток. **MTProto-прокси** (`tg://proxy`, порт 10870, секрет `dd`+16 байт) -
 клиент шлёт init, ключ которого SHA-256(init[8..40) + секрет); так Telegram подключается без сбоев и на Android. Секрет постоянный (слушатель только на 127.0.0.1).
 
+### Выход через Cloudflare (0.8.5)
+
+Когда у провайдера подсети Telegram заблокированы по IP, прямой WebSocket до `kws<N>.web.telegram.org` не отвечает — ни одна стратегия
+обхода DPI это не лечит. Мастер подбора тогда выдаёт «провайдер блокирует по IP» (для группы Telegram), а этот путь включается вручную в разделе «Telegram по WebSocket». Механизм взят из
+Flowseal/tg-ws-proxy (сверен по его исходникам и инструкции):
+
+- **CfProxy.** В своём домене на Cloudflare заводятся A-записи `kws1`…`kws5`, `kws203` (адреса ЦОДов, статус Proxied), а для имён,
+  начинающихся с `kws.`, правилом конфигурации (Rules → Configuration Rules, SSL = Flexible) задаётся SSL Flexible. WebSocket идёт на
+  `wss://kws<N>.<домен>/apiws` — Cloudflare сам держит WebSocket с клиентом и отдаёт его ЦОДу. Правило должно охватывать только `kws.*`:
+  Flexible на весь домен переключит основной сайт на plain HTTP к источнику.
+- **Worker.** Свой Cloudflare Worker — «труба» до ЦОДа: `wss://<worker>/apiws?dst=<адрес ЦОДа>&dc=<N>` (код — в проекте
+  [Flowseal/tg-ws-proxy](https://github.com/Flowseal/tg-ws-proxy), `cf_websocket.py`).
+
+Прямые адреса, `kws<N>.<домен>` и Worker'ы пробуются одновременно, побеждает первый ответивший; MTProto зашифрован end-to-end, так что
+Cloudflare и Worker видят только шифротекст. Android и ПК; в iOS режима нет.
+
+**Настройки.** В разделе «Telegram по WebSocket» — поля «Домен CfProxy» и «Свой Worker» (несколько через запятую). Пустой домен выключает
+режим. **Домен CfProxy по умолчанию в исходниках отсутствует и приходит из сборки**: свойство Gradle `hydraTgWsCfDomain` или переменная
+окружения `HYDRA_TGWS_CF_DOMAIN` (в CI — секрет репозитория `HYDRA_TGWS_CF_DOMAIN`; задача `generateTgWsDomain` в `shared/build.gradle.kts`
+генерирует `TgWsBuild.kt`). Без него режим по умолчанию выключен. Настройки хранятся в конфигурации маршрутизации (`"tgws"`:
+`cf_proxy_domain`, `worker_domains`); в старых конфигурациях блока нет — берётся значение из сборки, явный пустой домен означает «выключено».
+
+**Проверено:** юнит-тесты (`TgWsCloudflareTest`, `TgWsProxyTest`); живой `TgWsLiveTest` (с `HYDRA_LIVE_TGWS=1`, в CI не запускается) 05.12.2026 на
+провайдере, блокирующем подсети Telegram по IP: рукопожатие и `req_pq` до ЦОД 2 проходят **прямым** WebSocket на запасной адрес
+`149.154.167.220` (для ЦОД 1/3/5 тот же адрес соединение сбрасывает). Полноценная сессия Telegram (медиа, звонки) не проверялась.
+
+**CfProxy вживую не заработал** (05.12.2026): правило Flexible для `kws.*` действует (контрольная запись отвечала `200` через Cloudflare),
+но WebSocket до ЦОД через Cloudflare в этом режиме не отвечает (Cloudflare идёт к ЦОДу по порту 80, напрямую с этого провайдера `.220:80`
+отдаёт лишь `302`). Пока правило не вступило в силу и зона была в режиме Full, Cloudflare отвечал `525` (ошибка TLS с источником). Оба режима
+не работают, режим остаётся как настройка; на таком провайдере работает прямой путь.
+
 ### «Подключить Telegram к прокси» (0.7.15)
 
 Кнопка в настройках обхода и на главном экране (когда подключено и есть локальный прокси) открывает
@@ -119,8 +150,8 @@ Telegram по WebSocket и geo-базы. Для пользователя — р�
 | Что | Файлы |
 |---|---|
 | План и применение к конфигу | `shared/.../data/routing/RoutePlan.kt` (+ копия в `app/`), `RouteConfig.kt` |
-| Стратегии, проверка, настройки подбора | `shared/.../data/dpi/` — `DpiStrategies`, `DpiArgs`, `DpiProbe`, `DpiProbeSettings` (копии в `app/.../data/dpi/`) |
-| TG WS | `shared/.../data/tgws/TgWsProxy.kt` (в `app/` подтягивается задачей `syncSharedTgWs`), тесты `desktop/src/test/.../TgWsProxyTest.kt` |
+| Стратегии, проверка, настройки подбора | `shared/.../data/dpi/` — `DpiStrategies`, `DpiArgs`, `DpiProbe`, `DpiProbeSettings` (Android берёт их из модуля `:shared`, копий в `app/` нет) |
+| TG WS | `shared/.../data/tgws/` — `TgWsProxy.kt`, `TgWsCloudflare.kt`; тесты `desktop/src/test/.../TgWsProxyTest.kt`, `TgWsCloudflareTest.kt` |
 | Geo-базы | `data/geo/` (Android/shared), `GeoUpdateWorker`, экран `GeoScreen` |
 | Android UI | `ui/screens/RoutingHubScreen.kt` (вкладки), `RoutingCards.kt` (карточки), `SplitTunnelScreen.kt` (строки приложений и правил), `ui/components/Common.kt` (`DropdownField`, `PickerDialog`), `ui/TelegramProxy.kt` |
 | Android запуск подпроцессов | `vpn/core/ByeDpiSidecar.kt`, `app/src/native/.../ByeDpi.kt` (готовит маршруты, поднимает ByeDPI, узлы, TG WS) |

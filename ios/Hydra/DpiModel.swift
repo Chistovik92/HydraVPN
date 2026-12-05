@@ -36,7 +36,7 @@ final class DpiWizardModel: ObservableObject {
 
     private func run(_ list: [String], _ sites: [(name: String, sites: [String])], _ settings: DpiProbeSettings, _ sni: String) async {
         let totalSites = sites.reduce(0) { $0 + $1.sites.count }
-        let basePort = DpiSettings.defaultPort + 1
+        let basePort = DpiSettings.probePort
         let timeout = TimeInterval(settings.timeoutSec)
         func probe(_ strategy: String, args: [String], port: Int, timeout: TimeInterval) async -> DpiProbeResult {
             do { try ByeDpiRunner.shared.start(args: args, port: port) }

@@ -334,6 +334,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setDpi(change: (DpiSettings) -> DpiSettings) = updateRoutes { it.copy(dpi = change(it.dpi)) }
+    /** TG WS через Cloudflare (0.8.5): домен CfProxy и домены своих Worker'ов. */
+    fun setTgWsCloudflare(cf: ru.gidravpn.hydra.data.tgws.TgWsCloudflare) = updateRoutes { it.copy(tgws = cf) }
     /** Настройки подбора стратегии (0.7.15): пауза, число запросов, параллельность, таймаут, списки доменов, свои стратегии. */
     fun setProbe(change: (ru.gidravpn.hydra.data.dpi.DpiProbeSettings) -> ru.gidravpn.hydra.data.dpi.DpiProbeSettings) = setDpi { it.copy(probe = change(it.probe)) }
     fun addRouteRule(rule: RouteRule) = updateRoutes { it.copy(rules = it.rules + rule) }
@@ -389,6 +391,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val running: Boolean = false, val done: Int = 0, val total: Int = 0,
         val baseline: DpiProbe.Result? = null, val results: List<DpiProbe.Result> = emptyList(),
         val finished: Boolean = false, val error: String? = null,
+        /** Группы, заблокированные по IP: не открываются ни с одной стратегией и не отвечают даже по TCP. */
+        val ipBlocked: Set<String> = emptySet(),
     )
     private val _probe = MutableStateFlow(DpiProbeUi())
     val dpiProbe = _probe.asStateFlow()
@@ -411,7 +415,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val own = ps.strategyLines().takeIf { ps.customStrategiesOn && it.isNotEmpty() }
             val list = own ?: if (full) DpiStrategies.PRESETS else DpiStrategies.PRESETS.take(DpiProbe.QUICK)
             _probe.value = DpiProbeUi(running = true, total = list.size)
-            val port = DpiSettings.DEFAULT_PORT + 1
+            val port = DpiSettings.PROBE_PORT
             try {
                 val res = DpiProbe.run(list, sites, port,
                     timeoutMs = ps.timeoutSec * 1000, concurrency = ps.parallel, requests = ps.requests, delayMs = ps.delaySec * 1000L, sni = dpi.fakeSni,
@@ -420,7 +424,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     onResult = { i, n, r ->
                         // Копим все результаты (не только тройку лучших): в окне их можно просмотреть целиком и выбрать любой.
                         _probe.value = _probe.value.copy(done = i, total = n, results = (_probe.value.results + r).sortedByDescending { it.ratio })
-                    })
+                    },
+                    onIpBlocked = { blocked -> _probe.value = _probe.value.copy(ipBlocked = blocked) })
                 _probe.value = _probe.value.copy(running = false, finished = true, results = res)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -494,6 +499,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val speed = VpnState.speed
     val activeServer = VpnState.activeServer
     val telegramProxy = VpnState.telegramProxy
+    val telegramProxyError = VpnState.telegramProxyError
     val connectedSince = VpnState.connectedSince
 
     private val _selectedId = MutableStateFlow<Long?>(null)

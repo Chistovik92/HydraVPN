@@ -128,6 +128,12 @@ private fun DpiWizardSection(c: AppController, ui: UiState) {
             Text("Проверено ${probe.done} из ${probe.total}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         probe.error?.let { Text(it, color = Danger, fontSize = 12.sp) }
+        if (probe.finished && probe.ipBlocked.isNotEmpty()) {
+            // 0.8.5: не открывается ни с одной стратегией и серверы не отвечают даже по TCP — блокировка по IP.
+            val names = probe.ipBlocked.joinToString(", ") { groupNames[it] ?: it }
+            Text("$names: серверы не отвечают даже на уровне TCP — провайдер блокирует по IP. Обход DPI здесь не поможет, подключитесь через VPN-сервер.",
+                color = Danger, fontSize = 12.sp)
+        }
         probe.baseline?.let { b ->
             Text(if (b.percent >= 95) "Без обхода уже открывается ${b.percent}% сайтов — скорее всего, обход вам не нужен." else "Без обхода открывается только ${b.percent}% сайтов.",
                 fontSize = 12.sp, color = if (b.percent >= 95) Accent else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -182,6 +188,24 @@ private fun TgWsSection(c: AppController, ui: UiState) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Пускать Telegram через WebSocket", Modifier.weight(1f))
             Switch(checked = on, onCheckedChange = { c.toggleTgWsPreset() })
+        }
+        // 0.8.5: если серверы Telegram заблокированы по IP — WebSocket идёт через Cloudflare.
+        val cf = ui.data.settings.routing.routes.tgws
+        var cfProxy by remember(cf.cfProxyDomain) { mutableStateOf(cf.cfProxyDomain) }
+        var workers by remember(cf.workerDomains) { mutableStateOf(cf.workerDomains.joinToString(", ")) }
+        Text("Когда серверы Telegram недоступны по IP, WebSocket идёт через Cloudflare: через домен проекта (записи kws* на нём уже заведены) " +
+            "или через ваш Worker. MTProto зашифрован, Cloudflare видит только шифротекст.",
+            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedTextField(cfProxy, { cfProxy = it.trim() }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Свой домен CfProxy (необязательно; пусто — выключено)") })
+        OutlinedTextField(workers, { workers = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Свой Cloudflare Worker (необязательно), несколько — через запятую") })
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { c.setTgWsCloudflare(ru.gidravpn.hydra.data.tgws.TgWsCloudflare(cfProxy, ru.gidravpn.hydra.data.tgws.TgWsCloudflare.parseWorkers(workers))) }) {
+                Text("Применить")
+            }
+            TextButton(onClick = {
+                cfProxy = ru.gidravpn.hydra.data.tgws.TgWsCloudflare.DEFAULT_CF_PROXY_DOMAIN; workers = ""
+                c.setTgWsCloudflare(ru.gidravpn.hydra.data.tgws.TgWsCloudflare(cfProxyDomain = ru.gidravpn.hydra.data.tgws.TgWsCloudflare.DEFAULT_CF_PROXY_DOMAIN))
+            }) { Text("Сбросить") }
         }
     }
 }

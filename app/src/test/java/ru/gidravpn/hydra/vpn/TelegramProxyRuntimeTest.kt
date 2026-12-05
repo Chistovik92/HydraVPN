@@ -78,6 +78,31 @@ class TelegramProxyRuntimeTest {
     }
 
     @Test
+    fun `failed tgws start shows its reason until the next session`() {
+        // 0.8.5: причина отказа видна в карточке, а не только в журнале.
+        VpnState.failTelegramProxy("Прежние TG WS-ресурсы ещё не закрыты")
+        assertEquals("Прежние TG WS-ресурсы ещё не закрыты", VpnState.telegramProxyError.value)
+        assertEquals(TelegramProxyEndpoints(), VpnState.telegramProxy.value)
+
+        val proxy = TgWsProxy()
+        try {
+            startTelegramProxyRuntime(proxy, socksPort = 0, mtPort = 0)
+            assertEquals(null, VpnState.telegramProxyError.value)
+            val live = VpnState.telegramProxy.value
+
+            // Отказ чужого (устаревшего) экземпляра не трогает работающую сессию.
+            VpnState.failTelegramProxy("stale")
+            assertEquals(null, VpnState.telegramProxyError.value)
+            assertEquals(live, VpnState.telegramProxy.value)
+        } finally {
+            proxy.stop()
+        }
+        VpnState.clearTelegramProxy(proxy)
+        assertEquals(null, VpnState.telegramProxyError.value)
+        assertEquals(TelegramProxyEndpoints(), VpnState.telegramProxy.value)
+    }
+
+    @Test
     fun `stale session cannot erase endpoints of its replacement`() {
         val old = TgWsProxy()
         val current = TgWsProxy()

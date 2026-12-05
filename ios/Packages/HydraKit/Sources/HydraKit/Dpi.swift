@@ -5,6 +5,9 @@ import Foundation
 public struct DpiSettings: Codable, Hashable, Sendable {
     /// Порт локального SOCKS5 ByeDPI (OpenFlux/olcRTC - 10810/10809).
     public static let defaultPort = 10880
+    /// Порт мастера подбора стратегий. 10881 занят SOCKS5 «Telegram по WebSocket» (`RouteTarget.tgwsPort`), 10882 — туннелем
+    /// профиля «Обход DPI», поэтому пробы идут с 10883 (0.8.5, как `DpiSettings.PROBE_PORT` на Android).
+    public static let probePort = 10883
 
     public var enabled: Bool
     public var strategy: String

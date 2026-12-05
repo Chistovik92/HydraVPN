@@ -88,8 +88,8 @@ PPTP (0.7.19) требует raw-сокета для GRE: на Android он от
 ## Что добавилось после 0.6 (кратко)
 
 - **`:shared` (KMP, JVM-часть)** — общий код Android и ПК: модели, парсеры, билдеры конфигов sing-box/Xray, маршрутизация, обход DPI, Telegram
-  по WebSocket, клиенты бота и роутера, поиск обновлений. Приложение Android не подключает `:shared` целиком (дубли ломали слияние dex) и берёт нужное
-  копиями (`syncSharedRouter`, `syncSharedUpdate`, `syncSharedTgWs`; `routing`/`dpi` продублированы в `app/`). **Правя общий файл — правьте обе копии.**
+  по WebSocket, клиенты бота и роутера, поиск обновлений. Приложение Android подключает модуль напрямую
+  (`implementation(project(":shared"))` в `app/build.gradle.kts`) — копий общих файлов в `app/` нет. **Правя общий файл — правьте его в `shared/`.**
 - **План маршрутизации** (`RouteConfig` → `RoutePlanFactory.build` → `RoutePlanApplier.apply`): конфиг sing-box строится как раньше, а правила, группы выходов,
   цепочки (`detour`) и дополнительные выходы (`dpi`, `tgws`, узлы OpenFlux/olcRTC) накладываются на готовый JSON одной функцией — одинаково для Android, ПК и
   (порт на Swift) iOS. Подпроцессы поднимает платформа: Android — `ByeDpi.kt` (`SocksProcess`), ПК — `AppController.buildPlan` + `CoreRunner`.

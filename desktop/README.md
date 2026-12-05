@@ -43,6 +43,7 @@ Windows `%APPDATA%\Hydra`, macOS `~/Library/Application Support/Hydra`, Linux `$
 ```
 
 Приватный DNS Hydra VPN — секрет сборки: `-PhydraPrivateDns=https://…` или переменная `HYDRA_PRIVATE_DNS`.
+Домен CfProxy для «Telegram через WebSocket» — также из сборки: `-PhydraTgWsCfDomain=…` или `HYDRA_TGWS_CF_DOMAIN`.
 
 ### Проверки на живых серверах (по желанию)
 

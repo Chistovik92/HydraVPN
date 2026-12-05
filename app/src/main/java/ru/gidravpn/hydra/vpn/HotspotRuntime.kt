@@ -10,7 +10,7 @@ import java.net.ServerSocket
 /** Проверки LAN-раздачи до establish()/sidecars: включённая, но неработоспособная раздача не должна молча исчезать. */
 internal object HotspotRuntime {
     /** Фиксированные loopback-порты ядер и sidecars; wildcard-listener на них перехватит или сорвёт их запуск. */
-    val RESERVED_PORTS = setOf(10808, 10809, 10810, 10811, 10870, 10880, 10881, 10882)
+    val RESERVED_PORTS = setOf(10808, 10809, 10810, 10811, 10870, 10880, 10881, 10882, 10883)
 
     fun validate(settings: HotspotSettings): HotspotSettings? {
         if (!settings.enabled) return null

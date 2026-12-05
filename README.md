@@ -5,7 +5,7 @@
 
 - Пакет / appId: `ru.gidravpn.hydra` · Лицензия: **GPL-3.0**
 - Сайт: https://gidravpn.ru · Telegram: https://t.me/+WWJFBZVhxBs4ZmNi
-- Статус: последний выпуск — **0.8.4** (28.11.2026): TrustTunnel, аудит протоколов и dragon-иконки; пре-релизы **0.8.5-a** и **0.8.5-b** опубликованы as-is (0.8.5-b — без Linux x64 и Classic), **0.8.5-b2** — 02.12.2026 полным набором платформ, в работе — **0.8.5-rc1** ([план и проверки](docs/versions/0.8.5.md)) · [Пре-релизы](https://github.com/Chistovik92/HydraVPN/releases) · [CHANGELOG](CHANGELOG.md) · [Дорожная карта](docs/ROADMAP.md) · [Документация](docs/README.md)
+- Статус: последний выпуск — **0.8.4** (28.11.2026): TrustTunnel, аудит протоколов и dragon-иконки; пре-релизы **0.8.5-a** и **0.8.5-b** опубликованы as-is (0.8.5-b — без Linux x64 и Classic), **0.8.5-b2** — 02.12.2026 полным набором платформ, **0.8.5-rc1** — 05.12.2026 релиз-кандидат ([план и проверки](docs/versions/0.8.5.md)) · [Пре-релизы](https://github.com/Chistovik92/HydraVPN/releases) · [CHANGELOG](CHANGELOG.md) · [Дорожная карта](docs/ROADMAP.md) · [Документация](docs/README.md)
 
 > **⚠️ Windows: с версии 0.7.20 антивирус может ругаться.** Kaspersky блокирует установку и `Hydra.exe`, ссылаясь на поведенческий анализ
 > (`PDM:Trojan.Win32.Generic`); другие антивирусы могут вести себя так же. Мы считаем это ложным срабатыванием: код открыт (GPL-3.0), SHA-256 файлов указан в релизе.
@@ -175,7 +175,9 @@ gradle wrapper --gradle-version 8.9             # один раз
 ([ios/README.md](ios/README.md)). Релиз всех платформ — `scripts/release.sh`.
 
 Приватный DNS для вошедших через бота — секрет сборки: свойство Gradle `hydraPrivateDns` или переменная окружения
-`HYDRA_PRIVATE_DNS` (в CI — секрет репозитория); без него пункт скрыт.
+`HYDRA_PRIVATE_DNS` (в CI — секрет репозитория); без него пункт скрыт. Так же в сборку передаётся домен CfProxy для
+«Telegram через WebSocket»: `hydraTgWsCfDomain` / `HYDRA_TGWS_CF_DOMAIN`; в исходниках его нет, без него режим
+выключен, пока пользователь не впишет домен ([docs/ROUTING.md](docs/ROUTING.md)).
 
 > `gradle-wrapper.jar` в репозиторий не кладётся (бинарник) — CI генерирует его сам, локально: `gradle wrapper`.
 

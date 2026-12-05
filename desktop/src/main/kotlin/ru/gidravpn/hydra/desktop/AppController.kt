@@ -92,6 +92,8 @@ data class DpiProbeUi(
     val running: Boolean = false, val done: Int = 0, val total: Int = 0,
     val baseline: DpiProbe.Result? = null, val results: List<DpiProbe.Result> = emptyList(),
     val finished: Boolean = false, val error: String? = null,
+    /** Группы, заблокированные по IP: не открываются ни с одной стратегией и не отвечают даже по TCP. */
+    val ipBlocked: Set<String> = emptySet(),
 )
 
 /** Фактические локальные слушатели текущего сеанса; сохранённый пресет сам по себе прокси не запускает. */
@@ -1184,23 +1186,46 @@ class AppController internal constructor(
         return CoreRunner.StopResult((stopped.failures + cleaned.failures).distinct())
     }
 
+    /** Адреса проверки связи: если первый не отвечает, в фоне пробуем следующие по кругу. */
+    private val verifyUrls = listOf(
+        "https://www.gstatic.com/generate_204",
+        "http://www.gstatic.com/generate_204",
+        "https://www.google.com/generate_204",
+    )
+
+    /** Пауза фоновой перепроверки, когда ядро живо, а сервер не отвечает. */
+    internal val verifyRetryMs = 15_000L
+
     /** Реальная проверка: HTTP-запрос через outbound proxy. Без неё «Подключено» = только «процесс жив». */
     private suspend fun verify(clash: ClashApi, sessionId: Int, settings: DesktopSettings, engine: EngineToggles.Kind) {
         var lastError = ""
         val how = (if (settings.mode == ConnectionMode.TUN) "TUN, весь трафик" else "прокси 127.0.0.1:${settings.proxyPort}") +
             " · ${verificationEngineName(engine)}"
+        fun connected(ms: Int) {
+            reconnectAttempt = 0
+            _ui.update { if (session != sessionId) it else it.copy(status = Status.CONNECTED, delayMs = ms, statusText = "Подключено · $how") }
+        }
         repeat(4) { attempt ->
             delay(if (attempt == 0) 1200 else 2000)
             if (session != sessionId || !runner.isAlive) return
-            clash.delay().onSuccess { ms ->
-                reconnectAttempt = 0
-                _ui.update { if (session != sessionId) it else it.copy(status = Status.CONNECTED, delayMs = ms, statusText = "Подключено · $how") }
-                return
-            }.onFailure { lastError = it.message.orEmpty() }
+            clash.delay().onSuccess { connected(it); return }.onFailure { lastError = it.message.orEmpty() }
         }
-        if (session == sessionId && runner.isAlive) {
-            // Ядро живо, но сервер не отвечает: держим соединение, но честно показываем проблему.
-            _ui.update { it.copy(status = Status.CONNECTED, delayMs = null, statusText = "Ядро запущено ($how), но сервер не отвечает: $lastError") }
+        if (session != sessionId || !runner.isAlive) return
+        // Ядро живо, но сервер не отвечает: держим соединение и честно показываем проблему.
+        // 0.8.5: раньше проверка была одноразовой — за сеанс статус уже не мог стать «Подключено»; теперь перепроверяем в фоне.
+        appendLog("Hydra: ядро запущено, проверка связи не прошла ($lastError) — перепроверяю в фоне")
+        _ui.update { if (session != sessionId) it else it.copy(status = Status.CONNECTED, delayMs = null, statusText = "Ядро запущено ($how), сервер пока не отвечает — перепроверяю в фоне") }
+        var round = 0
+        while (session == sessionId && runner.isAlive) {
+            delay(verifyRetryMs)
+            if (session != sessionId || !runner.isAlive) return
+            val url = verifyUrls[round % verifyUrls.size]
+            round++
+            clash.delay(url).onSuccess {
+                appendLog("Hydra: связь восстановилась — $it мс ($url)")
+                connected(it)
+                return
+            }
         }
     }
 
@@ -1518,7 +1543,7 @@ class AppController internal constructor(
         val exe = Platform.bundledByeDpi() ?: error("ByeDPI не входит в эту сборку Hydra — выберите другой сервер")
         val port = ports.next()
         val strategy = runCatching { JSONObject(profile.extra).optString("strategy") }.getOrDefault("")
-        return Sidecar("ByeDPI", exe, DpiArgs.build(strategy, port), port, readyTimeoutMs = 8_000)
+        return Sidecar("ByeDPI", exe, DpiArgs.build(strategy, port, sni = _ui.value.data.settings.routing.routes.dpi.fakeSni), port, readyTimeoutMs = 8_000)
     }
 
     /** Узел маршрутизации на движке-подпроцессе: свой клиент на свободном порту, выход — socks на него. */
@@ -1565,7 +1590,7 @@ class AppController internal constructor(
         }
         if (plan.needsTgWs) {
             // Два независимых локальных входа: MTProto для ссылки tg://proxy и SOCKS5 для tg://socks и маршрута sing-box.
-            val tg = ru.gidravpn.hydra.data.tgws.TgWsProxy(log = { appendLog(it) })
+            val tg = ru.gidravpn.hydra.data.tgws.TgWsProxy(log = { appendLog(it) }, cf = plan.tgws)
             val runtime = startTgWsRuntime(tg, RouteTarget.TGWS_PORT, RouteTarget.TGWS_MT_PORT) { appendLog(it) }
             _ui.update { if (session != sessionId) it else it.copy(telegramProxy = runtime) }
             if (runtime.tgWsSocksPort == null) {
@@ -1649,6 +1674,9 @@ class AppController internal constructor(
     }
 
     /** Пресет «Telegram через WebSocket» (0.7.14): подсети Telegram → выход «tgws»; повторное нажатие снимает. */
+    /** TG WS через Cloudflare (0.8.5): домен CfProxy и домены своих Worker'ов. */
+    fun setTgWsCloudflare(cf: ru.gidravpn.hydra.data.tgws.TgWsCloudflare) = updateRoutes { it.copy(tgws = cf) }
+
     fun toggleTgWsPreset() {
         val rules = ru.gidravpn.hydra.data.tgws.TgWsPreset.rules()
         updateRoutes { c ->
@@ -1716,7 +1744,8 @@ class AppController internal constructor(
                     start = { args -> startCiadpi(exe, args, port) },
                     onBaseline = { b -> dpiProbe.update { it.copy(baseline = b) } },
                     // Копим все результаты, а не только тройку лучших: в окне их можно просмотреть целиком.
-                    onResult = { i, n, r -> dpiProbe.update { it.copy(done = i, total = n, results = (it.results + r).sortedByDescending { x -> x.ratio }) } })
+                    onResult = { i, n, r -> dpiProbe.update { it.copy(done = i, total = n, results = (it.results + r).sortedByDescending { x -> x.ratio }) } },
+                    onIpBlocked = { blocked -> dpiProbe.update { it.copy(ipBlocked = blocked) } })
                 dpiProbe.update { it.copy(running = false, finished = true, results = res) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e

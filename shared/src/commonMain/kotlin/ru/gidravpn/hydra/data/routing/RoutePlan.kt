@@ -81,6 +81,8 @@ data class RoutePlan(
     val dpi: DpiSettings = DpiSettings(),
     /** Выход, через который основной сервер ходит к своему серверу («цепочка»): [RouteTarget.DPI] или `node-<id>`. */
     val proxyVia: String? = null,
+    /** Настройки TG WS через Cloudflare (0.8.5): платформа передаёт их в `TgWsProxy` при запуске. */
+    val tgws: ru.gidravpn.hydra.data.tgws.TgWsCloudflare = ru.gidravpn.hydra.data.tgws.TgWsCloudflare(),
 ) {
     val isEmpty get() = rules.isEmpty() && nodes.isEmpty() && groups.isEmpty() && !dpi.enabled && proxyVia == null
 

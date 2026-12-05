@@ -12,6 +12,8 @@ import ru.gidravpn.hydra.data.model.EngineToggles
 import ru.gidravpn.hydra.data.model.HotspotSettings
 import ru.gidravpn.hydra.data.model.Protocol
 import ru.gidravpn.hydra.data.model.ServerProfile
+import ru.gidravpn.hydra.data.dpi.DpiSettings
+import ru.gidravpn.hydra.data.routing.RouteTarget
 
 class HotspotRuntimeTest {
     private val valid = HotspotSettings(enabled = true, port = 12080, password = "secret")
@@ -35,6 +37,16 @@ class HotspotRuntimeTest {
             val error = runCatching { HotspotRuntime.validate(valid.copy(port = port)) }.exceptionOrNull()
             assertTrue("port $port", error is IllegalArgumentException)
         }
+    }
+
+    @Test fun probePortNeverCollidesWithRuntimeListeners() {
+        // 0.8.5: мастер подбора раньше слушал 10881 — там же, где SOCKS5 TG WS.
+        assertEquals(10883, DpiSettings.PROBE_PORT)
+        assertFalse(DpiSettings.PROBE_PORT == RouteTarget.TGWS_PORT)
+        assertFalse(DpiSettings.PROBE_PORT == RouteTarget.TGWS_MT_PORT)
+        assertFalse(DpiSettings.PROBE_PORT == DpiSettings.DEFAULT_PORT)
+        assertFalse(DpiSettings.PROBE_PORT == DpiSettings.DEFAULT_PORT + 2)
+        assertTrue(HotspotRuntime.RESERVED_PORTS.contains(DpiSettings.PROBE_PORT))
     }
 
     @Test fun occupiedWildcardPortFailsBeforeVpnStarts() {

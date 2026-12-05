@@ -42,6 +42,8 @@ class TgWsProxy(
     private val closeResource: (Closeable) -> Unit = { it.close() },
     /** Seam для проверки устойчивости accept-цикла (0.8.5-rc1); production — настоящий ServerSocket.accept(). */
     private val acceptConnection: (ServerSocket) -> Socket = { it.accept() },
+    /** Через Cloudflare (0.8.5): CfProxy и/или Worker; по умолчанию — только прямые адреса, как раньше. */
+    private val cf: TgWsCloudflare = TgWsCloudflare(),
 ) : AutoCloseable {
     private var server: ServerSocket? = null
     private var mtServer: ServerSocket? = null
@@ -372,6 +374,24 @@ class TgWsProxy(
     private val badIp = ConcurrentHashMap<String, Long>()
 
     /**
+     * Домены для попытки и путь на каждом. Прямые `kws*` — всегда (запасной адрес — из таблицы ЦОДов); при
+     * настроенном Cloudflare (0.8.5) добавляются домен CfProxy и домены Worker — запасной адрес у них отсутствует
+     * (адрес Cloudflare целиком берётся из DNS). Все адреса пробуются одновременно, побеждает первый ответивший.
+     */
+    private fun endpoints(dc: Int, media: Boolean): Map<String, Pair<String, String?>> {
+        val out = linkedMapOf<String, Pair<String, String?>>()
+        val dcIp: String? = dcIps.getValue(dc)
+        wsDomains(dc, media).forEach { out[it] = "/apiws" to dcIp }
+        if (!cf.isConfigured) return out
+        if (cf.cfProxyDomain.isNotBlank()) out[TgWsCloudflare.cfHost(dc, cf.cfProxyDomain)] = "/apiws" to null
+        cf.workerDomains.forEach { out[it] = TgWsCloudflare.workerPath(dcIp!!, dc) to null }
+        return out
+    }
+
+    /** Кандидат подключения: домен (SNI/Host), адрес и путь HTTP. */
+    private data class C(val domain: String, val ip: String, val path: String)
+
+    /**
      * WebSocket до ЦОД: домены `kws*`, у каждого — адреса из DNS и запасной. 0.8.2-a2 (владелец: «TG WS не работает»): раньше
      * адреса пробовались **по очереди** с ожиданием до 10 с каждого — при заблокированном первом адресе (на стенде 15.10.2026:
      * kws2 → 149.154.167.99, Connect timed out) Telegram не дожидался ответа и обрывал соединение. Теперь все адреса пробуются
@@ -383,19 +403,19 @@ class TgWsProxy(
         val now = System.currentTimeMillis()
         val timeout = if (now < (failUntil[key] ?: 0L)) 2_500 else 7_000
         val good = goodWs[key]
-        val cands = wsDomains(dc, media).flatMap { d -> candidateIps(d, dcIps.getValue(dc)).map { d to it } }.distinct()
-            .sortedBy { c -> if (c == good) 0 else if ((badIp[c.second] ?: 0L) > now) 2 else 1 }
+        val cands = candidates(dc, media, now)
         if (cands.isEmpty()) return null
         val result = java.util.concurrent.CompletableFuture<WebSocket?>()
         val left = java.util.concurrent.atomic.AtomicInteger(cands.size)
         val redirects = java.util.concurrent.atomic.AtomicInteger(0)
-        cands.forEachIndexed { i, (domain, ip) ->
+        cands.forEachIndexed { i, c ->
+            val (domain, ip) = c
             pool.execute {
                 try {
                     // недоступные недавно — чуть позже: если живой адрес ответит сразу, к ним даже не подключаемся
                     if ((badIp[ip] ?: 0L) > now) Thread.sleep(400L + 100L * i)
                     if (result.isDone) return@execute
-                    val ws = WebSocket.connect(ip, domain, timeout)
+                    val ws = WebSocket.connect(ip, domain, timeout, c.path)
                     if (result.complete(ws)) goodWs[key] = domain to ip else ws.close()
                 } catch (e: WebSocket.Redirect) { redirects.incrementAndGet(); log("TG WS: ЦОД$dc $domain ($ip) → редирект ${e.code}") }
                 catch (e: Exception) { badIp[ip] = System.currentTimeMillis() + 300_000; log("TG WS: ЦОД$dc $domain ($ip): ${e.message}") }
@@ -411,6 +431,16 @@ class TgWsProxy(
             if (redirects.get() == cands.size) wsBlacklist += key else failUntil[key] = now + 30_000
         }
         return ws
+    }
+
+    /** Все одновременные попытки для ЦОД: домен, адрес и путь HTTP. */
+    private fun candidates(dc: Int, media: Boolean, now: Long): List<C> {
+        // Пара в endpoints() — (путь, запасной адрес); запасной адрес есть только у прямых доменов `kws*`, у доменов
+        // Cloudflare адрес целиком берётся из DNS. 05.12.2026: перепутанные поля пары оставляли TG WS без запасного
+        // адреса — у провайдера, блокирующего DNS-адрес ЦОД по IP, ничего не подключалось.
+        val g = goodWs[dc to media]
+        return endpoints(dc, media).entries.flatMap { (d, spec) -> candidateIps(d, spec.second ?: d).map { C(d, it, spec.first) } }.distinct()
+            .sortedBy { c -> if (g != null && g.first == c.domain && g.second == c.ip) 0 else if ((badIp[c.ip] ?: 0L) > now) 2 else 1 }
     }
 
     /** Клиент говорит открытым MTProto: режем его по границам сообщений, шифруем своим потоком и в обратную сторону расшифровываем. */
@@ -696,8 +726,8 @@ class TgWsProxy(
         }
 
         companion object {
-            /** TLS до [ip]:443 с SNI/Host [domain], затем апгрейд `GET /apiws` (подпротокол `binary`). */
-            fun connect(ip: String, domain: String, timeoutMs: Int): WebSocket {
+            /** TLS до [ip]:443 с SNI/Host [domain], затем апгрейд `GET [path]` (по умолчанию `/apiws`, подпротокол `binary`). */
+            fun connect(ip: String, domain: String, timeoutMs: Int, path: String = "/apiws"): WebSocket {
                 val raw = Socket()
                 raw.tcpNoDelay = true
                 raw.connect(InetSocketAddress(ip, 443), timeoutMs)
@@ -713,7 +743,7 @@ class TgWsProxy(
                     ssl.startHandshake()
                     val key = Base64.getEncoder().encodeToString(ByteArray(16).also { SecureRandom().nextBytes(it) })
                     val out = ssl.outputStream
-                    out.write(("GET /apiws HTTP/1.1\r\nHost: $domain\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+                    out.write(("GET $path HTTP/1.1\r\nHost: $domain\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
                         "Sec-WebSocket-Key: $key\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: binary\r\n\r\n").toByteArray())
                     out.flush()
                     val inp = BufferedInputStream(ssl.inputStream, 65536)

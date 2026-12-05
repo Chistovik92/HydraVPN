@@ -62,6 +62,28 @@ android {
     }
 }
 
+// Домен CfProxy для «Telegram через WebSocket» (0.8.5): `kws<N>.<домен>` ведёт на адрес ЦОДа N. Сам домен
+// в публичный репозиторий не попадает — берётся из свойства Gradle `hydraTgWsCfDomain` или переменной окружения
+// HYDRA_TGWS_CF_DOMAIN (в CI — секрет репозитория). Пусто — режим выключен по умолчанию, домен вводится в настройках.
+val generateTgWsDomain by tasks.registering {
+    val out = layout.buildDirectory.dir("generated/tgws")
+    val raw = (findProperty("hydraTgWsCfDomain") as String?) ?: System.getenv("HYDRA_TGWS_CF_DOMAIN") ?: ""
+    val value = raw.trim().lowercase().filter { it.isLetterOrDigit() && it.code < 128 || it == '.' || it == '-' }
+    inputs.property("cfProxyDomain", value)
+    outputs.dir(out)
+    doLast {
+        val f = out.get().file("ru/gidravpn/hydra/data/tgws/TgWsBuild.kt").asFile
+        f.parentFile.mkdirs()
+        f.writeText(
+            "package ru.gidravpn.hydra.data.tgws\n\n" +
+                "/** Сгенерировано сборкой (generateTgWsDomain); не править. */\n" +
+                "object TgWsBuild {\n    const val CF_PROXY_DOMAIN: String = \"$value\"\n}\n"
+        )
+    }
+}
+kotlin.sourceSets.getByName("commonMain").kotlin.srcDir(layout.buildDirectory.dir("generated/tgws"))
+tasks.matching { it.name.startsWith("compile") && it.name.contains("Kotlin") || it.name.startsWith("ksp") }.configureEach { dependsOn(generateTgWsDomain) }
+
 dependencies {
     ksp("androidx.room:room-compiler:2.6.1")
 }

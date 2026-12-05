@@ -52,8 +52,13 @@
     <string name="tgws_title">Telegram over WebSocket</string>
     <string name="tgws_sub">When Telegram will not load even with DPI bypass</string>
     <string name="tgws_note">Telegram traffic goes to its servers over a TLS WebSocket (kws*.web.telegram.org) instead of plain TCP, which providers throttle. Works without a server of your own. Android and desktop.</string>
+    <string name="tgws_cf_note">如果 Telegram 服务器被按 IP 封锁，WebSocket 将经由 Cloudflare：通过代理域名或你自己的 Worker。MTProto 端到端加密，Cloudflare 只能看到密文。</string>
+    <string name="tgws_cf_proxy">CfProxy 域名（可选；留空即关闭）</string>
+    <string name="tgws_cf_worker">你自己的 Cloudflare Worker（可选），多个用逗号分隔</string>
     <string name="tgws_preset">Telegram → WebSocket</string>
     <string name="tgws_runtime_unavailable">已配置。本地端口只会在随 VPN 成功启动后显示。</string>
+    <string name="tgws_runtime_failed">未启动：%1$s。请重新连接 VPN；若仍无效，请关闭再开启该路由。</string>
     <string name="tgws_wizard_hint">Telegram did not open with any DPI strategy. Try the WebSocket route instead:</string>
+    <string name="dpi_wiz_ip_blocked">%1$s：服务器在 TCP 层就无响应——运营商按 IP 封锁。绕过 DPI 在此无效，请通过 VPN 服务器连接。</string>
     <string name="servers_unreachable">unreachable</string>
 </resources>

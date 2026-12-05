@@ -48,10 +48,25 @@ object VpnState {
     val telegramProxy = MutableStateFlow(TelegramProxyEndpoints())
     private var telegramProxyOwner: Any? = null
 
+    /** Почему TG WS не поднялся в текущей сессии (0.8.5): карточка показывает причину, а не только общее «порты появятся позже». */
+    val telegramProxyError = MutableStateFlow<String?>(null)
+
+    /**
+     * TG WS не запущен. Вызывается, когда экземпляр [TgWsProxy] ещё ничем не владеет; если уже работает прокси новой сессии —
+     * её состояние не трогаем (та же логика, что у [clearTelegramProxy]).
+     */
+    @Synchronized
+    fun failTelegramProxy(reason: String) {
+        if (telegramProxyOwner != null) return
+        telegramProxy.value = TelegramProxyEndpoints()
+        telegramProxyError.value = reason
+    }
+
     /** Публикуем только реально занятые порты конкретного экземпляра TG WS. */
     @Synchronized
     fun publishTelegramProxy(owner: Any, endpoints: TelegramProxyEndpoints) {
         telegramProxyOwner = owner
+        telegramProxyError.value = null
         telegramProxy.value = endpoints
     }
 
@@ -63,6 +78,7 @@ object VpnState {
     fun clearTelegramProxy(owner: Any? = null) {
         if (owner != null && telegramProxyOwner !== owner) return
         telegramProxyOwner = null
+        telegramProxyError.value = null
         telegramProxy.value = TelegramProxyEndpoints()
     }
 

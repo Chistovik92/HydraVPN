@@ -52,8 +52,13 @@
     <string name="tgws_title">Telegram по WebSocket</string>
     <string name="tgws_sub">Когда Telegram не грузится даже с обходом DPI</string>
     <string name="tgws_note">Трафик Telegram идёт к его серверам по WebSocket поверх TLS (kws*.web.telegram.org) вместо обычного TCP, который провайдеры душат. Свой сервер не нужен. Android и ПК.</string>
+    <string name="tgws_cf_note">Якщо сервери Telegram заблоковані за IP, WebSocket йде через Cloudflare: через домен проєкту або через ваш Worker. MTProto зашифрований end-to-end, Cloudflare бачить лише шифротекст.</string>
+    <string name="tgws_cf_proxy">Домен CfProxy (необов\'язково; порожньо — вимкнено)</string>
+    <string name="tgws_cf_worker">Свій Cloudflare Worker (необов\'язково), кілька — через кому</string>
     <string name="tgws_preset">Telegram → WebSocket</string>
     <string name="tgws_runtime_unavailable">Налаштовано. Локальні порти зʼявляться лише після успішного запуску разом із VPN.</string>
+    <string name="tgws_runtime_failed">Не запущено: %1$s. Перепідключіть VPN; якщо не допомогло — вимкніть маршрут і увімкніть знову.</string>
     <string name="tgws_wizard_hint">Telegram не открылся ни с одной стратегией DPI. Попробуйте путь через WebSocket:</string>
+    <string name="dpi_wiz_ip_blocked">%1$s: сервери не відповідають навіть на рівні TCP — провайдер блокує за IP. Обхід DPI тут не допоможе, підключіться через VPN-сервер.</string>
     <string name="servers_unreachable">недоступно</string>
 </resources>

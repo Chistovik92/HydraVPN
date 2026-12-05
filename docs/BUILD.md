@@ -245,8 +245,8 @@ scripts/build-byedpi.sh       # → app/libs/byedpi/<abi>/libciadpi.so (NDK, 4 A
 - **ПК:** готовые бинари релиза (Windows x64, Linux x64/arm64 и их Classic-варианты) скачивает Gradle-задача `downloadByeDpi` с проверкой SHA-256
   (`desktop/build.gradle.kts`); для macOS бинарей нет — собирается из исходников метки.
 - **iOS:** подпроцессы запрещены, поэтому исходники ByeDPI собраны статической библиотекой `ios/Packages/CiaDPI` (SwiftPM) и крутятся потоком внутри расширения.
-- **Telegram по WebSocket** своей сборки не требует: это обычный Kotlin-код `shared/.../data/tgws`; в `app/` он подтягивается копией задачей `syncSharedTgWs`
-  (как `router` и `update`), на ПК входит через `:shared`.
+- **Telegram по WebSocket** своей сборки не требует: это обычный Kotlin-код `shared/.../data/tgws`; Android берёт его из модуля `:shared` напрямую,
+  на ПК — так же через `:shared`. Задач-копий в `app/` нет.
 - **Перед каждым релизом:** `scripts/check-updates.sh`; пересобирать `build-openflux.sh` и `build-olcrtc.sh` (устаревший клиент уже уходил в релиз 0.7.8–0.7.9).
 
 ### 2.5в TrustTunnel → `libtrusttunnel.so`

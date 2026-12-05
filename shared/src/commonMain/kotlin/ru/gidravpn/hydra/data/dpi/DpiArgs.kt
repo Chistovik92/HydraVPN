@@ -21,6 +21,12 @@ data class DpiSettings(
     companion object {
         /** Порт локального SOCKS5 ByeDPI (OpenFlux — 10810, olcRTC — 10808, Xray — 10809). */
         const val DEFAULT_PORT = 10880
+
+        /**
+         * Порт пробы стратегий (мастер подбора). Не должен совпадать с [ru.gidravpn.hydra.data.routing.RoutePlan.TGWS_PORT] (10881):
+         * иначе проба и прокси «Telegram по WebSocket» спорят за один порт (0.8.5).
+         */
+        const val PROBE_PORT = 10883
     }
 }
 

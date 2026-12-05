@@ -143,7 +143,7 @@ fun MainScreen(vm: MainViewModel, onGoServers: () -> Unit) {
         }
         MobileTelemetryStrip(stats, speed)
         MobileNodeAndProtocolCard(server, servers, toggles, split, vm, onGoServers)
-        MobileTelegramCard(vm, state, routeCfg, telegramProxy, identity)
+        MobileTelegramCard(vm, state, routeCfg, telegramProxy, identity, tgError = tgWsErrorText(vm))
         MobileMultiverseTicker(identity, state, if (state == ConnectionState.CONNECTED) activeServer else server)
         Spacer(Modifier.height(8.dp))
     }
@@ -448,12 +448,25 @@ private fun TacticalChoice(
 }
 
 @Composable
+private fun tgWsErrorText(vm: MainViewModel): String {
+    val reason by vm.telegramProxyError.collectAsState()
+    return tgWsFailureText(reason)
+}
+
+/** Причина отказа TG WS из журнала — в карточку (0.8.5); без причины остаётся общая подсказка. */
+@Composable
+internal fun tgWsFailureText(reason: String?): String =
+    if (reason == null) stringResource(R.string.tgws_runtime_unavailable)
+    else stringResource(R.string.tgws_runtime_failed, reason)
+
+@Composable
 private fun MobileTelegramCard(
     vm: MainViewModel,
     state: ConnectionState,
     routeCfg: RouteConfig,
     endpoints: TelegramProxyEndpoints,
     identity: MobileThemeIdentity,
+    tgError: String,
 ) {
     val context = LocalContext.current
     val tgOn = TgWsPreset.isApplied(routeCfg.rules)
@@ -487,7 +500,7 @@ private fun MobileTelegramCard(
                 }
             }
             if (endpoints.mtProtoPort == null && endpoints.socksPort == null) {
-                Text(stringResource(R.string.tgws_runtime_unavailable), color = Danger, fontSize = 10.sp,
+                Text(tgError, color = Danger, fontSize = 10.sp,
                     modifier = Modifier.padding(top = 8.dp))
             }
         } else {

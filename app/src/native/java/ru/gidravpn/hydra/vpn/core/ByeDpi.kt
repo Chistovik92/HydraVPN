@@ -6,6 +6,7 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import ru.gidravpn.hydra.data.dpi.DpiArgs
 import ru.gidravpn.hydra.data.dpi.DpiSettings
+import ru.gidravpn.hydra.data.dpi.DpiStrategies
 import ru.gidravpn.hydra.data.model.ServerProfile
 import ru.gidravpn.hydra.data.repository.RoutingRepository
 import ru.gidravpn.hydra.data.model.Engine
@@ -30,14 +31,16 @@ import kotlin.concurrent.thread
 class ByeDpiCore : SocksBridgeCore() {
     override val name = "ByeDPI"
     override val binaryName = ByeDpiSidecar.BINARY
-    override val socksPort = DpiSettings.DEFAULT_PORT + 2   // 10880 — ByeDPI «напрямую», +1 — проверка стратегий
+    override val socksPort = DpiSettings.DEFAULT_PORT + 2   // 10880 — ByeDPI «напрямую», +1 — SOCKS5 TG WS, проверка стратегий — DpiSettings.PROBE_PORT
     override val label = "ByeDPI"
     override val buildScript = "scripts/build-byedpi.sh"
     override val readyTimeoutMs = 8_000L
 
     override fun prepare(ctx: Context, profile: ServerProfile, secrets: MutableList<File>): List<String> {
         val strategy = runCatching { JSONObject(profile.extra).optString("strategy") }.getOrDefault("")
-        return DpiArgs.build(strategy, socksPort)
+        // 0.8.5: `{sni}` в стратегии профиля подставляется тем, что задал пользователь, а не встроенным значением (как для трафика «напрямую»).
+        val sni = runCatching { runBlocking { RoutingRepository(ctx).routeConfig.firstOrNull() }?.dpi?.fakeSni }.getOrNull()
+        return DpiArgs.build(strategy, socksPort, sni = sni ?: DpiStrategies.FAKE_SNI)
     }
 }
 
@@ -102,7 +105,7 @@ internal object RoutePlanRuntime {
         }
         if (plan.needsTgWs) {
             // 0.7.14: Telegram через WebSocket — свой SOCKS5 внутри приложения (его сокеты вне tun, как и у ByeDPI).
-            val tg = ru.gidravpn.hydra.data.tgws.TgWsProxy(log = onLog)
+            val tg = ru.gidravpn.hydra.data.tgws.TgWsProxy(log = onLog, cf = plan.tgws)
             try {
                 ru.gidravpn.hydra.vpn.startTelegramProxyRuntime(
                     proxy = tg,
@@ -118,6 +121,7 @@ internal object RoutePlanRuntime {
                 onLog("TG WS: не запущен, продолжаем без него — ${e.message}")
                 tg.stop()
                 ru.gidravpn.hydra.vpn.VpnState.clearTelegramProxy(tg)
+                ru.gidravpn.hydra.vpn.VpnState.failTelegramProxy(e.message ?: e.javaClass.simpleName)
                 plan = plan.withoutTgWs()
             }
         }

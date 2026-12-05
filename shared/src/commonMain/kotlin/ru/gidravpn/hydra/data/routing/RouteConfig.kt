@@ -17,6 +17,10 @@ data class RouteConfig(
     val rules: List<RouteRule> = emptyList(),
     val groups: List<RouteGroup> = emptyList(),
     val dpi: DpiSettings = DpiSettings(),
+    /** «Telegram через WebSocket» через Cloudflare (0.8.5): CfProxy (по умолчанию — домен из сборки, если задан) и/или свой Worker. */
+    val tgws: ru.gidravpn.hydra.data.tgws.TgWsCloudflare = ru.gidravpn.hydra.data.tgws.TgWsCloudflare(
+        cfProxyDomain = ru.gidravpn.hydra.data.tgws.TgWsCloudflare.DEFAULT_CF_PROXY_DOMAIN,
+    ),
 ) {
     fun toJson(): String = JSONObject().apply {
         put("rules", JSONArray().apply {
@@ -34,6 +38,7 @@ data class RouteConfig(
         put("dpi", JSONObject()
             .put("enabled", dpi.enabled).put("strategy", dpi.strategy).put("port", dpi.port)
             .put("direct_via_dpi", dpi.directViaDpi).put("fake_sni", dpi.fakeSni).put("probe", dpi.probe.toJson()))
+        put("tgws", JSONObject().put("cf_proxy_domain", tgws.cfProxyDomain).put("worker_domains", JSONArray(tgws.workerDomains)))
     }.toString()
 
     companion object {
@@ -64,8 +69,20 @@ data class RouteConfig(
                     fakeSni = d.optString("fake_sni", DpiStrategies.FAKE_SNI).trim().ifEmpty { DpiStrategies.FAKE_SNI },
                     probe = ru.gidravpn.hydra.data.dpi.DpiProbeSettings.fromJson(d.optJSONObject("probe")),
                 ),
+                tgws = tgwsFromJson(o.optJSONObject("tgws")),
             )
         }.getOrDefault(RouteConfig())
+
+        /** Блок `tgws`; в старых и чужих конфигурациях его нет — тогда значения по умолчанию. */
+        private fun tgwsFromJson(t: JSONObject?): ru.gidravpn.hydra.data.tgws.TgWsCloudflare {
+            if (t == null) return RouteConfig().tgws
+            val w = t.optJSONArray("worker_domains") ?: JSONArray()
+            return ru.gidravpn.hydra.data.tgws.TgWsCloudflare(
+                cfProxyDomain = ru.gidravpn.hydra.data.tgws.TgWsCloudflare.normalize(t.optString("cf_proxy_domain", ""))
+                    ?: "",   // явный пустой или битый домен = режим выключен пользователем
+                workerDomains = (0 until w.length()).mapNotNull { ru.gidravpn.hydra.data.tgws.TgWsCloudflare.normalize(w.optString(it)) },
+            )
+        }
     }
 }
 
@@ -123,6 +140,6 @@ object RoutePlanFactory {
             nodes[target] = RouteNode(target, o, nodeVia)
             if (nodeVia != null) queue.addLast(nodeVia)
         }
-        return RoutePlan(rules = rules, nodes = nodes.values.toList(), groups = usedGroups.values.toList(), dpi = cfg.dpi, proxyVia = via)
+        return RoutePlan(rules = rules, nodes = nodes.values.toList(), groups = usedGroups.values.toList(), dpi = cfg.dpi, proxyVia = via, tgws = cfg.tgws)
     }
 }

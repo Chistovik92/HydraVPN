@@ -82,6 +82,11 @@ internal fun DpiWizardCard(vm: MainViewModel) {
             Text(stringResource(R.string.dpi_wiz_progress, probe.done, probe.total), color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
         }
         probe.error?.let { Text(it, color = Danger, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp)) }
+        if (probe.finished && probe.ipBlocked.isNotEmpty()) {
+            // 0.8.5: группа не открывается ни с одной стратегией, и серверы не отвечают даже по TCP — это блокировка по IP.
+            val names = DpiStrategies.GROUP_ORDER.filter { it in probe.ipBlocked }.joinToString(", ") { groupLabels[it] ?: it }
+            Text(stringResource(R.string.dpi_wiz_ip_blocked, names), color = Danger, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+        }
         probe.baseline?.let { b ->
             Text(if (b.percent >= 95) stringResource(R.string.dpi_wiz_base_ok, b.percent) else stringResource(R.string.dpi_wiz_base, b.percent),
                 color = if (b.percent >= 95) AccentCyan else TextSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
@@ -190,6 +195,18 @@ internal fun TgWsCard(vm: MainViewModel) {
         }
         Spacer(Modifier.height(6.dp))
         Text(stringResource(R.string.tgws_note), color = TextMuted, fontSize = 11.sp)
+        Spacer(Modifier.height(6.dp))
+        // 0.8.5: если серверы Telegram заблокированы по IP — WebSocket идёт через Cloudflare.
+        var cfProxy by remember(cfg.tgws.cfProxyDomain) { mutableStateOf(cfg.tgws.cfProxyDomain) }
+        var workers by remember(cfg.tgws.workerDomains) { mutableStateOf(cfg.tgws.workerDomains.joinToString(", ")) }
+        Text(stringResource(R.string.tgws_cf_note), color = TextMuted, fontSize = 11.sp)
+        OutlinedTextField(value = cfProxy, onValueChange = { cfProxy = it.trim() }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            label = { Text(stringResource(R.string.tgws_cf_proxy)) })
+        OutlinedTextField(value = workers, onValueChange = { workers = it }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            label = { Text(stringResource(R.string.tgws_cf_worker)) })
+        Chip(stringResource(R.string.dpi_apply), false) {
+            vm.setTgWsCloudflare(ru.gidravpn.hydra.data.tgws.TgWsCloudflare(cfProxy, ru.gidravpn.hydra.data.tgws.TgWsCloudflare.parseWorkers(workers)))
+        }
     }
 }
 
@@ -612,7 +629,8 @@ internal fun TelegramProxyCard(vm: MainViewModel, compact: Boolean = false) {
             Spacer(Modifier.height(8.dp))
         }
         if (endpoints.mtProtoPort == null && endpoints.socksPort == null) {
-            Text(stringResource(if (configured) R.string.tgws_runtime_unavailable else R.string.tgp_need_on),
+            val reason by vm.telegramProxyError.collectAsState()
+            Text(if (configured) tgWsFailureText(reason) else stringResource(R.string.tgp_need_on),
                 color = if (configured) Danger else TextMuted, fontSize = 11.sp)
         }
         if (missing) Text(stringResource(R.string.tgp_missing), color = Danger, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))

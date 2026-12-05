@@ -100,7 +100,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             // Профиль «Обход DPI»: ByeDPI — основной клиент, sing-box ходит к нему мостом (tun → socks → интернет напрямую).
             let strategy = (server.extraObject["strategy"] as? String) ?? ""
             do {
-                try ByeDpiRunner.shared.start(args: DpiArgs.build(strategy, port: Self.byeDpiPort), port: Self.byeDpiPort)
+                try ByeDpiRunner.shared.start(args: DpiArgs.build(strategy, port: Self.byeDpiPort, sni: state.routing.routes.dpi.fakeSni), port: Self.byeDpiPort)
             } catch { throw fail("ByeDPI: \(error.localizedDescription)") }
             store.appendLog("ByeDPI: запущен, SOCKS5 127.0.0.1:\(Self.byeDpiPort)")
             o.socksBridgePort = Self.byeDpiPort
