@@ -3,7 +3,6 @@ package ru.gidravpn.hydra.data.subscription
 import org.json.JSONObject
 import ru.gidravpn.hydra.data.model.Protocol
 import ru.gidravpn.hydra.data.model.ServerProfile
-import java.net.URLEncoder
 import java.util.Base64
 
 /**
@@ -23,7 +22,7 @@ object LinkBuilder {
         val extra = runCatching { JSONObject(p.extra) }.getOrDefault(JSONObject())
         return when (protocol) {
             Protocol.VLESS -> vless(p, extra)
-            Protocol.TROJAN -> trojan(p)
+            Protocol.TROJAN -> trojan(p, extra)
             Protocol.VMESS -> vmess(p, extra)
             Protocol.SHADOWSOCKS -> shadowsocks(p, extra)
             Protocol.HYSTERIA2 -> hysteria2(p, extra)
@@ -37,13 +36,15 @@ object LinkBuilder {
             Protocol.OLCRTC -> OlcRtcLink.build(p)
             Protocol.OPENFLUX -> OpenFluxLink.build(p)
             Protocol.BYEDPI -> ByeDpiLink.build(p)
+            // 0.8.6: форматы Hiddify (mierus://, psiphon://, …); без общей ссылки (Sudoku, Bond…) — hydra://node1/
+            in HiddifyLinks.FORK_ONLY -> HiddifyLinks.toLink(p) ?: HydraNodeLink.build(p)
             else -> null
         }
     }
 
     private fun vless(p: ServerProfile, extra: JSONObject): String {
         val q = linkedMapOf<String, String>()
-        q["encryption"] = "none"
+        q["encryption"] = extra.optString("encryption").ifBlank { "none" }
         q["type"] = p.transport
         q["security"] = p.security
         if (p.flow.isNotEmpty()) q["flow"] = p.flow
@@ -53,17 +54,24 @@ object LinkBuilder {
         transportPath(p)?.let { (k, v) -> q[k] = v }
         extra.optString("reality_pbk").takeIf { it.isNotEmpty() }?.let { q["pbk"] = it }
         extra.optString("reality_sid").takeIf { it.isNotEmpty() }?.let { q["sid"] = it }
-        return "vless://${p.uuidOrPassword}@${host(p.address)}:${p.port}?${query(q)}#${enc(p.name)}"
+        forkParams(p, extra, q)
+        return "vless://${p.uuidOrPassword}@${linkHost(p.address)}:${p.port}${queryStr(q)}#${enc(p.name)}"
     }
 
-    private fun trojan(p: ServerProfile): String {
+    private fun trojan(p: ServerProfile, extra: JSONObject): String {
         val q = linkedMapOf<String, String>()
         q["security"] = p.security
         if (p.sni.isNotEmpty()) q["sni"] = p.sni
         q["type"] = p.transport
         if (p.alpn.isNotEmpty()) q["alpn"] = p.alpn
         transportPath(p)?.let { (k, v) -> q[k] = v }
-        return "trojan://${enc(p.uuidOrPassword)}@${host(p.address)}:${p.port}?${query(q)}#${enc(p.name)}"
+        forkParams(p, extra, q)
+        return "trojan://${enc(p.uuidOrPassword)}@${linkHost(p.address)}:${p.port}${queryStr(q)}#${enc(p.name)}"
+    }
+
+    /** Параметры, которые понимает только форк (xHTTP, XDRIVE, mKCP, finalmask, мультиплексирование). */
+    private fun forkParams(p: ServerProfile, extra: JSONObject, q: LinkedHashMap<String, String>) {
+        HiddifyLinks.transportQuery(p, extra).forEach { (k, v) -> if (k !in q) q[k] = v }
     }
 
     private fun vmess(p: ServerProfile, extra: JSONObject): String {
@@ -90,7 +98,7 @@ object LinkBuilder {
         val method = extra.optString("method", "aes-256-gcm")
         val userInfo = Base64.getUrlEncoder().withoutPadding()
             .encodeToString("$method:${p.uuidOrPassword}".toByteArray())
-        return "ss://$userInfo@${host(p.address)}:${p.port}#${enc(p.name)}"
+        return "ss://$userInfo@${linkHost(p.address)}:${p.port}#${enc(p.name)}"
     }
 
     private fun hysteria2(p: ServerProfile, extra: JSONObject): String {
@@ -98,8 +106,8 @@ object LinkBuilder {
         if (p.sni.isNotEmpty()) q["sni"] = p.sni
         extra.optString("obfs").takeIf { it.isNotEmpty() }?.let { q["obfs"] = it }
         extra.optString("obfs_password").takeIf { it.isNotEmpty() }?.let { q["obfs-password"] = it }
-        val qs = if (q.isEmpty()) "" else "?${query(q)}"
-        return "hysteria2://${enc(p.uuidOrPassword)}@${host(p.address)}:${p.port}$qs#${enc(p.name)}"
+        val qs = queryStr(q)
+        return "hysteria2://${enc(p.uuidOrPassword)}@${linkHost(p.address)}:${p.port}$qs#${enc(p.name)}"
     }
 
     private fun tuic(p: ServerProfile, extra: JSONObject): String {
@@ -107,9 +115,9 @@ object LinkBuilder {
         if (p.sni.isNotEmpty()) q["sni"] = p.sni
         if (p.alpn.isNotEmpty()) q["alpn"] = p.alpn
         extra.optString("congestion_control").takeIf { it.isNotEmpty() }?.let { q["congestion_control"] = it }
-        val qs = if (q.isEmpty()) "" else "?${query(q)}"
+        val qs = queryStr(q)
         val pass = extra.optString("password")
-        return "tuic://${p.uuidOrPassword}:${enc(pass)}@${host(p.address)}:${p.port}$qs#${enc(p.name)}"
+        return "tuic://${p.uuidOrPassword}:${enc(pass)}@${linkHost(p.address)}:${p.port}$qs#${enc(p.name)}"
     }
 
     // anytls://password@host:port?sni=...#name
@@ -119,8 +127,8 @@ object LinkBuilder {
         if (p.alpn.isNotEmpty()) q["alpn"] = p.alpn
         if (extra.optBoolean("insecure", false)) q["insecure"] = "1"
         extra.optString("fingerprint").takeIf { it.isNotEmpty() && it != "chrome" }?.let { q["fp"] = it }
-        val qs = if (q.isEmpty()) "" else "?${query(q)}"
-        return "anytls://${enc(p.uuidOrPassword)}@${host(p.address)}:${p.port}$qs#${enc(p.name)}"
+        val qs = queryStr(q)
+        return "anytls://${enc(p.uuidOrPassword)}@${linkHost(p.address)}:${p.port}$qs#${enc(p.name)}"
     }
 
     // snell://host:port?psk=...&version=4#name
@@ -129,7 +137,7 @@ object LinkBuilder {
         q["psk"] = p.uuidOrPassword
         q["version"] = extra.optInt("version", 4).toString()
         extra.optString("userkey").takeIf { it.isNotEmpty() }?.let { q["userkey"] = it }
-        return "snell://${host(p.address)}:${p.port}?${query(q)}#${enc(p.name)}"
+        return "snell://${linkHost(p.address)}:${p.port}?${queryStr(q)}#${enc(p.name)}"
     }
 
     // ssh://user:password@host:port#name | ssh://user@host:port?private_key=...&host_key=...
@@ -140,11 +148,11 @@ object LinkBuilder {
             extra.optString("private_key_passphrase").takeIf { p -> p.isNotEmpty() }?.let { p -> q["private_key_passphrase"] = p }
         }
         extra.optString("host_key").takeIf { it.isNotEmpty() }?.let { q["host_key"] = it }
-        val qs = if (q.isEmpty()) "" else "?${query(q)}"
+        val qs = queryStr(q)
         val user = enc(extra.optString("username"))
         val userInfo = if (extra.optString("private_key").isEmpty() && p.uuidOrPassword.isNotEmpty())
             "$user:${enc(p.uuidOrPassword)}" else user
-        return "ssh://$userInfo@${host(p.address)}:${p.port}$qs#${enc(p.name)}"
+        return "ssh://$userInfo@${linkHost(p.address)}:${p.port}$qs#${enc(p.name)}"
     }
 
     private fun userPass(p: ServerProfile, extra: JSONObject, scheme: String): String {
@@ -152,9 +160,9 @@ object LinkBuilder {
         if (p.sni.isNotEmpty()) q["sni"] = p.sni
         if (extra.has("allow_insecure")) q["allow_insecure"] = if (extra.optBoolean("allow_insecure")) "1" else "0"
         extra.optString("tunnel_secret").takeIf { it.isNotEmpty() }?.let { q["tunnel_secret"] = it }
-        val qs = if (q.isEmpty()) "" else "?${query(q)}"
+        val qs = queryStr(q)
         val user = enc(extra.optString("username"))
-        return "$scheme://$user:${enc(p.uuidOrPassword)}@${host(p.address)}:${p.port}$qs#${enc(p.name)}"
+        return "$scheme://$user:${enc(p.uuidOrPassword)}@${linkHost(p.address)}:${p.port}$qs#${enc(p.name)}"
     }
 
     /** wireguard://<base64 .conf> — как принимает [WireGuardParser]. */
@@ -171,10 +179,4 @@ object LinkBuilder {
         if (p.transportPath.isEmpty()) return null
         return (if (p.transport == "grpc") "serviceName" else "path") to p.transportPath
     }
-
-    private fun host(h: String) = if (':' in h && !h.startsWith("[")) "[$h]" else h
-
-    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
-
-    private fun query(q: Map<String, String>) = q.entries.joinToString("&") { "${it.key}=${enc(it.value)}" }
 }

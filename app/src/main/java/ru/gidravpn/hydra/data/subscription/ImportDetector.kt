@@ -13,6 +13,7 @@ import java.net.URLDecoder
  *    `clash://install-config?url=`, `hiddify://import/<url>`, `v2rayng://install-sub?url=`);
  *  - зашифрованная ссылка подписки `hydra://crypt1/…` (0.8.4-rc1, аналог incy-link-encoder):
  *    URL внутри, в чате/на скриншоте не светится;
+ *  - сервер без общепринятой ссылки `hydra://node1/…` (0.8.6: Sudoku, Bond, Call tunnel, ShadowTLS);
  *  - одна или несколько ссылок серверов (`vless://`, `vmess://`, …), в т.ч. списком по строке;
  *  - base64-блоб подписки;
  *  - целиком вставленный `.conf` WireGuard/AmneziaWG.
@@ -40,11 +41,14 @@ object ImportDetector {
         val text = raw.trim().removePrefix("\uFEFF").trim()
         if (text.isEmpty()) return Result.Empty
 
-        // 0. Шифрованная hydra://crypt1/… — расшифровать; повреждённая — отдельная причина,
-        //    а не общее «не распознано» (пользователь явно ожидал импорт).
-        if (text.startsWith("hydra://crypt1/", ignoreCase = true)) {
-            HydraCryptLink.decode(text)?.let { return Result.SubscriptionUrl(it.url, it.name ?: nameFrom(it.url)) }
-            return Result.Unsupported(Reason.HYDRA_LINK)
+        // 0. hydra://… — единый вход: crypt1 (подписка) или node1 (сервер). Повреждённая — отдельная
+        //    причина, а не общее «не распознано» (пользователь явно ожидал импорт).
+        if (text.startsWith("hydra://", ignoreCase = true)) {
+            return when (val d = HydraLink.decode(text)) {
+                is HydraLink.Subscription -> Result.SubscriptionUrl(d.url, d.name ?: nameFrom(d.url))
+                is HydraLink.Server -> Result.Servers(listOf(d.profile))
+                null -> Result.Unsupported(Reason.HYDRA_LINK)
+            }
         }
 
         // 1. Обёртки deep-link'ов панелей и клиентов → внутри URL подписки.

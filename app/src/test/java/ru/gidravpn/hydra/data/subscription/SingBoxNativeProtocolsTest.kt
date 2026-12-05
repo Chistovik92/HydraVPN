@@ -113,7 +113,10 @@ class SingBoxNativeProtocolsTest {
     }
 
     @Test fun unknownSchemeStillNull() {
-        assertNull(LinkParser.parseLine("mieru://203.0.113.10:443"))
+        assertNull(LinkParser.parseLine("hinvalid://a@203.0.113.10:443"))
+        // mieru:// без логина — допустимый профиль (сервер без авторизации), а не «неизвестная схема»
+        assertTrue(HiddifyLinks.parse("mieru://203.0.113.10:443") != null)
+        assertNull(HiddifyLinks.parse("hinvalid://a@203.0.113.10:443"))
     }
 }
 

@@ -3,7 +3,6 @@ package ru.gidravpn.hydra.data.subscription
 import ru.gidravpn.hydra.data.model.Protocol
 import ru.gidravpn.hydra.data.model.ServerProfile
 import org.json.JSONObject
-import java.net.URLDecoder
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
@@ -61,6 +60,10 @@ object LinkParser {
             "openflux"  -> OpenFluxLink.parse(link)
             "byedpi"    -> ByeDpiLink.parse(link)
             "trusttunnel", "tt" -> TrustTunnelLink.parse(link)
+            // 0.8.6: сервер без общепринятой ссылки (Sudoku, Bond, Call, ShadowTLS…) — формат Hydra
+            "hydra" -> HydraNodeLink.parse(link)
+            // 0.8.6: форматы экосистемы Hiddify (только форк hiddify-sing-box) — HiddifyLinks
+            in HiddifyLinks.SCHEMES -> HiddifyLinks.parse(link)
             // вставленный целиком .conf (без схемы): AWG-параметры → AmneziaWG, иначе WireGuard
             else -> if ("[Interface]" in link) {
                 // MULTILINE (0.8.0-rc4): без него «^» видел только первую строку, и AmneziaWG-.conf становился обычным WireGuard
@@ -77,7 +80,7 @@ object LinkParser {
         val uri = UriParser.parse(link)
         val q = uri.queryMap()
         val userInfo = uri.userInfo.orEmpty()
-        val user = urlDecode(userInfo.substringBefore(":"))
+        val user = decode(userInfo.substringBefore(":"))
         val pass = userInfo.substringAfter(":", "")
         return ServerProfile(
             name = tag(uri) ?: "${protocol.displayName} ${uri.host}",
@@ -104,6 +107,7 @@ object LinkParser {
             q["sid"]?.let { put("reality_sid", it) }
             q["host"]?.takeIf { it.isNotBlank() }?.let { put("ws_host", it) }
             if (insecureFlag(q)) put("insecure", true)
+            HiddifyLinks.readTransportParams(q, this)   // 0.8.6: параметры, которые понимает только форк
         }
         return ServerProfile(
             name = tag(uri) ?: "VLESS ${uri.host}",
@@ -143,6 +147,7 @@ object LinkParser {
                 q["pbk"]?.let { put("reality_pbk", it) }
                 q["sid"]?.let { put("reality_sid", it) }
                 if (insecureFlag(q)) put("insecure", true)
+                HiddifyLinks.readTransportParams(q, this)   // 0.8.6: параметры, которые понимает только форк
             }.toString(),
             fingerprint = q["fp"] ?: "chrome",
         )
@@ -170,7 +175,7 @@ object LinkParser {
     // ss://base64(method:password)@host:port#name   ИЛИ   ss://base64(method:password@host:port)#name
     private fun parseShadowsocks(link: String): ServerProfile {
         val body = link.removePrefix("ss://")
-        val name = body.substringAfter("#", "").let { if (it.isEmpty()) "" else urlDecode(it) }
+        val name = body.substringAfter("#", "").let { if (it.isEmpty()) "" else decode(it) }
         val core = body.substringBefore("#")
         val (method, password, host, port) = decodeSs(core)
         return ServerProfile(
@@ -235,7 +240,7 @@ object LinkParser {
             protocolId = Protocol.ANYTLS.id,
             address = uri.host.orEmpty().removeSurrounding("[", "]"),
             port = uri.port.takeIf { it > 0 } ?: 443,
-            uuidOrPassword = urlDecode(uri.userInfo.orEmpty()),
+            uuidOrPassword = decode(uri.userInfo.orEmpty()),
             sni = q["sni"].orEmpty(),
             security = "tls",
             alpn = q["alpn"].orEmpty(),
@@ -269,7 +274,7 @@ object LinkParser {
         val uri = UriParser.parse(link)
         val q = uri.queryMap()
         val userInfo = uri.userInfo.orEmpty()
-        val user = urlDecode(userInfo.substringBefore(":"))
+        val user = decode(userInfo.substringBefore(":"))
         val pass = userInfo.substringAfter(":", "")
         return ServerProfile(
             name = tag(uri) ?: "SSH ${uri.host}",
@@ -290,9 +295,7 @@ object LinkParser {
     private fun insecureFlag(q: Map<String, String>) =
         listOf("insecure", "allowInsecure", "allow_insecure").any { q[it] == "1" || q[it].equals("true", true) }
 
-    private fun tag(uri: UriParser): String? = urlDecode(uri.fragment).ifBlank { null }
-
-    private fun urlDecode(s: String) = runCatching { URLDecoder.decode(s, "UTF-8") }.getOrDefault(s)
+    private fun tag(uri: UriParser): String? = decode(uri.fragment).ifBlank { null }
 
     @OptIn(ExperimentalEncodingApi::class)
     private fun b64(s: String): ByteArray =

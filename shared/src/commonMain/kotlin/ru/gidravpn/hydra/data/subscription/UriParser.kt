@@ -42,9 +42,12 @@ class UriParser(private val uri: String) {
         }
     }
 
-    fun queryMap(): Map<String, String> =
-        query.split('&').filter { '=' in it }
-            .associate { decode(it.substringBefore("=")) to decode(it.substringAfter("=")) }
+    /** Все пары query по порядку — параметр может повторяться (`protocol=…&protocol=…` у mierus://). */
+    fun queryPairs(): List<Pair<String, String>> =
+        query.split('&').filter { '=' in it && it.substringBefore("=").isNotEmpty() }
+            .map { decode(it.substringBefore("=")) to decode(it.substringAfter("=")) }
+
+    fun queryMap(): Map<String, String> = queryPairs().toMap()
 
     companion object {
         fun parse(uri: String): UriParser = UriParser(uri)
@@ -60,3 +63,13 @@ fun decode(s: String): String = runCatching { URLDecoder.decode(s, "UTF-8") }.ge
 /** Percent-декодирование без form-правила '+' → пробел (userinfo, пароли). */
 fun percentDecode(s: String): String =
     runCatching { URLDecoder.decode(s.replace("+", "%2B"), "UTF-8") }.getOrDefault(s)
+
+/** Хост для сборки ссылки: IPv6 — в скобках. Общий для LinkBuilder, ManualLink, HiddifyLinks. */
+fun linkHost(h: String): String = h.trim().let { if (':' in it && !it.startsWith("[")) "[$it]" else it }
+
+/** Query-строка из пар (пустые значения пропускаются): `?a=1&b=2`; для пустого списка — пустая строка.
+ *  Принимает список пар, а не только карту: в ссылке mierus:// параметр `protocol=` повторяется. */
+fun queryStr(pairs: List<Pair<String, String>>): String =
+    pairs.filter { it.second.isNotBlank() }.joinToString("&") { "${it.first}=${enc(it.second)}" }.let { if (it.isEmpty()) "" else "?$it" }
+
+fun queryStr(q: Map<String, String>): String = queryStr(q.toList())

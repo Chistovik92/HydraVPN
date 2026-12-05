@@ -1,7 +1,10 @@
 package ru.gidravpn.hydra.data.manual
 
 import org.json.JSONObject
-import java.net.URLEncoder
+import ru.gidravpn.hydra.data.model.ServerProfile
+import ru.gidravpn.hydra.data.subscription.HydraNodeLink
+import ru.gidravpn.hydra.data.subscription.enc
+import ru.gidravpn.hydra.data.subscription.linkHost
 import java.util.Base64
 
 /**
@@ -57,7 +60,7 @@ object ManualLink {
     private val INSECURE = Field("insecure", "Не проверять сертификат", "Skip certificate check", Kind.CHOICE, default = "no", choices = listOf("no", "yes"))
 
     /** Протоколы, для которых есть ручная форма (WDTT — только ссылкой своего бота). */
-    val SUPPORTED = listOf("vless", "vmess", "trojan", "ss", "hysteria2", "tuic", "wireguard", "awg", "sstp", "l2tp", "pptp", "openflux", "olcrtc", "byedpi", "trusttunnel", "anytls", "snell", "ssh")
+    val SUPPORTED = listOf("vless", "vmess", "trojan", "ss", "hysteria2", "tuic", "wireguard", "awg", "sstp", "l2tp", "pptp", "openflux", "olcrtc", "byedpi", "trusttunnel", "anytls", "snell", "ssh", "mieru", "sudoku", "shadowtls")
 
     fun fields(protocolId: String): List<Field> = when (protocolId) {
         "vless" -> address(443) + listOf(
@@ -114,6 +117,24 @@ object ManualLink {
             Field("password", "Пароль (если вход по паролю)", "Password (if password auth)", Kind.SECRET),
             Field("private_key", "Приватный ключ (если вход по ключу; целиком)", "Private key (if key auth; whole key)", Kind.MULTILINE),
             Field("host_key", "Ключ хоста (SHA256:…; пусто — не проверять)", "Host key (SHA256:…; empty = no check)"),
+        )
+        // 0.8.6: форк hiddify-sing-box. Sudoku и ShadowTLS собираются сразу в hydra://node1/ (общей ссылки нет)
+        "mieru" -> address(2000) + listOf(
+            Field("username", "Пользователь", "Username", required = true),
+            Field("password", "Пароль", "Password", Kind.SECRET, required = true),
+        )
+        "sudoku" -> address(2000) + listOf(
+            Field("key", "Ключ", "Key", Kind.SECRET, required = true),
+            Field("aead_method", "Шифр AEAD (пусто — как на сервере)", "AEAD method (empty = server default)", Kind.CHOICE,
+                choices = listOf("", "aes-128-gcm", "aes-256-gcm", "chacha20-poly1305")),
+        )
+        "shadowtls" -> address(443) + listOf(
+            Field("password", "Пароль ShadowTLS", "ShadowTLS password", Kind.SECRET, required = true),
+            Field("ss_password", "Пароль Shadowsocks (внутри)", "Inner Shadowsocks password", Kind.SECRET, required = true),
+            Field("method", "Шифр Shadowsocks", "Shadowsocks method", Kind.CHOICE, default = "aes-128-gcm",
+                choices = listOf("aes-128-gcm", "aes-256-gcm", "chacha20-ietf-poly1305")),
+            Field("version", "Версия ShadowTLS", "ShadowTLS version", Kind.CHOICE, default = "3", choices = listOf("3", "2", "1")),
+            SNI, FP, INSECURE,
         )
         "sstp", "l2tp", "pptp" -> address(when (protocolId) { "sstp" -> 443; "l2tp" -> 1701; else -> 1723 }) + listOf(
             Field("user", "Пользователь", "User", required = true),
@@ -174,9 +195,6 @@ object ManualLink {
 
     private val WG_REQUIRED = setOf("privatekey", "ifaddress", "publickey", "endpoint")
 
-    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
-    private fun hostPart(h: String) = h.trim().let { if (':' in it && !it.startsWith("[")) "[$it]" else it }
-
     /**
      * Ссылка или `.conf` из полей; null — не хватает обязательного ([missing]).
      * Имя — в «#…» ссылки (или `$…` у olcRTC); у `.conf` имя задаёт вызывающий при импорте.
@@ -187,7 +205,7 @@ object ManualLink {
         val n = name.trim()
         val frag = if (n.isEmpty()) "" else "#" + enc(n)
         fun q(vararg pairs: Pair<String, String?>) = pairs.filter { !it.second.isNullOrBlank() }.joinToString("&") { "${it.first}=${enc(it.second!!)}" }
-        val addr = "${hostPart(v["address"].orEmpty())}:${v["port"].orEmpty()}"
+        val addr = "${linkHost(v["address"].orEmpty())}:${v["port"].orEmpty()}"
         val ins = if (v["insecure"] == "yes") "1" else null
         val tr = v["type"].orEmpty().ifBlank { "tcp" }
         val path = v["path"].takeIf { tr != "tcp" }
@@ -216,6 +234,23 @@ object ManualLink {
             "anytls" -> "anytls://${enc(v["password"]!!)}@$addr?" + q("sni" to v["sni"], "fp" to v["fp"].takeIf { it != "chrome" },
                 "allowInsecure" to ins) + frag
             "snell" -> "snell://$addr?" + q("psk" to v["psk"], "version" to v["version"]) + frag
+            "mieru" -> "mierus://${enc(v["username"]!!)}:${enc(v["password"]!!)}@$addr" + frag
+            // HydraNodeLink из полей: у Sudoku и ShadowTLS другой ссылки нет
+            "sudoku", "shadowtls" -> HydraNodeLink.build(
+                ServerProfile(
+                    name = n.ifEmpty { "${v["address"]}" }, protocolId = protocolId,
+                    address = v["address"]!!, port = v["port"]!!.toInt(),
+                    uuidOrPassword = v["key"] ?: v["password"]!!,
+                    sni = v["sni"].orEmpty(), fingerprint = v["fp"] ?: "chrome",
+                    extra = JSONObject().apply {
+                        v["aead_method"]?.let { put("aead_method", it) }
+                        v["ss_password"]?.let { put("ss_password", it) }
+                        v["method"]?.let { put("method", it) }
+                        v["version"]?.let { put("version", it.toInt()) }
+                        if (ins != null) put("insecure", true)
+                    }.toString(),
+                )
+            )
             "ssh" -> {
                 if (v["password"].isNullOrBlank() && v["private_key"].isNullOrBlank()) null
                 else "ssh://${enc(v["user"]!!)}" + (if (v["private_key"].isNullOrBlank()) ":${enc(v["password"]!!)}" else "") + "@$addr?" +

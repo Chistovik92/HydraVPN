@@ -30,6 +30,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.gidravpn.hydra.data.manual.ManualLink
+import ru.gidravpn.hydra.data.subscription.HiddifyLinks
+import ru.gidravpn.hydra.desktop.Platform
 import ru.gidravpn.hydra.data.model.Protocol
 import ru.gidravpn.hydra.data.subscription.LinkParser
 import ru.gidravpn.hydra.desktop.AppController
@@ -40,7 +42,8 @@ import ru.gidravpn.hydra.desktop.AppController
  */
 @Composable
 internal fun ManualAddDialog(c: AppController, onClose: () -> Unit) {
-    val protos = Protocol.entries.filter { it.id in ManualLink.SUPPORTED }
+    // 0.8.6: протоколы форка hiddify-sing-box в Classic для Windows 7 (стоковое ядро) не показываем
+    val protos = Protocol.entries.filter { it.id in ManualLink.SUPPORTED && !(Platform.classic && it in HiddifyLinks.FORK_ONLY) }
     var proto by remember { mutableStateOf(Protocol.VLESS) }
     var name by remember { mutableStateOf("") }
     val values = remember { mutableStateMapOf<String, String>().apply { putAll(ManualLink.defaults(Protocol.VLESS.id)) } }

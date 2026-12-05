@@ -20,7 +20,7 @@ object OlcRtcLink {
         if (!link.startsWith("olcrtc://", ignoreCase = true)) return null
         val body = link.substring("olcrtc://".length).trim()
         // Имя после «$» часто приходит URL-кодированным (`Мой%20узел`) — раскодируем, как имя после «#» у остальных ссылок.
-        val mimo = body.substringAfter('$', "").trim().let { runCatching { java.net.URLDecoder.decode(it.replace("+", "%2B"), "UTF-8") }.getOrDefault(it) }
+        val mimo = body.substringAfter('$', "").trim().let { percentDecode(it) }
         val main = body.substringBefore('$')
 
         val key = main.substringAfterLast('#', "").trim()

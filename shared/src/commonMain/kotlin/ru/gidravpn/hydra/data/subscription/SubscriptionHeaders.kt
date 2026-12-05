@@ -1,7 +1,6 @@
 package ru.gidravpn.hydra.data.subscription
 
 import java.util.Base64
-import java.net.URLDecoder
 
 /**
  * Разбор служебных заголовков ответа подписки (стандарт де-факто Remnawave / Marzban / 3x-ui /
@@ -58,7 +57,7 @@ object SubscriptionHeaders {
         val star = Regex("filename\\*=(?:UTF-8'')?([^;]+)", RegexOption.IGNORE_CASE).find(raw)?.groupValues?.get(1)
         val plain = Regex("filename=\"?([^\";]+)\"?", RegexOption.IGNORE_CASE).find(raw)?.groupValues?.get(1)
         val v = (star ?: plain)?.trim() ?: return ""
-        return runCatching { URLDecoder.decode(v, "UTF-8") }.getOrDefault(v)
+        return decode(v)
             .removeSuffix(".txt").removeSuffix(".yaml").removeSuffix(".json")
     }
 }

@@ -4,8 +4,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import ru.gidravpn.hydra.data.model.Protocol
 import ru.gidravpn.hydra.data.model.ServerProfile
-import java.net.URLDecoder
-import java.net.URLEncoder
 
 /**
  * OpenFlux (github.com/p1neappleXpress/OpenFlux, GPL-3.0). С 0.7.11 основная ссылка — **официальная** апстрима
@@ -123,10 +121,6 @@ object OpenFluxLink {
         extra.optString("maxUid").takeIf { it.isNotEmpty() }?.let { q["maxUid"] = it }
         extra.optString("codec").takeIf { it.isNotEmpty() && it != "batched" }?.let { q["codec"] = it }
         if (p.uuidOrPassword.isNotEmpty()) q["key"] = p.uuidOrPassword
-        val qs = q.entries.joinToString("&") { "${it.key}=${enc(it.value)}" }
-        return "openflux://${p.transport}" + (if (qs.isEmpty()) "" else "?$qs") + "#${enc(p.name)}"
+        return "openflux://${p.transport}" + queryStr(q) + "#${enc(p.name)}"
     }
-
-    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
-    private fun decode(s: String) = runCatching { URLDecoder.decode(s, "UTF-8") }.getOrDefault(s)
 }

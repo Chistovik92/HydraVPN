@@ -41,7 +41,8 @@ object SingBoxConfigBuilder {
         tlsFragment: TlsFragmentMode = TlsFragmentMode.OFF,
         hotspot: HotspotSettings? = null,
         ipv6: Boolean = false,
-    ): JSONObject = baseConfig(outboundFor(profile, tlsFragment), splitTunnel, dns, geoRouting, mtu, hotspot, ipv6)
+    ): JSONObject = baseConfig(outboundFor(profile, tlsFragment), splitTunnel, dns, geoRouting, mtu, hotspot, ipv6,
+        companions = HiddifyLinks.companions(profile))
 
     /**
      * Мост Xray → tun (см. `XrayCore` в native-flavor): Xray сам tun не
@@ -73,6 +74,7 @@ object SingBoxConfigBuilder {
         mtu: Int,
         hotspot: HotspotSettings?,
         ipv6: Boolean = false,
+        companions: List<JSONObject> = emptyList(),
     ): JSONObject {
         val root = JSONObject()
 
@@ -148,6 +150,8 @@ object SingBoxConfigBuilder {
         // удаляются в 1.13) заменены rule actions — см. sniff/hijack-dns ниже.
         root.put("outbounds", JSONArray().apply {
             put(outbound)
+            // 0.8.6: outbound, без которого основной не работает (внутренний Shadowsocks у ShadowTLS)
+            companions.forEach { put(it) }
             put(JSONObject().put("type", "direct").put("tag", "direct"))
         })
 
@@ -222,6 +226,10 @@ object SingBoxConfigBuilder {
         var i = 0
         while (i < outbounds.length()) {
             val wg = outbounds.getJSONObject(i)
+            // типы форка (warp, tunnel_client) — endpoint как есть
+            if (wg.optString("type") in HiddifyLinks.ENDPOINT_TYPES && wg.optString("type") != "wireguard") {
+                endpoints.put(wg); outbounds.remove(i); continue
+            }
             if (wg.optString("type") != "wireguard") { i++; continue }
             outbounds.remove(i)
             val peer = JSONObject()
@@ -255,16 +263,26 @@ object SingBoxConfigBuilder {
      * null — у профиля не sing-box-протокол (AWG, SSTP, OpenFlux… идут своими движками и узлом быть не могут).
      */
     fun nodeOutbound(p: ServerProfile, tag: String): JSONObject? =
-        if (p.protocol?.engine == ru.gidravpn.hydra.data.model.Engine.SINGBOX) outboundFor(p).put("tag", tag) else null
+        // Эндпоинты и ShadowTLS (ему нужен второй outbound — см. companions) узлами цепочки быть не могут
+        if (p.protocol in setOf(Protocol.SHADOWTLS, Protocol.WARP, Protocol.TUNNEL)) null
+        else if (p.protocol?.engine == ru.gidravpn.hydra.data.model.Engine.SINGBOX) outboundFor(p).put("tag", tag) else null
 
     private fun outboundFor(p: ServerProfile, tlsFragment: TlsFragmentMode = TlsFragmentMode.OFF): JSONObject {
-        val o = JSONObject().put("tag", "proxy").put("server", p.address).put("server_port", p.port)
         val extra = runCatching { JSONObject(p.extra) }.getOrDefault(JSONObject())
+        // 0.8.6: протоколы только форка hiddify-sing-box — HiddifyLinks (null = обязательных данных нет)
+        if (p.protocol in HiddifyLinks.FORK_ONLY) {
+            val o = HiddifyLinks.outbound(p)?.put("tag", "proxy") ?: JSONObject().put("type", "direct").put("tag", "proxy")
+            if (p.protocol in DIAL_EXTRAS) HiddifyLinks.applyDialExtras(o, extra)
+            return o
+        }
+        val o = JSONObject().put("tag", "proxy").put("server", p.address).put("server_port", p.port)
 
         when (p.protocol) {
             Protocol.VLESS -> {
                 o.put("type", "vless").put("uuid", p.uuidOrPassword)
                 if (p.flow.isNotEmpty()) o.put("flow", p.flow)
+                // 0.8.6 (форк): VLESS Encryption `mlkem768x25519plus.…`; `none` = обычный VLESS
+                extra.optString("encryption").takeIf { it.isNotBlank() && it != "none" }?.let { o.put("encryption", it) }
                 if (p.security != "none") o.put("tls", tlsBlock(p, extra, tlsFragment))
                 transportBlock(p, extra)?.let { o.put("transport", it) }
             }
@@ -334,8 +352,12 @@ object SingBoxConfigBuilder {
             }
             else -> o.put("type", "direct")  // SSTP/L2TP/PPTP/AWG обрабатываются отдельными движками, не sing-box
         }
+        if (p.protocol in DIAL_EXTRAS) HiddifyLinks.applyDialExtras(o, extra)   // мультиплексирование, finalmask
         return o
     }
+
+    /** Протоколы, которым в outbound добавляются мультиплексирование и finalmask (ссылка VLESS/Trojan/VMess). */
+    private val DIAL_EXTRAS = setOf(Protocol.VLESS, Protocol.VMESS, Protocol.TROJAN)
 
     private fun tlsBlock(
         p: ServerProfile,
@@ -366,7 +388,9 @@ object SingBoxConfigBuilder {
         return tls
     }
 
-    private fun transportBlock(p: ServerProfile, extra: JSONObject = JSONObject()): JSONObject? = when (p.transport) {
+    private fun transportBlock(p: ServerProfile, extra: JSONObject = JSONObject()): JSONObject? =
+        // 0.8.6 (форк): xHTTP, mKCP, XDRIVE
+        HiddifyLinks.transportBlock(p, extra) ?: when (p.transport) {
         // Host (параметр ссылки host=) — за CDN он отличается от SNI; без заголовка соединение уходит не на тот сайт.
         "ws" -> JSONObject().put("type", "ws")
             .put("path", p.transportPath.ifBlank { "/" })

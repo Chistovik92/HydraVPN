@@ -29,6 +29,20 @@ enum class Protocol(
     ANYTLS    ("anytls", "AnyTLS",                   Engine.SINGBOX, shortCode = "AT"),
     SSH       ("ssh",    "SSH",                      Engine.SINGBOX, shortCode = "SSH"),
     SNELL     ("snell",  "Snell",                    Engine.SINGBOX, shortCode = "SN"),
+    // 0.8.6: только форк hiddify-sing-box (см. HiddifyLinks / HydraNodeLink)
+    MIERU     ("mieru",  "Mieru",                    Engine.SINGBOX, shortCode = "MIE"),
+    SHADOWTLS ("shadowtls", "ShadowTLS",             Engine.SINGBOX, shortCode = "STL"),
+    SOAR      ("soar",   "SOAR (DNS)",               Engine.SINGBOX, shortCode = "SOA"),
+    SUDOKU    ("sudoku", "Sudoku",                   Engine.SINGBOX, shortCode = "SUD"),
+    BOND      ("bond",   "Bond (несколько серверов)", Engine.SINGBOX, shortCode = "BND"),
+    GOOSERELAY("gooserelay", "GooseRelay",           Engine.SINGBOX, shortCode = "GSR"),
+    PSIPHON   ("psiphon","Psiphon",                  Engine.SINGBOX, shortCode = "PSI"),
+    DNSTT     ("dnstt",  "DNSTT (DNS)",              Engine.SINGBOX, shortCode = "DNT"),
+    MASTERDNS ("masterdns", "MasterDNS (DNS)",       Engine.SINGBOX, shortCode = "MDN"),
+    MASQUE    ("masque", "WARP over MASQUE",         Engine.SINGBOX, shortCode = "MSQ"),
+    WARP      ("warp",   "Cloudflare WARP",          Engine.SINGBOX, shortCode = "WARP"),
+    CALL      ("call",   "Call tunnel",              Engine.SINGBOX, shortCode = "CALL"),
+    TUNNEL    ("tunnel", "Tunnel (обратный)",        Engine.SINGBOX, shortCode = "TUN"),
     WIREGUARD ("wireguard", "WireGuard",             Engine.SINGBOX, shortCode = "WG"),
     AMNEZIAWG ("awg",    "AmneziaWG",                Engine.AWG,     shortCode = "AWG"),
     WDTT      ("wdtt",   "WDTT (WG over TURN, VK)",   Engine.WDTT,  beta = true),
@@ -39,28 +53,6 @@ enum class Protocol(
 
     companion object {
         fun fromId(id: String): Protocol? = entries.firstOrNull { it.id == id }
-        fun fromScheme(scheme: String): Protocol? = when (scheme.lowercase()) {
-            "sstp" -> SSTP
-            "l2tp" -> L2TP
-            "pptp" -> PPTP
-            "vless" -> VLESS
-            "vmess" -> VMESS
-            "trojan" -> TROJAN
-            "ss", "shadowsocks" -> SHADOWSOCKS
-            "hysteria2", "hy2" -> HYSTERIA2
-            "tuic" -> TUIC
-            "anytls" -> ANYTLS
-            "ssh" -> SSH
-            "snell" -> SNELL
-            "wireguard", "wg" -> WIREGUARD
-            "awg", "amnezia" -> AMNEZIAWG
-            "wdtt" -> WDTT
-            "olcrtc" -> OLCRTC
-            "openflux" -> OPENFLUX
-            "byedpi" -> BYEDPI
-            "trusttunnel", "tt" -> TRUSTTUNNEL
-            else -> null
-        }
     }
 }
 

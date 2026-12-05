@@ -121,11 +121,13 @@ AllowedIPs = 0.0.0.0/0, ::/0
 
     @Test
     fun testProtocolFromScheme() {
-        assertEquals(Protocol.VLESS, Protocol.fromScheme("vless"))
-        assertEquals(Protocol.TROJAN, Protocol.fromScheme("trojan"))
-        assertEquals(Protocol.SHADOWSOCKS, Protocol.fromScheme("ss"))
-        assertEquals(Protocol.WIREGUARD, Protocol.fromScheme("wireguard"))
-        assertEquals(Protocol.AMNEZIAWG, Protocol.fromScheme("awg"))
+        // 0.8.6: таблицы «схема → протокол» больше нет, схема определяется только разбором ссылки
+        assertEquals(Protocol.VLESS, LinkParser.parseLine("vless://11111111-1111-1111-1111-111111111111@203.0.113.1:443")?.protocol)
+        assertEquals(Protocol.TROJAN, LinkParser.parseLine("trojan://pw@203.0.113.1:443")?.protocol)
+        assertEquals(Protocol.SHADOWSOCKS, LinkParser.parseLine("ss://YWVzLTI1Ni1nY206cHc@203.0.113.1:8388")?.protocol)
+        assertEquals(Protocol.WIREGUARD, LinkParser.parseLine("wg://" + java.util.Base64.getEncoder()
+            .encodeToString("[Interface]\nPrivateKey = aGVsbG8=\nAddress = 10.0.0.2/32\n".toByteArray()) + "#n")?.protocol)
+        assertEquals(Protocol.MIERU, LinkParser.parseLine("mierus://u:p@203.0.113.1:2000")?.protocol)
     }
 
     @Test

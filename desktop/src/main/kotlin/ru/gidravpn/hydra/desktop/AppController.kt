@@ -51,7 +51,7 @@ import ru.gidravpn.hydra.data.model.ServerProfile
 import ru.gidravpn.hydra.data.model.SplitTunnelMode
 import ru.gidravpn.hydra.data.model.Subscription
 import ru.gidravpn.hydra.data.subscription.LinkBuilder
-import ru.gidravpn.hydra.data.subscription.HydraCryptLink
+import ru.gidravpn.hydra.data.subscription.HydraLink
 import ru.gidravpn.hydra.data.subscription.LinkParser
 import ru.gidravpn.hydra.data.subscription.OlcRtcConfigBuilder
 import ru.gidravpn.hydra.data.subscription.OpenFluxArgs
@@ -516,12 +516,15 @@ class AppController internal constructor(
         val t = text.trim()
         if (t.isEmpty()) return toast("Буфер обмена пуст")
         if (t.length > Subscriptions.MAX_BYTES) return toast("Слишком большой текст для импорта")
-        // hydra://crypt1/… — зашифрованная ссылка подписки (0.8.4-rc1): адрес подписки внутри не
-        // светится в чатах и на скриншотах. Повреждённая — отдельное сообщение, а не «нет ссылок».
+        // hydra://… — единый вход (HydraLink): crypt1 — зашифрованная подписка (0.8.4-rc1), node1 — сервер
+        // (0.8.6). Повреждённая — отдельное сообщение, а не «нет ссылок».
+        var hydraServer: ServerProfile? = null
         if (t.startsWith("hydra://", true)) {
-            val d = HydraCryptLink.decode(t)
-                ?: return toast("Ссылка hydra:// повреждена или создана другой версией Hydra — скопируйте её заново целиком.")
-            return addSubscription(d.url, name?.takeIf { it.isNotBlank() } ?: d.name.orEmpty())
+            when (val d = HydraLink.decode(t)) {
+                is HydraLink.Subscription -> return addSubscription(d.url, name?.takeIf { it.isNotBlank() } ?: d.name.orEmpty())
+                is HydraLink.Server -> hydraServer = d.profile
+                null -> return toast("Ссылка hydra:// повреждена или создана другой версией Hydra — скопируйте её заново целиком.")
+            }
         }
         if (t.startsWith("http://", true) || t.startsWith("https://", true)) {
             return addSubscription(t.lineSequence().first().trim(), name.orEmpty())
@@ -531,8 +534,10 @@ class AppController internal constructor(
             val u = Regex("[?&]url=([^&#]+)").find(t)?.groupValues?.get(1)?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrNull() }
             if (u != null && (u.startsWith("https://", true) || u.startsWith("http://", true))) return addSubscription(u, "olcBox")
         }
-        val parsed = if ("[Interface]" in t) listOfNotNull(runCatching { LinkParser.parseLine(t) }.getOrNull())
-        else LinkParser.parseSubscription(t)
+        val parsed = listOfNotNull(hydraServer).ifEmpty {
+            if ("[Interface]" in t) listOfNotNull(runCatching { LinkParser.parseLine(t) }.getOrNull())
+            else LinkParser.parseSubscription(t)
+        }
         val valid = parsed.filter { it.hasValidEndpoint }
         if (valid.isEmpty()) {
             t.lineSequence().map { it.trim() }.firstNotNullOfOrNull { l ->

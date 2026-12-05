@@ -29,8 +29,33 @@
 - `tuic://uuid:password@host:port?sni=...&congestion_control=bbr&alpn=h3#name`.
 - Только sing-box.
 
+### Протоколы и транспорты форка hiddify-sing-box (0.8.6)
+
+Kotlin-часть (Android и ПК, кроме Classic для Windows 7; iOS — после зеркала на Swift). Список — `HiddifyLinks.FORK_ONLY`,
+разбор и сборка ссылок — `HiddifyLinks.kt`. Формы outbound сверены с `sing-box check` этого ядра.
+
+| Протокол | Ссылка | Ограничение ядра |
+|---|---|---|
+| Mieru | `mierus://user:pass@host:port?protocol=tcp&port=2000&protocol=udp&port=3000-3001&multiplexing=low` | несколько привязок портов — `server_port` в конфиг опускается |
+| Psiphon | `psiphon://auto?region=jp&remote_server_list_url=…&…signature_public_key=…` | адреса в outbound нет; без списка серверов профиль не создаётся |
+| WARP | `warp://<id>@auto?mode=wg\|awg\|masque` | при адресе `auto` включён сканер endpoint |
+| MASQUE | `masque://host:443?privateKey=…&publicKey=…&ip=…/32` | обязателен блок `device` |
+| GooseRelay | `gooserelay://<key>@host:443?script=id1,id2&sni=a,b` | обязателен ключ туннеля |
+| SOAR / DNSTT / MasterDNS | `soar://domain?pk=…&resolvers=…`, `dnstt://domain?pubkey=…&resolver=…`, `masterdns://domain?key=…&resolvers=…` | нужны resolvers |
+| Sudoku, ShadowTLS, BOND, CALL, TUNNEL | `hydra://node1/<base64url(JSON)>` — собственного формата ссылки нет | ShadowTLS не бывает конечной точкой |
+| VLESS: xhttp, kcp, XDRIVE | `type=xhttp&mode=…&extra=…`, `type=kcp&mtu=…`, `type=xdrive&xdrive=…` | шифрование VLESS — `mlkem768x25519plus.…`, порядок sing-box |
+
+Ключи query нечувствительны к регистру и к `_`/`-`. Время в ссылке (`max_rtt`, `timeout`) — число секунд или строка
+Go-длительности (`500ms`). Общепринятой ссылки нет — профиль делится через `hydra://node1/`.
+
+### Ссылки `hydra://`
+
+Единый вход — `HydraLink.decode()`: `hydra://crypt1/…` — зашифрованный адрес подписки, `hydra://node1/…` — сервер целиком
+(байтовый вектор зафиксирован тестами). Других внутренних префиксов обработчики импорта не знают.
+
 ### Про движки
-- **sing-box** обслуживает tun сам (через `PlatformInterface.openTun`) и покрывает
+- **sing-box** — в 0.8.6 это форк hiddify-sing-box (см. выше). Обслуживает tun сам (через
+  `PlatformInterface.openTun`) и покрывает
   протоколы выше **и WireGuard** — рекомендуемый движок по умолчанию.
 - **Xray-core** сам tun **не** обслуживает. Схема: `tun → sing-box (мост) →
   socks-inbound Xray`. Xray поднимается headless с локальным socks5

@@ -120,7 +120,8 @@ object HydraCryptLink {
         return sb.toString()
     }
 
-    private fun jsonString(s: String): String {
+    /** JSON-строка с экранированием; общий для crypt1 и node1 (порядок ключей задаёт вызывающий). */
+    fun jsonString(s: String): String {
         val sb = StringBuilder(s.length + 2).append('"')
         for (ch in s) when {
             ch == '"' -> sb.append("\\\"")
