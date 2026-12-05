@@ -61,4 +61,53 @@ class WindowsPptpTest {
 
         assertFalse(WindowsPptp.active)
     }
+
+    /** 0.8.5-rc1: при старте без RAS-подключения достаточно одной проверки состояния. */
+    @Test fun startupCleanupSkipsRasCommandsWhenNoConnectionExists() {
+        val commands = mutableListOf<List<String>>()
+        var full = 0
+        WindowsPptp.cleanupAfterPreviousRun({ _, cmd ->
+            commands += cmd
+            WindowsPptp.CommandResult(0, "Absent")
+        }) { full++ }
+
+        assertEquals(1, commands.size, "только Get-VpnConnection: ${commands}")
+        assertTrue("Get-VpnConnection" in commands.single().last())
+        assertEquals(0, full)
+        assertFalse(WindowsPptp.active)
+    }
+
+    /** Windows 7: командлетов VPN нет — подключение Hydra там не могло появиться, очищать нечего. */
+    @Test fun startupCleanupSkipsRasCommandsWhereVpnCmdletsAreMissing() {
+        var full = 0
+        WindowsPptp.cleanupAfterPreviousRun({ _, _ -> WindowsPptp.CommandResult(0, "NoVpnCmdlets") }) { full++ }
+
+        assertEquals(0, full)
+        assertFalse(WindowsPptp.active)
+    }
+
+    /** Холодный запуск PowerShell дольше таймаута — состояние перечитывается один раз, а не сразу идёт rasdial. */
+    @Test fun startupCleanupRetriesUnreadableStateOnce() {
+        var reads = 0
+        var full = 0
+        WindowsPptp.cleanupAfterPreviousRun({ _, _ ->
+            reads++
+            if (reads == 1) throw java.util.concurrent.TimeoutException("PowerShell is slow")
+            WindowsPptp.CommandResult(0, "Absent")
+        }) { full++ }
+
+        assertEquals(2, reads)
+        assertEquals(0, full)
+    }
+
+    @Test fun startupCleanupFallsBackToFullDisconnectWhenStateIsNotAbsent() {
+        for (state in listOf("Connected", "Disconnected")) {
+            var full = 0
+            WindowsPptp.cleanupAfterPreviousRun({ _, _ -> WindowsPptp.CommandResult(0, state) }) { full++ }
+            assertEquals(1, full, "состояние $state: профиль существует — нужен полный disconnect")
+        }
+        var full = 0
+        WindowsPptp.cleanupAfterPreviousRun({ _, _ -> throw java.util.concurrent.TimeoutException("PowerShell is slow") }) { full++ }
+        assertEquals(1, full, "не прочитанное состояние — не доказательство отсутствия: fail closed")
+    }
 }

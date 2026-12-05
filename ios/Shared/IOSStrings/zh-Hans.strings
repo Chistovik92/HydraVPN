@@ -12,4 +12,5 @@
 "upd_ios_banner" = "Hydra %1$@ 已发布 — 点按下载";
 "upd_ios_downloading" = "正在下载更新… %1$ld%%";
 "upd_ios_hint" = "iOS 不允许应用自行安装。下载后请用侧载工具（AltStore、Sideloadly 等）打开该文件。";
+"upd_ios_no_hash" = "GitHub 未提供此文件的校验和，无法校验 — 文件未打开。";
 "upd_ios_bad_hash" = "校验和不匹配 — 文件未打开。";

@@ -23,6 +23,7 @@ import ru.gidravpn.hydra.data.geo.GeoSources
 import ru.gidravpn.hydra.ui.MainViewModel
 import ru.gidravpn.hydra.ui.components.Card
 import ru.gidravpn.hydra.ui.components.clickableNoRipple
+import ru.gidravpn.hydra.ui.components.humanBytes
 import ru.gidravpn.hydra.ui.theme.*
 import java.text.DateFormat
 import java.util.Date
@@ -138,7 +139,7 @@ fun GeoScreen(vm: MainViewModel) {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("${e.kind.dir}/${e.name}", color = TextPrimary, fontSize = 13.sp)
-                        Text("${e.source} · ${e.size / 1024} КБ · ${df.format(Date(e.updatedAt))} · ${e.sha256.take(8)}", color = TextMuted, fontSize = 10.sp)
+                        Text("${e.source} · ${humanBytes(e.size.toLong())} · ${df.format(Date(e.updatedAt))} · ${e.sha256.take(8)}", color = TextMuted, fontSize = 10.sp)
                     }
                     if (e.hasPrev) Text("↩", color = AccentCyan, fontSize = 16.sp, modifier = Modifier.clickableNoRipple { vm.rollbackGeo(e.kind, e.name) }.padding(8.dp))
                     Text("✕", color = Danger, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickableNoRipple { vm.removeGeo(e.kind, e.name) }.padding(8.dp))

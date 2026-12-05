@@ -37,7 +37,7 @@
 "hotspot_addresses" = "Connect from another device";
 "hotspot_no_address" = "No local network address found. Turn on Wi-Fi or the hotspot.";
 "hotspot_invalid" = "Port must be 1024–65535, login not empty, password at least 6 characters.";
-"hotspot_apply_note" = "Applied on the next connection. Works with sing-box and Xray Core protocols; not available for SSTP, L2TP and AmneziaWG.";
+"hotspot_apply_note" = "Applied on the next connection. Works with sing-box, Xray Core and SOCKS-bridge protocols; unavailable for SSTP, L2TP, PPTP, WDTT, AmneziaWG and WireGuard on the AWG engine. Shared traffic follows Hydra routing rules: DIRECT and private destinations are not forced through the VPN.";
 "hotspot_warning" = "Anyone who knows the password can use your connection. Do not enable this on public networks.";
 "import_confirm_title" = "Import from link?";
 "import_confirm_msg" = "An app or web page wants to add a %1$@:// item to Hydra. Continue only if you trust the source.";
@@ -359,6 +359,10 @@
 "ms_panel_other_hint" = "Hydra installs the latest %1$@ with the official installer and sets a strong login, password and a random panel address. You create users on the panel website.";
 "ms_install_done_panel" = "Done! The panel is installed — open it with \"Open panel\" on the server card.";
 "ms_broken" = "Damaged record: this is how a panel connected in 0.8.1-a looks after being opened in 0.8.0-rc4. Remove it and connect the panel again with \"I already have a panel\".";
+"ms_node_server" = "Server";
+"ms_node_main" = "Main";
+"ms_xui_custom_domain" = "Own domain";
+"ms_xui_custom_domain_hint" = "An HTTPS site on port 443; no https://, port or path";
 "ms_xui_mask" = "Disguise (Reality pretends to be this site)";
 "ms_xui_mask_ru" = "A site from the \"white lists\": the connection still works when a mobile carrier lets only allowed sites through. Downside: a Russian site on a foreign IP is a visible sign for DPI.";
 "ms_xui_mask_foreign" = "A foreign site with no nodes in Russia: the server address does not contradict the disguise. Downside: blocked under mobile \"white lists\".";
@@ -482,6 +486,7 @@
 "rh_kind" = "Condition";
 "rh_exit" = "Exit";
 "rh_more" = "More options";
+"rh_rule_not_fmt" = "NOT %1$@";
 "rh_more_hint" = "NOT inverts the condition. Rules with the same label are joined by AND (for example port 443 AND a country).";
 "rh_group_type" = "Group type";
 "rh_group_auto_full" = "Auto — the fastest live exit, with failover";
@@ -829,6 +834,7 @@
 "backup_reset_confirm" = "Reset";
 "msg_backup_saved" = "Backup saved: %1$ld server(s), all settings";
 "msg_backup_save_failed" = "Could not save: %1$@";
+"backup_err_interrupted" = "The app was restarted while the file was being chosen, so the backup was not written. Start the export again — an empty file may have been created.";
 "msg_backup_disconnect_first" = "Disconnect the VPN before restoring — otherwise the tunnel keeps the old settings";
 "msg_backup_restored" = "Restored: %1$ld servers, %2$ld subscriptions, %3$ld settings";
 "msg_backup_restore_failed" = "Could not restore: %1$@";
@@ -991,4 +997,5 @@
 "upd_ios_banner" = "Hydra %1$@ is available — tap to download";
 "upd_ios_downloading" = "Downloading update… %1$ld%%";
 "upd_ios_hint" = "iOS does not let an app install itself. After downloading, open the file in your sideloading tool (AltStore, Sideloadly…).";
+"upd_ios_no_hash" = "GitHub did not provide a checksum for this file, so it could not be verified — the file was not opened.";
 "upd_ios_bad_hash" = "The checksum does not match — the file was not opened.";

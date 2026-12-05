@@ -236,6 +236,7 @@
     <string name="backup_reset_confirm">Reset</string>
     <string name="msg_backup_saved">Backup saved: %1$d server(s), all settings</string>
     <string name="msg_backup_save_failed">Could not save: %1$s</string>
+    <string name="backup_err_interrupted">The app was restarted while the file was being chosen, so the backup was not written. Start the export again — an empty file may have been created.</string>
     <string name="msg_backup_disconnect_first">Disconnect the VPN before restoring — otherwise the tunnel keeps the old settings</string>
     <string name="msg_backup_restored">Restored: %1$d servers, %2$d subscriptions, %3$d settings</string>
     <string name="msg_backup_restore_failed">Could not restore: %1$s</string>

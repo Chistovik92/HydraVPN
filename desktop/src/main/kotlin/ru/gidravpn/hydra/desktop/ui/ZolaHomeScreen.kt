@@ -168,7 +168,10 @@ private fun ZolaCorePanel(c: AppController, ui: UiState, openServers: () -> Unit
         }
     }
     val reducedMotion = remember { desktopReducedMotion() }
-    val phase = zolaPhase(animate = !reducedMotion)
+    // 0.8.5-rc1: волна идёт, только когда ядро чем-то занято. В простое бесконечная анимация перерисовывала
+    // окно каждые кадр всё время, что Hydra свернута в трей/висит на рабочем столе.
+    val busy = ui.status == Status.CONNECTING || ui.status == Status.STOPPING || ui.status == Status.CONNECTED
+    val phase = zolaPhase(animate = !reducedMotion && busy)
 
     ZolaPanel(
         borderColor = if (ui.status == Status.CONNECTED) Accent.copy(alpha = 0.6f) else ZolaBorder,

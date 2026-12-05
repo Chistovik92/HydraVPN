@@ -39,6 +39,7 @@ import ru.gidravpn.hydra.vpn.VpnState
 import ru.gidravpn.hydra.vpn.core.ConnectionState
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -307,7 +308,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun applyRuAppsPreset(installed: List<String>, onDone: (Int) -> Unit) = safeLaunch {
         val found = ru.gidravpn.hydra.data.model.RuAppsPreset.presentIn(installed)
         if (found.isNotEmpty()) {
-            splitRepo.setPackages(splitTunnel.value.packages + found)
+            splitRepo.setPackages(splitRepo.settings.first().packages + found)
             splitRepo.setMode(SplitTunnelMode.EXCLUDE)
             VpnState.log("Split tunneling: пресет «Российские приложения напрямую» — ${found.size} шт.")
             reapplySplitIfConnected()
@@ -320,8 +321,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val routeConfig: StateFlow<RouteConfig> = routingRepo.routeConfig
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), RouteConfig())
 
+    /**
+     * Изменения настроек хранилища маршрутизации — по очереди и по данным из самого хранилища, а не из кэшей
+     * [routeConfig] / [geoSettings]: `WhileSubscribed`-кэш до первого подписчика держит значения по умолчанию, и пресет
+     * «Заблокированное в РФ → обход DPI», нажатый до открытия экрана geo-баз, перезаписывал сохранённые настройки.
+     */
+    private val routingEdits = kotlinx.coroutines.sync.Mutex()
+
     private fun updateRoutes(change: (RouteConfig) -> RouteConfig) = safeLaunch {
-        routingRepo.setRouteConfig(change(routeConfig.value))
+        routingEdits.withLock { routingRepo.setRouteConfig(change(routingRepo.routeConfig.first())) }
         reapplySplitIfConnected()
     }
 
@@ -338,22 +346,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * Наборы берутся у runetfreedom (в других источниках их нет) — они добавляются как свои источники geo-баз и скачиваются сразу.
      */
     fun applyBlockedRuPreset() = safeLaunch {
-        val src = ru.gidravpn.hydra.data.geo.GeoSources.RUNETFREEDOM
-        routingRepo.setGeoSettings(geoSettings.value.let { g ->
-            g.copy(custom = g.custom.filterNot { it.name == "ru-blocked" } + listOf(
-                ru.gidravpn.hydra.data.geo.CustomGeoSource(GeoKind.SITE, "ru-blocked", src.site[0].replace("{name}", "ru-blocked")),
-                ru.gidravpn.hydra.data.geo.CustomGeoSource(GeoKind.IP, "ru-blocked", src.ip[0].replace("{name}", "ru-blocked")),
-            ))
-        })
-        routingRepo.setRouteConfig(routeConfig.value.let {
-            it.copy(
-                dpi = it.dpi.copy(enabled = true),
-                rules = (it.rules + listOf(
-                    RouteRule(ru.gidravpn.hydra.data.routing.RouteKind.GEOSITE, "ru-blocked", ru.gidravpn.hydra.data.routing.RouteTarget.DPI),
-                    RouteRule(ru.gidravpn.hydra.data.routing.RouteKind.GEOIP, "ru-blocked", ru.gidravpn.hydra.data.routing.RouteTarget.DPI),
-                )).distinct(),
-            )
-        })
+        routingEdits.withLock {
+            routingRepo.setGeoSettings(routingRepo.geoSettings.first().withRuBlockedSources())
+            routingRepo.setRouteConfig(routingRepo.routeConfig.first().let {
+                it.copy(
+                    dpi = it.dpi.copy(enabled = true),
+                    rules = (it.rules + listOf(
+                        RouteRule(ru.gidravpn.hydra.data.routing.RouteKind.GEOSITE, GeoSettings.RU_BLOCKED, ru.gidravpn.hydra.data.routing.RouteTarget.DPI),
+                        RouteRule(ru.gidravpn.hydra.data.routing.RouteKind.GEOIP, GeoSettings.RU_BLOCKED, ru.gidravpn.hydra.data.routing.RouteTarget.DPI),
+                    )).distinct(),
+                )
+            })
+        }
         updateGeoNow()
     }
 
@@ -445,7 +449,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setGeoSettings(change: (GeoSettings) -> GeoSettings) = safeLaunch {
-        routingRepo.setGeoSettings(change(geoSettings.value))
+        routingEdits.withLock { routingRepo.setGeoSettings(change(routingRepo.geoSettings.first())) }
     }
 
     /** Обновить сейчас; при поднятом туннеле — переподключиться, чтобы sing-box прочитал новые файлы. */
@@ -870,6 +874,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val backupMessage = _backupMessage.asStateFlow()
     fun dismissBackupMessage() { _backupMessage.value = null }
 
+    /**
+     * Пароль, пока открыт системный диалог выбора файла. Хранится во ViewModel, а не в состоянии экрана: после
+     * пересоздания Activity (смена темы, языка, поворот складного экрана) экран возвращался в хаб, результат выбора
+     * приходил в новую композицию, и система оставляла пустой файл без единого сообщения (0.8.5-rc1).
+     */
+    var pendingExportPassword: String? = null
+
     fun exportBackup(uri: android.net.Uri, password: String) = safeLaunch {
         val app = getApplication<Application>()
         _backupMessage.value = runCatching {
@@ -881,13 +892,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }.getOrElse { app.getString(ru.gidravpn.hydra.R.string.msg_backup_save_failed, it.message ?: it.javaClass.simpleName) }
     }
 
-    fun importBackup(uri: android.net.Uri, password: String? = null) = safeLaunch {
+    /** Файл уже создан системным диалогом, а пароль до выбора не дожил (процесс был убит): копия не записана. */
+    fun backupExportInterrupted() {
+        pendingExportPassword = null
+        _backupMessage.value = getApplication<Application>().getString(ru.gidravpn.hydra.R.string.backup_err_interrupted)
+    }
+
+    /** [onDone] получает true только после успешной замены; иначе диалог пароля остаётся открытым для повтора. */
+    fun importBackup(uri: android.net.Uri, password: String? = null, onDone: (Boolean) -> Unit = {}) = safeLaunch {
         if (state.value != ConnectionState.DISCONNECTED) {
             _backupMessage.value = getApplication<Application>().getString(ru.gidravpn.hydra.R.string.msg_backup_disconnect_first)
+            onDone(false)
             return@safeLaunch
         }
         val app = getApplication<Application>()
-        _backupMessage.value = runCatching {
+        val (ok, message) = runCatching {
             val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 app.contentResolver.openInputStream(uri)!!.use {
                     ru.gidravpn.hydra.data.backup.readBackupBytes(it).toString(Charsets.UTF_8)
@@ -897,8 +916,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _selectedId.value = vpnSettingsRepo.lastServerId.firstOrNull()
             LauncherIcon.apply(getApplication(), themeRepo.launcherIcon.first(), themeRepo.mode.first())
             VpnState.log("Восстановлено из копии: ${s.servers} серв., ${s.subscriptions} подп., ${s.settings} настроек")
-            app.getString(ru.gidravpn.hydra.R.string.msg_backup_restored, s.servers, s.subscriptions, s.settings)
-        }.getOrElse { app.getString(ru.gidravpn.hydra.R.string.msg_backup_restore_failed, it.message ?: it.javaClass.simpleName) }
+            true to app.getString(ru.gidravpn.hydra.R.string.msg_backup_restored, s.servers, s.subscriptions, s.settings)
+        }.getOrElse { false to app.getString(ru.gidravpn.hydra.R.string.msg_backup_restore_failed, it.message ?: it.javaClass.simpleName) }
+        _backupMessage.value = message
+        onDone(ok)
     }
 
     fun resetSettings() = safeLaunch {

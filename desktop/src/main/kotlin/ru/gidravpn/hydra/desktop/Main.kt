@@ -25,7 +25,7 @@ fun main(args: Array<String>) {
     // hydra://crypt1/… из зарегистрированной схемы ОС (0.8.4-rc1): ссылку забирает запущенный экземпляр.
     val deepLink = args.firstOrNull { it.startsWith("hydra://", ignoreCase = true) }
     // Второй экземпляр запустил бы второе ядро на тех же портах.
-    if (!SingleInstance.acquire()) {
+    if (!SingleInstance.acquire(deepLink != null)) {
         val failure = SingleInstance.lastError
         when {
             failure != null -> javax.swing.JOptionPane.showMessageDialog(null,

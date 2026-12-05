@@ -53,7 +53,7 @@ private enum class SettingsSection { HUB, TUNNEL, SECURITY, ROUTES, ROUTING, GEO
 
 @Composable
 fun SettingsScreen(vm: MainViewModel) {
-    var section by remember { mutableStateOf(SettingsSection.HUB) }
+    var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(SettingsSection.HUB) }
 
     // Системная «Назад» (и кнопка Back пульта TV) из подэкрана возвращает в хаб, а не
     // закрывает приложение (Фаза 8).
@@ -938,25 +938,28 @@ private fun LanguageContent() {
 private fun BackupContent(vm: MainViewModel) {
     val message by vm.backupMessage.collectAsState()
     val context = LocalContext.current
-    var confirmImport by remember { mutableStateOf<android.net.Uri?>(null) }
+    // Выбранный файл и раздел экрана переживают пересоздание Activity, пока открыт системный диалог (0.8.5-rc1).
+    var confirmImport by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<android.net.Uri?>(null) }
     var confirmReset by remember { mutableStateOf(false) }
     var showExportPassword by remember { mutableStateOf(false) }
     var exportPassword by remember { mutableStateOf("") }
     var exportConfirmation by remember { mutableStateOf("") }
-    var pendingExportPassword by remember { mutableStateOf<String?>(null) }
     var importPassword by remember { mutableStateOf("") }
 
     val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
-        val password = pendingExportPassword
-        pendingExportPassword = null
-        if (uri != null && password != null) vm.exportBackup(uri, password)
+        val password = vm.pendingExportPassword
+        vm.pendingExportPassword = null
+        if (uri != null) {
+            if (password != null) vm.exportBackup(uri, password) else vm.backupExportInterrupted()
+        }
     }
     val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
     ) { uri ->
         importPassword = ""
+        vm.dismissBackupMessage()
         confirmImport = uri
     }
 
@@ -1023,7 +1026,7 @@ stringResource(R.string.backup_reset_desc),
                 androidx.compose.material3.TextButton(
                     enabled = exportPassword.length >= 8 && exportPassword == exportConfirmation,
                     onClick = {
-                        pendingExportPassword = exportPassword
+                        vm.pendingExportPassword = exportPassword
                         showExportPassword = false
                         val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
                         exportLauncher.launchSafe(context, "hydra-backup-$date.json")
@@ -1045,12 +1048,13 @@ stringResource(R.string.backup_reset_desc),
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(stringResource(R.string.backup_restore_q_desc), fontSize = 12.sp)
                     BackupPasswordField(importPassword, { importPassword = it }, stringResource(R.string.backup_import_password_hint))
+                    // Неверный пароль или повреждённая копия: причина видна здесь, файл не нужно выбирать заново.
+                    message?.let { Text(it, color = Danger, fontSize = 12.sp) }
                 }
             },
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = {
-                    vm.importBackup(uri, importPassword.ifEmpty { null })
-                    confirmImport = null
+                    vm.importBackup(uri, importPassword.ifEmpty { null }) { restored -> if (restored) confirmImport = null }
                 }) {
                     Text(stringResource(R.string.backup_replace), color = Danger)
                 }

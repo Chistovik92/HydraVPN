@@ -40,6 +40,8 @@ class TgWsProxy(
     },
     /** Seam для проверки fail-closed закрытия; production использует настоящий Closeable.close(). */
     private val closeResource: (Closeable) -> Unit = { it.close() },
+    /** Seam для проверки устойчивости accept-цикла (0.8.5-rc1); production — настоящий ServerSocket.accept(). */
+    private val acceptConnection: (ServerSocket) -> Socket = { it.accept() },
 ) : AutoCloseable {
     private var server: ServerSocket? = null
     private var mtServer: ServerSocket? = null
@@ -53,17 +55,28 @@ class TgWsProxy(
     /** Потолок одновременных соединений: локальная программа не должна исчерпать потоки процесса Hydra. */
     private val slots = java.util.concurrent.Semaphore(MAX_CONNECTIONS)
 
+    /** Поток accept-цикла слушателя; охраняется монитором `this`. */
+    private class Acceptor(val socket: ServerSocket, val thread: Thread)
+    private val accepters = ArrayList<Acceptor>()
+    /**
+     * start и stop — только по очереди. [stop] ждёт выход accept-потоков уже без монитора `this` (потоку он нужен в
+     * [dispatch]), и на это время новый start не должен начать слушать тот же порт.
+     */
+    private val lifecycle = Any()
+
     /** true также при незакрытых после сбоя ресурсах: stopped не должен маскировать неполный teardown. */
     @get:Synchronized
-    val running get() = !stopped.get() || server != null || mtServer != null || active.isNotEmpty()
+    val running get() = !stopped.get() || server != null || mtServer != null || active.isNotEmpty() || accepters.isNotEmpty()
     @Volatile var wsConnections = 0L; private set
     @Volatile var tcpFallbacks = 0L; private set
 
     /** Поднимает слушатель на 127.0.0.1; [port] 0 — любой свободный. Возвращает занятый порт. */
+    fun start(port: Int = 0): Int = synchronized(lifecycle) { startLocked(port) }
+
     @Synchronized
-    fun start(port: Int = 0): Int {
+    private fun startLocked(port: Int): Int {
         if (!stopped.get() && server != null) return server!!.localPort
-        check(!stopped.get() || (server == null && mtServer == null && active.isEmpty())) {
+        check(!stopped.get() || (server == null && mtServer == null && active.isEmpty() && accepters.isEmpty())) {
             "Прежние TG WS-ресурсы ещё не закрыты — повторите остановку"
         }
         val s = ServerSocket()
@@ -71,20 +84,17 @@ class TgWsProxy(
         s.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), port))
         server = s
         stopped.set(false)
-        pool.execute {
-            while (!stopped.get()) {
-                val c = try { s.accept() } catch (_: IOException) { break }
-                dispatch(c, ::handle)
-            }
-        }
+        startAcceptor(s, ::handle)
         log("TG WS: слушаю 127.0.0.1:${s.localPort}")
         return s.localPort
     }
 
     /** Дополнительно к SOCKS5: MTProto-прокси на [mtPort] (0.7.20). Ошибка порта - только запись в журнал, SOCKS5 остаётся. */
+    fun startMtProto(mtPort: Int): Int = synchronized(lifecycle) { startMtProtoLocked(mtPort) }
+
     @Synchronized
-    fun startMtProto(mtPort: Int): Int {
-        check(!stopped.get() || (server == null && mtServer == null && active.isEmpty())) {
+    private fun startMtProtoLocked(mtPort: Int): Int {
+        check(!stopped.get() || (server == null && mtServer == null && active.isEmpty() && accepters.isEmpty())) {
             "Прежние TG WS-ресурсы ещё не закрыты — повторите остановку"
         }
         mtServer?.let { return it.localPort }
@@ -93,14 +103,41 @@ class TgWsProxy(
         s.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), mtPort))
         mtServer = s
         stopped.set(false)
-        pool.execute {
-            while (!stopped.get()) {
-                val c = try { s.accept() } catch (_: IOException) { break }
-                dispatch(c, ::handleMt)
-            }
-        }
+        startAcceptor(s, ::handleMt)
         log("TG WS: MTProto-прокси 127.0.0.1:${s.localPort}")
         return s.localPort
+    }
+
+    /**
+     * Accept-цикл слушателя в собственном потоке: [stop] ждёт его выхода. Ошибка accept(), не связанная с закрытием
+     * слушателя (например, исчерпанные дескрипторы ОС), раньше навсегда оставляла слушатель без приёма — соединения
+     * копились в очереди, а Telegram молча висел до переподключения. Теперь приём продолжается с паузой.
+     */
+    private fun startAcceptor(s: ServerSocket, handler: (Socket) -> Unit) {
+        var failures = 0
+        var reported: String? = null
+        val thread = Thread({
+            try {
+                while (true) {
+                    val c = try { acceptConnection(s) } catch (e: IOException) {
+                        if (stopped.get() || s.isClosed) break
+                        // Повтор с паузой; запись в журнал — только при смене причины, без потока одинаковых строк.
+                        val reason = "${e.javaClass.simpleName}: ${e.message}"
+                        if (reason != reported) { reported = reason; log("TG WS: ошибка приёма соединения ($reason) — повтор") }
+                        failures++
+                        try { Thread.sleep(minOf(1_000L, 100L * failures)) } catch (_: InterruptedException) { break }
+                        continue
+                    }
+                    if (stopped.get()) { runCatching { c.close() }; break }
+                    failures = 0
+                    dispatch(c, handler)
+                }
+            } finally {
+                synchronized(this) { accepters.removeAll { it.socket === s } }
+            }
+        }, "tgws-accept").apply { isDaemon = true }
+        synchronized(this) { accepters += Acceptor(s, thread) }
+        thread.start()
     }
 
     /** Регистрация и запуск обработчика атомарны относительно [stop]: принятый во время отключения сокет не переживает его. */
@@ -124,10 +161,31 @@ class TgWsProxy(
 
     override fun close() = stop()
 
+    /**
+     * Возвращает только после выхода accept-потоков закрытых слушателей (0.8.5-rc1). Раньше [stop] сообщал об успехе,
+     * когда accept-поток ещё сидел в заблокированном accept(): на Linux/macOS (JDK NioSocketImpl) fd слушателя закрыт
+     * только после выхода из accept(), и быстрый перезапуск на тот же порт (сетевое переключение, переподключение)
+     * падал с BindException — сеанс оставался без TG WS. Поток слушателя, который не удалось закрыть, не ждём:
+     * он не выйдет до повторной остановки, а его слушатель остаётся owned для повтора.
+     */
+    fun stop() = synchronized(lifecycle) {
+        val pending = stopLocked()
+        // Ожидание вне монитора `this`: accept-поток входит в dispatch() и сам закрывает позднее соединение.
+        val failures = mutableListOf<String>()
+        for (t in pending) {
+            if (t === Thread.currentThread()) continue
+            runCatching { t.join(RELEASE_TIMEOUT_MS) }
+            if (t.isAlive) failures += "поток приёма ${t.name} не завершился за ${RELEASE_TIMEOUT_MS / 1000} с"
+        }
+        if (failures.isNotEmpty()) throw IllegalStateException("TG WS: ${failures.joinToString("; ")}")
+    }
+
+    /** Закрывает слушатели и активные соединения; возвращает accept-потоки закрытых слушателей, которых нужно дождаться. */
     @Synchronized
-    fun stop() {
+    private fun stopLocked(): List<Thread> {
         stopped.set(true)
         val failures = mutableListOf<String>()
+        val pending = mutableListOf<Thread>()
         fun close(label: String, resource: Closeable, onClosed: () -> Unit) {
             try {
                 closeResource(resource)
@@ -137,11 +195,17 @@ class TgWsProxy(
                 failures += "$label: ${e.message?.takeIf { it.isNotBlank() } ?: e}"
             }
         }
-        server?.let { s -> close("SOCKS5", s) { if (server === s) server = null } }
-        mtServer?.let { s -> close("MTProto", s) { if (mtServer === s) mtServer = null } }
+        fun closeListener(label: String, s: ServerSocket, onClosed: () -> Unit) {
+            val before = failures.size
+            close(label, s, onClosed)
+            if (failures.size == before) pending += accepters.filter { it.socket === s }.map { it.thread }
+        }
+        server?.let { s -> closeListener("SOCKS5", s) { if (server === s) server = null } }
+        mtServer?.let { s -> closeListener("MTProto", s) { if (mtServer === s) mtServer = null } }
         // ArrayList(коллекция) берёт снимок через toArray(): toList() на конкурентном множестве мог упасть посреди обхода.
         ArrayList(active).forEach { socket -> close("активный сокет", socket) { active -= socket } }
         if (failures.isNotEmpty()) throw IllegalStateException("TG WS: ${failures.joinToString("; ")}")
+        return pending
     }
 
     // ---- SOCKS5 -----------------------------------------------------------------------------------------------
@@ -677,6 +741,8 @@ class TgWsProxy(
 
     companion object {
         private const val MAX_CONNECTIONS = 256
+        /** Ожидание выхода accept-потока после close(): обычно — за десятки миллисекунд, запас — для нагруженной системы. */
+        private const val RELEASE_TIMEOUT_MS = 5_000L
 
         /** Запасные адреса ЦОД для WebSocket (проверено: `.220` и `.99` отвечают 101, `.51` у части провайдеров глухо блокируется); `203` — служебный, ходит как ЦОД 2. */
         val DEFAULT_DC_IPS: Map<Int, String> = mapOf(

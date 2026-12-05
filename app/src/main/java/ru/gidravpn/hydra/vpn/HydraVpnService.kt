@@ -297,7 +297,7 @@ ACTION_DISCONNECT -> { stopTunnel(); return START_NOT_STICKY }
             if (t is CancellationException || !sessions.isCurrent(generation)) {
                 // Старая попытка прибирает только свои локальные ресурсы. Kill Switch,
                 // ERROR и reconnect от её имени создавать нельзя: disconnect/новая сессия уже победили.
-                closeOwnedTun(newTun)
+                closeAttemptTun(newTun)
                 if (t is CancellationException) throw t
                 return false
             }
@@ -325,7 +325,7 @@ ACTION_DISCONNECT -> { stopTunnel(); return START_NOT_STICKY }
                     }
                 }) {
                     // Пока читались настройки, появилась новая сессия: старый failure ничего ей не навязывает.
-                    closeOwnedTun(newTun)
+                    closeAttemptTun(newTun)
                 }
                 return false
             }
@@ -348,10 +348,24 @@ ACTION_DISCONNECT -> { stopTunnel(); return START_NOT_STICKY }
                     stopTunnel()
                 }
             }) {
-                closeOwnedTun(newTun)
+                closeAttemptTun(newTun)
             }
         }
         return false
+    }
+
+    /**
+     * Закрывает PFD неудавшейся или устаревшей попытки и, если поля туннеля уже смотрели на него, сбрасывает их.
+     * Переподключение публикует новый tun до start() (как «чёрную дыру» Kill Switch); после сбоя start() PFD
+     * закрывался, а [tun]/[tunFd] продолжали указывать на закрытый номер — победившее отключение или новый connect()
+     * брали его через adoptFd() и могли закрыть уже чужой дескриптор (0.8.5-rc1).
+     */
+    private fun closeAttemptTun(t: ParcelFileDescriptor?) {
+        closeOwnedTun(t)
+        if (t != null && tun === t) {
+            tun = null
+            tunFd = -1
+        }
     }
 
     /** Закрывает только дескриптор, которым ещё владеет PFD. */

@@ -23,6 +23,7 @@
     <string name="rh_kind">Условие</string>
     <string name="rh_exit">Выход</string>
     <string name="rh_more">Дополнительно</string>
+    <string name="rh_rule_not_fmt">НЕ %1$s</string>
     <string name="rh_more_hint">«НЕ» переворачивает условие. Правила с одной меткой склеиваются по «И» (например, порт 443 И страна).</string>
     <string name="rh_group_type">Тип группы</string>
     <string name="rh_group_auto_full">Авто — самый быстрый живой выход, с переключением при сбое</string>

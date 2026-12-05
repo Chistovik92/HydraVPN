@@ -765,18 +765,18 @@ private fun CreateConnectionDialog(types: List<ru.gidravpn.hydra.servers.XuiConn
                 Text(stringResource(R.string.ms_conn_text), color = TextSecondary, fontSize = 13.sp)
                 MsRow { types.forEach { t -> MsChip(t.title, TextSecondary, selected = type == t) { type = t } } }
                 if (nodes.isNotEmpty()) {
-                    Text("Сервер", color = TextSecondary, fontSize = 13.sp)
+                    Text(stringResource(R.string.ms_node_server), color = TextSecondary, fontSize = 13.sp)
                     MsRow {
-                        MsChip("Главный", TextSecondary, selected = node == null) { node = null }
+                        MsChip(stringResource(R.string.ms_node_main), TextSecondary, selected = node == null) { node = null }
                         nodes.forEach { n -> MsChip(n.name, TextSecondary, selected = node == n.serverId) { node = n.serverId } }
                     }
                 }
                 if (type.reality) {
                     Text(stringResource(R.string.ms_xui_mask), color = TextSecondary, fontSize = 13.sp)
-                    MsRow { XuiPanel.RealityMask.entries.forEach { r -> MsChip(if (r == XuiPanel.RealityMask.CUSTOM) "Свой домен" else r.sni, TextSecondary, selected = mask == r) { mask = r } } }
+                    MsRow { XuiPanel.RealityMask.entries.forEach { r -> MsChip(if (r == XuiPanel.RealityMask.CUSTOM) stringResource(R.string.ms_xui_custom_domain) else r.sni, TextSecondary, selected = mask == r) { mask = r } } }
                     if (mask == XuiPanel.RealityMask.CUSTOM) {
-                        MsField("Свой домен", customDomain, hint = "example.com") { customDomain = it.trim() }
-                        Text("HTTPS-сайт на порту 443; без https://, порта и пути", color = TextMuted, fontSize = 12.sp)
+                        MsField(stringResource(R.string.ms_xui_custom_domain), customDomain, hint = "example.com") { customDomain = it.trim() }
+                        Text(stringResource(R.string.ms_xui_custom_domain_hint), color = TextMuted, fontSize = 12.sp)
                     }
                 }
                 MsField(stringResource(R.string.ms_conn_port), port) { port = it.filter(Char::isDigit).take(5) }
@@ -837,10 +837,10 @@ private fun InstallForm(kind: ServerKind, busy: Boolean, onCancel: () -> Unit, o
             Text(stringResource(R.string.ms_xui_transport), color = TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
             MsRow { XuiPanel.Transport.entries.forEach { t -> MsChip(t.title, TextSecondary, selected = transport == t) { transport = t } } }
             Text(stringResource(R.string.ms_xui_mask), color = TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
-            MsRow { XuiPanel.RealityMask.entries.forEach { r -> MsChip(if (r == XuiPanel.RealityMask.CUSTOM) "Свой домен" else r.sni, TextSecondary, selected = mask == r) { mask = r } } }
+            MsRow { XuiPanel.RealityMask.entries.forEach { r -> MsChip(if (r == XuiPanel.RealityMask.CUSTOM) stringResource(R.string.ms_xui_custom_domain) else r.sni, TextSecondary, selected = mask == r) { mask = r } } }
             if (mask == XuiPanel.RealityMask.CUSTOM) {
-                MsField("Свой домен", customDomain, hint = "example.com") { customDomain = it.trim() }
-                Text("HTTPS-сайт на порту 443; без https://, порта и пути", color = TextMuted, fontSize = 12.sp)
+                MsField(stringResource(R.string.ms_xui_custom_domain), customDomain, hint = "example.com") { customDomain = it.trim() }
+                Text(stringResource(R.string.ms_xui_custom_domain_hint), color = TextMuted, fontSize = 12.sp)
             } else Text(stringResource(when (mask) {
                 XuiPanel.RealityMask.VK, XuiPanel.RealityMask.YANDEX -> R.string.ms_xui_mask_ru
                 XuiPanel.RealityMask.GITHUB -> R.string.ms_xui_mask_foreign

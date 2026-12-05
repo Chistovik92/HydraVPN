@@ -232,10 +232,11 @@ internal fun RulesCard(vm: MainViewModel, apps: List<AppEntry>?) {
         if (rules.isEmpty() && !tgOn) Text(stringResource(R.string.dpi_rules_empty), color = TextMuted, fontSize = 12.sp)
         if (tgOn) RuleRow("Telegram  →  ${targetLabel(RouteTarget.TGWS, servers, cfg.groups)}", onRemove = { vm.toggleTgWsPreset() })
         rules.forEach { r ->
-            val not = if (r.invert) "НЕ " else ""
             val grp = if (r.group.isNotBlank()) " [${r.group}]" else ""
             val what = if (r.kind == RouteKind.APP) (apps?.firstOrNull { it.packageName == r.value }?.label ?: r.value) else "${kindLabel(r.kind)}  ${r.value}"
-            RuleRow("$not$what$grp  →  ${targetLabel(r.target, servers, cfg.groups)}", onRemove = { vm.removeRouteRule(r) })
+            // «НЕ» из ресурсов (0.8.5-rc1): раньше литерал по-русски показывался во всех языках интерфейса.
+            val shown = if (r.invert) stringResource(R.string.rh_rule_not_fmt, what) else what
+            RuleRow("$shown$grp  →  ${targetLabel(r.target, servers, cfg.groups)}", onRemove = { vm.removeRouteRule(r) })
         }
         Spacer(Modifier.height(10.dp))
         if (apps != null) {

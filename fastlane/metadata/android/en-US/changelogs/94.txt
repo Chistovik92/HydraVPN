@@ -1,0 +1,1 @@
+0.8.5-rc1 — release candidate: robustness audit and fixes — recovery after an interrupted previous run on desktop, cleaner PPTP startup, honest backup and iOS update error messages, localized UI strings; core and panel mirrors refreshed.

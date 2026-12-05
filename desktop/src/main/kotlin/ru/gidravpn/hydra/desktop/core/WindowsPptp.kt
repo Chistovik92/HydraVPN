@@ -17,6 +17,9 @@ import ru.gidravpn.hydra.desktop.Platform
 object WindowsPptp {
     const val CONNECTION = "Hydra PPTP"
 
+    /** Ответ скрипта состояния в системе без командлетов VPN (Windows 7): подключения Hydra там быть не может. */
+    private const val NO_VPN_CMDLETS = "NoVpnCmdlets"
+
     val available: Boolean get() = Platform.os == Os.WINDOWS
 
     @Volatile var active = false
@@ -51,6 +54,31 @@ object WindowsPptp {
     fun disconnect() {
         if (!available) return
         disconnect { timeout, cmd -> run(timeout, *cmd.toTypedArray()) }
+    }
+
+    /**
+     * Очистка после прежнего запуска (0.8.5-rc1): сначала — состояние. Если RAS-подключения нет (Hydra с ним не
+     * работала, профиль уже удалён либо в системе нет командлетов VPN), rasdial и Remove-VpnConnection не нужны.
+     * Раньше при старте всегда выполнялись все три команды, и любая их ошибка — например, PowerShell не успел
+     * запуститься за отведённые секунды — выводила приложение в «очистку прежнего запуска» с советом перезапуститься
+     * от администратора, хотя PPTP пользователь не использовал. Не прочитанное состояние доказательством не считается:
+     * тогда выполняется полный [disconnect].
+     */
+    fun cleanupAfterPreviousRun() {
+        if (!available) return
+        cleanupAfterPreviousRun({ timeout, cmd -> run(timeout, *cmd.toTypedArray()) }) { disconnect() }
+    }
+
+    internal fun cleanupAfterPreviousRun(runCommand: (Long, List<String>) -> CommandResult, full: () -> Unit) {
+        // Первый запуск PowerShell после загрузки системы бывает дольше таймаута проверки — одна повторная попытка.
+        val state = runCatching { readConnectionState(runCommand) }
+            .recoverCatching { readConnectionState(runCommand) }
+            .getOrNull()
+        if (state != null && !state.exists) {
+            active = false
+            return
+        }
+        full()
     }
 
     internal fun disconnect(runCommand: (Long, List<String>) -> CommandResult) {
@@ -89,12 +117,16 @@ object WindowsPptp {
     }.getOrDefault(false)
 
     private fun readConnectionState(runCommand: (Long, List<String>) -> CommandResult): ConnectionState {
-        val script = "\$c = Get-VpnConnection -Name '$CONNECTION' -ErrorAction SilentlyContinue; " +
+        // Без Get-VpnConnection (Windows 7) подключения «Hydra PPTP» быть не может: Hydra создаёт его тем же модулем.
+        // Без этой проверки каждая попытка прочитать состояние заканчивалась ошибкой «команда не найдена».
+        val script = "if (-not (Get-Command Get-VpnConnection -ErrorAction SilentlyContinue)) { '$NO_VPN_CMDLETS'; exit 0 }; " +
+            "\$c = Get-VpnConnection -Name '$CONNECTION' -ErrorAction SilentlyContinue; " +
             "if (\$null -eq \$c) { 'Absent' } else { [string]\$c.ConnectionStatus }"
         val out = runCommand(10, listOf("powershell", "-NoProfile", "-NonInteractive", "-Command", script))
         check(out.exitCode == 0) { out.text.trim().ifBlank { "Get-VpnConnection завершился с кодом ${out.exitCode}" } }
         val status = out.text.trim().lines().lastOrNull { it.isNotBlank() }?.trim().orEmpty()
-        return ConnectionState(exists = !status.equals("Absent", ignoreCase = true), connected = status.equals("Connected", ignoreCase = true))
+        val absent = status.equals("Absent", ignoreCase = true) || status.equals(NO_VPN_CMDLETS, ignoreCase = true)
+        return ConnectionState(exists = !absent, connected = status.equals("Connected", ignoreCase = true))
     }
 
     private fun run(timeoutSec: Long, vararg cmd: String): CommandResult {

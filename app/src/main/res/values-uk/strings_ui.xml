@@ -255,6 +255,7 @@
     <string name="backup_reset_confirm">Скинути</string>
     <string name="msg_backup_saved">Копію збережено: серверів %1$d, усі налаштування</string>
     <string name="msg_backup_save_failed">Не вдалося зберегти: %1$s</string>
+    <string name="backup_err_interrupted">Додаток було перезапущено під час вибору файлу, тому копію не записано. Почніть експорт заново — міг залишитися порожній файл.</string>
     <string name="msg_backup_disconnect_first">Вимкніть VPN перед відновленням — інакше тунель лишиться зі старими налаштуваннями</string>
     <string name="msg_backup_restored">Відновлено: серверів %1$d, підписок %2$d, налаштувань %3$d</string>
     <string name="msg_backup_restore_failed">Не вдалося відновити: %1$s</string>

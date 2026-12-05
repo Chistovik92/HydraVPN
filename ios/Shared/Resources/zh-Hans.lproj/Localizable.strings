@@ -37,7 +37,7 @@
 "hotspot_addresses" = "从其他设备连接";
 "hotspot_no_address" = "未找到局域网地址。请打开 Wi-Fi 或热点。";
 "hotspot_invalid" = "端口须为 1024–65535，用户名不能为空，密码至少 6 个字符。";
-"hotspot_apply_note" = "下次连接时生效。适用于 sing-box 和 Xray Core 协议；SSTP、L2TP 和 AmneziaWG 不可用。";
+"hotspot_apply_note" = "下次连接时生效。适用于 sing-box、Xray Core 和 SOCKS 桥接协议；SSTP、L2TP、PPTP、WDTT、AmneziaWG 以及使用 AWG 引擎的 WireGuard 不可用。客户端流量遵循 Hydra 路由规则：DIRECT 和私有地址目标不会被强制通过 VPN。";
 "hotspot_warning" = "任何知道密码的人都能使用你的连接。请勿在公共网络中启用。";
 "import_confirm_title" = "从链接导入？";
 "import_confirm_msg" = "某个应用或网页想向 Hydra 添加 %1$@:// 项目。仅在信任来源时继续。";
@@ -359,6 +359,10 @@
 "ms_panel_other_hint" = "Hydra 将用官方安装程序安装最新版 %1$@，并设置强登录名、密码和随机面板地址。用户请在面板网站上创建。";
 "ms_install_done_panel" = "完成！面板已安装——在服务器卡片上点「打开面板」即可打开。";
 "ms_broken" = "记录已损坏：在 0.8.1-a 中连接的面板在 0.8.0-rc4 中打开后会变成这样。请移除它，并通过「我已有面板」重新连接。";
+"ms_node_server" = "服务器";
+"ms_node_main" = "主节点";
+"ms_xui_custom_domain" = "自定义域名";
+"ms_xui_custom_domain_hint" = "端口 443 上的 HTTPS 网站；不要写 https://、端口或路径";
 "ms_xui_mask" = "伪装（Reality 冒充的网站）";
 "ms_xui_mask_ru" = "“白名单”中的网站：即使移动运营商只放行允许的网站，连接也能通过。缺点：境外 IP 上的俄罗斯网站对 DPI 是明显特征。";
 "ms_xui_mask_foreign" = "在俄罗斯没有节点的境外网站：服务器地址与伪装不矛盾。缺点：移动运营商“白名单”下无法通过。";
@@ -482,6 +486,7 @@
 "rh_kind" = "Condition";
 "rh_exit" = "Exit";
 "rh_more" = "More options";
+"rh_rule_not_fmt" = "NOT %1$@";
 "rh_more_hint" = "NOT inverts the condition. Rules with the same label are joined by AND (for example port 443 AND a country).";
 "rh_group_type" = "Group type";
 "rh_group_auto_full" = "Auto — the fastest live exit, with failover";
@@ -848,6 +853,7 @@
 "backup_reset_confirm" = "重置";
 "msg_backup_saved" = "备份已保存：%1$ld 个服务器及全部设置";
 "msg_backup_save_failed" = "保存失败：%1$@";
+"backup_err_interrupted" = "选择文件时应用被重新启动，因此备份未写入。请重新导出——可能已留下一个空文件。";
 "msg_backup_disconnect_first" = "恢复前请先断开 VPN — 否则隧道仍使用旧设置";
 "msg_backup_restored" = "已恢复：%1$ld 个服务器、%2$ld 个订阅、%3$ld 项设置";
 "msg_backup_restore_failed" = "恢复失败：%1$@";
@@ -991,4 +997,5 @@
 "upd_ios_banner" = "Hydra %1$@ 已发布 — 点按下载";
 "upd_ios_downloading" = "正在下载更新… %1$ld%%";
 "upd_ios_hint" = "iOS 不允许应用自行安装。下载后请用侧载工具（AltStore、Sideloadly 等）打开该文件。";
+"upd_ios_no_hash" = "GitHub 未提供此文件的校验和，无法校验 — 文件未打开。";
 "upd_ios_bad_hash" = "校验和不匹配 — 文件未打开。";

@@ -37,7 +37,7 @@
 "hotspot_addresses" = "اتصال از دستگاه دیگر";
 "hotspot_no_address" = "نشانی شبکه محلی پیدا نشد. Wi-Fi یا هات‌اسپات را روشن کنید.";
 "hotspot_invalid" = "پورت باید ۱۰۲۴ تا ۶۵۵۳۵ باشد، نام کاربری خالی نباشد و رمز دست‌کم ۶ نویسه.";
-"hotspot_apply_note" = "در اتصال بعدی اعمال می‌شود. با پروتکل‌های sing-box و Xray Core کار می‌کند؛ برای SSTP، L2TP و AmneziaWG در دسترس نیست.";
+"hotspot_apply_note" = "در اتصال بعدی اعمال می‌شود. با sing-box، Xray Core و پروتکل‌های پل SOCKS کار می‌کند؛ برای SSTP، L2TP، PPTP، WDTT، AmneziaWG و WireGuard با موتور AWG در دسترس نیست. ترافیک کلاینت‌ها از قواعد مسیریابی Hydra پیروی می‌کند: مقصدهای DIRECT و نشانی‌های خصوصی اجباراً از VPN عبور نمی‌کنند.";
 "hotspot_warning" = "هر کس رمز را بداند می‌تواند از اتصال شما استفاده کند. در شبکه‌های عمومی فعال نکنید.";
 "import_confirm_title" = "وارد کردن از پیوند؟";
 "import_confirm_msg" = "یک برنامه یا صفحه وب می‌خواهد مورد %1$@:// را به Hydra اضافه کند. فقط در صورت اعتماد به منبع ادامه دهید.";
@@ -359,6 +359,10 @@
 "ms_panel_other_hint" = "Hydra آخرین نسخهٔ %1$@ را با نصب‌کنندهٔ رسمی نصب می‌کند و نام کاربری، رمز قوی و نشانی تصادفی پنل را تنظیم می‌کند. کاربران را در سایت پنل می‌سازید.";
 "ms_install_done_panel" = "انجام شد! پنل نصب شد — با دکمهٔ «باز کردن پنل» روی کارت سرور آن را باز کنید.";
 "ms_broken" = "رکورد خراب است: پنلی که در 0.8.1-a وصل شده پس از باز شدن در 0.8.0-rc4 این‌طور دیده می‌شود. آن را بردارید و پنل را دوباره با «پنل دارم» وصل کنید.";
+"ms_node_server" = "سرور";
+"ms_node_main" = "اصلی";
+"ms_xui_custom_domain" = "دامنه دلخواه";
+"ms_xui_custom_domain_hint" = "یک سایت HTTPS روی پورت 443؛ بدون https://، پورت یا مسیر";
 "ms_xui_mask" = "استتار (Reality خود را این سایت نشان می‌دهد)";
 "ms_xui_mask_ru" = "سایتی از «فهرست سفید»: اتصال حتی وقتی اپراتور موبایل فقط سایت‌های مجاز را می‌گذارد برقرار می‌ماند. عیب: سایت روسی روی IP خارجی نشانهٔ آشکاری برای DPI است.";
 "ms_xui_mask_foreign" = "سایتی خارجی بدون گره در روسیه: نشانی سرور با استتار تناقض ندارد. عیب: در «فهرست سفید» اپراتورهای موبایل کار نمی‌کند.";
@@ -482,6 +486,7 @@
 "rh_kind" = "Condition";
 "rh_exit" = "Exit";
 "rh_more" = "More options";
+"rh_rule_not_fmt" = "NOT %1$@";
 "rh_more_hint" = "NOT inverts the condition. Rules with the same label are joined by AND (for example port 443 AND a country).";
 "rh_group_type" = "Group type";
 "rh_group_auto_full" = "Auto — the fastest live exit, with failover";
@@ -848,6 +853,7 @@
 "backup_reset_confirm" = "بازنشانی";
 "msg_backup_saved" = "پشتیبان ذخیره شد: %1$ld سرور، همه تنظیمات";
 "msg_backup_save_failed" = "ذخیره نشد: %1$@";
+"backup_err_interrupted" = "برنامه هنگام انتخاب فایل دوباره اجرا شد و نسخه پشتیبان نوشته نشد. صادرات را از نو شروع کنید — ممکن است یک فایل خالی باقی مانده باشد.";
 "msg_backup_disconnect_first" = "پیش از بازیابی VPN را قطع کنید — وگرنه تونل با تنظیمات قبلی می‌ماند";
 "msg_backup_restored" = "بازیابی شد: %1$ld سرور، %2$ld اشتراک، %3$ld تنظیم";
 "msg_backup_restore_failed" = "بازیابی نشد: %1$@";
@@ -991,4 +997,5 @@
 "upd_ios_banner" = "Hydra %1$@ در دسترس است — برای دانلود لمس کنید";
 "upd_ios_downloading" = "در حال دانلود به‌روزرسانی… %1$ld%%";
 "upd_ios_hint" = "iOS اجازه نمی‌دهد برنامه خودش را نصب کند. پس از دانلود، فایل را در ابزار نصب (AltStore، Sideloadly …) باز کنید.";
+"upd_ios_no_hash" = "گیت‌هاب جمع کنترلی این فایل را ارائه نکرده است، پس امکان تأیید آن نبود — فایل باز نشد.";
 "upd_ios_bad_hash" = "جمع کنترلی مطابقت ندارد — فایل باز نشد.";

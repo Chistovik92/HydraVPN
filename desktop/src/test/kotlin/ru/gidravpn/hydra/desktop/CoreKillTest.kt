@@ -123,6 +123,56 @@ class CoreKillTest {
         }
     }
 
+    /**
+     * 0.8.5-rc1: запись с несовпадающим моментом старта описывает уже завершившийся процесс (PID занят другим).
+     * Такая запись убирается без kill — иначе приложение не могло подключиться, отключиться и выйти, пока
+     * чужой процесс не завершится сам. Запись без момента старта («unknown») доказательством не считается.
+     */
+    @Test fun staleRecordWithAnotherStartInstantIsDiscardedWithoutKill() {
+        val p = longRunning()
+        val dir = Files.createTempDirectory("hydra-reused-stale").toFile()
+        val actualStart = assertNotNull(identity(p).startMillis)
+        val executable = File(p.toHandle().info().command().get())
+        val kills = AtomicInteger()
+        try {
+            for (recorded in listOf(actualStart + 60_000, actualStart - 60_000)) {
+                val pidFile = File(dir, "core.pid").apply { writeText(ProcessLaunchIdentity(p.pid(), recorded).serialize()) }
+                recover(pidFile, p, executable) { kills.incrementAndGet() }
+                assertEquals(0, kills.get(), "a record of an exited process must not reach the kill path")
+                assertTrue(p.isAlive)
+                assertFalse(pidFile.exists(), "stale record must be removed, or every cleanup would fail again")
+            }
+            val unknown = File(dir, "core.pid").apply { writeText(ProcessLaunchIdentity(p.pid(), null).serialize()) }
+            assertFailsWith<IllegalStateException> { recover(unknown, p, executable) { kills.incrementAndGet() } }
+            assertTrue(unknown.isFile, "unknown start identity is not a proof; the record stays fail closed")
+            assertEquals(0, kills.get())
+        } finally {
+            p.destroyForcibly()
+            p.waitFor(5, TimeUnit.SECONDS)
+            dir.deleteRecursively()
+        }
+    }
+
+    /** Соседние секунды — не доказательство (Linux считает момент старта от смещающегося времени загрузки): fail closed. */
+    @Test fun nearStartInstantIsNotTreatedAsPidReuse() {
+        val p = longRunning()
+        val dir = Files.createTempDirectory("hydra-near-stale").toFile()
+        val actualStart = assertNotNull(identity(p).startMillis)
+        val pidFile = File(dir, "core.pid").apply { writeText(ProcessLaunchIdentity(p.pid(), actualStart + 1_000).serialize()) }
+        val kills = AtomicInteger()
+        try {
+            val foreign = File(p.toHandle().info().command().get()).let { File(it.parentFile, "not-the-owned-core-${it.name}") }
+            assertFailsWith<IllegalStateException> { recover(pidFile, p, foreign) { kills.incrementAndGet() } }
+            assertEquals(0, kills.get())
+            assertTrue(p.isAlive)
+            assertTrue(pidFile.isFile)
+        } finally {
+            p.destroyForcibly()
+            p.waitFor(5, TimeUnit.SECONDS)
+            dir.deleteRecursively()
+        }
+    }
+
     @Test fun verifiedStaleRecoveryKillsOnceAndRemovesPidFile() {
         val p = longRunning()
         val dir = Files.createTempDirectory("hydra-owned-stale").toFile()

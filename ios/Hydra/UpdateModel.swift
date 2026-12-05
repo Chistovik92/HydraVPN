@@ -56,6 +56,11 @@ final class UpdateModel: NSObject, ObservableObject {
             let data = try Data(contentsOf: tmp, options: .mappedIfSafe)
             if asset.size > 0 && Int64(data.count) != asset.size { throw URLError(.cannotDecodeContentData) }
             let got = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            // Оба случая fail-closed (0.8.5-rc1), но причина честная: если GitHub не отдал digest для файла,
+            // сверка невозможна — это не «сумма не совпала», файл может быть цел.
+            guard UpdateFeed.normalizedSHA256(asset.sha256) != nil else {
+                throw NSError(domain: "Hydra", code: 2, userInfo: [NSLocalizedDescriptionKey: L("upd_ios_no_hash")])
+            }
             guard UpdateFeed.sha256Matches(got, digest: asset.sha256) else {
                 throw NSError(domain: "Hydra", code: 1, userInfo: [NSLocalizedDescriptionKey: L("upd_ios_bad_hash")])
             }

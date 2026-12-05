@@ -255,6 +255,7 @@
     <string name="backup_reset_confirm">بازنشانی</string>
     <string name="msg_backup_saved">پشتیبان ذخیره شد: %1$d سرور، همه تنظیمات</string>
     <string name="msg_backup_save_failed">ذخیره نشد: %1$s</string>
+    <string name="backup_err_interrupted">برنامه هنگام انتخاب فایل دوباره اجرا شد و نسخه پشتیبان نوشته نشد. صادرات را از نو شروع کنید — ممکن است یک فایل خالی باقی مانده باشد.</string>
     <string name="msg_backup_disconnect_first">پیش از بازیابی VPN را قطع کنید — وگرنه تونل با تنظیمات قبلی می‌ماند</string>
     <string name="msg_backup_restored">بازیابی شد: %1$d سرور، %2$d اشتراک، %3$d تنظیم</string>
     <string name="msg_backup_restore_failed">بازیابی نشد: %1$s</string>

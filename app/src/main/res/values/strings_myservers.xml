@@ -186,6 +186,10 @@
     <string name="ms_install_done_panel">Done! The panel is installed — open it with \"Open panel\" on the server card.</string>
     <string name="ms_broken">Damaged record: this is how a panel connected in 0.8.1-a looks after being opened in 0.8.0-rc4. Remove it and connect the panel again with \"I already have a panel\".</string>
     <!-- 0.8.1-rc1: маскировка Reality, HTTPS панели -->
+    <string name="ms_node_server">Server</string>
+    <string name="ms_node_main">Main</string>
+    <string name="ms_xui_custom_domain">Own domain</string>
+    <string name="ms_xui_custom_domain_hint">An HTTPS site on port 443; no https://, port or path</string>
     <string name="ms_xui_mask">Disguise (Reality pretends to be this site)</string>
     <string name="ms_xui_mask_ru">A site from the \"white lists\": the connection still works when a mobile carrier lets only allowed sites through. Downside: a Russian site on a foreign IP is a visible sign for DPI.</string>
     <string name="ms_xui_mask_foreign">A foreign site with no nodes in Russia: the server address does not contradict the disguise. Downside: blocked under mobile \"white lists\".</string>

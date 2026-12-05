@@ -220,9 +220,10 @@ internal fun runDesktopTeardown(
     disconnectPptp: () -> Unit = {},
     restoreProxy: () -> Unit = {},
 ): CoreRunner.StopResult {
-    val failures = try { stop().failures.toMutableList() } catch (e: Exception) {
-        mutableListOf("ядра: ${e.message ?: e}")
+    val stopResult = try { stop() } catch (e: Exception) {
+        CoreRunner.StopResult(listOf("ядра: ${e.message ?: e}"))
     }
+    val failures = stopResult.failures.toMutableList()
     runCatching { disconnectPptp() }.onFailure { failures += "PPTP: ${it.message ?: it}" }
     val owned = try { hasOwnedResources() } catch (e: Exception) {
         failures += "проверка owned-ресурсов: ${e.message ?: e}"
@@ -233,7 +234,8 @@ internal fun runDesktopTeardown(
     if (failures.isEmpty() && !owned) {
         runCatching { restoreProxy() }.onFailure { failures += "системный прокси: ${it.message ?: it}" }
     }
-    return CoreRunner.StopResult(failures)
+    // staleOnly: не удалась исключительно проверка остатков прошлого запуска, ресурсы этого экземпляра закрыты.
+    return CoreRunner.StopResult(failures, staleOnly = stopResult.staleOnly && failures.size == 1)
 }
 
 internal inline fun <T> runForCurrentSession(current: Int, expected: Int, block: () -> T): T? =
@@ -304,6 +306,8 @@ internal interface PptpRuntime {
     fun connect(p: ServerProfile): Result<Unit>
     fun disconnect()
     fun isConnected(): Boolean
+    /** Очистка после прежнего запуска; по умолчанию — то же, что [disconnect]. */
+    fun cleanupAfterPreviousRun() = disconnect()
 }
 
 private object SystemPptpRuntime : PptpRuntime {
@@ -311,6 +315,7 @@ private object SystemPptpRuntime : PptpRuntime {
     override fun connect(p: ServerProfile): Result<Unit> = WindowsPptp.connect(p)
     override fun disconnect() = WindowsPptp.disconnect()
     override fun isConnected(): Boolean = WindowsPptp.isConnected()
+    override fun cleanupAfterPreviousRun() = WindowsPptp.cleanupAfterPreviousRun()
 }
 
 internal fun validateFixedListenerPorts(listeners: List<Pair<String, Int>>) {
@@ -350,6 +355,8 @@ class AppController internal constructor(
     coreFactory: (onLog: (String) -> Unit, onExit: (Int, Int, String) -> Unit) -> CoreRuntime = { log, exit -> CoreRunner(log, exit) },
     private val startupCleanupAction: (() -> Unit)? = null,
     private val restoreSystemProxyAction: (() -> Unit)? = null,
+    /** Системный прокси Hydra сейчас стоит в системе. Production смотрит резервную копию в каталоге данных. */
+    private val systemProxyEngaged: () -> Boolean = { SystemProxy.engaged },
     private val pptpRuntime: PptpRuntime = SystemPptpRuntime,
     private val trustTunnelAvailability: () -> Boolean = { Platform.bundledTrustTunnel() != null },
     private val trustTunnelFactory: (ServerProfile, Int) -> Sidecar = { profile, port -> TrustTunnelDesktop.sidecar(profile, port) },
@@ -421,12 +428,16 @@ class AppController internal constructor(
                             val cleaned = CoreRunner.runCleanupSteps(listOf(
                                 "системный прокси" to ::restoreSystemProxy,
                                 "stale PID" to CoreRunner::killStale,
-                                "PPTP после прежнего запуска" to { if (WindowsPptp.available) pptpRuntime.disconnect() },
+                                "PPTP после прежнего запуска" to { if (WindowsPptp.available) pptpRuntime.cleanupAfterPreviousRun() },
                             ))
                             check(cleaned.isComplete) { cleaned.errorMessage ?: "неизвестная ошибка cleanup" }
                         }
                     } catch (e: Exception) {
-                        failTeardown("очистка прежнего запуска: ${e.message ?: e}")
+                        failTeardown(
+                            "очистка прежнего запуска: ${e.message ?: e}",
+                            title = "Не получилось убрать остаток прошлого запуска",
+                            advice = staleCleanupAdvice(),
+                        )
                     }
                 }
             }
@@ -1265,7 +1276,7 @@ class AppController internal constructor(
     fun disconnect() {
         val st = _ui.value
         // ERROR после неполного teardown тоже разрешает повтор; живой owned core нельзя оставить без кнопки остановки.
-        if (!st.active && !st.blocked && !teardownFailed && !runner.hasOwnedProcesses && !runner.hasOwnedListeners && !SystemProxy.engaged && !pptpRuntime.active) return
+        if (!st.active && !st.blocked && !teardownFailed && !runner.hasOwnedProcesses && !runner.hasOwnedListeners && !systemProxyEngaged() && !pptpRuntime.active) return
         userStopped = true
         val sessionId = ++session
         runner.abortStart()
@@ -1300,20 +1311,25 @@ class AppController internal constructor(
             return
         }
         SystemProxy.restore()
-        check(!SystemProxy.engaged) { "не удалось восстановить прежние настройки" }
+        check(!systemProxyEngaged()) { "не удалось восстановить прежние настройки" }
     }
 
     /** Kill switch в режиме прокси: системный прокси остаётся на мёртвый порт — программы не ходят мимо VPN. */
     private fun keepBlocked(s: DesktopSettings) = s.killSwitch && s.mode == ConnectionMode.PROXY && s.setSystemProxy
 
-    private fun failTeardown(error: String, sessionId: Int? = null) {
+    private fun failTeardown(
+        error: String,
+        sessionId: Int? = null,
+        title: String = "Отключение не завершено",
+        advice: String = "Повторите отключение.",
+    ) {
         teardownFailed = true
         val detail = error.ifBlank { "причина не указана" }
         _ui.update {
             if (sessionId != null && session != sessionId) it
             else it.copy(
                 status = Status.ERROR,
-                statusText = "Отключение не завершено: $detail. Повторите отключение.",
+                statusText = "$title: $detail. $advice",
                 upSpeed = 0, downSpeed = 0, delayMs = null, serverPingMs = null,
                 blocked = keepBlocked(it.operationalSettings ?: it.data.settings),
             )
@@ -1389,6 +1405,18 @@ class AppController internal constructor(
     val isElevated: Boolean get() = ru.gidravpn.hydra.desktop.core.Elevation.admin
 
     /**
+     * Что делать при ошибке очистки прошлого запуска (0.8.5-rc1). «Повторите отключение» здесь не помогало: повтор
+     * каждый раз упирается в тот же процесс или pid-файл. Окно при этом можно закрыть — [shutdown] не удерживает выход
+     * из-за остатка прошлого запуска, если этот экземпляр ничем не владеет.
+     */
+    private fun staleCleanupAdvice(): String = when {
+        elevationAvailable && !isElevated ->
+            "Перезапустите Hydra от имени администратора (Настройки → «Перезапустить от администратора»); " +
+                "если не поможет — перезагрузите компьютер."
+        else -> "Завершите процесс прошлого запуска вручную или перезагрузите компьютер."
+    }
+
+    /**
      * Перезапуск от администратора (0.7.16). Сначала запрос UAC — и только после согласия останавливаем ядра и выходим:
      * отказ (или ошибка запуска) ничего не ломает. Раньше ядра гасились до запроса, а при отказе окно оставалось
      * «Подключено» с мёртвым ядром; к тому же запрос шёл в потоке интерфейса и вешал окно.
@@ -1425,8 +1453,19 @@ class AppController internal constructor(
         if (stopped.isComplete) {
             teardownFailed = false
             _ui.update { it.copy(telegramProxy = TelegramProxyState(), operationalSettings = null) }
-        } else failTeardown(stopped.errorMessage ?: "owned-ресурс ещё жив")
-        return stopped.isComplete
+            return true
+        }
+        // Выход разрешён только без единого owned-ресурса: системный прокси и RAS не снимаются «молча» — их teardown
+        // не входил в остановленное ядро, а при незавершённом teardown прокси не восстанавливался.
+        if (stopped.staleOnly && !hasOwnedResources() && !systemProxyEngaged() && !pptpRuntime.active) {
+            // 0.8.5-rc1: выход не блокируется остатком прошлого запуска. Такой процесс (обычно ядро прошлой сессии,
+            // запущенной с правами администратора) существовал ещё до старта этой Hydra и без прав не завершается;
+            // выход ничего не ухудшает, а раньше приложение нельзя было закрыть иначе как через Диспетчер задач.
+            appendLog("Hydra: выход — остаток прошлого запуска оставлен (${stopped.errorMessage})")
+            return true
+        }
+        failTeardown(stopped.errorMessage ?: "owned-ресурс ещё жив")
+        return false
     }
 
     /**

@@ -185,6 +185,10 @@
     <string name="ms_install_done_panel">انجام شد! پنل نصب شد — با دکمهٔ «باز کردن پنل» روی کارت سرور آن را باز کنید.</string>
     <string name="ms_broken">رکورد خراب است: پنلی که در 0.8.1-a وصل شده پس از باز شدن در 0.8.0-rc4 این‌طور دیده می‌شود. آن را بردارید و پنل را دوباره با «پنل دارم» وصل کنید.</string>
     <!-- 0.8.1-rc1: маскировка Reality, HTTPS панели -->
+    <string name="ms_node_server">سرور</string>
+    <string name="ms_node_main">اصلی</string>
+    <string name="ms_xui_custom_domain">دامنه دلخواه</string>
+    <string name="ms_xui_custom_domain_hint">یک سایت HTTPS روی پورت 443؛ بدون https://، پورت یا مسیر</string>
     <string name="ms_xui_mask">استتار (Reality خود را این سایت نشان می‌دهد)</string>
     <string name="ms_xui_mask_ru">سایتی از «فهرست سفید»: اتصال حتی وقتی اپراتور موبایل فقط سایت‌های مجاز را می‌گذارد برقرار می‌ماند. عیب: سایت روسی روی IP خارجی نشانهٔ آشکاری برای DPI است.</string>
     <string name="ms_xui_mask_foreign">سایتی خارجی بدون گره در روسیه: نشانی سرور با استتار تناقض ندارد. عیب: در «فهرست سفید» اپراتورهای موبایل کار نمی‌کند.</string>

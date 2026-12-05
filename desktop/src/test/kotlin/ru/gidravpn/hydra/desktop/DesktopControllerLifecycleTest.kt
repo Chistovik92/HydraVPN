@@ -24,6 +24,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
+/** Не порт приложения по умолчанию: 2080 занят, пока на машине разработчика подключена настоящая Hydra (0.8.5-rc1). */
+private const val TEST_PROXY_PORT = 21080
+
 class DesktopControllerLifecycleTest {
     private class FakeCore : CoreRuntime {
         @Volatile override var isAlive: Boolean = false
@@ -99,6 +102,7 @@ class DesktopControllerLifecycleTest {
 
     private fun settings() = DesktopSettings(
         selectedServerId = 1,
+        proxyPort = TEST_PROXY_PORT,
         setSystemProxy = false,
         autoReconnect = false,
         appThroughVpn = false,
@@ -113,6 +117,7 @@ class DesktopControllerLifecycleTest {
         startupCleanup: (() -> Unit)? = null,
         restoreProxy: () -> Unit = {},
         pptp: PptpRuntime = FakePptp(),
+        proxyEngaged: () -> Boolean = { false },
     ): AppController {
         val file = File.createTempFile("hydra-controller-lifecycle", ".json").apply { deleteOnExit(); delete() }
         Store(file).save(HydraState(servers = listOf(profile), settings = settings))
@@ -123,6 +128,7 @@ class DesktopControllerLifecycleTest {
             coreFactory = { _, exit -> core.apply { exitCallback = exit } },
             startupCleanupAction = startupCleanup,
             restoreSystemProxyAction = restoreProxy,
+            systemProxyEngaged = proxyEngaged,
             pptpRuntime = pptp,
         )
     }
@@ -150,12 +156,37 @@ class DesktopControllerLifecycleTest {
             releaseCleanup.countDown()
             assertTrue(core.started.await(5, TimeUnit.SECONDS))
             assertEquals(ConnectionMode.PROXY, core.lastMode, "active session must use its settings snapshot")
-            assertEquals(2080, c.ui.value.operationalSettings?.proxyPort)
+            assertEquals(TEST_PROXY_PORT, c.ui.value.operationalSettings?.proxyPort)
             assertEquals(22080, c.ui.value.data.settings.proxyPort)
         } finally {
             releaseCleanup.countDown()
             scope.cancel()
         }
+    }
+
+    /**
+     * 0.8.5-rc1: остаток прошлого запуска (ядро прошлой сессии с правами администратора) не удерживал выход —
+     * окно нельзя было закрыть иначе как через Диспетчер задач, а «Перезапустить от администратора» не срабатывал.
+     */
+    @Test fun staleLeftoverAloneDoesNotBlockQuit() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val core = FakeCore().apply {
+            stopResult = CoreRunner.StopResult(listOf("проверка stale PID: core.pid: PID 7 не завершился после force kill"), staleOnly = true)
+        }
+        var proxyEngaged = false
+        val c = controller(scope, core, proxyEngaged = { proxyEngaged })
+        try {
+            assertTrue(c.shutdown(), c.ui.value.statusText)
+
+            core.hasOwnedProcesses = true
+            assertFalse(c.shutdown(), "живой процесс этого экземпляра по-прежнему запрещает выход")
+            assertTrue(c.ui.value.statusText.contains("Отключение не завершено"), c.ui.value.statusText)
+            core.hasOwnedProcesses = false
+
+            // Прокси этого экземпляра не восстановлен (kill switch): его teardown не входил в остановку ядра.
+            proxyEngaged = true
+            assertFalse(c.shutdown(), "включённый системный прокси по-прежнему запрещает выход")
+        } finally { scope.cancel() }
     }
 
     @Test fun startupCleanupErrorBlocksStartButDisconnectCanRetryTeardown() {

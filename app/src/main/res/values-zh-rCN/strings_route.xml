@@ -23,6 +23,7 @@
     <string name="rh_kind">Condition</string>
     <string name="rh_exit">Exit</string>
     <string name="rh_more">More options</string>
+    <string name="rh_rule_not_fmt">NOT %1$s</string>
     <string name="rh_more_hint">NOT inverts the condition. Rules with the same label are joined by AND (for example port 443 AND a country).</string>
     <string name="rh_group_type">Group type</string>
     <string name="rh_group_auto_full">Auto — the fastest live exit, with failover</string>

@@ -83,7 +83,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             do {
                 try await runner.start(profile: server, port: Self.trustTunnelPort)
             } catch {
-                throw fail("TrustTunnel: \(error.localizedDescription)")
+                // 0.8.5-rc1: ошибки runner уже начинаются с «TrustTunnel: » — префикс дублировался.
+                let reason = error.localizedDescription
+                throw fail(reason.hasPrefix("TrustTunnel: ") ? reason : "TrustTunnel: \(reason)")
             }
             guard isSessionActive(session) else {
                 throw fail("TrustTunnel: отключён во время запуска")

@@ -173,6 +173,19 @@ class CoreStopTest {
         assertTrue(restored)
     }
 
+    /** 0.8.5-rc1: «только остаток прошлого запуска» — отдельный исход: он не должен удерживать выход из приложения. */
+    @Test fun staleLeftoverIsToldApartFromResourcesOfThisInstance() {
+        val stale = { CoreRunner.StopResult(listOf("проверка stale PID: core.pid: PID 7 не завершился"), staleOnly = true) }
+
+        assertTrue(runDesktopTeardown(stop = stale, hasOwnedResources = { false }).staleOnly)
+        assertFalse(runDesktopTeardown(stop = stale, hasOwnedResources = { true }).staleOnly, "own resource keeps quit blocked")
+        assertFalse(
+            runDesktopTeardown(stop = stale, hasOwnedResources = { false }, disconnectPptp = { error("RAS is still connected") }).staleOnly,
+            "PPTP failure keeps quit blocked",
+        )
+        assertFalse(runDesktopTeardown(stop = { CoreRunner.StopResult(listOf("listener close failed")) }, hasOwnedResources = { false }).staleOnly)
+    }
+
     @Test fun staleSessionCannotRunTeardownSideEffects() {
         var calls = 0
         val skipped = runForCurrentSession(current = 3, expected = 2) { calls++ }

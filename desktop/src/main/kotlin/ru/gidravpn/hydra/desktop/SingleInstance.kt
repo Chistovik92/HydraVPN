@@ -50,7 +50,14 @@ internal object SingleInstance {
         }
     }
 
-    fun acquire(): Boolean = acquire(file = File(Platform.runDir, "hydra.lock"))
+    fun acquire(deepLink: Boolean = false): Boolean = acquire(
+        file = File(Platform.runDir, "hydra.lock"),
+        // hydra://-ссылку отдавать нечего ждать: её принимает давно работающий экземпляр. Ожидание оставлено
+        // обычному запуску — оно нужно перезапуску от администратора (см. выше).
+        timeoutMs = if (deepLink) 0 else RESTART_WAIT_MS,
+    )
+
+    private const val RESTART_WAIT_MS = 60_000L
 
     fun release() {
         runCatching { lock?.release() }

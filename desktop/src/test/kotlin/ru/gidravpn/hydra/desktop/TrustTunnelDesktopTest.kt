@@ -29,6 +29,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
+/** Не порт приложения по умолчанию: 2080 занят, пока на машине разработчика подключена настоящая Hydra (0.8.5-rc1). */
+private const val TEST_PROXY_PORT = 21080
+
 class TrustTunnelDesktopTest {
     private val certificate = "-----BEGIN CERTIFICATE-----\nMIIB-test\n-----END CERTIFICATE-----\n"
     private val trustTunnel = ServerProfile(
@@ -146,6 +149,7 @@ class TrustTunnelDesktopTest {
     ): AppController {
         val base = DesktopSettings(
             selectedServerId = selected, setSystemProxy = false, autoReconnect = autoReconnect, appThroughVpn = false,
+            proxyPort = TEST_PROXY_PORT,
             checkUpdates = false, singBoxEnabled = profiles.first { it.id == selected }.protocol != Protocol.TRUSTTUNNEL,
             xrayEnabled = false, olcRtcEnabled = false, openFluxEnabled = false,
         )

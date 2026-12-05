@@ -382,6 +382,13 @@ final_cleanup() {
     rm -f "$file" 2>/dev/null || rc=1
     [[ ! -e "$file" ]] || { echo "::error::private runtime file was not removed" >&2; rc=1; }
   done
+  # A failed run loses its logs with the private workspace: keep the owned processes' last lines
+  # (loopback addresses and generated test credentials only), otherwise the cause is unrecoverable.
+  # Only the sing-box log: client and endpoint debug logs may echo generated test credentials.
+  if [[ $rc -ne 0 && -n "$LOG" && -f "$LOG/sing-box.log" ]]; then
+    echo "--- sing-box.log (last 40 lines)"
+    tail -n 40 "$LOG/sing-box.log"
+  fi
   rm -rf "$WORK" 2>/dev/null || rc=1
   [[ ! -e "$WORK" ]] || { echo "::error::private E2E workspace was not removed" >&2; rc=1; }
   return "$rc"

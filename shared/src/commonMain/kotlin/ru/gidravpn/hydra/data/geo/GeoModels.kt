@@ -91,6 +91,18 @@ data class GeoSettings(
     val extraSite: List<String> = emptyList(),
     val custom: List<CustomGeoSource> = emptyList(),
 ) {
+    /**
+     * Наборы `ru-blocked` (списки заблокированного в РФ) среди своих источников — для пресета «Заблокированное в РФ →
+     * обход DPI». Остальные настройки не меняются. Отдельная функция без обращения к хранилищу: пресет читал кэш
+     * состояния экрана, который до первого открытия экрана geo-баз равен значениям по умолчанию, и перезаписывал их.
+     */
+    fun withRuBlockedSources(src: GeoSource = GeoSources.RUNETFREEDOM): GeoSettings = copy(
+        custom = custom.filterNot { it.name == RU_BLOCKED } + listOf(
+            CustomGeoSource(GeoKind.SITE, RU_BLOCKED, src.site[0].replace("{name}", RU_BLOCKED)),
+            CustomGeoSource(GeoKind.IP, RU_BLOCKED, src.ip[0].replace("{name}", RU_BLOCKED)),
+        ),
+    )
+
     fun toJson(): String = JSONObject()
         .put("auto", autoUpdate).put("hours", intervalHours).put("ip_source", ipSource).put("site_source", siteSource)
         .put("extra_ip", JSONArray(extraIp)).put("extra_site", JSONArray(extraSite))
@@ -99,6 +111,9 @@ data class GeoSettings(
         }).toString()
 
     companion object {
+        /** Имя наборов «заблокировано в РФ» в источнике runetfreedom. */
+        const val RU_BLOCKED = "ru-blocked"
+
         private fun JSONArray?.strings() = if (this == null) emptyList() else (0 until length()).map { getString(it) }
 
         fun fromJson(json: String?): GeoSettings = runCatching {

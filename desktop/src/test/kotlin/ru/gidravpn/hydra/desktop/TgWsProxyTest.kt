@@ -281,6 +281,45 @@ class TgWsProxyTest {
         }
     }
 
+    /**
+     * 0.8.5-rc1: stop() обязан возвращать уже после освобождения порта — перезапуск на тот же порт (сетевое
+     * переключение, переподключение) не ждёт и не повторяет bind. Проверка однократная: bind без SO_REUSEADDR сразу
+     * после stop() на каждом витке. До исправления на Linux падал с BindException (fd слушателя закрыт после выхода
+     * accept-потока из accept()).
+     */
+    @Test fun `stop returns only after the listener released its port`() {
+        val port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
+        repeat(20) {
+            val p = TgWsProxy()
+            assertEquals(port, p.start(port))
+            val mt = p.startMtProto(0)
+            p.stop()
+            assertFalse(p.running, "после stop() owned-ресурсов не остаётся (виток ${it + 1})")
+            ServerSocket(port, 50, InetAddress.getByName("127.0.0.1")).use { }
+            ServerSocket(mt, 50, InetAddress.getByName("127.0.0.1")).use { }
+        }
+    }
+
+    /** 0.8.5-rc1: ошибка accept(), не связанная с закрытием слушателя, не должна останавливать приём навсегда. */
+    @Test fun `an accept error that is not a close keeps the listener working`() {
+        val attempts = java.util.concurrent.atomic.AtomicInteger()
+        val logs = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val p = TgWsProxy(log = { logs += it }, acceptConnection = { s ->
+            if (attempts.incrementAndGet() == 1) throw IOException("Too many open files")
+            s.accept()
+        })
+        try {
+            val port = p.start(0)
+            Thread.sleep(300)   // первая попытка падает сразу, вторая уже блокируется в настоящем accept()
+            Socket("127.0.0.1", port).use { c ->
+                c.soTimeout = 5_000
+                c.getOutputStream().write(byteArrayOf(5, 1, 0)); c.getOutputStream().flush()
+                assertContentEquals(byteArrayOf(5, 0), c.getInputStream().readNBytes(2))
+            }
+            assertTrue(logs.any { it.contains("ошибка приёма соединения") && it.contains("Too many open files") }, "сбой accept должен попасть в журнал: $logs")
+        } finally { p.stop() }
+    }
+
     @Test fun `temporary dns failure is not cached forever`() {
         val attempts = java.util.concurrent.atomic.AtomicInteger()
         val p = TgWsProxy(resolveIpv4 = {

@@ -12,4 +12,5 @@
 "upd_ios_banner" = "Hydra %1$@ is available — tap to download";
 "upd_ios_downloading" = "Downloading update… %1$ld%%";
 "upd_ios_hint" = "iOS does not let an app install itself. After downloading, open the file in your sideloading tool (AltStore, Sideloadly…).";
+"upd_ios_no_hash" = "GitHub did not provide a checksum for this file, so it could not be verified — the file was not opened.";
 "upd_ios_bad_hash" = "The checksum does not match — the file was not opened.";

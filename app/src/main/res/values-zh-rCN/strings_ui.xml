@@ -255,6 +255,7 @@
     <string name="backup_reset_confirm">重置</string>
     <string name="msg_backup_saved">备份已保存：%1$d 个服务器及全部设置</string>
     <string name="msg_backup_save_failed">保存失败：%1$s</string>
+    <string name="backup_err_interrupted">选择文件时应用被重新启动，因此备份未写入。请重新导出——可能已留下一个空文件。</string>
     <string name="msg_backup_disconnect_first">恢复前请先断开 VPN — 否则隧道仍使用旧设置</string>
     <string name="msg_backup_restored">已恢复：%1$d 个服务器、%2$d 个订阅、%3$d 项设置</string>
     <string name="msg_backup_restore_failed">恢复失败：%1$s</string>

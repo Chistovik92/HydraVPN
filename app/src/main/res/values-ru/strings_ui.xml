@@ -234,6 +234,7 @@
     <string name="backup_reset_confirm">Сбросить</string>
     <string name="msg_backup_saved">Копия сохранена: %1$d серв., все настройки</string>
     <string name="msg_backup_save_failed">Не удалось сохранить: %1$s</string>
+    <string name="backup_err_interrupted">Приложение было перезапущено во время выбора файла, поэтому копия не записана. Начните экспорт заново — пустой файл мог остаться.</string>
     <string name="msg_backup_disconnect_first">Отключите VPN перед восстановлением — иначе туннель останется со старыми настройками</string>
     <string name="msg_backup_restored">Восстановлено: %1$d серверов, %2$d подписок, %3$d настроек</string>
     <string name="msg_backup_restore_failed">Не удалось восстановить: %1$s</string>

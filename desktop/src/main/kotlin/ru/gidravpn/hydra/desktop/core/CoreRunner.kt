@@ -75,8 +75,11 @@ internal class CoreRunner(
         fun stop()
     }
 
-    /** Полный результат teardown: ни одна ошибка cleanup не теряется, все шаги всё равно выполняются. */
-    data class StopResult(val failures: List<String>) {
+    /**
+     * Полный результат teardown: ни одна ошибка cleanup не теряется, все шаги всё равно выполняются.
+     * [staleOnly]: не удалась только проверка остатков прошлого запуска — ресурсы этого экземпляра закрыты.
+     */
+    data class StopResult(val failures: List<String>, val staleOnly: Boolean = false) {
         val isComplete: Boolean get() = failures.isEmpty()
         val errorMessage: String? get() = failures.takeIf { it.isNotEmpty() }?.joinToString("; ")
     }
@@ -226,13 +229,19 @@ internal class CoreRunner(
             check(result.isComplete) { result.errorMessage ?: "неизвестная ошибка остановки" }
         }
         // Никакого mass-kill по пути: независимо запущенный экземпляр того же бинарника не принадлежит этому runner.        // Crash recovery допустим только по pid-файлу с подтверждённой per-launch identity.
-        steps += "проверка stale PID" to { killStale() }
+        var staleFailed = false
+        steps += "проверка stale PID" to {
+            try { killStale() } catch (e: Exception) { staleFailed = true; throw e }
+        }
         steps += "проверка завершения owned-процессов" to {
             verifyStopped(spawned.toList())
             val aliveHandles = ownedHandles.filter { it.alive }
             check(aliveHandles.isEmpty()) { "живые дескрипторы: ${aliveHandles.size}" }
         }
-        return runCleanupSteps(steps).also { ownedHandles.removeIf { !it.alive } }
+        val result = runCleanupSteps(steps)
+        ownedHandles.removeIf { !it.alive }
+        // Проверка stale PID даёт ровно одну запись об ошибке (killStale собирает все pid-файлы в один check).
+        return result.copy(staleOnly = staleFailed && result.failures.size == 1)
     }
 
     /** Останавливает только owned in-process слушатели; незакрытые остаются зарегистрированными для retry. */
@@ -455,8 +464,9 @@ internal class CoreRunner(
         }
 
         /**
-         * Файл удаляется только после подтверждённой смерти либо если PID уже не существует.
-         * Повреждённая/чужая identity оставляет запись для retry и не вызывает ни один kill-путь.
+         * Файл удаляется только после подтверждённой смерти, если PID уже не существует или доказуемо занят другим
+         * процессом. Иной случай (повреждённая/чужая identity при том же моменте старта) оставляет запись для retry
+         * и не вызывает ни один kill-путь.
          */
         internal fun recoverStaleProcess(
             pidName: String,
@@ -474,10 +484,32 @@ internal class CoreRunner(
                 check(!pidFile.exists() || pidFile.delete()) { "не удалось удалить завершённый $pidName" }
                 return
             }
+            // 0.8.5-rc1: PID уже занят другим процессом — записанный процесс завершился, убивать нечего. Раньше такая
+            // запись оставалась «для retry», но retry не мог ей помочь: каждая проверка падала, и приложение больше
+            // не подключалось, не отключалось и не выходило, пока чужой процесс не завершится сам.
+            if (isReusedPid(handle, identity)) {
+                check(!pidFile.exists() || pidFile.delete()) { "не удалось удалить устаревший $pidName" }
+                return
+            }
             stopVerifiedStaleProcess(pidName, identity, handle, os, core, privileged, ordinary)
             check(!handle.isAlive) { "PID ${identity.pid} ещё жив" }
             check(!pidFile.exists() || pidFile.delete()) { "не удалось удалить подтверждённо завершённый $pidName" }
         }
+
+        /**
+         * Доказательство на уровне ОС, что процесс из pid-файла уже не существует: этот PID принадлежит процессу с
+         * другим моментом старта. Расхождение меньше [START_IDENTITY_TOLERANCE_MS] не считается доказательством:
+         * Linux вычисляет момент старта от времени загрузки, которое может смещаться на секунды, и живое ядро прошлого
+         * запуска не должно быть списано со счетов как «чужой PID». Для kill это сравнение не используется — там только
+         * точное совпадение ([hasStartIdentity]).
+         */
+        internal fun isReusedPid(handle: ProcessHandle, identity: ProcessLaunchIdentity): Boolean {
+            val recorded = identity.startMillis ?: return false
+            val live = handle.info().startInstant().map { it.toEpochMilli() }.orElse(null) ?: return false
+            return kotlin.math.abs(live - recorded) > START_IDENTITY_TOLERANCE_MS
+        }
+
+        private const val START_IDENTITY_TOLERANCE_MS = 5_000L
 
         private fun killStale(pidName: String) {
             val pidFile = File(Platform.runDir, pidName)

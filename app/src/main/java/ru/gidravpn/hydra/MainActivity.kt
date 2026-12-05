@@ -136,7 +136,12 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (stoppedAt > 0 && SystemClock.elapsedRealtime() - stoppedAt > RELOCK_AFTER_MS) unlocked = false
+        if (stoppedAt > 0 && SystemClock.elapsedRealtime() - stoppedAt > RELOCK_AFTER_MS) {
+            unlocked = false
+            // Диалог подтверждения чужого действия живёт, пока жива Activity: над LockScreen его OK-кнопка
+            // больше не должна выполнять действие (0.8.5-rc1). Подтверждённое, но не выполненное — выполнится после разблокировки.
+            externalDialogs.forEach { runCatching { it.dismiss() } }
+        }
     }
 
     private fun authenticate() {
@@ -172,12 +177,24 @@ class MainActivity : FragmentActivity() {
 
     private var pendingIntent: Intent? = null
 
+    /** Диалоги подтверждения внешних действий; закрываются при повторной блокировке. */
+    private val externalDialogs = mutableListOf<android.app.AlertDialog>()
+
+    /** Подтверждённое действие, ожидавшее разблокировки приложения. */
+    private var pendingConfirm: (() -> Unit)? = null
+
     /** Действия извне (ярлык, deep-link, «Поделиться») выполняются только при снятой блокировке. */
     private fun flushPending() {
-        val p = pendingIntent ?: return
         if (vm.appLock.value == true && !unlocked) return
+        pendingConfirm?.let { pendingConfirm = null; it() }
+        val p = pendingIntent ?: return
         pendingIntent = null
         handleIntent(p)
+    }
+
+    /** OK нажат в диалоге, пережившем повторную блокировку: действие ждёт разблокировки, а не выполняется вслепую. */
+    private fun whenUnlocked(action: () -> Unit) {
+        if (vm.appLock.value == true && !unlocked) pendingConfirm = action else action()
     }
 
     private fun handleIntent(intent: Intent?) {
@@ -200,15 +217,24 @@ class MainActivity : FragmentActivity() {
         if ("://" in data) {
             // Ссылка из браузера или чужого приложения: без подтверждения любая страница могла бы подсунуть сервер или подписку.
             val scheme = data.substringBefore("://")
-            runCatching {
-                android.app.AlertDialog.Builder(this)
-                    .setTitle(getString(R.string.import_confirm_title))
-                    .setMessage(getString(R.string.import_confirm_msg, scheme))
-                    .setPositiveButton(android.R.string.ok) { _, _ -> vm.importAuto(listOf(data)) }
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show()
-            }.onFailure { /* окно недоступно — не импортируем молча */ }
+            showExternalDialog(R.string.import_confirm_title, getString(R.string.import_confirm_msg, scheme)) { vm.importAuto(listOf(data)) }
         }
+    }
+
+    /**
+     * Диалог подтверждения чужого действия. OK выполняет действие только при снятой блокировке: диалог живёт,
+     * пока жива Activity, и переживал повторную блокировку, после чего его кнопка срабатывала поверх LockScreen (0.8.5-rc1).
+     */
+    private fun showExternalDialog(title: Int, message: String, onConfirm: () -> Unit) {
+        runCatching {
+            externalDialogs += android.app.AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage(message)
+                .setPositiveButton(android.R.string.ok) { _, _ -> whenUnlocked(onConfirm) }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+                .also { dialog -> dialog.setOnDismissListener { externalDialogs -= dialog } }
+        }.onFailure { /* окно недоступно — действие не выполняем молча */ }
     }
 
     /** «Поделиться» (0.6.18): вызывается только после подтверждения внешнего импорта. */
@@ -224,14 +250,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun confirmExternalAction(title: Int, message: Int, onConfirm: () -> Unit) {
-        runCatching {
-            android.app.AlertDialog.Builder(this)
-                .setTitle(getString(title))
-                .setMessage(getString(message))
-                .setPositiveButton(android.R.string.ok) { _, _ -> onConfirm() }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
-        }.onFailure { /* окно недоступно — внешнее действие не выполняем молча */ }
+        showExternalDialog(title, getString(message), onConfirm)
     }
 
     private fun requestVpnPermission() {
