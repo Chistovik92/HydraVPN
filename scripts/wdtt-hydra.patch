@@ -1,3 +1,21 @@
+diff --git a/go.mod b/go.mod
+index 76e7dba..8e0963f 100644
+--- a/go.mod
++++ b/go.mod
+@@ -6,12 +6,12 @@ require (
+ 	github.com/pion/dtls/v3 v3.1.5
+ 	github.com/pion/transport/v4 v4.0.2
+ 	golang.org/x/crypto v0.51.0
++	golang.org/x/sys v0.44.0
+ 	golang.zx2c4.com/wireguard v0.0.0-20250521234502-f333402bd9cb
+ )
+ 
+ require (
+ 	github.com/pion/logging v0.2.4 // indirect
+ 	golang.org/x/net v0.53.0 // indirect
+-	golang.org/x/sys v0.44.0 // indirect
+ 	golang.zx2c4.com/wintun v0.0.0-20230126152724-0fa3db229ce2 // indirect
+ )
 diff --git a/go_client/account_workers_test.go b/go_client/account_workers_test.go
 deleted file mode 100644
 index aae128b..0000000
@@ -1519,18 +1537,38 @@ index 9913ef8..0000000
 -	}
 -	return string(data)
 -}
+diff --git a/go_client/cmd/wdtt/main.go b/go_client/cmd/wdtt/main.go
+new file mode 100644
+index 0000000..90cf739
+--- /dev/null
++++ b/go_client/cmd/wdtt/main.go
+@@ -0,0 +1,13 @@
++// Команда wdtt — клиент WDTT как отдельная программа (Android и ПК). Вся логика — в пакете wdtt,
++// чтобы тот же клиент можно было запустить внутри процесса на iOS.
++package main
++
++import (
++	"os"
++
++	wdtt "wg-turn-client"
++)
++
++func main() {
++	os.Exit(wdtt.Main(os.Args[1:]))
++}
 diff --git a/go_client/creds.go b/go_client/creds.go
-index 8fe5c85..232ba8b 100644
+index 8fe5c85..81da1d4 100644
 --- a/go_client/creds.go
 +++ b/go_client/creds.go
-@@ -1,102 +1,21 @@
- package main
- 
+@@ -1,102 +1,20 @@
+-package main
++package wdtt
++
 +// Креды TURN для Hydra: только режим VK Teams (creds_teams.go). Способы «Ссылки
 +// VK» и «Аккаунт VK» вместе с автоматическим решателем капчи и подстановкой
 +// браузерных профилей в сборку Hydra не входят — Hydra не обходит защиту
 +// стороннего сервиса от ботов.
-+
+ 
  import (
 -	"bytes"
  	"context"
@@ -1538,7 +1576,7 @@ index 8fe5c85..232ba8b 100644
 -	"errors"
  	"fmt"
 -	"io"
- 	"log"
+-	"log"
 -	"math/rand"
  	"net"
 -	neturl "net/url"
@@ -1631,7 +1669,7 @@ index 8fe5c85..232ba8b 100644
  // ─── Credential Caching ───
  
  type TurnCredentials struct {
-@@ -162,14 +81,12 @@ func (c *StreamCredentialsCache) invalidate(streamID int) {
+@@ -162,14 +80,12 @@ func (c *StreamCredentialsCache) invalidate(streamID int) {
  	c.creds = TurnCredentials{}
  	c.mutex.Unlock()
  
@@ -1644,16 +1682,20 @@ index 8fe5c85..232ba8b 100644
  	c.lastErrorTime.Store(0)
  
 -	log.Printf("[STREAM %d] [VK Auth] Credentials cache invalidated", streamID)
-+	log.Printf("[STREAM %d] [VK Teams] Credentials cache invalidated", streamID)
++	clog.Printf("[STREAM %d] [VK Teams] Credentials cache invalidated", streamID)
  }
  
  func cloneStringSlice(in []string) []string {
-@@ -206,38 +123,33 @@ func handleAuthError(streamID int) bool {
- 	log.Printf("[STREAM %d] Auth error (cache=%d, count=%d/%d)", streamID, cacheID, count, maxCacheErrors)
+@@ -203,41 +119,36 @@ func handleAuthError(streamID int) bool {
+ 	count := cache.errorCount.Add(1)
+ 	cache.lastErrorTime.Store(now)
+ 
+-	log.Printf("[STREAM %d] Auth error (cache=%d, count=%d/%d)", streamID, cacheID, count, maxCacheErrors)
++	clog.Printf("[STREAM %d] Auth error (cache=%d, count=%d/%d)", streamID, cacheID, count, maxCacheErrors)
  
  	if count >= maxCacheErrors {
 -		log.Printf("[VK Auth] Multiple auth errors detected (%d), invalidating cache %d", count, cacheID)
-+		log.Printf("[VK Teams] Multiple auth errors detected (%d), invalidating cache %d", count, cacheID)
++		clog.Printf("[VK Teams] Multiple auth errors detected (%d), invalidating cache %d", count, cacheID)
  		cache.invalidate(streamID)
  		return true
  	}
@@ -1703,16 +1745,16 @@ index 8fe5c85..232ba8b 100644
  }
  
  type credentialSource func(context.Context, string, int) (TurnCredentials, error)
-@@ -251,7 +163,7 @@ func (cache *StreamCredentialsCache) getOrRefresh(ctx context.Context, link stri
+@@ -251,7 +162,7 @@ func (cache *StreamCredentialsCache) getOrRefresh(ctx context.Context, link stri
  		addr := cache.creds.ServerAddrs[streamID%len(cache.creds.ServerAddrs)]
  		addrs := cloneStringSlice(cache.creds.ServerAddrs)
  		cache.mutex.RUnlock()
 -		log.Printf("[STREAM %d] [VK Auth] Using cached credentials (cache=%d, expires in %v, selected=%s, urls=%d)", streamID, cacheID, expires.Truncate(time.Second), addr, len(addrs))
-+		log.Printf("[STREAM %d] [VK Teams] Using cached credentials (cache=%d, expires in %v, selected=%s, urls=%d)", streamID, cacheID, expires.Truncate(time.Second), addr, len(addrs))
++		clog.Printf("[STREAM %d] [VK Teams] Using cached credentials (cache=%d, expires in %v, selected=%s, urls=%d)", streamID, cacheID, expires.Truncate(time.Second), addr, len(addrs))
  		return u, p, addrs, nil
  	}
  	cache.mutex.RUnlock()
-@@ -279,517 +191,6 @@ func (cache *StreamCredentialsCache) getOrRefresh(ctx context.Context, link stri
+@@ -279,517 +190,6 @@ func (cache *StreamCredentialsCache) getOrRefresh(ctx context.Context, link stri
  	return fresh.Username, fresh.Password, cloneStringSlice(fresh.ServerAddrs), nil
  }
  
@@ -2230,10 +2272,102 @@ index 8fe5c85..232ba8b 100644
  // ─── GetCreds returns TURN credentials for a given stream ───
  
  func GetCreds(ctx context.Context, link string, streamID int) (string, string, []string, error) {
+diff --git a/go_client/creds_cache_test.go b/go_client/creds_cache_test.go
+index 2ed8b9e..9668931 100644
+--- a/go_client/creds_cache_test.go
++++ b/go_client/creds_cache_test.go
+@@ -1,4 +1,4 @@
+-package main
++package wdtt
+ 
+ import (
+ 	"context"
+diff --git a/go_client/creds_teams.go b/go_client/creds_teams.go
+index 4102803..f0d15a2 100644
+--- a/go_client/creds_teams.go
++++ b/go_client/creds_teams.go
+@@ -1,4 +1,4 @@
+-package main
++package wdtt
+ 
+ // TURN-креды через VK Teams: регистрируем гостя, сами создаём звонок в OK Calls
+ // и берём turn_server из ответа. Не нужны ни аккаунт VK, ни ссылка на звонок.
+@@ -12,7 +12,6 @@ import (
+ 	"encoding/json"
+ 	"fmt"
+ 	"io"
+-	"log"
+ 	neturl "net/url"
+ 	"strconv"
+ 	"strings"
+@@ -76,7 +75,7 @@ func fetchTeamsCredentials(ctx context.Context, _ string, streamID int) (TurnCre
+ 	defer teamsMu.Unlock()
+ 
+ 	if creds, ok := loadTeamsStored(cacheID, time.Now()); ok {
+-		log.Printf("[STREAM %d] [VK Teams] Креды получены из кэша: TURN %s", streamID, strings.Join(creds.ServerAddrs, ", "))
++		clog.Printf("[STREAM %d] [VK Teams] Креды получены из кэша: TURN %s", streamID, strings.Join(creds.ServerAddrs, ", "))
+ 		return creds, nil
+ 	}
+ 
+@@ -89,18 +88,18 @@ func fetchTeamsCredentials(ctx context.Context, _ string, streamID int) (TurnCre
+ 		if err != nil {
+ 			return TurnCredentials{}, err
+ 		}
+-		log.Printf("[STREAM %d] [VK Teams] Регистрирую гостя и создаю звонок (попытка %d/%d)...", streamID, attempt, teamsAttempts)
++		clog.Printf("[STREAM %d] [VK Teams] Регистрирую гостя и создаю звонок (попытка %d/%d)...", streamID, attempt, teamsAttempts)
+ 		creds, err := mintTeamsCredentials(ctx, post, time.Now)
+ 		teamsLastFetch = time.Now()
+ 		teamsRecent = append(teamsRecent, teamsLastFetch)
+ 		if err == nil {
+-			log.Printf("[STREAM %d] [VK Teams] Креды получены: TURN %s, живут ещё %v",
++			clog.Printf("[STREAM %d] [VK Teams] Креды получены: TURN %s, живут ещё %v",
+ 				streamID, strings.Join(creds.ServerAddrs, ", "), time.Until(creds.ExpiresAt).Truncate(time.Minute))
+ 			saveTeamsStored(cacheID, creds)
+ 			return creds, nil
+ 		}
+ 		lastErr = err
+-		log.Printf("[STREAM %d] [VK Teams] Не вышло: %v", streamID, err)
++		clog.Printf("[STREAM %d] [VK Teams] Не вышло: %v", streamID, err)
+ 		if ctx.Err() != nil {
+ 			break
+ 		}
+diff --git a/go_client/creds_teams_store.go b/go_client/creds_teams_store.go
+index 60fbf38..4ac4561 100644
+--- a/go_client/creds_teams_store.go
++++ b/go_client/creds_teams_store.go
+@@ -1,4 +1,4 @@
+-package main
++package wdtt
+ 
+ // Кэш кредов VK Teams на диске: приложение перезапускает клиент при каждом
+ // переподключении, и без него каждый раз регистрировались бы новые гости.
+@@ -6,7 +6,6 @@ package main
+ 
+ import (
+ 	"encoding/json"
+-	"log"
+ 	"os"
+ 	"path/filepath"
+ 	"strconv"
+@@ -71,7 +70,7 @@ func writeTeamsStoreLocked(entries map[string]teamsStored) {
+ 		return os.Rename(tmp.Name(), teamsCacheFile)
+ 	}()
+ 	if err != nil {
+-		log.Printf("[VK Teams] Кэш кредов не сохранён: %v", err)
++		clog.Printf("[VK Teams] Кэш кредов не сохранён: %v", err)
+ 	}
+ }
+ 
 diff --git a/go_client/creds_teams_test.go b/go_client/creds_teams_test.go
-index e22675a..cf6b97f 100644
+index e22675a..d992bbc 100644
 --- a/go_client/creds_teams_test.go
 +++ b/go_client/creds_teams_test.go
+@@ -1,4 +1,4 @@
+-package main
++package wdtt
+ 
+ import (
+ 	"context"
 @@ -7,6 +7,7 @@ import (
  	neturl "net/url"
  	"os"
@@ -2670,11 +2804,250 @@ index 30be879..0000000
 -	}
 -	return truncateVKCallsLog(string(b), 300)
 -}
+diff --git a/go_client/dispatcher.go b/go_client/dispatcher.go
+index 8815ccd..26b87b5 100644
+--- a/go_client/dispatcher.go
++++ b/go_client/dispatcher.go
+@@ -1,8 +1,7 @@
+-package main
++package wdtt
+ 
+ import (
+ 	"context"
+-	"log"
+ 	"net"
+ 	"os"
+ 	"sync"
+@@ -176,7 +175,7 @@ func (d *Dispatcher) Register(w *WorkerSlot) {
+ 	d.workers = append(d.workers, w)
+ 	count := len(d.workers)
+ 	d.mu.Unlock()
+-	log.Printf("[ДИСП] Воркер #%d зарегистрирован (всего: %d)", w.ID, count)
++	clog.Printf("[ДИСП] Воркер #%d зарегистрирован (всего: %d)", w.ID, count)
+ }
+ 
+ func (d *Dispatcher) Unregister(slot *WorkerSlot) {
+@@ -194,7 +193,7 @@ func (d *Dispatcher) Unregister(slot *WorkerSlot) {
+ 	}
+ 	d.rrCount = 0
+ 	d.mu.Unlock()
+-	log.Printf("[ДИСП] Воркер #%d отключён (осталось: %d)", slot.ID, remaining)
++	clog.Printf("[ДИСП] Воркер #%d отключён (осталось: %d)", slot.ID, remaining)
+ }
+ 
+ // readLoop читает пакеты (из локального WG-loopback или TUN) и распределяет
+@@ -267,9 +266,9 @@ func (d *Dispatcher) readLoop() {
+ 
+ 		if atomic.CompareAndSwapUint32(&d.firstPktUp, 0, 1) {
+ 			if d.tunFile != nil {
+-				log.Printf("[ДИСП] [ДЕБАГ] Получен ПЕРВЫЙ пакет от TUN (%d байт)", n)
++				clog.Printf("[ДИСП] [ДЕБАГ] Получен ПЕРВЫЙ пакет от TUN (%d байт)", n)
+ 			} else {
+-				log.Printf("[ДИСП] [ДЕБАГ] Получен ПЕРВЫЙ пакет от локального WireGuard (%d байт) с адреса %s", n, addr.String())
++				clog.Printf("[ДИСП] [ДЕБАГ] Получен ПЕРВЫЙ пакет от локального WireGuard (%d байт) с адреса %s", n, addr.String())
+ 			}
+ 		}
+ 
+@@ -416,7 +415,7 @@ func (d *Dispatcher) writeLoop() {
+ 		case pkt := <-d.ReturnCh:
+ 			if d.tunFile != nil {
+ 				if atomic.CompareAndSwapUint32(&d.firstPktDown, 0, 1) {
+-					log.Printf("[ДИСП] [ДЕБАГ] Отправляем ПЕРВЫЙ пакет обратно в TUN (%d байт)", len(pkt))
++					clog.Printf("[ДИСП] [ДЕБАГ] Отправляем ПЕРВЫЙ пакет обратно в TUN (%d байт)", len(pkt))
+ 				}
+ 				if _, err := d.tunFile.Write(pkt); err != nil {
+ 					if d.ctx.Err() != nil {
+@@ -439,7 +438,7 @@ func (d *Dispatcher) writeLoop() {
+ 			}
+ 			addr := *addrPtr
+ 			if atomic.CompareAndSwapUint32(&d.firstPktDown, 0, 1) {
+-				log.Printf("[ДИСП] [ДЕБАГ] Отправляем ПЕРВЫЙ пакет обратно локальному WireGuard (%d байт) на адрес %s", len(pkt), addr.String())
++				clog.Printf("[ДИСП] [ДЕБАГ] Отправляем ПЕРВЫЙ пакет обратно локальному WireGuard (%d байт) на адрес %s", len(pkt), addr.String())
+ 			}
+ 			if _, err := d.localConn.WriteTo(pkt, addr); err != nil {
+ 				if d.ctx.Err() != nil {
+diff --git a/go_client/dns_chain.go b/go_client/dns_chain.go
+index 4af35d7..703a95b 100644
+--- a/go_client/dns_chain.go
++++ b/go_client/dns_chain.go
+@@ -1,4 +1,4 @@
+-package main
++package wdtt
+ 
+ // DNS для VK (login.vk.ru, api.vk.me и т.п.) с запасным вариантом.
+ //
+@@ -20,7 +20,6 @@ import (
+ 	"errors"
+ 	"fmt"
+ 	"io"
+-	"log"
+ 	"net"
+ 	"net/http"
+ 	"strings"
+@@ -96,7 +95,7 @@ func (c *dnsChain) markFailed(i int, err error) {
+ 	c.announced[i] = false
+ 	c.mu.Unlock()
+ 	if first {
+-		log.Printf("[DNS] %s не отвечает (%v) — пробуем следующий", c.upstreams[i], shortDNSErr(err))
++		clog.Printf("[DNS] %s не отвечает (%v) — пробуем следующий", c.upstreams[i], shortDNSErr(err))
+ 	}
+ }
+ 
+@@ -112,7 +111,7 @@ func (c *dnsChain) markOK(i int) {
+ 		if u.network {
+ 			via = "DNS сети"
+ 		}
+-		log.Printf("[DNS] Выбранный DNS не отвечает — запросы идут через %s (%s)", via, u)
++		clog.Printf("[DNS] Выбранный DNS не отвечает — запросы идут через %s (%s)", via, u)
+ 	}
+ }
+ 
+@@ -397,11 +396,11 @@ func setupGlobalResolver(arg string, networkDNS []string) {
+ 	}
+ 	switch {
+ 	case strings.EqualFold(strings.TrimSpace(arg), "operator"):
+-		log.Printf("[КЛИЕНТ] DNS для VK: операторский — DNS сети (%s), запасной — Яндекс", orNone(network))
++		clog.Printf("[КЛИЕНТ] DNS для VK: операторский — DNS сети (%s), запасной — Яндекс", orNone(network))
+ 	case len(fallback) > 0:
+-		log.Printf("[КЛИЕНТ] DNS для VK: %s (%s), запасной — DNS сети (%s)", label, strings.Join(primary, ", "), strings.Join(fallback, ", "))
++		clog.Printf("[КЛИЕНТ] DNS для VK: %s (%s), запасной — DNS сети (%s)", label, strings.Join(primary, ", "), strings.Join(fallback, ", "))
+ 	default:
+-		log.Printf("[КЛИЕНТ] DNS для VK: %s (%s)", label, strings.Join(primary, ", "))
++		clog.Printf("[КЛИЕНТ] DNS для VK: %s (%s)", label, strings.Join(primary, ", "))
+ 	}
+ 
+ 	chain := newDNSChain(label, ups)
+diff --git a/go_client/dns_chain_test.go b/go_client/dns_chain_test.go
+index fafadd7..b31c0bb 100644
+--- a/go_client/dns_chain_test.go
++++ b/go_client/dns_chain_test.go
+@@ -1,4 +1,4 @@
+-package main
++package wdtt
+ 
+ import (
+ 	"context"
+diff --git a/go_client/doh.go b/go_client/doh.go
+index c522284..55b76ca 100644
+--- a/go_client/doh.go
++++ b/go_client/doh.go
+@@ -1,4 +1,4 @@
+-package main
++package wdtt
+ 
+ import (
+ 	"context"
+diff --git a/go_client/errhint.go b/go_client/errhint.go
+index ef71f39..3c097db 100644
+--- a/go_client/errhint.go
++++ b/go_client/errhint.go
+@@ -1,4 +1,4 @@
+-package main
++package wdtt
+ 
+ import "strings"
+ 
+diff --git a/go_client/flow_pin.go b/go_client/flow_pin.go
+index c6475b9..6afc4da 100644
+--- a/go_client/flow_pin.go
++++ b/go_client/flow_pin.go
+@@ -1,4 +1,4 @@
+-package main
++package wdtt
+ 
+ // Закрепление мелких UDP-потоков за одним воркером (только -mode rawtun:
+ // только там диспетчер видит сырые IP-пакеты; в WG-режиме весь трафик —
+diff --git a/go_client/flow_pin_test.go b/go_client/flow_pin_test.go
+index 1f8a383..5457695 100644
+--- a/go_client/flow_pin_test.go
++++ b/go_client/flow_pin_test.go
+@@ -1,4 +1,4 @@
+-package main
++package wdtt
+ 
+ import (
+ 	"encoding/binary"
+diff --git a/go_client/go.mod b/go_client/go.mod
+index 6f6de7c..7745db4 100644
+--- a/go_client/go.mod
++++ b/go_client/go.mod
+@@ -8,10 +8,10 @@ require (
+ 	github.com/bogdanfinn/tls-client v1.15.1
+ 	github.com/cbeuw/connutil v1.0.1
+ 	github.com/google/uuid v1.6.0
+-	github.com/pion/dtls/v3 v3.1.5
++	github.com/pion/dtls/v3 v3.1.9
+ 	github.com/pion/logging v0.2.4
+-	github.com/pion/transport/v4 v4.0.2
+-	github.com/pion/turn/v5 v5.0.12
++	github.com/pion/transport/v5 v5.1.1
++	github.com/pion/turn/v5 v5.1.2
+ 	golang.org/x/crypto v0.54.0
+ 	golang.org/x/net v0.57.0
+ 	golang.org/x/sys v0.47.0
+@@ -28,7 +28,7 @@ require (
+ 	github.com/google/btree v1.1.2 // indirect
+ 	github.com/klauspost/compress v1.18.2 // indirect
+ 	github.com/pion/randutil v0.1.0 // indirect
+-	github.com/pion/stun/v3 v3.1.6 // indirect
++	github.com/pion/stun/v4 v4.0.1 // indirect
+ 	github.com/quic-go/qpack v0.6.0 // indirect
+ 	github.com/tam7t/hpkp v0.0.0-20160821193359-2b70b4024ed5 // indirect
+ 	github.com/wlynxg/anet v0.0.5 // indirect
 diff --git a/go_client/group.go b/go_client/group.go
-index 82ad4ff..858bb93 100644
+index 82ad4ff..be8f6ae 100644
 --- a/go_client/group.go
 +++ b/go_client/group.go
-@@ -173,9 +173,6 @@ func WorkerGroup(
+@@ -1,8 +1,7 @@
+-package main
++package wdtt
+ 
+ import (
+ 	"context"
+-	"log"
+ 	"math/rand"
+ 	"net"
+ 	"strings"
+@@ -113,7 +112,7 @@ func WorkerGroup(
+ ) {
+ 	// Каскадный запуск: ждем свою очередь
+ 	if waitReady != nil {
+-		log.Printf("[ГРУППА #%d] Ожидание сигнала от предыдущей группы...", groupID)
++		clog.Printf("[ГРУППА #%d] Ожидание сигнала от предыдущей группы...", groupID)
+ 		select {
+ 		case <-waitReady:
+ 		case <-ctx.Done():
+@@ -139,7 +138,7 @@ func WorkerGroup(
+ 	if len(shortHash) > 8 {
+ 		shortHash = shortHash[:8]
+ 	}
+-	log.Printf("[ГРУППА #%d] Запрос кредов (хеш: %s...)", groupID, shortHash)
++	clog.Printf("[ГРУППА #%d] Запрос кредов (хеш: %s...)", groupID, shortHash)
+ 
+ 	credStreamID := groupID * 100
+ 	user, pass, turnURLs, err := GetCreds(ctx, hash, credStreamID)
+@@ -147,12 +146,12 @@ func WorkerGroup(
+ 	if err == nil {
+ 		creds = &Credentials{User: user, Pass: pass, TurnURLs: turnURLs, CacheStreamID: credStreamID}
+ 	} else {
+-		log.Printf("[ГРУППА #%d] Ошибка кредов: %v", groupID, err)
++		clog.Printf("[ГРУППА #%d] Ошибка кредов: %v", groupID, err)
+ 		markDiagCredsFailed()
+ 		return
+ 	}
+ 
+-	log.Printf("[ГРУППА #%d] Креды OK, TURN: %v, %d воркеров", groupID, creds.TurnURLs, len(workerIDs))
++	clog.Printf("[ГРУППА #%d] Креды OK, TURN: %v, %d воркеров", groupID, creds.TurnURLs, len(workerIDs))
+ 	markDiagCredsReady()
+ 
+ 	var configRequestInFlight int32
+@@ -168,17 +167,14 @@ func WorkerGroup(
+ 		now := time.Now().Unix()
+ 		last := lastCredRefresh.Load()
+ 		if last > 0 && now-last < 15 {
+-			log.Printf("[TURN] Креды уже обновлялись %d сек назад, ждём следующий retry (%s)", now-last, reason)
++			clog.Printf("[TURN] Креды уже обновлялись %d сек назад, ждём следующий retry (%s)", now-last, reason)
+ 			return true
  		}
  
  		getStreamCache(credStreamID).invalidate(credStreamID)
@@ -2683,7 +3056,127 @@ index 82ad4ff..858bb93 100644
 -		}
  		u, p, urls, refreshErr := GetCreds(ctx, hash, credStreamID)
  		if refreshErr != nil {
- 			log.Printf("[TURN] Не удалось обновить креды после %s: %v", reason, refreshErr)
+-			log.Printf("[TURN] Не удалось обновить креды после %s: %v", reason, refreshErr)
++			clog.Printf("[TURN] Не удалось обновить креды после %s: %v", reason, refreshErr)
+ 			return false
+ 		}
+ 
+@@ -186,7 +182,7 @@ func WorkerGroup(
+ 		creds = &Credentials{User: u, Pass: p, TurnURLs: urls, CacheStreamID: credStreamID}
+ 		credsMu.Unlock()
+ 		lastCredRefresh.Store(time.Now().Unix())
+-		log.Printf("[TURN] Креды обновлены после %s, TURN urls=%d", reason, len(urls))
++		clog.Printf("[TURN] Креды обновлены после %s, TURN urls=%d", reason, len(urls))
+ 		return true
+ 	}
+ 
+@@ -196,7 +192,7 @@ func WorkerGroup(
+ 			delayMs := 500 + rand.Intn(250)
+ 			time.Sleep(time.Duration(delayMs) * time.Millisecond)
+ 			close(signalReady)
+-			log.Printf("[ГРУППА #%d] Успешный старт! Передача эстафеты следующей группе...", groupID)
++			clog.Printf("[ГРУППА #%d] Успешный старт! Передача эстафеты следующей группе...", groupID)
+ 		}()
+ 	}
+ 
+@@ -296,14 +292,14 @@ func WorkerGroup(
+ 
+ 					if strings.Contains(errStr, "хеш мёртв") ||
+ 						strings.Contains(errStr, "FATAL_AUTH") {
+-						log.Printf("[ВОРКЕР #%d] Фатальная ошибка: %s", wid, errStr)
++						clog.Printf("[ВОРКЕР #%d] Фатальная ошибка: %s", wid, errStr)
+ 						return
+ 					}
+ 
+ 					attempt++
+ 					if isTurnQuota {
+ 						quotaStreak++
+-						log.Printf("[ВОРКЕР #%d] [TURN] Квота relay исчерпана (%d-й раз подряд), повтор через %v: %s", wid, quotaStreak, quotaRetryDelay(quotaStreak).Truncate(time.Second), errStr)
++						clog.Printf("[ВОРКЕР #%d] [TURN] Квота relay исчерпана (%d-й раз подряд), повтор через %v: %s", wid, quotaStreak, quotaRetryDelay(quotaStreak).Truncate(time.Second), errStr)
+ 						// Повторный отказ: на этих кредах слотов нет — берём
+ 						// свежие (у них своя квота). В режиме аккаунта VK креды
+ 						// выдаёт приложение через авторизацию — его не дёргаем.
+@@ -311,13 +307,13 @@ func WorkerGroup(
+ 							refreshCreds("TURN quota")
+ 						}
+ 					} else if turnAllocAttrMissing {
+-						log.Printf("[ВОРКЕР #%d] [TURN] Allocate вернул неполный ответ, обновляем TURN-креды и повторяем (попытка %d): %s", wid, attempt, errStr)
++						clog.Printf("[ВОРКЕР #%d] [TURN] Allocate вернул неполный ответ, обновляем TURN-креды и повторяем (попытка %d): %s", wid, attempt, errStr)
+ 						refreshCreds("TURN Allocate attribute-not-found")
+ 					} else if turnCredRefreshNeeded {
+-						log.Printf("[ВОРКЕР #%d] [TURN] Ошибка allocation/кредов, обновляем TURN-креды и повторяем (попытка %d): %s", wid, attempt, errStr)
++						clog.Printf("[ВОРКЕР #%d] [TURN] Ошибка allocation/кредов, обновляем TURN-креды и повторяем (попытка %d): %s", wid, attempt, errStr)
+ 						refreshCreds("TURN allocation error")
+ 					} else {
+-						log.Printf("[ВОРКЕР #%d] Ошибка (попытка %d): %s", wid, attempt, errStr)
++						clog.Printf("[ВОРКЕР #%d] Ошибка (попытка %d): %s", wid, attempt, errStr)
+ 					}
+ 
+ 					// Если ошибка STUN (credentials invalid), воркер не сможет переподключиться. Завершаем.
+@@ -325,7 +321,7 @@ func WorkerGroup(
+ 						strings.Contains(errStrLower, "cannot create socket")
+ 
+ 					if isStunDeath {
+-						log.Printf("[ВОРКЕР #%d] Невосстановимая TURN/STUN ошибка, завершение: %s", wid, errStr)
++						clog.Printf("[ВОРКЕР #%d] Невосстановимая TURN/STUN ошибка, завершение: %s", wid, errStr)
+ 						return
+ 					}
+ 				}
+@@ -357,7 +353,7 @@ func WorkerGroup(
+ 	}
+ 
+ 	wg.Wait()
+-	log.Printf("[ГРУППА #%d] Все воркеры группы завершились.", groupID)
++	clog.Printf("[ГРУППА #%d] Все воркеры группы завершились.", groupID)
+ }
+ 
+ // ParseHashes — парсит строку хешей
+diff --git a/go_client/group_retry_test.go b/go_client/group_retry_test.go
+index 5e19754..bfc29f8 100644
+--- a/go_client/group_retry_test.go
++++ b/go_client/group_retry_test.go
+@@ -1,4 +1,4 @@
+-package main
++package wdtt
+ 
+ import (
+ 	"testing"
+diff --git a/go_client/hydra_log.go b/go_client/hydra_log.go
+new file mode 100644
+index 0000000..e187f94
+--- /dev/null
++++ b/go_client/hydra_log.go
+@@ -0,0 +1,30 @@
++package wdtt
++
++// Hydra: весь вывод клиента идёт через эти переменные, чтобы его можно было запустить внутри другого
++// процесса (Network Extension на iOS) и направить вывод в журнал приложения, а не в чужой stderr.
++// clog — журнал клиента, cout — строки протокола для приложения (DIAG|…, PING_RESULT|…).
++
++import (
++	"io"
++	"log"
++	"os"
++	"sync"
++)
++
++var outMu sync.Mutex
++
++var clog = log.New(os.Stderr, "", log.Ldate|log.Ltime|log.Lmicroseconds)
++var cout io.Writer = os.Stdout
++
++// SetOutput направляет журнал и строки протокола в w (nil — обратно в stderr/stdout процесса).
++func SetOutput(w io.Writer) {
++	outMu.Lock()
++	defer outMu.Unlock()
++	if w == nil {
++		clog.SetOutput(os.Stderr)
++		cout = os.Stdout
++		return
++	}
++	clog.SetOutput(w)
++	cout = w
++}
 diff --git a/go_client/listen.go b/go_client/listen.go
 deleted file mode 100644
 index 7b55f7f..0000000
@@ -2716,13 +3209,13 @@ index 7b55f7f..0000000
 -}
 diff --git a/go_client/listen_unix.go b/go_client/listen_unix.go
 new file mode 100644
-index 0000000..8236adf
+index 0000000..fa8a3a4
 --- /dev/null
 +++ b/go_client/listen_unix.go
 @@ -0,0 +1,26 @@
 +//go:build unix
 +
-+package main
++package wdtt
 +
 +import (
 +	"context"
@@ -2748,13 +3241,13 @@ index 0000000..8236adf
 +}
 diff --git a/go_client/listen_windows.go b/go_client/listen_windows.go
 new file mode 100644
-index 0000000..5a90d22
+index 0000000..4f5d5ef
 --- /dev/null
 +++ b/go_client/listen_windows.go
 @@ -0,0 +1,26 @@
 +//go:build windows
 +
-+package main
++package wdtt
 +
 +import (
 +	"context"
@@ -2778,11 +3271,45 @@ index 0000000..5a90d22
 +	}
 +	return lc.ListenPacket(context.Background(), "udp", addr)
 +}
+diff --git a/go_client/liveness.go b/go_client/liveness.go
+index d175631..d91f8ce 100644
+--- a/go_client/liveness.go
++++ b/go_client/liveness.go
+@@ -1,4 +1,4 @@
+-package main
++package wdtt
+ 
+ // Проверка живости потока (воркера) и расписание keepalive.
+ //
+diff --git a/go_client/liveness_test.go b/go_client/liveness_test.go
+index 148bd71..e138a86 100644
+--- a/go_client/liveness_test.go
++++ b/go_client/liveness_test.go
+@@ -1,4 +1,4 @@
+-package main
++package wdtt
+ 
+ import (
+ 	"sync/atomic"
 diff --git a/go_client/main.go b/go_client/main.go
-index 364fd44..e997c38 100644
+index 364fd44..f976050 100644
 --- a/go_client/main.go
 +++ b/go_client/main.go
-@@ -16,46 +16,6 @@ import (
+@@ -1,11 +1,11 @@
+-package main
++package wdtt
+ 
+ import (
+ 	"bufio"
+ 	"context"
+ 	"flag"
+ 	"fmt"
+-	"log"
++	"io"
+ 	"net"
+ 	"os"
+ 	"os/signal"
+@@ -16,260 +16,156 @@ import (
  	"time"
  )
  
@@ -2826,24 +3353,126 @@ index 364fd44..e997c38 100644
 -	}
 -}
 -
- func runHashChecks(ctx context.Context, hashes []string) {
- 	log.Printf("[CHECK] Проверка VK-хешей: %d", len(hashes))
- 	for i, hash := range hashes {
-@@ -79,10 +39,6 @@ func classifyHashCheckError(err error) (string, string) {
- 	}
- 	text := strings.ToLower(err.Error())
- 	switch {
+-func runHashChecks(ctx context.Context, hashes []string) {
+-	log.Printf("[CHECK] Проверка VK-хешей: %d", len(hashes))
+-	for i, hash := range hashes {
+-		fmt.Printf("HASH_CHECK_START|%d|%s\n", i+1, hash)
+-		checkCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
+-		_, _, turnURLs, err := GetCreds(checkCtx, hash, 9000+i)
+-		cancel()
+-
+-		status, message := classifyHashCheckError(err)
+-		if err == nil {
+-			status = "ok"
+-			message = fmt.Sprintf("TURN urls=%d", len(turnURLs))
+-		}
+-		fmt.Printf("HASH_CHECK|%d|%s|%s|%s\n", i+1, hash, status, sanitizeHashCheckMessage(message))
+-	}
+-}
+-
+-func classifyHashCheckError(err error) (string, string) {
+-	if err == nil {
+-		return "ok", ""
+-	}
+-	text := strings.ToLower(err.Error())
+-	switch {
 -	case isVkAnonDisabledError(err):
 -		return "auth", "VK отключил анонимный вход: нужен вход через аккаунт VK"
 -	case strings.Contains(text, "captcha_required") || strings.Contains(text, "captcha_wait_required"):
 -		return "captcha", "VK просит капчу"
- 	case strings.Contains(text, "call not found") ||
- 		strings.Contains(text, "joinconversationbylink") ||
- 		strings.Contains(text, "missing turn_server") ||
-@@ -156,13 +112,6 @@ func main() {
- 			case line == "STOP":
- 				cancel()
- 				return
+-	case strings.Contains(text, "call not found") ||
+-		strings.Contains(text, "joinconversationbylink") ||
+-		strings.Contains(text, "missing turn_server") ||
+-		strings.Contains(text, "9000") ||
+-		strings.Contains(text, "callunavailable"):
+-		return "dead", "Звонок не найден или закрыт"
+-	case strings.Contains(text, "flood") || strings.Contains(text, "rate limit") || strings.Contains(text, "error_code:29"):
+-		return "limited", "VK временно ограничил запросы"
+-	case strings.Contains(text, "timeout") || strings.Contains(text, "deadline") || strings.Contains(text, "lookup") || strings.Contains(text, "network"):
+-		return "network", "Сетевая ошибка"
+-	default:
+-		return "error", err.Error()
+-	}
+-}
+-
+-func sanitizeHashCheckMessage(message string) string {
+-	message = strings.ReplaceAll(message, "\n", " ")
+-	message = strings.ReplaceAll(message, "\r", " ")
+-	message = strings.ReplaceAll(message, "|", "/")
+-	if len(message) > 180 {
+-		return message[:180]
+-	}
+-	return message
+-}
+-
+-func main() {
+-	log.SetFlags(log.Ldate | log.Ltime | log.Lmicroseconds)
+-
++// Main — запуск как отдельной программы (Android, ПК): аргументы команды без имени программы,
++// команды из stdin, завершение по SIGTERM/SIGINT. Возвращает код выхода.
++func Main(args []string) int {
+ 	ctx, cancel := context.WithCancel(context.Background())
+ 	defer cancel()
+ 
+-	// Сигналы
+ 	sig := make(chan os.Signal, 1)
+ 	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT)
+ 	go func() {
+ 		select {
+ 		case s := <-sig:
+-			log.Printf("[КЛИЕНТ] Сигнал %v, завершаю...", s)
++			clog.Printf("[КЛИЕНТ] Сигнал %v, завершаю...", s)
+ 			cancel()
+ 		case <-ctx.Done():
+ 			return
+ 		}
+ 		select {
+ 		case s := <-sig:
+-			log.Printf("[КЛИЕНТ] Повторный %v, принудительный выход", s)
++			clog.Printf("[КЛИЕНТ] Повторный %v, принудительный выход", s)
+ 			os.Exit(1)
+ 		case <-ctx.Done():
+ 		}
+ 	}()
++	return Run(ctx, Options{Args: args, Stdin: os.Stdin})
++}
+ 
++// Options — запуск внутри процесса (iOS: Network Extension, где подпроцессы запрещены).
++type Options struct {
++	Args   []string  // те же аргументы, что у команды, без имени программы
++	Stdin  io.Reader // команды PAUSE/RESUME/SCREEN_OFF/SCREEN_ON/STOP (nil — команд нет)
++	Output io.Writer // журнал и строки протокола (nil — stderr/stdout процесса)
++}
++
++// Run запускает клиент и блокирует, пока он работает; возвращается после отмены ctx или
++// завершения всех воркеров. Код: 0 — остановлен, 1..2 — ошибка запуска или результат -diag/-ping-only.
++func Run(ctx context.Context, o Options) int {
++	// Своя отмена: команда STOP останавливает клиента, не трогая ctx владельца.
++	ctx, cancel := context.WithCancel(ctx)
++	defer cancel()
+ 	var pauseFlag int32
+ 
+-	// STDIN для PAUSE/RESUME/STOP и CAPTCHA_RESULT
+-	go func() {
+-		scanner := bufio.NewScanner(os.Stdin)
+-		for scanner.Scan() {
+-			line := strings.TrimSpace(scanner.Text())
+-			if !strings.Contains(line, "error:tunnel stopped") {
+-				log.Printf("[STDIN] %s", line)
+-			}
+-			switch {
+-			case line == "PAUSE":
+-				atomic.StoreInt32(&pauseFlag, 1)
+-			case line == "RESUME":
+-				atomic.StoreInt32(&pauseFlag, 0)
+-			case line == "SCREEN_OFF":
+-				// Экран выключен: реже keepalive, чтобы радио спало (liveness.go).
+-				lowPowerMode.Store(true)
+-			case line == "SCREEN_ON":
+-				lowPowerMode.Store(false)
+-			case line == "STOP":
+-				cancel()
+-				return
 -			case strings.HasPrefix(line, "CAPTCHA_RESULT|"):
 -				result := strings.TrimPrefix(line, "CAPTCHA_RESULT|")
 -				drainCaptchaResult()
@@ -2851,45 +3480,129 @@ index 364fd44..e997c38 100644
 -				log.Printf("[КАПЧА] Результат от Kotlin записан в канал")
 -			case strings.HasPrefix(line, "TURN_CREDS|"):
 -				handleTurnCredsStdinLine(line)
++	if o.Stdin != nil {
++		go func() {
++			scanner := bufio.NewScanner(o.Stdin)
++			for scanner.Scan() {
++				line := strings.TrimSpace(scanner.Text())
++				if !strings.Contains(line, "error:tunnel stopped") {
++					clog.Printf("[STDIN] %s", line)
++				}
++				switch {
++				case line == "PAUSE":
++					atomic.StoreInt32(&pauseFlag, 1)
++				case line == "RESUME":
++					atomic.StoreInt32(&pauseFlag, 0)
++				case line == "SCREEN_OFF":
++					// Экран выключен: реже keepalive, чтобы радио спало (liveness.go).
++					lowPowerMode.Store(true)
++				case line == "SCREEN_ON":
++					lowPowerMode.Store(false)
++				case line == "STOP":
++					cancel()
++					return
++				}
  			}
- 		}
- 	}()
-@@ -170,23 +119,16 @@ func main() {
- 	host := flag.String("turn", "", "свои TURN-адреса вместо адресов VK: IP или IP:порт через запятую")
- 	port := flag.String("port", "", "переопределить порт TURN")
- 	listen := flag.String("listen", "127.0.0.1:9000", "локальный адрес")
+-		}
+-	}()
+-
+-	host := flag.String("turn", "", "свои TURN-адреса вместо адресов VK: IP или IP:порт через запятую")
+-	port := flag.String("port", "", "переопределить порт TURN")
+-	listen := flag.String("listen", "127.0.0.1:9000", "локальный адрес")
 -	vkHash := flag.String("vk", "", "хеши VK-звонков (через запятую)")
- 	peerAddr := flag.String("peer", "", "адрес:порт VPS сервера")
- 	numW := flag.Int("n", 9, "количество воркеров")
+-	peerAddr := flag.String("peer", "", "адрес:порт VPS сервера")
+-	numW := flag.Int("n", 9, "количество воркеров")
 -	accountPerHash := flag.Int("account-per-hash", accountDefaultWorkersPerHash, "потоков на одну ссылку в режиме аккаунта VK (1-10; квота VK — 10)")
- 	pingOnly := flag.Bool("ping-only", false, "запустить только замер задержки и выйти")
- 
- 	deviceID := flag.String("device-id", "unknown", "уникальный ID устройства")
- 	connPassword := flag.String("password", "", "пароль подключения")
+-	pingOnly := flag.Bool("ping-only", false, "запустить только замер задержки и выйти")
+-
+-	deviceID := flag.String("device-id", "unknown", "уникальный ID устройства")
+-	connPassword := flag.String("password", "", "пароль подключения")
 -	captchaMode := flag.String("captcha-mode", "auto", "режим обхода капчи (auto/wv/rjs)")
 -	vkAuthMode := flag.String("vk-auth", "anonymous", "режим VK авторизации (account/anonymous/teams — VK Teams без ссылки на звонок)")
 -	vkAnonPath := flag.String("vk-anon-path", "vkcalls", "анонимный путь VK TURN (vkcalls/legacy)")
 -	vkCredsFile := flag.String("vk-creds-file", "", "файл с TURN кредами от аккаунта VK")
- 	goDNS := flag.String("go-dns", "yandex", "DNS для VK (yandex/cloudflare/google, doh-yandex/doh-cloudflare/doh-google, custom:IP или doh:URL)")
- 	dnsFallback := flag.String("dns-fallback", "", "DNS текущей сети (оператора/роутера) через запятую — запасной для -go-dns, основной для -go-dns operator")
- 	obfsMode := flag.String("obfs", "audio", "режим обфускации (audio/video)")
- 	teamsCache := flag.String("teams-cache", "", "файл кэша кредов VK Teams (только -vk-auth teams)")
+-	goDNS := flag.String("go-dns", "yandex", "DNS для VK (yandex/cloudflare/google, doh-yandex/doh-cloudflare/doh-google, custom:IP или doh:URL)")
+-	dnsFallback := flag.String("dns-fallback", "", "DNS текущей сети (оператора/роутера) через запятую — запасной для -go-dns, основной для -go-dns operator")
+-	obfsMode := flag.String("obfs", "audio", "режим обфускации (audio/video)")
+-	teamsCache := flag.String("teams-cache", "", "файл кэша кредов VK Teams (только -vk-auth teams)")
 -	checkHashes := flag.Bool("check-hashes", false, "проверить VK-хеши и выйти")
- 	connMode := flag.String("mode", "vpn", "режим клиента (vpn|socks|rawtun)")
- 	socksAddr := flag.String("socks", "127.0.0.1:1080", "локальный SOCKS5 (только -mode socks)")
- 	socksAuth := flag.Bool("socks-auth", false, "требовать логин и пароль SOCKS5")
-@@ -216,41 +158,13 @@ func main() {
+-	connMode := flag.String("mode", "vpn", "режим клиента (vpn|socks|rawtun)")
+-	socksAddr := flag.String("socks", "127.0.0.1:1080", "локальный SOCKS5 (только -mode socks)")
+-	socksAuth := flag.Bool("socks-auth", false, "требовать логин и пароль SOCKS5")
+-	socksUser := flag.String("socks-user", "", "логин SOCKS5")
+-	socksPass := flag.String("socks-pass", "", "пароль SOCKS5")
+-	noDTLS := flag.Bool("notls", false, "прямой режим: RTP-obfs AEAD без DTLS поверх TURN (нужен сервер с -listen-direct)")
+-	turnTCP := flag.Bool("turn-tcp", false, "то же, что -turn-transport tcp (оставлено для совместимости)")
+-	turnTransport := flag.String("turn-transport", "", "транспорт до TURN-relay VK: udp или tcp (по умолчанию udp, или tcp при -turn-tcp)")
+-	tunFdSock := flag.String("tun-fd-sock", "", "unix-сокет для получения TUN fd от Android (только -mode rawtun)")
+-	diagOnly := flag.Bool("diag", false, "проверить соединение через VK (TURN, сервер, пароль, порты, MTU) и выйти")
+-	diagKeyToken := flag.String("diag-key", "", "ключ диагностики сервера из ссылки (dk=)")
+-	diagPortsFlag := flag.String("diag-ports", "", "порты сервера для проверки: dtls=56000,direct=56002,raw=56003")
+-	diagAuto := flag.Bool("diag-auto", true, "проверять соединение автоматически, если туннель не поднимается")
+-	diagTrigger := flag.String("diag-trigger", "", "файл-триггер: появился — запустить проверку (для приложения)")
+-
+-	flag.Parse()
++		}()
++	}
++	if o.Output != nil {
++		SetOutput(o.Output)
++		defer SetOutput(nil)
++	}
++
++	fs := flag.NewFlagSet("wdtt", flag.ContinueOnError)
++	fs.SetOutput(clog.Writer())
++	host := fs.String("turn", "", "свои TURN-адреса вместо адресов VK: IP или IP:порт через запятую")
++	port := fs.String("port", "", "переопределить порт TURN")
++	listen := fs.String("listen", "127.0.0.1:9000", "локальный адрес")
++	peerAddr := fs.String("peer", "", "адрес:порт VPS сервера")
++	numW := fs.Int("n", 9, "количество воркеров")
++	pingOnly := fs.Bool("ping-only", false, "запустить только замер задержки и выйти")
++
++	deviceID := fs.String("device-id", "unknown", "уникальный ID устройства")
++	connPassword := fs.String("password", "", "пароль подключения")
++	goDNS := fs.String("go-dns", "yandex", "DNS для VK (yandex/cloudflare/google, doh-yandex/doh-cloudflare/doh-google, custom:IP или doh:URL)")
++	dnsFallback := fs.String("dns-fallback", "", "DNS текущей сети (оператора/роутера) через запятую — запасной для -go-dns, основной для -go-dns operator")
++	obfsMode := fs.String("obfs", "audio", "режим обфускации (audio/video)")
++	teamsCache := fs.String("teams-cache", "", "файл кэша кредов VK Teams (только -vk-auth teams)")
++	connMode := fs.String("mode", "vpn", "режим клиента (vpn|socks|rawtun)")
++	socksAddr := fs.String("socks", "127.0.0.1:1080", "локальный SOCKS5 (только -mode socks)")
++	socksAuth := fs.Bool("socks-auth", false, "требовать логин и пароль SOCKS5")
++	socksUser := fs.String("socks-user", "", "логин SOCKS5")
++	socksPass := fs.String("socks-pass", "", "пароль SOCKS5")
++	noDTLS := fs.Bool("notls", false, "прямой режим: RTP-obfs AEAD без DTLS поверх TURN (нужен сервер с -listen-direct)")
++	turnTCP := fs.Bool("turn-tcp", false, "то же, что -turn-transport tcp (оставлено для совместимости)")
++	turnTransport := fs.String("turn-transport", "", "транспорт до TURN-relay VK: udp или tcp (по умолчанию udp, или tcp при -turn-tcp)")
++	tunFdSock := fs.String("tun-fd-sock", "", "unix-сокет для получения TUN fd от Android (только -mode rawtun)")
++	diagOnly := fs.Bool("diag", false, "проверить соединение через VK (TURN, сервер, пароль, порты, MTU) и выйти")
++	diagKeyToken := fs.String("diag-key", "", "ключ диагностики сервера из ссылки (dk=)")
++	diagPortsFlag := fs.String("diag-ports", "", "порты сервера для проверки: dtls=56000,direct=56002,raw=56003")
++	diagAuto := fs.Bool("diag-auto", true, "проверять соединение автоматически, если туннель не поднимается")
++	diagTrigger := fs.String("diag-trigger", "", "файл-триггер: появился — запустить проверку (для приложения)")
++
++	if err := fs.Parse(o.Args); err != nil {
++		return 2
++	}
+ 	activeConnMode := strings.ToLower(strings.TrimSpace(*connMode))
+ 	if activeConnMode != "socks" && activeConnMode != "rawtun" {
+ 		activeConnMode = "vpn"
+ 	}
+ 	if activeConnMode == "socks" && *socksAuth {
+ 		if *socksUser == "" || *socksPass == "" {
+-			log.Fatal("[SOCKS] Для авторизации нужны логин и пароль")
++			clog.Print("[SOCKS] Для авторизации нужны логин и пароль")
++			return 1
+ 		}
+ 		if len([]byte(*socksUser)) > 255 || len([]byte(*socksPass)) > 255 {
+-			log.Fatal("[SOCKS] Логин и пароль должны быть не длиннее 255 байт")
++			clog.Print("[SOCKS] Логин и пароль должны быть не длиннее 255 байт")
++			return 1
  		}
  	}
  	setupGlobalResolver(*goDNS, parseDNSFallback(*dnsFallback))
 -	activeCaptchaMode := setCaptchaMode(*captchaMode)
 -	activeVkAuthMode := setVkAuthMode(*vkAuthMode)
 -	activeVkAnonPath := setVkAnonPath(*vkAnonPath)
-+	// Hydra: только VK Teams. Ссылки на звонок не используются.
-+	setTeamsCacheFile(*teamsCache)
-+	hashes := []string{teamsLinkPlaceholder}
-+	log.Printf("[CLIENT] VK auth mode: %s", vkAuthModeTeams)
- 
+-
 -	if err := loadVkCredsFile(*vkCredsFile); err != nil {
 -		log.Fatalf("[КЛИЕНТ] Ошибка чтения vk-creds-file: %v", err)
 -	}
@@ -2918,15 +3631,47 @@ index 364fd44..e997c38 100644
 -	if activeVkAuthMode == "anonymous" {
 -		log.Printf("[КЛИЕНТ] VK anon path: %s", activeVkAnonPath)
 -	}
--
++	// Hydra: только VK Teams. Ссылки на звонок не используются.
++	setTeamsCacheFile(*teamsCache)
++	hashes := []string{teamsLinkPlaceholder}
++	clog.Printf("[CLIENT] VK auth mode: %s", vkAuthModeTeams)
+ 
 -	if *peerAddr == "" || *vkHash == "" {
 -		log.Fatal("[КЛИЕНТ] Нужны -peer и -vk")
 +	if *peerAddr == "" {
-+		log.Fatal("need -peer")
++		clog.Print("need -peer")
++		return 1
  	}
  
  	peer, err := net.ResolveUDPAddr("udp", *peerAddr)
-@@ -278,16 +192,10 @@ func main() {
+ 	if err != nil {
+-		log.Fatalf("[КЛИЕНТ] Ошибка разбора пира: %v", err)
++		clog.Printf("[КЛИЕНТ] Ошибка разбора пира: %v", err)
++		return 1
+ 	}
+ 
+ 	if len(hashes) == 0 {
+-		log.Fatal("[КЛИЕНТ] Нет хешей VK")
++		clog.Print("[КЛИЕНТ] Нет хешей VK")
++		return 1
+ 	}
+ 
+ 	if *connPassword == "" {
+-		log.Fatal("[КЛИЕНТ] Нужен -password: WRAP ключ теперь выводится из пароля подключения")
++		clog.Print("[КЛИЕНТ] Нужен -password: WRAP ключ теперь выводится из пароля подключения")
++		return 1
+ 	}
+ 
+ 	// WRAP key
+ 	wrapKey, err := deriveWrapKey(*connPassword)
+ 	if err != nil {
+-		log.Fatalf("[КЛИЕНТ] WRAP key derive: %v", err)
++		clog.Printf("[КЛИЕНТ] WRAP key derive: %v", err)
++		return 1
+ 	}
+ 
+ 	// Лимит воркеров: 27 на хеш × 6 хешей (SettingsStore.MAX_TOTAL_WORKERS).
+@@ -278,16 +174,10 @@ func main() {
  		*numW = maxWorkers
  	}
  	groupSize := workersPerGroup
@@ -2946,7 +3691,64 @@ index 364fd44..e997c38 100644
  
  	activeTurnTransport := normalizeTurnTransport(*turnTransport)
  	if strings.TrimSpace(*turnTransport) == "" && *turnTCP {
-@@ -390,14 +298,6 @@ func main() {
+@@ -314,7 +204,7 @@ func main() {
+ 		DeviceID: *deviceID,
+ 	}
+ 	if secret, err := parseDiagToken(*diagKeyToken); err != nil {
+-		log.Printf("[ДИАГ] %v — проверка будет без ключа сервера", err)
++		clog.Printf("[ДИАГ] %v — проверка будет без ключа сервера", err)
+ 	} else if secret != nil {
+ 		if key, err := deriveDiagKey(secret); err == nil {
+ 			diagCfg.DiagKey = key
+@@ -339,9 +229,9 @@ func main() {
+ 	if *diagOnly {
+ 		v := runDiagnostics(ctx, diagCfg, "manual")
+ 		if v.Sev == "error" {
+-			os.Exit(2)
++			return 2
+ 		}
+-		return
++		return 0
+ 	}
+ 
+ 	if *pingOnly {
+@@ -349,27 +239,28 @@ func main() {
+ 		for i, hash := range hashes {
+ 			user, pass, turnURLs, err := GetCreds(ctx, hash, 999)
+ 			if err != nil {
+-				lastErr = fmt.Errorf("GetCreds hash %d: %v", i, err)
++				lastErr = fmt.Errorf("GetCreds hash %d: %w", i, err)
+ 				continue
+ 			}
+ 			creds := &Credentials{User: user, Pass: pass, TurnURLs: turnURLs, CacheStreamID: 999}
+ 			rtt, err := RunPing(ctx, tp, peer, creds)
+ 			if err != nil {
+-				lastErr = fmt.Errorf("RunPing hash %d: %v", i, err)
++				lastErr = fmt.Errorf("RunPing hash %d: %w", i, err)
+ 				continue
+ 			}
+-			fmt.Printf("PING_RESULT|%d\n", rtt)
+-			os.Exit(0)
++			fmt.Fprintf(cout, "PING_RESULT|%d\n", rtt)
++			return 0
+ 		}
+ 		// Если все хеши провалились
+-		fmt.Printf("PING_ERROR|All hashes failed. Last error: %v\n", lastErr)
+-		os.Exit(1)
++		fmt.Fprintf(cout, "PING_ERROR|All hashes failed. Last error: %v\n", lastErr)
++		return 1
+ 	}
+ 
+ 	// Слушаем локально (SO_REUSEADDR — быстрый перезапуск без «address already in use»)
+ 	localConn, err := listenUDP(*listen)
+ 	if err != nil {
+-		log.Fatalf("[КЛИЕНТ] Ошибка слушателя %s: %v", *listen, err)
++		clog.Printf("[КЛИЕНТ] Ошибка слушателя %s: %v", *listen, err)
++		return 1
+ 	}
+ 	if uc, ok := localConn.(*net.UDPConn); ok {
+ 		_ = uc.SetReadBuffer(socketBufSize)
+@@ -390,36 +281,27 @@ func main() {
  		wrapStatus = "ON (password HKDF + RTP AEAD)"
  	}
  
@@ -2958,41 +3760,208 @@ index 364fd44..e997c38 100644
 -		captchaStatus = "RJS Go v2 with WBV Auto fallback"
 -	}
 -
- 	log.Println("[КЛИЕНТ] ═══════════════════════════════════════")
- 	log.Printf("[КЛИЕНТ] VK Creds: 2 stable app_id с циклическим fallback")
- 	log.Printf("[КЛИЕНТ] TLS: Chrome 146 fingerprint")
-@@ -418,7 +318,6 @@ func main() {
- 	log.Printf("[КЛИЕНТ] WRAP: %s", wrapStatus)
- 	log.Printf("[WRAP] Ключ выведен из пароля, режим RTP AEAD активен")
- 	log.Printf("[КЛИЕНТ] Device ID: %s", *deviceID)
+-	log.Println("[КЛИЕНТ] ═══════════════════════════════════════")
+-	log.Printf("[КЛИЕНТ] VK Creds: 2 stable app_id с циклическим fallback")
+-	log.Printf("[КЛИЕНТ] TLS: Chrome 146 fingerprint")
+-	log.Printf("[КЛИЕНТ] Воркеров: %d (групп: %d, по %d)", *numW, numGroups, groupSize)
+-	log.Printf("[КЛИЕНТ] Хешей: %d", len(hashes))
+-	log.Printf("[КЛИЕНТ] Слушаю: %s | Пир: %s", *listen, *peerAddr)
+-	log.Printf("[КЛИЕНТ] TURN-транспорт: %s", strings.ToUpper(tp.Transport))
++	clog.Println("[КЛИЕНТ] ═══════════════════════════════════════")
++	clog.Printf("[КЛИЕНТ] VK Creds: 2 stable app_id с циклическим fallback")
++	clog.Printf("[КЛИЕНТ] TLS: Chrome 146 fingerprint")
++	clog.Printf("[КЛИЕНТ] Воркеров: %d (групп: %d, по %d)", *numW, numGroups, groupSize)
++	clog.Printf("[КЛИЕНТ] Хешей: %d", len(hashes))
++	clog.Printf("[КЛИЕНТ] Слушаю: %s | Пир: %s", *listen, *peerAddr)
++	clog.Printf("[КЛИЕНТ] TURN-транспорт: %s", strings.ToUpper(tp.Transport))
+ 	if len(tp.Hosts) > 0 {
+-		log.Printf("[КЛИЕНТ] Свои TURN-адреса: %s", strings.Join(tp.Hosts, ", "))
++		clog.Printf("[КЛИЕНТ] Свои TURN-адреса: %s", strings.Join(tp.Hosts, ", "))
+ 	}
+-	log.Printf("[КЛИЕНТ] Режим: %s", activeConnMode)
++	clog.Printf("[КЛИЕНТ] Режим: %s", activeConnMode)
+ 	if activeConnMode == "socks" {
+-		log.Printf("[КЛИЕНТ] SOCKS5: %s", *socksAddr)
++		clog.Printf("[КЛИЕНТ] SOCKS5: %s", *socksAddr)
+ 		if *socksAuth {
+-			log.Printf("[КЛИЕНТ] SOCKS5: авторизация по логину и паролю включена")
++			clog.Printf("[КЛИЕНТ] SOCKS5: авторизация по логину и паролю включена")
+ 		}
+ 	}
+-	log.Printf("[КЛИЕНТ] WRAP: %s", wrapStatus)
+-	log.Printf("[WRAP] Ключ выведен из пароля, режим RTP AEAD активен")
+-	log.Printf("[КЛИЕНТ] Device ID: %s", *deviceID)
 -	log.Printf("[КЛИЕНТ] Captcha: %s", captchaStatus)
- 	log.Println("[КЛИЕНТ] ═══════════════════════════════════════")
+-	log.Println("[КЛИЕНТ] ═══════════════════════════════════════")
++	clog.Printf("[КЛИЕНТ] WRAP: %s", wrapStatus)
++	clog.Printf("[WRAP] Ключ выведен из пароля, режим RTP AEAD активен")
++	clog.Printf("[КЛИЕНТ] Device ID: %s", *deviceID)
++	clog.Println("[КЛИЕНТ] ═══════════════════════════════════════")
  
  	stats := NewStats()
-@@ -507,14 +406,13 @@ func main() {
- 			fmt.Println()
- 			fmt.Println("╔══════════════ WireGuard Конфиг ══════════════╗")
- 			for _, line := range strings.Split(finalConf, "\n") {
-+				if strings.HasPrefix(strings.TrimSpace(strings.ToLower(line)), "privatekey") {
-+					line = "PrivateKey = (hidden)"
-+				}
- 				fmt.Printf("║ %-44s ║\n", line)
+ 	shutdownCh := make(chan struct{})
+@@ -452,23 +334,23 @@ func main() {
+ 			if strings.HasPrefix(rawConf, "RAWCONF:") {
+ 				parts := strings.Split(strings.TrimPrefix(rawConf, "RAWCONF:"), "|")
+ 				if len(parts) != 3 {
+-					log.Printf("[RAW] Некорректный RAWCONF: %q", rawConf)
++					clog.Printf("[RAW] Некорректный RAWCONF: %q", rawConf)
+ 					return
+ 				}
+ 				ip, dnsCSV, mtuStr := parts[0], parts[1], parts[2]
+-				fmt.Println()
+-				fmt.Println("╔══════════════ RAW Конфиг ══════════════╗")
+-				fmt.Printf("║ %-40s ║\n", fmt.Sprintf("IP = %s", ip))
+-				fmt.Printf("║ %-40s ║\n", fmt.Sprintf("DNS = %s", dnsCSV))
+-				fmt.Printf("║ %-40s ║\n", fmt.Sprintf("MTU = %s", mtuStr))
+-				fmt.Println("╚══════════════════════════════════════╝")
++				fmt.Fprintln(cout)
++				fmt.Fprintln(cout, "╔══════════════ RAW Конфиг ══════════════╗")
++				fmt.Fprintf(cout, "║ %-40s ║\n", fmt.Sprintf("IP = %s", ip))
++				fmt.Fprintf(cout, "║ %-40s ║\n", fmt.Sprintf("DNS = %s", dnsCSV))
++				fmt.Fprintf(cout, "║ %-40s ║\n", fmt.Sprintf("MTU = %s", mtuStr))
++				fmt.Fprintln(cout, "╚════════════════════════════════════════╝")
+ 
+ 				if *tunFdSock == "" {
+-					log.Println("[RAW] Ошибка: -tun-fd-sock не указан")
++					clog.Println("[RAW] Ошибка: -tun-fd-sock не указан")
+ 					return
+ 				}
+ 
+-				log.Println("[RAW] Ожидание TUN fd от Android...")
++				clog.Println("[RAW] Ожидание TUN fd от Android...")
+ 				var tunFile *os.File
+ 				var fdErr error
+ 				attempt := 0
+@@ -488,7 +370,7 @@ func main() {
+ 				}
+ 				rawDiagf("recvTunFD успешен на попытке #%d, fd=%v", attempt, tunFile.Fd())
+ 				disp.AttachTUN(tunFile)
+-				log.Println("[RAW] TUN подключён, трафик пошёл")
++				clog.Println("[RAW] TUN подключён, трафик пошёл")
+ 				return
  			}
- 			fmt.Println("╚══════════════════════════════════════════════╝")
+ 
+@@ -504,27 +386,26 @@ func main() {
+ 				}
+ 				finalConf = strings.Join(newLines, "\n")
+ 			}
+-			fmt.Println()
+-			fmt.Println("╔══════════════ WireGuard Конфиг ══════════════╗")
++			fmt.Fprintln(cout)
++			fmt.Fprintln(cout, "╔══════════════ WireGuard Конфиг ══════════════╗")
+ 			for _, line := range strings.Split(finalConf, "\n") {
+-				fmt.Printf("║ %-44s ║\n", line)
+-			}
+-			fmt.Println("╚══════════════════════════════════════════════╝")
 -			if err := os.WriteFile("wg-turn.conf", []byte(finalConf+"\n"), 0600); err != nil {
 -				log.Printf("[КОНФИГ] Ошибка сохранения: %v", err)
 -			} else {
 -				log.Println("[КОНФИГ] Сохранён в wg-turn.conf")
--			}
++				if strings.HasPrefix(strings.TrimSpace(strings.ToLower(line)), "privatekey") {
++					line = "PrivateKey = (hidden)"
++				}
++				fmt.Fprintf(cout, "║ %-44s ║\n", line)
+ 			}
++			fmt.Fprintln(cout, "╚══════════════════════════════════════════════╝")
 +			// Hydra: the config with keys is not written to disk.
  
  			if activeConnMode == "socks" {
  				dev, tnet, err := startUserspaceWireGuard(finalConf)
+ 				if err != nil {
+-					log.Printf("[SOCKS] Ошибка userspace WG: %v", err)
++					clog.Printf("[SOCKS] Ошибка userspace WG: %v", err)
+ 					return
+ 				}
+ 				defer dev.Close()
+ 				if err := runSocks5Server(ctx, *socksAddr, tnet, *socksAuth, *socksUser, *socksPass); err != nil {
+-					log.Printf("[SOCKS] Сервер остановлен: %v", err)
++					clog.Printf("[SOCKS] Сервер остановлен: %v", err)
+ 				}
+ 			}
+ 		case <-ctx.Done():
+@@ -584,5 +465,6 @@ func main() {
+ 	wg.Wait()
+ 	close(configCh)
+ 	<-configDone
+-	log.Println("[КЛИЕНТ] Все воркеры завершены")
++	clog.Println("[КЛИЕНТ] Все воркеры завершены")
++	return 0
+ }
+diff --git a/go_client/namegen.go b/go_client/namegen.go
+index 38bcf9e..bc9a1fd 100644
+--- a/go_client/namegen.go
++++ b/go_client/namegen.go
+@@ -1,4 +1,4 @@
+-package main
++package wdtt
+ 
+ import (
+ 	"fmt"
 diff --git a/go_client/netdiag.go b/go_client/netdiag.go
-index 1b24aca..d8574f8 100644
+index 1b24aca..bceac8e 100644
 --- a/go_client/netdiag.go
 +++ b/go_client/netdiag.go
-@@ -754,18 +754,6 @@ func (cfg *diagConfig) diagnose(ctx context.Context, rep *diagReporter) diagVerd
+@@ -1,4 +1,4 @@
+-package main
++package wdtt
+ 
+ // Диагностика подключения через VK (серверная сторона — server/netdiag.go).
+ //
+@@ -32,7 +32,6 @@ import (
+ 	"errors"
+ 	"fmt"
+ 	"io"
+-	"log"
+ 	"net"
+ 	"os"
+ 	"sort"
+@@ -42,7 +41,7 @@ import (
+ 	"sync/atomic"
+ 	"time"
+ 
+-	"github.com/pion/transport/v4/stdnet"
++	"github.com/pion/transport/v5/stdnet"
+ 	"github.com/pion/turn/v5"
+ 	"golang.org/x/crypto/hkdf"
+ )
+@@ -226,7 +225,7 @@ func emitDiag(e diagEvent) {
+ 		return
+ 	}
+ 	diagOutMu.Lock()
+-	fmt.Printf("DIAG|%s\n", b)
++	fmt.Fprintf(cout, "DIAG|%s\n", b)
+ 	diagOutMu.Unlock()
+ }
+ 
+@@ -253,7 +252,7 @@ func (r *diagReporter) step(id string, st diagStepState, text string) {
+ 		return
+ 	}
+ 	mark := map[diagStepState]string{diagOK: "✓", diagFail: "✗", diagWarn: "!", diagSkip: "–"}[st]
+-	log.Printf("[ДИАГ] %s %s: %s", mark, title, text)
++	clog.Printf("[ДИАГ] %s %s: %s", mark, title, text)
+ }
+ 
+ // ─── Конфигурация и результат ───
+@@ -675,7 +674,7 @@ func runDiagnostics(ctx context.Context, cfg *diagConfig, trigger string) diagVe
+ 	run := time.Now().UnixMilli()*10 + diagRunSeq.Add(1)%10
+ 	rep := &diagReporter{run: run}
+ 	emitDiag(diagEvent{Ev: "start", Run: run, Trigger: trigger, Mode: cfg.Listener})
+-	log.Printf("[ДИАГ] ═══ Проверка соединения (%s) ═══", map[string]string{"auto": "автоматически", "manual": "по запросу"}[trigger])
++	clog.Printf("[ДИАГ] ═══ Проверка соединения (%s) ═══", map[string]string{"auto": "автоматически", "manual": "по запросу"}[trigger])
+ 
+ 	v := cfg.diagnose(ctx, rep)
+ 	if trigger == "auto" && v.Code == "path_ok" {
+@@ -689,7 +688,7 @@ func runDiagnostics(ctx context.Context, cfg *diagConfig, trigger string) diagVe
+ 		v.Facts = map[string]string{}
+ 	}
+ 	emitDiag(diagEvent{Ev: "verdict", Run: run, Code: v.Code, Sev: v.Sev, Title: v.Title, Text: v.Text, Actions: v.Actions, Facts: v.Facts})
+-	log.Printf("[ДИАГ] Итог: %s. %s", v.Title, v.Text)
++	clog.Printf("[ДИАГ] Итог: %s. %s", v.Title, v.Text)
+ 	emitDiag(diagEvent{Ev: "end", Run: run})
+ 	return v
+ }
+@@ -754,18 +753,6 @@ func (cfg *diagConfig) diagnose(ctx context.Context, rep *diagReporter) diagVerd
  				Text:  "Приложение не смогло само создать звонок. Проверьте интернет и DNS и повторите через минуту. Если не проходит, в настройках туннеля переключитесь на «Ссылки VK».",
  				Facts: withFact(facts, "error", shortErr(err))}
  		}
@@ -3011,6 +3980,29 @@ index 1b24aca..d8574f8 100644
  		rep.step("turn", diagFail, "VK не выдал доступ к TURN: "+shortErr(err))
  		return diagVerdict{Code: "vk_creds", Sev: "error", Title: "VK не выдал доступ к TURN",
  			Text:  "Не удалось получить TURN-креды по ссылке на звонок. Проверьте VK-хеши (вкладка «Хеши») или решите капчу и подключитесь снова.",
+diff --git a/go_client/netdiag_test.go b/go_client/netdiag_test.go
+index 373fdcd..14f0dc0 100644
+--- a/go_client/netdiag_test.go
++++ b/go_client/netdiag_test.go
+@@ -1,4 +1,4 @@
+-package main
++package wdtt
+ 
+ import (
+ 	"context"
+diff --git a/go_client/obfs.go b/go_client/obfs.go
+index d8fd78e..10a1faa 100644
+--- a/go_client/obfs.go
++++ b/go_client/obfs.go
+@@ -15,7 +15,7 @@
+ // existed briefly and some deployed servers may still send it — but this
+ // client always WRITES the plain 12-byte form.
+ 
+-package main
++package wdtt
+ 
+ import (
+ 	"crypto/cipher"
 diff --git a/go_client/profiles.go b/go_client/profiles.go
 deleted file mode 100644
 index a279d23..0000000
@@ -3158,6 +4150,329 @@ index a279d23..0000000
 -func getRandomProfile() Profile {
 -	return profileList[rand.Intn(len(profileList))]
 -}
+diff --git a/go_client/protocol.go b/go_client/protocol.go
+index 9e05666..4298163 100644
+--- a/go_client/protocol.go
++++ b/go_client/protocol.go
+@@ -1,4 +1,4 @@
+-package main
++package wdtt
+ 
+ import (
+ 	"fmt"
+diff --git a/go_client/raw_diag.go b/go_client/raw_diag.go
+index 22e042d..a3294d6 100644
+--- a/go_client/raw_diag.go
++++ b/go_client/raw_diag.go
+@@ -1,7 +1,6 @@
+-package main
++package wdtt
+ 
+ import (
+-	"log"
+ 	"time"
+ )
+ 
+@@ -11,5 +10,5 @@ import (
+ // таймлайна подъёма Raw TUN на устройствах, где он подвисает.
+ func rawDiagf(format string, args ...any) {
+ 	ts := time.Now().Format("15:04:05.000")
+-	log.Printf("[RAW-DIAG %s] "+format, append([]any{ts}, args...)...)
++	clog.Printf("[RAW-DIAG %s] "+format, append([]any{ts}, args...)...)
+ }
+diff --git a/go_client/session.go b/go_client/session.go
+index 5c5b78f..b7f3175 100644
+--- a/go_client/session.go
++++ b/go_client/session.go
+@@ -1,10 +1,9 @@
+-package main
++package wdtt
+ 
+ import (
+ 	"context"
+ 	"crypto/tls"
+ 	"fmt"
+-	"log"
+ 	"math/rand"
+ 	"net"
+ 	"strings"
+@@ -16,7 +15,7 @@ import (
+ 	"github.com/pion/dtls/v3"
+ 	"github.com/pion/dtls/v3/pkg/crypto/selfsign"
+ 	"github.com/pion/logging"
+-	"github.com/pion/transport/v4/stdnet"
++	"github.com/pion/transport/v5/stdnet"
+ 	"github.com/pion/turn/v5"
+ )
+ 
+@@ -157,7 +156,7 @@ func RunSession(
+ 	}
+ 	defer turnConnCloser.Close()
+ 
+-	log.Printf("[СЕССИЯ #%d] TURN %s (%s)", sessionID, strings.ToUpper(target.Transport), turnAddr)
++	clog.Printf("[СЕССИЯ #%d] TURN %s (%s)", sessionID, strings.ToUpper(target.Transport), turnAddr)
+ 
+ 	// RequestedAddressFamily
+ 	var addrFamily turn.RequestedAddressFamily
+@@ -222,7 +221,7 @@ func RunSession(
+ 	// Reset error count on successful allocation
+ 	getStreamCache(creds.CacheStreamID).errorCount.Store(0)
+ 
+-	log.Printf("[СЕССИЯ #%d] Relay: %s", sessionID, relay.LocalAddr())
++	clog.Printf("[СЕССИЯ #%d] Relay: %s", sessionID, relay.LocalAddr())
+ 
+ 	sessCtx, sessCancel := context.WithCancel(ctx)
+ 	defer sessCancel()
+@@ -266,7 +265,7 @@ func RunSession(
+ 			cfg:        obfsCfg,
+ 			writeState: obfsWriteState,
+ 		}
+-		log.Printf("[ВОРКЕР #%d] [ПРЯМОЙ] Без DTLS, только RTP-obfs AEAD ✓", sessionID)
++		clog.Printf("[ВОРКЕР #%d] [ПРЯМОЙ] Без DTLS, только RTP-obfs AEAD ✓", sessionID)
+ 	} else {
+ 		// ─── Классический режим: DTLS поверх RTP-obfs (обратная совместимость) ───
+ 		pipeA, pipeB := connutil.AsyncPacketPipe()
+@@ -310,12 +309,12 @@ func RunSession(
+ 				payload := buf[:n]
+ 				if useWrap {
+ 					if !obfsIsRTPPacket(payload) {
+-						log.Printf("[СЕССИЯ #%d] OBFS unwrap: unexpected packet (n=%d)", sessionID, n)
++						clog.Printf("[СЕССИЯ #%d] OBFS unwrap: unexpected packet (n=%d)", sessionID, n)
+ 						continue
+ 					}
+ 					m, wrapErr := obfsUnwrapPacket(tp.WrapKey, payload, plain)
+ 					if wrapErr != nil {
+-						log.Printf("[СЕССИЯ #%d] OBFS unwrap: %v (n=%d)", sessionID, wrapErr, n)
++						clog.Printf("[СЕССИЯ #%d] OBFS unwrap: %v (n=%d)", sessionID, wrapErr, n)
+ 						continue
+ 					}
+ 					if !replay.accept(payload) {
+@@ -324,7 +323,7 @@ func RunSession(
+ 					payload = plain[:m]
+ 				}
+ 				if atomic.CompareAndSwapUint32(&firstWrapUp, 0, 1) {
+-					log.Printf("[СЕССИЯ #%d] [ДЕБАГ] Успешно расшифрован/получен ПЕРВЫЙ пакет от TURN Relay (%d байт)", sessionID, len(payload))
++					clog.Printf("[СЕССИЯ #%d] [ДЕБАГ] Успешно расшифрован/получен ПЕРВЫЙ пакет от TURN Relay (%d байт)", sessionID, len(payload))
+ 				}
+ 				if _, writeErr := pipeA.WriteTo(payload, peer); writeErr != nil {
+ 					return
+@@ -347,14 +346,14 @@ func RunSession(
+ 					if dtlsObfsCfg != nil && obfsWriteState != nil {
+ 						wrapped, wrapErr := obfsWrapPacket(tp.WrapKey, out, dtlsObfsCfg, obfsWriteState)
+ 						if wrapErr != nil {
+-							log.Printf("[СЕССИЯ #%d] OBFS wrap: %v", sessionID, wrapErr)
++							clog.Printf("[СЕССИЯ #%d] OBFS wrap: %v", sessionID, wrapErr)
+ 							return
+ 						}
+ 						out = wrapped
+ 					}
+ 				}
+ 				if atomic.CompareAndSwapUint32(&firstWrapDown, 0, 1) {
+-					log.Printf("[СЕССИЯ #%d] [ДЕБАГ] Успешно зашифрован/отправлен ПЕРВЫЙ пакет на TURN Relay (%d байт)", sessionID, len(out))
++					clog.Printf("[СЕССИЯ #%d] [ДЕБАГ] Успешно зашифрован/отправлен ПЕРВЫЙ пакет на TURN Relay (%d байт)", sessionID, len(out))
+ 				}
+ 				if _, writeErr := relay.WriteTo(out, peer); writeErr != nil {
+ 					return
+@@ -393,7 +392,7 @@ func RunSession(
+ 		}
+ 
+ 		hctx, hcancel := context.WithTimeout(sessCtx, dtlsHandshakeTimeout)
+-		log.Printf("[ВОРКЕР #%d] [DTLS] Рукопожатие (Handshake)...", sessionID)
++		clog.Printf("[ВОРКЕР #%d] [DTLS] Рукопожатие (Handshake)...", sessionID)
+ 		err = dtlsConn.HandshakeContext(hctx)
+ 		hcancel()
+ 		<-handshakeSem // RELEASE SEMAPHORE IMMEDIATELY AFTER HANDSHAKE
+@@ -408,7 +407,7 @@ func RunSession(
+ 			}
+ 			return false, fmt.Errorf("DTLS хендшейк: %w", err)
+ 		}
+-		log.Printf("[ВОРКЕР #%d] [DTLS] Соединение установлено ✓", sessionID)
++		clog.Printf("[ВОРКЕР #%d] [DTLS] Соединение установлено ✓", sessionID)
+ 		activeConn = dtlsConn
+ 	}
+ 	defer activeConn.Close()
+@@ -424,19 +423,19 @@ func RunSession(
+ 			if strings.Contains(errStr, "FATAL_AUTH") {
+ 				return false, confErr
+ 			}
+-			log.Printf("[ВОРКЕР #%d] Ошибка RAW-конфига: %v", sessionID, confErr)
++			clog.Printf("[ВОРКЕР #%d] Ошибка RAW-конфига: %v", sessionID, confErr)
+ 		} else if ip != "" {
+ 			conf := fmt.Sprintf("RAWCONF:%s|%s|%d", ip, dnsCSV, mtu)
+ 			select {
+ 			case configCh <- conf:
+ 				configDelivered = true
+-				log.Printf("[ВОРКЕР #%d] RAW-конфиг получен (ip=%s)", sessionID, ip)
++				clog.Printf("[ВОРКЕР #%d] RAW-конфиг получен (ip=%s)", sessionID, ip)
+ 			default:
+ 				configDelivered = true
+-				log.Printf("[ВОРКЕР #%d] RAW-конфиг уже был доставлен другим воркером", sessionID)
++				clog.Printf("[ВОРКЕР #%d] RAW-конфиг уже был доставлен другим воркером", sessionID)
+ 			}
+ 		} else {
+-			log.Printf("[ВОРКЕР #%d] Сервер ещё не назначил raw IP, повторим позже", sessionID)
++			clog.Printf("[ВОРКЕР #%d] Сервер ещё не назначил raw IP, повторим позже", sessionID)
+ 		}
+ 	} else if getConfig && configCh != nil {
+ 		conf, confErr := RequestConfig(activeConn, localPort, deviceID, password)
+@@ -445,26 +444,26 @@ func RunSession(
+ 			if strings.Contains(errStr, "FATAL_AUTH") {
+ 				return false, confErr
+ 			}
+-			log.Printf("[ВОРКЕР #%d] Ошибка конфига: %v", sessionID, confErr)
++			clog.Printf("[ВОРКЕР #%d] Ошибка конфига: %v", sessionID, confErr)
+ 		} else if conf != "" {
+ 			select {
+ 			case configCh <- conf:
+ 				configDelivered = true
+-				log.Printf("[ВОРКЕР #%d] Конфиг получен", sessionID)
++				clog.Printf("[ВОРКЕР #%d] Конфиг получен", sessionID)
+ 			default:
+ 				configDelivered = true
+-				log.Printf("[ВОРКЕР #%d] Конфиг уже был доставлен другим воркером", sessionID)
++				clog.Printf("[ВОРКЕР #%d] Конфиг уже был доставлен другим воркером", sessionID)
+ 			}
+ 		} else {
+-			log.Printf("[ВОРКЕР #%d] Сервер ещё не выдал WireGuard-конфиг, повторим позже", sessionID)
++			clog.Printf("[ВОРКЕР #%d] Сервер ещё не выдал WireGuard-конфиг, повторим позже", sessionID)
+ 		}
+ 	} else {
+ 		if authErr := SendAuth(activeConn, deviceID, password); authErr != nil {
+-			log.Printf("[ВОРКЕР #%d] Ошибка авторизации: %v", sessionID, authErr)
++			clog.Printf("[ВОРКЕР #%d] Ошибка авторизации: %v", sessionID, authErr)
+ 		}
+ 	}
+ 
+-	log.Printf("[ВОРКЕР #%d] [READY] Туннель готов к работе ✓", sessionID)
++	clog.Printf("[ВОРКЕР #%d] [READY] Туннель готов к работе ✓", sessionID)
+ 
+ 	// Регистрация в диспетчере
+ 	slot := &WorkerSlot{
+@@ -524,7 +523,7 @@ func RunSession(
+ 			case now := <-t.C:
+ 				st := planner.step(now, lowPowerMode.Load())
+ 				if st.dead {
+-					log.Printf("[ВОРКЕР #%d] Сервер не отвечает %d с — поток мёртв, переподключаем", sessionID, int(st.silent.Seconds()))
++					clog.Printf("[ВОРКЕР #%d] Сервер не отвечает %d с — поток мёртв, переподключаем", sessionID, int(st.silent.Seconds()))
+ 					select {
+ 					case sessionErrCh <- fmt.Errorf("поток не отвечает %d с", int(st.silent.Seconds())):
+ 					default:
+@@ -600,12 +599,12 @@ func RunSession(
+ 			// диспетчером выше (см. readLoop в dispatcher.go).
+ 			_ = activeConn.SetWriteDeadline(time.Now().Add(3 * time.Second))
+ 			if atomic.CompareAndSwapUint32(&firstWireWrite, 0, 1) {
+-				log.Printf("[ВОРКЕР #%d] [ДЕБАГ] Отправлен ПЕРВЫЙ пакет в соединение (%d байт)", sessionID, len(pkt))
++				clog.Printf("[ВОРКЕР #%d] [ДЕБАГ] Отправлен ПЕРВЫЙ пакет в соединение (%d байт)", sessionID, len(pkt))
+ 			}
+ 			_, writeErr := activeConn.Write(pkt)
+ 			putPktBuf(pkt)
+ 			if writeErr != nil {
+-				log.Printf("[ВОРКЕР #%d] Ошибка Writer: %v", sessionID, writeErr)
++				clog.Printf("[ВОРКЕР #%d] Ошибка Writer: %v", sessionID, writeErr)
+ 				select {
+ 				case sessionErrCh <- fmt.Errorf("transport writer: %w", writeErr):
+ 				default:
+@@ -630,7 +629,7 @@ func RunSession(
+ 				if ne, ok := readErr.(net.Error); ok && ne.Timeout() {
+ 					continue
+ 				}
+-				log.Printf("[ВОРКЕР #%d] Ошибка Reader: %v", sessionID, readErr)
++				clog.Printf("[ВОРКЕР #%d] Ошибка Reader: %v", sessionID, readErr)
+ 				select {
+ 				case sessionErrCh <- fmt.Errorf("transport reader: %w", readErr):
+ 				default:
+@@ -646,7 +645,7 @@ func RunSession(
+ 			liveness.noteRx(time.Now())
+ 
+ 			if atomic.CompareAndSwapUint32(&firstWireRead, 0, 1) {
+-				log.Printf("[ВОРКЕР #%d] [ДЕБАГ] Получен ПЕРВЫЙ пакет из соединения (%d байт)", sessionID, n)
++				clog.Printf("[ВОРКЕР #%d] [ДЕБАГ] Получен ПЕРВЫЙ пакет из соединения (%d байт)", sessionID, n)
+ 			}
+ 
+ 			pkt := getPktBuf(n)
+@@ -676,7 +675,7 @@ func RunSession(
+ 	sessCancel()
+ 	relayWg.Wait()
+ 	sessionWg.Wait()
+-	log.Printf("[СЕССИЯ #%d] Завершена", sessionID)
++	clog.Printf("[СЕССИЯ #%d] Завершена", sessionID)
+ 	select {
+ 	case sessionErr := <-sessionErrCh:
+ 		return configDelivered, sessionErr
+diff --git a/go_client/socks5.go b/go_client/socks5.go
+index 360ecc5..f157dfc 100644
+--- a/go_client/socks5.go
++++ b/go_client/socks5.go
+@@ -1,4 +1,4 @@
+-package main
++package wdtt
+ 
+ import (
+ 	"context"
+@@ -55,7 +55,7 @@ func (socksLogFilter) Write(p []byte) (n int, err error) {
+ 	if isBenignSocksNoise(msg) {
+ 		return len(p), nil
+ 	}
+-	log.Print(strings.TrimRight(msg, "\r\n"))
++	clog.Print(strings.TrimRight(msg, "\r\n"))
+ 	return len(p), nil
+ }
+ 
+@@ -117,7 +117,7 @@ func runSocks5Server(ctx context.Context, listenAddr string, tnet *netstack.Net,
+ 		_ = ln.Close()
+ 	}()
+ 
+-	log.Printf("[SOCKS] listening %s", listenAddr)
++	clog.Printf("[SOCKS] listening %s", listenAddr)
+ 	err = server.Serve(ln)
+ 	if ctx.Err() != nil {
+ 		return nil
+diff --git a/go_client/socks_wg.go b/go_client/socks_wg.go
+index 6b38a1a..db9774d 100644
+--- a/go_client/socks_wg.go
++++ b/go_client/socks_wg.go
+@@ -1,10 +1,9 @@
+-package main
++package wdtt
+ 
+ import (
+ 	"encoding/base64"
+ 	"encoding/hex"
+ 	"fmt"
+-	"log"
+ 	"net/netip"
+ 	"strconv"
+ 	"strings"
+@@ -177,6 +176,6 @@ func startUserspaceWireGuard(conf string) (*device.Device, *netstack.Net, error)
+ 		dev.Close()
+ 		return nil, nil, fmt.Errorf("Up: %w", err)
+ 	}
+-	log.Printf("[SOCKS] Userspace WireGuard up (addr=%v endpoint=%s)", cfg.addresses, cfg.endpoint)
++	clog.Printf("[SOCKS] Userspace WireGuard up (addr=%v endpoint=%s)", cfg.addresses, cfg.endpoint)
+ 	return dev, tnet, nil
+ }
+diff --git a/go_client/stats.go b/go_client/stats.go
+index 3cda368..dbcaae1 100644
+--- a/go_client/stats.go
++++ b/go_client/stats.go
+@@ -1,7 +1,6 @@
+-package main
++package wdtt
+ 
+ import (
+-	"log"
+ 	"sync/atomic"
+ 	"time"
+ )
+@@ -32,7 +31,7 @@ func (s *Stats) RunLoop(shutdown <-chan struct{}) {
+ 			upMB := float64(up) / (1024.0 * 1024.0)
+ 			downMB := float64(down) / (1024.0 * 1024.0)
+ 
+-			log.Printf("[СТАТИСТИКА] Активных: %d | Трафик: %.2f МБ | ↓%.2f МБ / ↑%.2f МБ", active, totalMB, downMB, upMB)
++			clog.Printf("[СТАТИСТИКА] Активных: %d | Трафик: %.2f МБ | ↓%.2f МБ / ↑%.2f МБ", active, totalMB, downMB, upMB)
+ 		}
+ 	}
+ }
 diff --git a/go_client/tun_fd.go b/go_client/tun_fd.go
 deleted file mode 100644
 index 7ebd698..0000000
@@ -3244,13 +4559,13 @@ index 7ebd698..0000000
 -}
 diff --git a/go_client/tun_fd_other.go b/go_client/tun_fd_other.go
 new file mode 100644
-index 0000000..2209259
+index 0000000..1af21e2
 --- /dev/null
 +++ b/go_client/tun_fd_other.go
 @@ -0,0 +1,13 @@
 +//go:build !unix
 +
-+package main
++package wdtt
 +
 +import (
 +	"errors"
@@ -3263,13 +4578,13 @@ index 0000000..2209259
 +}
 diff --git a/go_client/tun_fd_unix.go b/go_client/tun_fd_unix.go
 new file mode 100644
-index 0000000..8ab5ccb
+index 0000000..f66d7e0
 --- /dev/null
 +++ b/go_client/tun_fd_unix.go
 @@ -0,0 +1,80 @@
 +//go:build unix
 +
-+package main
++package wdtt
 +
 +import (
 +	"fmt"
@@ -3347,12 +4662,42 @@ index 0000000..8ab5ccb
 +	rawDiagf("recvTunFD: received fd=%d", fds[0])
 +	return os.NewFile(uintptr(fds[0]), "tun"), nil
 +}
+diff --git a/go_client/turn_endpoint.go b/go_client/turn_endpoint.go
+index af6a8d9..0a8f4c0 100644
+--- a/go_client/turn_endpoint.go
++++ b/go_client/turn_endpoint.go
+@@ -1,4 +1,4 @@
+-package main
++package wdtt
+ 
+ import (
+ 	"context"
+diff --git a/go_client/turn_endpoint_test.go b/go_client/turn_endpoint_test.go
+index e182ec0..d343359 100644
+--- a/go_client/turn_endpoint_test.go
++++ b/go_client/turn_endpoint_test.go
+@@ -1,4 +1,4 @@
+-package main
++package wdtt
+ 
+ import (
+ 	"context"
+@@ -7,7 +7,7 @@ import (
+ 	"testing"
+ 	"time"
+ 
+-	"github.com/pion/transport/v4/stdnet"
++	"github.com/pion/transport/v5/stdnet"
+ 	"github.com/pion/turn/v5"
+ )
+ 
 diff --git a/go_client/vk_account.go b/go_client/vk_account.go
-index bfdcfc1..824cb40 100644
+index bfdcfc1..d72d21c 100644
 --- a/go_client/vk_account.go
 +++ b/go_client/vk_account.go
 @@ -1,229 +1,20 @@
- package main
+-package main
++package wdtt
  
 -import (
 -	"context"
@@ -3676,3 +5021,15 @@ index 7ef1dc2..0000000
 -		t.Fatalf("dead call status = %q, want dead", status)
 -	}
 -}
+diff --git a/go_client/wrap.go b/go_client/wrap.go
+index 3088796..cef26cd 100644
+--- a/go_client/wrap.go
++++ b/go_client/wrap.go
+@@ -1,6 +1,6 @@
+ // SPDX-License-Identifier: MIT
+ 
+-package main
++package wdtt
+ 
+ import (
+ 	"crypto/sha256"

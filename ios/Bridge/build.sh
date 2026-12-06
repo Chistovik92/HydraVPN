@@ -12,6 +12,9 @@
 # Движок обхода DPI SpoofDPI (0.8.6) — тоже частью этой сборки (пакет hydraspoof, классы Hydraspoof*): на ПК и
 # Android он подпроцесс, а здесь работает внутри расширения через github.com/xvzc/spoofdpi/inprocess.
 #
+# Клиент WDTT (0.8.6) — так же (пакет hydrawdtt, классы Hydrawdtt*): на ПК и Android подпроцесс, здесь — пакет
+# `wdtt` из клона upstream с патчем scripts/wdtt-hydra.patch (replace → third_party/wdtt/go_client).
+#
 # Флаги и теги — как у cmd/internal/build_libbox sing-box для `-target apple -platform ios`; плюс
 # -checklinkname=0 (зависимости olcRTC и OpenFlux ссылаются на внутренности net — так собирают их апстримы).
 #
@@ -85,6 +88,19 @@ git -C third_party/spoofdpi -c advice.detachedHead=false checkout -q FETCH_HEAD
 git -C third_party/spoofdpi apply --whitespace=nowarn "$ROOT/scripts/spoofdpi-hydra.patch"
 echo "    spoofdpi: ${SPOOF_DPI_COMMIT:0:7} + scripts/spoofdpi-hydra.patch"
 
+# WDTT — тот же коммит и тот же патч, что у ПК и Android (wdttCommit в desktop/build.gradle.kts): пакет `wdtt` —
+# клиент с входом для запуска внутри процесса (go.mod: replace → third_party/wdtt/go_client).
+WDTT_COMMIT="${WDTT_COMMIT:-$(get wdttCommit)}"
+[[ -n "$WDTT_COMMIT" ]] || { echo "ОШИБКА: нет wdttCommit в desktop/build.gradle.kts" >&2; exit 1; }
+rm -rf third_party/wdtt
+git init -q third_party/wdtt
+git -C third_party/wdtt remote add origin https://github.com/SpaceNeuroX/proxy-turn-vk-android.git
+git -C third_party/wdtt fetch -q --depth 1 origin "$WDTT_COMMIT"
+git -C third_party/wdtt -c advice.detachedHead=false checkout -q FETCH_HEAD
+[[ "$(git -C third_party/wdtt rev-parse HEAD)" == "$WDTT_COMMIT" ]] || { echo "ОШИБКА: не получен коммит $WDTT_COMMIT" >&2; exit 1; }
+git -C third_party/wdtt apply --whitespace=nowarn "$ROOT/scripts/wdtt-hydra.patch"
+echo "    wdtt: ${WDTT_COMMIT:0:7} + scripts/wdtt-hydra.patch"
+
 if [[ "${BRIDGE_PREPARE_ONLY:-0}" == "1" ]]; then echo "Исходники готовы: $PWD/third_party"; exit 0; fi
 
 # gomobile закреплён в go.mod моста.
@@ -99,5 +115,5 @@ export GOFLAGS=-mod=mod
 gomobile bind -v -target ios -libname=box -trimpath -buildvcs=false \
   -ldflags "-X github.com/sagernet/sing-box/constant.Version=$SING_BOX_VERSION -s -w -checklinkname=0" \
   -tags "$TAGS" -o "$OUT/Libbox.xcframework" \
-  github.com/sagernet/sing-box/experimental/libbox ./hydraolc ./hydraflux ./hydraspoof
+  github.com/sagernet/sing-box/experimental/libbox ./hydraolc ./hydraflux ./hydraspoof ./hydrawdtt
 echo "Готово: $OUT/Libbox.xcframework"

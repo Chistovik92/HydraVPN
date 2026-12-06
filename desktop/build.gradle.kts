@@ -437,7 +437,7 @@ val downloadSpoofDpi by tasks.registering {
 // режимы «Ссылки VK»/«Аккаунт VK», решатель капчи и ротация браузерных профилей удалены. Запускается с `-mode socks`
 // (локальный SOCKS5, sing-box — мост к tun/прокси). GPL-3.0: распространяется как отдельный исполняемый файл, в код Hydra
 // не линкуется (THIRD_PARTY_NOTICES.md).
-// Чистый Go без cgo (в отличие от Android, где нужен NDK — scripts/build-wdtt.sh); пакет — `./go_client` (свой go.mod).
+// Чистый Go без cgo (в отличие от Android, где нужен NDK — scripts/build-wdtt.sh); пакет — `./cmd/wdtt` внутри `go_client` (свой go.mod).
 // Без `go` клиент в пакет не входит, в приложении WDTT недоступен.
 val wdttCommit = "3c5ccb6ae0e80c04a81c5177e4e2d8eb0d4cc649"   // v1.5.0 — тот же, что в scripts/build-wdtt.sh
 val wdttPatch = rootProject.file("scripts/wdtt-hydra.patch")
@@ -911,9 +911,10 @@ fun buildSpoofDpi(goos: String, goarch: String, goarm: String, dest: File) =
 
 /** WDTT — клиент upstream с патчем Hydra. У upstream два модуля: корневой и `go_client` со своим go.mod, поэтому сборка
  *  идёт внутри `go_client` ([buildGoClient] с рабочим каталогом), а патч применяется от корня клон (пути в нём — go_client/…).
- *  В `go_client` upstream не хранит `go.sum`, поэтому нужен `-mod=mod` (Go сам дописывает недостающие суммы). */
+ *  В `go_client` upstream не хранит `go.sum`, поэтому нужен `-mod=mod` (Go сам дописывает недостающие суммы).
+ *  Команда — `./cmd/wdtt`; сама логика в пакете `wdtt`, чтобы тот же клиент работал внутри процесса на iOS. */
 fun buildWdtt(goos: String, goarch: String, goarm: String, dest: File) =
-    buildGoClient("wdtt-src", "https://github.com/SpaceNeuroX/proxy-turn-vk-android.git", wdttCommit, ".", goos, goarch, goarm, dest,
+    buildGoClient("wdtt-src", "https://github.com/SpaceNeuroX/proxy-turn-vk-android.git", wdttCommit, "./cmd/wdtt", goos, goarch, goarm, dest,
         patch = wdttPatch, workDir = "go_client", extraEnv = mapOf("GOFLAGS" to "-mod=mod"))
 
 /** Коммит OpenFlux — тот же, что у готовых бинарей (метка v0.17.1) и у Android/iOS-сборки. */

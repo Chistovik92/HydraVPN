@@ -45,7 +45,8 @@ git -C "$WORK" clean -fdq
 echo "    WDTT: $WDTT_REF ($(git -C "$WORK" rev-parse --short HEAD))"
 cd "$WORK"
 
-# Патч лежит в корне репозитория Hydra, пути в нём — от корня клона апстрима (go_client/…).
+# Патч лежит в корне репозитория Hydra, пути в нём — от корня клона апстрима (go_client/…). Команда — go_client/cmd/wdtt:
+# логика клиента в пакете `wdtt`, чтобы тот же код работал внутри процесса на iOS (ios/Bridge/hydrawdtt).
 git apply --whitespace=nowarn "$REPO/scripts/wdtt-hydra.patch"
 cd go_client
 
@@ -54,7 +55,7 @@ build() { # abi goarch cc
   echo "==> $1"
   mkdir -p "$REPO/app/libs/wdtt/$1"
   GOARM=7 GOARCH="$2" CC="$BIN/$3$EXT" go build -trimpath -ldflags="-s -w -checklinkname=0" \
-    -o "$REPO/app/libs/wdtt/$1/libwdtt.so" .
+    -o "$REPO/app/libs/wdtt/$1/libwdtt.so" ./cmd/wdtt
 }
 build arm64-v8a   arm64 aarch64-linux-android21-clang
 build armeabi-v7a arm   armv7a-linux-androideabi21-clang
