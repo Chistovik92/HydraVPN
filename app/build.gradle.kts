@@ -127,6 +127,8 @@ android {
             if (file("libs/openflux").isDirectory) jniLibs.srcDir("libs/openflux")
             // ByeDPI (обход DPI, 0.7.12): исполняемый libciadpi.so по ABI — app/libs/byedpi/<abi>/ (scripts/build-byedpi.sh).
             if (file("libs/byedpi").isDirectory) jniLibs.srcDir("libs/byedpi")
+            // SpoofDPI (второй движок обхода DPI, 0.8.6): исполняемый libspoofdpi.so по ABI — app/libs/spoofdpi/<abi>/ (scripts/build-spoofdpi.sh).
+            if (file("libs/spoofdpi").isDirectory) jniLibs.srcDir("libs/spoofdpi")
             // TrustTunnel: исполняемый libtrusttunnel.so по ABI — app/libs/trusttunnel/<abi>/.
             if (file("libs/trusttunnel").isDirectory) jniLibs.srcDir("libs/trusttunnel")
         }

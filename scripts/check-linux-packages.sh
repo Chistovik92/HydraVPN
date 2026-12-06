@@ -25,7 +25,7 @@ check_desktop() {
   grep -Fx 'Exec=/opt/hydra-vpn/bin/Hydra' "$desktop" >/dev/null || fail "$file: неправильный Exec в ярлыке"
   grep -Fx 'Icon=hydra-vpn' "$desktop" >/dev/null || fail "$file: неправильный Icon в ярлыке"
   grep -Fx 'Terminal=false' "$desktop" >/dev/null || fail "$file: ярлык запускается в терминале"
-  for bin in sing-box xray openflux olcrtc ciadpi trusttunnel; do
+  for bin in sing-box xray openflux olcrtc ciadpi spoofdpi trusttunnel; do
     [[ -x "$root/opt/hydra-vpn/lib/app/resources/$bin" ]] || fail "$file: $bin отсутствует или не исполняем"
   done
   [[ -f "$root/opt/hydra-vpn/lib/app/resources/LICENSE-trusttunnel" ]] || fail "$file: нет LICENSE-trusttunnel"

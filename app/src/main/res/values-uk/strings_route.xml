@@ -42,7 +42,8 @@
     <string name="rh_hint_network">tcp или udp</string>
     <string name="rh_hint_geoip">Код страны или набор, например ru</string>
     <string name="rh_hint_geosite">Набор доменов, например category-ru, youtube</string>
-    <string name="dpi_strategy_label">Стратегия</string>
+    <string name="dpi_strategy_label">Стратегія</string>
+    <string name="dpi_engine_label">Рушій обходу DPI</string>
     <string name="dpi_strategy_n">Готовая стратегия %1$d из %2$d</string>
     <string name="dpi_strategy_custom">Своя</string>
     <string name="dpi_strategy_manual">Или впишите свою (аргументы ciadpi, для опытных)</string>

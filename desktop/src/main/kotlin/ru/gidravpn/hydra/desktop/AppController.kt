@@ -21,6 +21,7 @@ import ru.gidravpn.hydra.bot.BotException
 import ru.gidravpn.hydra.bot.BotJson
 import ru.gidravpn.hydra.bot.BotSyncPlanner
 import ru.gidravpn.hydra.data.dpi.DpiArgs
+import ru.gidravpn.hydra.data.dpi.DpiEngine
 import ru.gidravpn.hydra.data.dpi.DpiProbe
 import ru.gidravpn.hydra.data.dpi.DpiSettings
 import ru.gidravpn.hydra.data.dpi.DpiStrategies
@@ -57,6 +58,7 @@ import ru.gidravpn.hydra.data.subscription.OlcRtcConfigBuilder
 import ru.gidravpn.hydra.data.subscription.OpenFluxArgs
 import ru.gidravpn.hydra.data.subscription.OpenFluxLink
 import ru.gidravpn.hydra.data.subscription.XrayConfigBuilder
+import ru.gidravpn.hydra.data.subscription.ByeDpiLink
 import ru.gidravpn.hydra.desktop.core.AppNet
 import ru.gidravpn.hydra.desktop.core.Autostart
 import ru.gidravpn.hydra.desktop.core.ClashApi
@@ -1549,12 +1551,13 @@ class AppController internal constructor(
         return Sidecar("OpenFlux", exe, OpenFluxArgs.build(profile, port, key?.absolutePath), port, secrets = listOfNotNull(key))
     }
 
-    /** Профиль «Обход DPI»: ciadpi как основной клиент, sing-box — мост от tun/прокси к его SOCKS5. */
+    /** Профиль «Обход DPI» (движок — `extra.engine`): движок как основной клиент, sing-box — мост от tun/прокси к его SOCKS5. */
     private fun byeDpiSidecar(profile: ServerProfile, ports: DynamicPortAllocator): Sidecar {
-        val exe = Platform.bundledByeDpi() ?: error("ByeDPI не входит в эту сборку Hydra — выберите другой сервер")
+        val engine = DpiEngine.of(profile)
+        val exe = Platform.bundledDpi(engine) ?: error("${engine.label} не входит в эту сборку Hydra — выберите другой сервер")
         val port = ports.next()
         val strategy = runCatching { JSONObject(profile.extra).optString("strategy") }.getOrDefault("")
-        return Sidecar("ByeDPI", exe, DpiArgs.build(strategy, port, sni = _ui.value.data.settings.routing.routes.dpi.fakeSni), port, readyTimeoutMs = 8_000)
+        return Sidecar(engine.label, exe, DpiArgs.build(strategy, port, sni = _ui.value.data.settings.routing.routes.dpi.fakeSni, engine = engine), port, readyTimeoutMs = 8_000)
     }
 
     /** Узел маршрутизации на движке-подпроцессе: свой клиент на свободном порту, выход — socks на него. */
@@ -1587,16 +1590,16 @@ class AppController internal constructor(
         }
         var plan = desktopRoutePlan(cfg, profile, servers, nodeOutbound)
         if (plan.needsDpi) {
-            val exe = Platform.bundledByeDpi()
+            val exe = Platform.bundledDpi(plan.dpi.engine)
             if (exe == null) {
-                appendLog("ByeDPI: в этой сборке нет ciadpi — продолжаем без обхода DPI")
+                appendLog("${plan.dpi.engine.label}: в этой сборке нет движка обхода DPI — продолжаем без обхода DPI")
                 plan = plan.withoutDpi()
             } else if (runCatching { ServerSocket(plan.dpi.port, 1, InetAddress.getByName("127.0.0.1")).close() }.isFailure) {
                 // Порт занят (вторая копия Hydra, другая программа): подключение лучше, чем ошибка из-за необязательного обхода.
-                appendLog("ByeDPI: порт ${plan.dpi.port} занят — продолжаем без обхода DPI")
+                appendLog("${plan.dpi.engine.label}: порт ${plan.dpi.port} занят — продолжаем без обхода DPI")
                 plan = plan.withoutDpi()
             } else {
-                extras += Sidecar("ByeDPI", exe, DpiArgs.build(plan.dpi.strategy, plan.dpi.port, sni = plan.dpi.fakeSni), plan.dpi.port, readyTimeoutMs = 8_000)
+                extras += Sidecar(plan.dpi.engine.label, exe, DpiArgs.build(plan.dpi.strategy, plan.dpi.port, sni = plan.dpi.fakeSni, engine = plan.dpi.engine), plan.dpi.port, readyTimeoutMs = 8_000)
             }
         }
         if (plan.needsTgWs) {
@@ -1647,11 +1650,10 @@ class AppController internal constructor(
         s.copy(servers = s.servers.map { if (it.id == server.id) withVia(it, via) else it })
     }
 
-    /** Профиль «Обход DPI» (без VPN): трафик выходит напрямую, но «порезанным» ByeDPI. */
-    fun addByeDpiProfile(strategy: String) {
+    /** Профиль «Обход DPI» (без VPN): трафик выходит напрямую, но «порезанным» движком [engine] (по умолчанию — выбранным в настройках). */
+    fun addByeDpiProfile(strategy: String, engine: DpiEngine = _ui.value.data.settings.routing.routes.dpi.engine) {
         mutate { s ->
-            val p = ServerProfile(id = nextId(s.servers.map { it.id }), name = "Обход DPI", protocolId = ru.gidravpn.hydra.data.model.Protocol.BYEDPI.id,
-                address = "127.0.0.1", port = DpiSettings.DEFAULT_PORT, extra = JSONObject().put("strategy", strategy).toString(), flag = "🛡️")
+            val p = ByeDpiLink.profile("Обход DPI", strategy, engine).copy(id = nextId(s.servers.map { it.id }))
             s.copy(servers = s.servers + p)
         }
         toast("Добавлен профиль «Обход DPI»")
@@ -1712,13 +1714,13 @@ class AppController internal constructor(
     val dpiProbe = MutableStateFlow(DpiProbeUi())
     private var probeJob: kotlinx.coroutines.Job? = null
 
-    /** Запуск ciadpi с точными аргументами для проверки; бросает, если не поднялся. */
-    private fun startCiadpi(exe: File, args: List<String>, port: Int): AutoCloseable {
+    /** Запуск движка обхода DPI с точными аргументами для проверки; бросает, если не поднялся. */
+    private fun startCiadpi(name: String, exe: File, args: List<String>, port: Int): AutoCloseable {
         val p = ProcessBuilder(listOf(exe.absolutePath) + args).redirectErrorStream(true).start()
         Thread { runCatching { p.inputStream.readAllBytes() } }.apply { isDaemon = true }.start()   // не даём заполниться буферу вывода
         val deadline = System.currentTimeMillis() + 5_000
         while (System.currentTimeMillis() < deadline) {
-            check(p.isAlive) { "ciadpi завершился при запуске" }
+            check(p.isAlive) { "$name завершился при запуске" }
             if (runCatching { java.net.Socket().use { it.connect(java.net.InetSocketAddress("127.0.0.1", port), 200) } }.isSuccess) {
                 return AutoCloseable {
                     p.destroy()
@@ -1728,7 +1730,7 @@ class AppController internal constructor(
             Thread.sleep(100)
         }
         p.destroyForcibly()
-        error("ciadpi: порт $port не открылся")
+        error("$name: порт $port не открылся")
     }
 
     /**
@@ -1737,22 +1739,23 @@ class AppController internal constructor(
      */
     fun probeDpi(extraSite: String, full: Boolean, groupsOverride: Set<String>? = null) {
         if (probeJob?.isActive == true) return
-        val exe = Platform.bundledByeDpi() ?: return toast("ByeDPI не входит в эту сборку Hydra")
+        val dpi = _ui.value.data.settings.routing.routes.dpi
+        val exe = Platform.bundledDpi(dpi.engine) ?: return toast("${dpi.engine.label} не входит в эту сборку Hydra")
         probeJob = scope.launch(Dispatchers.IO) {
             // Списки и стратегии — из настроек подбора (0.7.15): встроенные и свои списки доменов, свой список стратегий.
-            val dpi = _ui.value.data.settings.routing.routes.dpi
             val ps = if (groupsOverride != null) dpi.probe.copy(groups = groupsOverride) else dpi.probe
             val sites = LinkedHashMap(ps.selectedSites())
             extraSite.trim().takeIf { it.isNotEmpty() }?.let { sites["custom"] = listOf(it) }
             if (sites.isEmpty()) sites["general"] = DpiStrategies.SITES.getValue("general")
             val own = ps.strategyLines().takeIf { ps.customStrategiesOn && it.isNotEmpty() }
-            val list = own ?: if (full) DpiStrategies.FULL else DpiStrategies.PRESETS.take(DpiProbe.QUICK)
+            val list = own ?: if (full) DpiStrategies.full(dpi.engine) else DpiStrategies.presets(dpi.engine).take(DpiProbe.QUICK)
             dpiProbe.value = DpiProbeUi(running = true, total = list.size)
             val port = DynamicPortAllocator(_ui.value.data.settings).next()
             try {
                 val res = DpiProbe.run(list, sites, port,
                     timeoutMs = ps.timeoutSec * 1000, concurrency = ps.parallel, requests = ps.requests, delayMs = ps.delaySec * 1000L, sni = dpi.fakeSni,
-                    start = { args -> startCiadpi(exe, args, port) },
+                    engine = dpi.engine,
+                    start = { args -> startCiadpi(dpi.engine.label, exe, args, port) },
                     onBaseline = { b -> dpiProbe.update { it.copy(baseline = b) } },
                     // Копим все результаты, а не только тройку лучших: в окне их можно просмотреть целиком.
                     onResult = { i, n, r -> dpiProbe.update { it.copy(done = i, total = n, results = (it.results + r).sortedByDescending { x -> x.ratio }) } },

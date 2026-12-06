@@ -75,7 +75,7 @@ jobs:
               entries="$(unzip -Z1 "$apk")"
               grep -qxF "lib/$abi/libbox.so" <<<"$entries" || { echo "::error::в $apk нет lib/$abi/libbox.so"; exit 1; }
               grep -qxF "assets/libxray.dex" <<<"$entries" || { echo "::error::в $apk нет assets/libxray.dex"; exit 1; }
-              for lib in libciadpi.so libopenflux.so libolcrtc.so libwg-go.so libtrusttunnel.so; do
+              for lib in libciadpi.so libspoofdpi.so libopenflux.so libolcrtc.so libwg-go.so libtrusttunnel.so; do
                 grep -qxF "lib/$abi/$lib" <<<"$entries" || { echo "::error::в $apk нет lib/$abi/$lib"; exit 1; }
               done
               tt="/tmp/rg/libtrusttunnel-$abi.so"

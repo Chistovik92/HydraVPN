@@ -27,7 +27,9 @@ import ru.gidravpn.hydra.data.geo.GeoRuntime
 import ru.gidravpn.hydra.data.geo.GeoSettings
 import ru.gidravpn.hydra.data.geo.GeoStore
 import ru.gidravpn.hydra.data.subscription.GeoAssets
+import ru.gidravpn.hydra.data.dpi.DpiEngine
 import ru.gidravpn.hydra.data.dpi.DpiSettings
+import ru.gidravpn.hydra.data.subscription.ByeDpiLink
 import ru.gidravpn.hydra.data.dpi.DpiStrategies
 import ru.gidravpn.hydra.data.routing.RouteConfig
 import ru.gidravpn.hydra.data.routing.RouteRule
@@ -378,11 +380,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         reapplySplitIfConnected()
     }
 
-    /** Профиль «Обход DPI» (без VPN): трафик выходит напрямую, но «порезанным» ByeDPI. */
-    fun addByeDpiProfile(strategy: String) = safeLaunch {
-        val extra = org.json.JSONObject().put("strategy", strategy).toString()
-        repo.save(ServerProfile(name = "Обход DPI", address = "127.0.0.1", port = DpiSettings.DEFAULT_PORT,
-            protocolId = Protocol.BYEDPI.id, extra = extra, flag = "🛡️"))
+    /** Профиль «Обход DPI» (без VPN): трафик выходит напрямую, но «порезанным» движком [engine]. */
+    fun addByeDpiProfile(strategy: String, engine: DpiEngine = routeConfig.value.dpi.engine) = safeLaunch {
+        repo.save(ByeDpiLink.profile("Обход DPI", strategy, engine))
         VpnState.log("Добавлен профиль «Обход DPI»")
     }
 
@@ -419,13 +419,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             extraSite.trim().takeIf { it.isNotEmpty() }?.let { sites["custom"] = listOf(it) }
             if (sites.isEmpty()) sites["general"] = DpiStrategies.SITES.getValue("general")
             val own = ps.strategyLines().takeIf { ps.customStrategiesOn && it.isNotEmpty() }
-            val list = own ?: if (full) DpiStrategies.FULL else DpiStrategies.PRESETS.take(DpiProbe.QUICK)
+            val list = own ?: if (full) DpiStrategies.full(dpi.engine) else DpiStrategies.presets(dpi.engine).take(DpiProbe.QUICK)
             _probe.value = DpiProbeUi(running = true, total = list.size)
             val port = DpiSettings.PROBE_PORT
             try {
                 val res = DpiProbe.run(list, sites, port,
                     timeoutMs = ps.timeoutSec * 1000, concurrency = ps.parallel, requests = ps.requests, delayMs = ps.delaySec * 1000L, sni = dpi.fakeSni,
-                    start = { args -> ru.gidravpn.hydra.vpn.core.SocksProcess(ctx, "ByeDPI", ByeDpiSidecar.BINARY, args, port).also { it.start() } },
+                    engine = dpi.engine,
+                    start = { args -> ru.gidravpn.hydra.vpn.core.SocksProcess(ctx, dpi.engine.label, ByeDpiSidecar.binary(dpi.engine), args, port).also { it.start() } },
                     onBaseline = { b -> _probe.value = _probe.value.copy(baseline = b) },
                     onResult = { i, n, r ->
                         // Копим все результаты (не только тройку лучших): в окне их можно просмотреть целиком и выбрать любой.

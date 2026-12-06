@@ -19,8 +19,10 @@ import androidx.compose.ui.unit.sp
 import ru.gidravpn.hydra.R
 import ru.gidravpn.hydra.data.dpi.CustomSiteList
 import ru.gidravpn.hydra.data.dpi.DpiArgs
+import ru.gidravpn.hydra.data.dpi.DpiEngine
 import ru.gidravpn.hydra.data.dpi.DpiProbe
 import ru.gidravpn.hydra.data.dpi.DpiStrategies
+import ru.gidravpn.hydra.data.subscription.ByeDpiLink
 import ru.gidravpn.hydra.data.model.Engine
 import ru.gidravpn.hydra.data.model.ServerProfile
 import ru.gidravpn.hydra.data.routing.RouteConfig
@@ -123,14 +125,17 @@ internal fun DpiWizardCard(vm: MainViewModel) {
     }
 }
 
-/** Движок обхода DPI: тумблер и выбор стратегии из списка (60 готовых + своя строка). */
+/** Движок обхода DPI: тумблер, движок (ByeDPI / SpoofDPI, 0.8.6) и выбор стратегии из списка (готовые + своя строка). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DpiEngineCard(vm: MainViewModel) {
     val cfg by vm.routeConfig.collectAsState()
+    val engine = cfg.dpi.engine
+    val presets = DpiStrategies.presets(engine)
     var picker by remember { mutableStateOf(false) }
+    var enginePicker by remember { mutableStateOf(false) }
     var custom by remember(cfg.dpi.strategy) { mutableStateOf(cfg.dpi.strategy) }
-    val idx = DpiStrategies.PRESETS.indexOf(cfg.dpi.strategy)
+    val idx = presets.indexOf(cfg.dpi.strategy)
     Card(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -141,8 +146,14 @@ internal fun DpiEngineCard(vm: MainViewModel) {
         }
         Spacer(Modifier.height(12.dp))
         DropdownLike(
+            label = stringResource(R.string.dpi_engine_label),
+            value = engine.label,
+            onClick = { enginePicker = true },
+        )
+        Spacer(Modifier.height(10.dp))
+        DropdownLike(
             label = stringResource(R.string.dpi_strategy_label),
-            value = if (idx >= 0) stringResource(R.string.dpi_strategy_n, idx + 1, DpiStrategies.PRESETS.size) else stringResource(R.string.dpi_strategy_custom),
+            value = if (idx >= 0) stringResource(R.string.dpi_strategy_n, idx + 1, presets.size) else stringResource(R.string.dpi_strategy_custom),
             onClick = { picker = true },
         )
         // Строка стратегии целиком (раньше обрезалась до двух строк) — выделяется и копируется.
@@ -154,23 +165,35 @@ internal fun DpiEngineCard(vm: MainViewModel) {
         OutlinedTextField(
             value = custom, onValueChange = { custom = it }, modifier = Modifier.fillMaxWidth(),
             textStyle = androidx.compose.ui.text.TextStyle(color = TextPrimary, fontSize = 12.sp),
-            isError = !DpiArgs.isUsable(custom),
+            isError = !DpiArgs.isUsable(custom, engine),
         )
         Spacer(Modifier.height(6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Chip(stringResource(R.string.dpi_apply), false) { vm.setDpi { it.copy(strategy = custom.trim().ifBlank { DpiStrategies.DEFAULT }) } }
+            Chip(stringResource(R.string.dpi_apply), false) { vm.setDpi { it.copy(strategy = custom.trim().ifBlank { engineDefault(it.engine) }) } }
             Chip(stringResource(R.string.dpi_add_profile), false) { vm.addByeDpiProfile(cfg.dpi.strategy) }
         }
     }
     if (picker) {
         PickerDialog(
-            title = stringResource(R.string.dpi_pick_strategy), items = DpiStrategies.PRESETS, selected = cfg.dpi.strategy,
+            title = stringResource(R.string.dpi_pick_strategy), items = presets, selected = cfg.dpi.strategy,
             itemTitle = { i, s -> "${i + 1}. $s" },
             onPick = { s -> custom = s; vm.setDpi { it.copy(strategy = s) }; picker = false },
             onDismiss = { picker = false },
         )
     }
+    if (enginePicker) {
+        // Смена движка заменяет и стратегию: аргументы у движков разные.
+        PickerDialog(
+            title = stringResource(R.string.dpi_engine_label), items = DpiEngine.entries, selected = engine,
+            itemTitle = { _, e -> e.label },
+            onPick = { e -> enginePicker = false; vm.setDpi { it.copy(engine = e, strategy = engineDefault(e)) } },
+            onDismiss = { enginePicker = false },
+        )
+    }
 }
+
+/** Стратегия по умолчанию движка. */
+internal fun engineDefault(engine: DpiEngine): String = if (engine == DpiEngine.SPOOFDPI) DpiStrategies.SPOOF_DEFAULT else DpiStrategies.DEFAULT
 
 /** Поле-«выпадашка», открывающее своё окно выбора (длинные списки: стратегии, приложения). */
 @Composable

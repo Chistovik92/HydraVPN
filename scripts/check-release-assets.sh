@@ -25,7 +25,7 @@ assert_arch() {
 
 assert_cores() {
   local root="$1" suffix="$2" expected="$3" core path
-  for core in sing-box xray openflux olcrtc ciadpi trusttunnel; do
+  for core in sing-box xray openflux olcrtc ciadpi spoofdpi trusttunnel; do
     path="$root/$core$suffix"
     [[ -f "$path" ]] || fail "в готовом пакете нет $path"
     assert_arch "$path" "$expected"
@@ -38,7 +38,7 @@ assert_cores() {
 
 assert_classic_cores() {
   local root="$1" suffix="$2" expected="$3" core path
-  for core in sing-box xray openflux olcrtc ciadpi trusttunnel; do
+  for core in sing-box xray openflux olcrtc ciadpi spoofdpi trusttunnel; do
     path="$root/$core$suffix"
     [[ -f "$path" ]] || fail "в Classic-пакете нет $path"
     assert_arch "$path" "$expected"

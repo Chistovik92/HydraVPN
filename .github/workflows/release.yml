@@ -166,13 +166,13 @@ jobs:
             entries="$(unzip -Z1 "$apk")"
             grep -qxF "lib/$abi/libbox.so" <<<"$entries" || { echo "::error::в $apk нет lib/$abi/libbox.so"; exit 1; }
             grep -qxF "assets/libxray.dex" <<<"$entries" || { echo "::error::в $apk нет assets/libxray.dex"; exit 1; }
-            for lib in libciadpi.so libopenflux.so libolcrtc.so libwg-go.so libtrusttunnel.so; do
+            for lib in libciadpi.so libspoofdpi.so libopenflux.so libolcrtc.so libwg-go.so libtrusttunnel.so; do
               grep -qxF "lib/$abi/$lib" <<<"$entries" || { echo "::error::в $apk нет lib/$abi/$lib"; exit 1; }
             done
             tt="/tmp/apk/libtrusttunnel-$abi.so"
             unzip -p "$apk" "lib/$abi/libtrusttunnel.so" > "$tt"
             bash scripts/check-trusttunnel-elf.sh "$abi" "$tt"
-            echo "  $abi: sing-box, Xray, ByeDPI, OpenFlux, olcRTC, AmneziaWG и executable TrustTunnel на месте"
+            echo "  $abi: sing-box, Xray, ByeDPI, SpoofDPI, OpenFlux, olcRTC, AmneziaWG и executable TrustTunnel на месте"
           done
           echo "Все платформы на месте, полный native payload есть в каждом full-APK."
 

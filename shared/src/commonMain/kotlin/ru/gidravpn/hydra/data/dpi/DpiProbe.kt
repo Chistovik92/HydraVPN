@@ -245,7 +245,9 @@ object DpiProbe {
     }
 
     /**
+     * @param strategies аргументы движка [engine].
      * @param groups группа → сайты (см. [DpiStrategies.SITES]).
+     * @param engine движок, которым проверяются стратегии (проверка «без обхода» — тем же движком без приёмов).
      * @param start запускает `ciadpi` с этими аргументами и возвращает то, чем его остановить (бросает, если не поднялся).
      * @param onBaseline результат проверки без обхода (приходит первым).
      * @param onResult после каждой стратегии: (номер с 1, всего, результат).
@@ -264,6 +266,7 @@ object DpiProbe {
         delayMs: Long = 0,
         /** SNI для `{sni}` в стратегиях. */
         sni: String = DpiStrategies.FAKE_SNI,
+        engine: DpiEngine = DpiEngine.BYEDPI,
         start: (List<String>) -> AutoCloseable,
         onBaseline: (Result) -> Unit = {},
         onResult: (Int, Int, Result) -> Unit = { _, _, _ -> },
@@ -277,7 +280,7 @@ object DpiProbe {
     ): List<Result> = withContext(Dispatchers.IO) {
         val resolver = Resolver(timeoutMs * 2)
         val total = groups.values.sumOf { it.size }
-        val bare = listOf("-i", "127.0.0.1", "-p", port.toString())
+        val bare = DpiArgs.bare(port, engine = engine)
         val (base, baseline) = runCatching { start(bare) }.fold(
             onSuccess = { p ->
                 try {
@@ -320,7 +323,7 @@ object DpiProbe {
         val out = mutableListOf<Result>()
         for ((i, s) in strategies.withIndex()) {
             ensureActive()
-            val r = runCatching { start(DpiArgs.build(s, port, sni = sni)) }.fold(
+            val r = runCatching { start(DpiArgs.build(s, port, sni = sni, engine = engine)) }.fold(
                 onSuccess = { p -> try { measure(s, groups, port, timeoutMs, concurrency, requests).result } finally { runCatching { p.close() } } },
                 onFailure = { Result(s, 0, total) },
             )

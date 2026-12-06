@@ -88,6 +88,40 @@ object DpiStrategies {
     /** Полный список для режима «Тщательно»: готовые стратегии + скан TTL. */
     val FULL: List<String> get() = PRESETS + TTL_SCAN
 
+    /**
+     * SpoofDPI 1.7.0 (0.8.6) — аргументы `spoofdpi serve`, тот же порядок «от мягкого к сильному»: разрез ClientHello
+     * (`--desync-tls-split-mode sni|first-byte|chunk:N|random`), перестановка кусков (`--desync-tls-disorder`), сброс QUIC
+     * (`--desync-quic-mode drop`). Поддельные пакеты SpoofDPI требуют raw-сокет (права администратора/root), а на Windows
+     * в 1.7.0 не работают вовсе, поэтому в Hydra их нет (см. [DpiArgs.spoofSanitize]).
+     * Значение по умолчанию — как у самого SpoofDPI: разрез кусками по 10 байт с перестановкой.
+     */
+    const val SPOOF_DEFAULT = "--desync-tls-split-mode chunk:10 --desync-tls-disorder"
+    val SPOOF_PRESETS: List<String> = listOf(
+        "--desync-tls-split-mode chunk:5",
+        "--desync-tls-split-mode chunk:1",
+        "--desync-tls-split-mode sni",
+        "--desync-tls-split-mode first-byte",
+        "--desync-tls-split-mode random",
+        SPOOF_DEFAULT,
+        "--desync-tls-split-mode chunk:1 --desync-tls-disorder",
+        "--desync-tls-split-mode sni --desync-tls-disorder",
+        "--desync-tls-split-mode first-byte --desync-tls-disorder",
+        "--desync-tls-split-mode random --desync-tls-disorder",
+        "--desync-tls-split-mode chunk:1 --desync-quic-mode drop",
+        "--desync-tls-split-mode sni --desync-quic-mode drop",
+        "--desync-tls-split-mode chunk:1 --desync-tls-disorder --desync-quic-mode drop",
+        "--desync-tls-split-mode sni --desync-tls-disorder --desync-quic-mode drop",
+    )
+    /** Скан размера куска с перестановкой — размеры, которых нет среди готовых стратегий. */
+    val SPOOF_CHUNK_SCAN: List<String> = listOf(2, 3, 7, 15, 20, 30, 64).map { "--desync-tls-split-mode chunk:$it --desync-tls-disorder" }
+    val SPOOF_FULL: List<String> get() = SPOOF_PRESETS + SPOOF_CHUNK_SCAN
+
+    /** Готовые стратегии движка (режим «быстро» берёт первые [DpiProbe.QUICK]). */
+    fun presets(engine: DpiEngine): List<String> = if (engine == DpiEngine.SPOOFDPI) SPOOF_PRESETS else PRESETS
+
+    /** Все стратегии движка (режим «Тщательно»). */
+    fun full(engine: DpiEngine): List<String> = if (engine == DpiEngine.SPOOFDPI) SPOOF_FULL else FULL
+
     /** Сайты проверки по группам (ключ — группа). */
     val SITES: Map<String, List<String>> = mapOf(
         "youtube" to listOf("youtu.be", "youtube.com", "i.ytimg.com", "i9.ytimg.com", "yt3.ggpht.com", "yt4.ggpht.com", "googleapis.com", "jnn-pa.googleapis.com", "googleusercontent.com", "signaler-pa.youtube.com", "youtubei.googleapis.com", "manifest.googlevideo.com", "yt3.googleusercontent.com"),

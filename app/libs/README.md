@@ -23,6 +23,7 @@
 |---|---|---|
 | `awg/` | `libwg-go.so` (AmneziaWG) | `scripts/build-awg.sh` |
 | `byedpi/` | `libciadpi.so` (обход DPI) | `scripts/build-byedpi.sh` |
+| `spoofdpi/` | `libspoofdpi.so` (обход DPI, второй движок; 0.8.6) | `scripts/build-spoofdpi.sh` |
 | `olcrtc/` | `libolcrtc.so` | `scripts/build-olcrtc.sh` |
 | `openflux/` | `libopenflux.so` | `scripts/build-openflux.sh` |
 | `trusttunnel/` | `libtrusttunnel.so` (исполняемый `trusttunnel_client`, не JNI) | `scripts/build-trusttunnel.sh` |

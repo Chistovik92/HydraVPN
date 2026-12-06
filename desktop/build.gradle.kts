@@ -401,9 +401,37 @@ val buildOlcRtc by tasks.registering {
     }
 }
 
+// ---- SpoofDPI (0.8.6): второй движок обхода DPI -----------------------------------------------------------------------
+// `spoofdpi` (github.com/xvzc/spoofdpi, Apache-2.0) — локальный SOCKS5 с другим набором приёмов, чем у ByeDPI (разрез ClientHello
+// по SNI / первому байту / кусками, перестановка кусков, сброс QUIC). Готовых бинарей апстрим не выпускает, поэтому собирается
+// из исходников метки v1.7.0 (коммит закреплён) без cgo: нужен только `go` и git, без компилятора C — тот же результат на любой машине.
+// Без cgo исходники 1.7.0 не собираются: работа с сокетами написана через unix-константы, а захват пакетов (нужен только фейкам)
+// под macOS и Windows ARM64 требует libpcap. scripts/spoofdpi-nocgo.patch разносит первые по файлам ОС, а второй там заменяет
+// ошибкой при открытии — Hydra запускает движок без прав и фейки не использует (DpiArgs.SPOOF_ALLOWED).
+// Без `go` движок в пакет не входит, в приложении остаётся ByeDPI.
+val spoofDpiCommit = "ff973f891436de72f9c4748f95a50a6630343cc5"   // v1.7.0 — тот же, что в scripts/build-spoofdpi.sh
+val spoofDpiPatch = rootProject.file("scripts/spoofdpi-nocgo.patch")
+
+val downloadSpoofDpi by tasks.registering {
+    group = "hydra"
+    val target = hostTarget()
+    val exe = if (target.startsWith("windows")) "spoofdpi.exe" else "spoofdpi"
+    val outDir = appResourcesDir.map { it.dir(target) }
+    outputs.dir(outDir)
+    inputs.property("spoofdpi", spoofDpiCommit)
+    inputs.files(spoofDpiPatch)
+    doLast {
+        val goos = target.substringBefore('-').let { if (it == "macos") "darwin" else it }
+        val goarch = target.substringAfter('-').let { if (it == "x64") "amd64" else it }
+        val dest = outDir.get().asFile.apply { mkdirs() }.resolve(exe)
+        buildSpoofDpi(goos, goarch, "", dest)
+        dest.setExecutable(true, false)
+    }
+}
+
 val hydraAppResources by tasks.registering {
     group = "hydra"
-    dependsOn(downloadSingBox, downloadXray, downloadOpenFlux, downloadTrustTunnel, downloadByeDpi, buildOlcRtc, syncGeoAssets)
+    dependsOn(downloadSingBox, downloadXray, downloadOpenFlux, downloadTrustTunnel, downloadByeDpi, downloadSpoofDpi, buildOlcRtc, syncGeoAssets)
 }
 
 // ---- Иконки: PNG/ICO/ICNS из одной 1024px-иконки iOS ---------------------------
@@ -590,7 +618,7 @@ tasks.matching { it.name == "prepareAppResources" }.configureEach {
     dependsOn(hydraAppResources)
     // Compose копирует ресурсы без бита исполнения — ядро в пакете было бы «Permission denied».
     (this as? AbstractCopyTask)?.eachFile {
-        if (name in setOf("sing-box", "xray", "openflux", "olcrtc", "ciadpi", "trusttunnel")) permissions { unix("rwxr-xr-x") }
+        if (name in setOf("sing-box", "xray", "openflux", "olcrtc", "ciadpi", "spoofdpi", "trusttunnel")) permissions { unix("rwxr-xr-x") }
     }
 }
 tasks.matching { it.name.startsWith("package") || it.name.startsWith("createDistributable") || it.name.startsWith("createReleaseDistributable") }
@@ -600,7 +628,7 @@ tasks.matching { it.name.startsWith("package") || it.name.startsWith("createDist
 // образе: из него же собираются DEB/RPM (--app-image) и DMG в scripts/package-desktop.sh.
 tasks.matching { it.name == "createDistributable" || it.name == "createReleaseDistributable" }.configureEach {
     doLast {
-        outputs.files.asFileTree.matching { include("**/resources/sing-box", "**/resources/xray", "**/resources/openflux", "**/resources/olcrtc", "**/resources/ciadpi", "**/resources/trusttunnel") }.forEach { it.setExecutable(true, false) }
+        outputs.files.asFileTree.matching { include("**/resources/sing-box", "**/resources/xray", "**/resources/openflux", "**/resources/olcrtc", "**/resources/ciadpi", "**/resources/spoofdpi", "**/resources/trusttunnel") }.forEach { it.setExecutable(true, false) }
     }
 }
 
@@ -790,16 +818,21 @@ fun assertLinuxI686TrustTunnel(binary: File) {
     }
 }
 
-// ---- olcRTC и OpenFlux: кросс-сборка из закреплённых коммитов (чистый Go, без cgo) ---------------------------------
+// ---- olcRTC, OpenFlux и SpoofDPI: кросс-сборка из закреплённых коммитов (чистый Go, без cgo) -----------------------
 fun buildOlcRtc(goos: String, goarch: String, goarm: String, dest: File) =
     buildGoClient("olcrtc-src", "https://github.com/openlibrecommunity/olcrtc.git", olcRtcCommit, "./cmd/olcrtc", goos, goarch, goarm, dest)
+
+/** SpoofDPI собирается только из исходников (готовых бинарей апстрим не выпускает) — и для обычной сборки, и для Classic. */
+fun buildSpoofDpi(goos: String, goarch: String, goarm: String, dest: File) =
+    buildGoClient("spoofdpi-src", "https://github.com/xvzc/spoofdpi.git", spoofDpiCommit, "./cmd/spoofdpi", goos, goarch, goarm, dest, patch = spoofDpiPatch)
 
 /** Коммит OpenFlux — тот же, что у готовых бинарей (метка v0.17.1) и у Android/iOS-сборки. */
 val openFluxCommit = "f492a1a33b7581ad8f88118f97e0b866adda3cdc"
 fun buildOpenFlux(goos: String, goarch: String, goarm: String, dest: File) =
     buildGoClient("openflux-src", "https://github.com/p1neappleXpress/OpenFlux.git", openFluxCommit, ".", goos, goarch, goarm, dest)
 
-fun buildGoClient(srcDir: String, repo: String, commit: String, pkg: String, goos: String, goarch: String, goarm: String, dest: File) {
+/** Кросс-сборка Go-клиента из закреплённого коммита (без cgo). [patch] применяется к исходникам (нужен, когда апстрим без cgo не собирается). */
+fun buildGoClient(srcDir: String, repo: String, commit: String, pkg: String, goos: String, goarch: String, goarm: String, dest: File, patch: File? = null) {
     fun run(dir: File, vararg cmd: String, env: Map<String, String> = emptyMap()) {
         val pb = ProcessBuilder(*cmd).directory(dir).redirectErrorStream(true)
         pb.environment().putAll(env)
@@ -809,13 +842,18 @@ fun buildGoClient(srcDir: String, repo: String, commit: String, pkg: String, goo
     }
     val src = layout.buildDirectory.dir(srcDir).get().asFile.apply { mkdirs() }
     val haveTools = runCatching { run(src, "go", "version"); run(src, "git", "--version") }.isSuccess
-    if (!haveTools) { logger.warn("classic: нет go или git — ${dest.name} в архив не войдёт"); return }
+    if (!haveTools) { logger.warn("нет go или git — ${dest.name} в архив не войдёт"); return }
     if (!src.resolve(".git").isDirectory) {
         run(src, "git", "init", "-q")
         run(src, "git", "remote", "add", "origin", repo)
     }
     run(src, "git", "fetch", "-q", "--depth", "1", "origin", commit)
     run(src, "git", "checkout", "-q", "--force", "FETCH_HEAD")
+    if (patch != null) {
+        // Файлы, добавленные прошлым применением патча, не входят в коммит — убираем их, иначе патч не наложится повторно.
+        run(src, "git", "clean", "-fdq")
+        run(src, "git", "apply", "--whitespace=nowarn", patch.absolutePath)
+    }
     val env = mutableMapOf("CGO_ENABLED" to "0", "GOOS" to goos, "GOARCH" to goarch)
     if (goarm.isNotEmpty()) env["GOARM"] = goarm
     // -checklinkname=0: обе программы через зависимости ссылаются на внутренности net (так же собирает апстрим).
@@ -888,7 +926,8 @@ val classicDistTasks = classicTargets.map { t ->
         val liteRuntime = configurations.getByName("liteRuntimeClasspath")
         inputs.files(liteRuntime)
         inputs.files(tasks.named("liteJar").map { it.outputs.files })
-        inputs.property("t", t.toString() + singBoxVersion + xrayVersion + trustTunnelVersion + olcRtcCommit + openFluxCommit)
+        inputs.property("t", t.toString() + singBoxVersion + xrayVersion + trustTunnelVersion + olcRtcCommit + openFluxCommit + spoofDpiCommit)
+        inputs.files(spoofDpiPatch)
         outputs.dir(root)
         doLast {
             check(t.trustTunnelSource || t.trustTunnel != null) {
@@ -945,6 +984,8 @@ val classicDistTasks = classicTargets.map { t ->
             }
             t.olcRtc?.let { (goos, goarch, goarm) -> buildOlcRtc(goos, goarch, goarm, File(res, "olcrtc$exe")) }
             t.openFluxSrc?.let { (goos, goarch, goarm) -> buildOpenFlux(goos, goarch, goarm, File(res, "openflux$exe")) }
+            // SpoofDPI (0.8.6) — туда же, куда olcRTC: цель Classic либо собирает оба Go-клиента из исходников, либо ни одного (Windows 7).
+            t.olcRtc?.let { (goos, goarch, goarm) -> buildSpoofDpi(goos, goarch, goarm, File(res, "spoofdpi$exe")) }
 
             // Geo-базы — те же, что в Android и в обычной Hydra.
             copy { from(rootProject.file("app/src/main/assets")) { include("geoip/*.srs", "geosite/*.srs") }; into(File(res, "geo")) }

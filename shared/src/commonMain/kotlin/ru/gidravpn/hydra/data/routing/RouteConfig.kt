@@ -37,7 +37,10 @@ data class RouteConfig(
         })
         put("dpi", JSONObject()
             .put("enabled", dpi.enabled).put("strategy", dpi.strategy).put("port", dpi.port)
-            .put("direct_via_dpi", dpi.directViaDpi).put("fake_sni", dpi.fakeSni).put("probe", dpi.probe.toJson()))
+            .put("direct_via_dpi", dpi.directViaDpi).put("fake_sni", dpi.fakeSni)
+            // 0.8.6: движок; ByeDPI не пишется — старые клиенты читают запись без нового поля.
+            .apply { if (dpi.engine != ru.gidravpn.hydra.data.dpi.DpiEngine.BYEDPI) put("engine", dpi.engine.id) }
+            .put("probe", dpi.probe.toJson()))
         put("tgws", JSONObject().put("cf_proxy_domain", tgws.cfProxyDomain).put("worker_domains", JSONArray(tgws.workerDomains)))
     }.toString()
 
@@ -67,6 +70,7 @@ data class RouteConfig(
                     port = d.optInt("port", DpiSettings.DEFAULT_PORT).takeIf { it in 1024..65535 } ?: DpiSettings.DEFAULT_PORT,
                     directViaDpi = d.optBoolean("direct_via_dpi", true),
                     fakeSni = d.optString("fake_sni", DpiStrategies.FAKE_SNI).trim().ifEmpty { DpiStrategies.FAKE_SNI },
+                    engine = ru.gidravpn.hydra.data.dpi.DpiEngine.fromId(d.optString("engine")),
                     probe = ru.gidravpn.hydra.data.dpi.DpiProbeSettings.fromJson(d.optJSONObject("probe")),
                 ),
                 tgws = tgwsFromJson(o.optJSONObject("tgws")),

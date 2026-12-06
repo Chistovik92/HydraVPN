@@ -176,7 +176,7 @@ shared/src/commonMain/…/     общий JVM-код Android+ПК: data/{model,s
 desktop/src/main/…           Compose Desktop: AppController, Store, Appearance (темы, значки), core/{CoreRunner, DesktopConfig, LauncherIcon, SelfUpdate …}, ui/{HydraApp, RoutingScreen, DpiRoutesScreen, Dropdowns, SettingsScreen …}, tray/
 desktop/src/lite/…           Hydra Classic (Swing, Windows 7/32-бит, Linux x86/armv7): HomePanel, ServersPanel, RoutingPanel, DpiPanel …
 ios/                         SwiftUI + Network Extension: Hydra/ (экраны), HydraTunnel/, HydraAWG/, Packages/HydraKit (общая логика), Packages/CiaDPI, Bridge/ (gomobile)
-scripts/                     release.sh, build-{awg,olcrtc,openflux,byedpi}.sh, check-updates.sh, package-*.sh, desktop-e2e.sh
+scripts/                     release.sh, build-{awg,olcrtc,openflux,byedpi,spoofdpi}.sh, check-updates.sh, package-*.sh, desktop-e2e.sh
 docs/   ROUTING · PROTOCOLS · SECURITY · BUILD · ARCHITECTURE · SERVICES · PANELS · ECOSYSTEM · MULTIPLATFORM · ROADMAP · HISTORY · HANDOFF_ROUTERS …
 CHANGELOG.md   — детальный лог по версиям 0.1.0 → 0.8.1 (главный источник контекста); docs/README.md — карта документации
 ```

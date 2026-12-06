@@ -392,7 +392,7 @@ internal class CoreRunner(
 
         private fun ownCoreBinaries(): List<File> = listOfNotNull(
             Platform.bundledCore(), Platform.bundledXray(), Platform.bundledOpenFlux(),
-            Platform.bundledOlcRtc(), Platform.bundledByeDpi(), Platform.bundledTrustTunnel(),
+            Platform.bundledOlcRtc(), Platform.bundledByeDpi(), Platform.bundledSpoofDpi(), Platform.bundledTrustTunnel(),
             File(Platform.dataDir, "bin/sing-box").takeIf { it.isFile },
         )
 

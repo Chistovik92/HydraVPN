@@ -274,6 +274,23 @@ scripts/build-trusttunnel.sh  # → app/libs/trusttunnel/<abi>/libtrusttunnel.so
 Для релиза обязательны arm64-v8a, armeabi-v7a, x86_64 и x86: отсутствие любого ABI
 останавливает `release.sh`, а CI повторно проверяет файлы уже внутри каждого full-APK.
 
+### 2.5г SpoofDPI → `libspoofdpi.so` (0.8.6)
+
+Второй движок обхода DPI рядом с ByeDPI. Апстрим `xvzc/spoofdpi` (Apache-2.0), метка v1.7.0 (`ff973f89`), закреплена в
+`spoofDpiCommit` (`desktop/build.gradle.kts`) и `SPOOFDPI_REF` (`scripts/build-spoofdpi.sh`). Готовых бинарей апстрим не
+выпускает — везде сборка из исходников. Это исполняемый файл Go, как olcRTC: запускается подпроцессом и слушает SOCKS5.
+
+```bash
+scripts/build-spoofdpi.sh     # → app/libs/spoofdpi/<abi>/libspoofdpi.so (Go + NDK, 4 ABI)
+```
+
+- **ПК (включая Classic):** задачи `downloadSpoofDpi` и `classicPrepare*` собирают его из того же коммита без cgo — нужен
+  только `go` и git. Без `go` движок в пакет не попадает, и `scripts/package-desktop.sh` останавливает сборку.
+- **`scripts/spoofdpi-nocgo.patch`:** без cgo исходники 1.7.0 не собираются — работа с сокетами написана через unix-константы,
+  а захват пакетов под macOS и Windows ARM64 требует libpcap. Патч разносит первое по файлам ОС, а второе там заменяет
+  ошибкой при открытии. Для Android патч ничего не меняет.
+- **iOS:** не сделано — на iOS движок один, ByeDPI (`CiaDPI`).
+
 ### 2.6 Сборка приложения с ядрами (flavor `native`)
 
 ```bash

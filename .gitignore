@@ -47,6 +47,8 @@ keystore.properties
 /app/libs/openflux/
 # ByeDPI: libciadpi.so по ABI (scripts/build-byedpi.sh)
 /app/libs/byedpi/
+# SpoofDPI: libspoofdpi.so по ABI (scripts/build-spoofdpi.sh)
+/app/libs/spoofdpi/
 # TrustTunnel: executable trusttunnel_client по ABI (scripts/build-trusttunnel.sh)
 /app/libs/trusttunnel/
 

@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.gidravpn.hydra.data.dpi.DpiArgs
+import ru.gidravpn.hydra.data.dpi.DpiEngine
 import ru.gidravpn.hydra.data.dpi.DpiStrategies
 import ru.gidravpn.hydra.data.geo.CustomGeoSource
 import ru.gidravpn.hydra.data.geo.GeoKind
@@ -90,16 +91,17 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.exitsItems(c: AppCon
 }
 internal fun androidx.compose.foundation.lazy.LazyListScope.geoLayerItems(c: AppController, ui: UiState) { item { GeoLayerSection(c, ui) } }
 
-private val dpiAvailable get() = Platform.bundledByeDpi() != null
+private val dpiAvailable get() = Platform.bundledByeDpi() != null || Platform.bundledSpoofDpi() != null
 
 @Composable
 private fun DpiWizardSection(c: AppController, ui: UiState) {
     val probe by c.dpiProbe.collectAsState()
     Section("Подобрать обход за меня") {
-        Text("Отметьте, что должно открываться. Hydra переберёт готовые стратегии ByeDPI на вашем подключении и покажет лучшие.",
+        val engine = ui.data.settings.routing.routes.dpi.engine
+        Text("Отметьте, что должно открываться. Hydra переберёт готовые стратегии движка $engine на вашем подключении и покажет лучшие.",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (!dpiAvailable) {
-            Text("ByeDPI (ciadpi) не вошёл в эту сборку — подбор недоступен.", color = Warn, fontSize = 12.sp)
+        if (Platform.bundledDpi(engine) == null) {
+            Text("$engine не вошёл в эту сборку — подбор недоступен.", color = Warn, fontSize = 12.sp)
             return@Section
         }
         val ps = ui.data.settings.routing.routes.dpi.probe
@@ -161,16 +163,24 @@ private fun DpiWizardSection(c: AppController, ui: UiState) {
 private fun DpiSection(c: AppController, ui: UiState) {
     val dpi = ui.data.settings.routing.routes.dpi
     var picker by remember { mutableStateOf(false) }
+    var enginePicker by remember { mutableStateOf(false) }
+    val presets = DpiStrategies.presets(dpi.engine)
     Section("Обход DPI для трафика напрямую") {
-        Text("ByeDPI — локальный прокси: режет и подделывает первые пакеты соединения, чтобы DPI провайдера не узнал сайт. Это не VPN: ваш IP он не скрывает.",
+        Text("Локальный движок (${dpi.engine.label}) — прокси, который режет и подделывает первые пакеты соединения, чтобы DPI провайдера не узнал сайт. Это не VPN: ваш IP он не скрывает.",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Пускать трафик «напрямую» через ByeDPI", Modifier.weight(1f))
-            Switch(checked = dpi.enabled, onCheckedChange = { v -> c.setDpi { it.copy(enabled = v) } }, enabled = dpiAvailable)
+            Text("Пускать трафик «напрямую» через обход DPI", Modifier.weight(1f))
+            Switch(checked = dpi.enabled, onCheckedChange = { v -> c.setDpi { it.copy(enabled = v) } }, enabled = Platform.bundledDpi(dpi.engine) != null)
         }
-        val idx = DpiStrategies.PRESETS.indexOf(dpi.strategy)
+        // Движок (0.8.6): ByeDPI или SpoofDPI. У них разные аргументы, поэтому смена движка заменяет и стратегию.
         Box {
-            OutlinedTextField(if (idx >= 0) "Готовая стратегия ${idx + 1} из ${DpiStrategies.PRESETS.size}" else "Своя", {}, Modifier.fillMaxWidth(),
+            OutlinedTextField(dpi.engine.label, {}, Modifier.fillMaxWidth(), readOnly = true, singleLine = true,
+                label = { Text("Движок") }, trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) })
+            Box(Modifier.matchParentSize().clickable { enginePicker = true })
+        }
+        val idx = presets.indexOf(dpi.strategy)
+        Box {
+            OutlinedTextField(if (idx >= 0) "Готовая стратегия ${idx + 1} из ${presets.size}" else "Своя", {}, Modifier.fillMaxWidth(),
                 readOnly = true, singleLine = true, label = { Text("Стратегия") }, trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) })
             Box(Modifier.matchParentSize().clickable { picker = true })
         }
@@ -178,15 +188,21 @@ private fun DpiSection(c: AppController, ui: UiState) {
             Text(dpi.strategy, fontSize = 11.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         var custom by remember(dpi.strategy) { mutableStateOf(dpi.strategy) }
-        OutlinedTextField(custom, { custom = it }, Modifier.fillMaxWidth(), label = { Text("Или впишите свою (аргументы ciadpi, для опытных)") }, isError = !DpiArgs.isUsable(custom))
+        OutlinedTextField(custom, { custom = it }, Modifier.fillMaxWidth(),
+            label = { Text("Или впишите свою (аргументы движка, для опытных)") }, isError = !DpiArgs.isUsable(custom, dpi.engine))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { c.setDpi { it.copy(strategy = custom.trim().ifBlank { DpiStrategies.DEFAULT }) } }) { Text("Применить") }
+            Button(onClick = { c.setDpi { it.copy(strategy = custom.trim().ifBlank { defaultStrategy(it.engine) }) } }) { Text("Применить") }
             OutlinedButton(onClick = { c.addByeDpiProfile(dpi.strategy) }) { Text("Добавить профиль «Обход DPI»") }
         }
-        if (picker) PickDialog("Выберите стратегию", DpiStrategies.PRESETS, dpi.strategy, { i, s -> "${i + 1}. $s" },
+        if (picker) PickDialog("Выберите стратегию", presets, dpi.strategy, { i, s -> "${i + 1}. $s" },
             { s -> c.setDpi { it.copy(strategy = s) }; picker = false }, { picker = false })
+        if (enginePicker) PickDialog("Движок обхода DPI", DpiEngine.entries, dpi.engine, { _, e -> e.label },
+            { e -> c.setDpi { it.copy(engine = e, strategy = defaultStrategy(e)) }; enginePicker = false }, { enginePicker = false })
     }
 }
+
+/** Стратегия по умолчанию движка. */
+internal fun defaultStrategy(engine: DpiEngine): String = if (engine == DpiEngine.SPOOFDPI) DpiStrategies.SPOOF_DEFAULT else DpiStrategies.DEFAULT
 
 @Composable
 private fun TgWsSection(c: AppController, ui: UiState) {

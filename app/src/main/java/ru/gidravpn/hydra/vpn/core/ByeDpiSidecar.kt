@@ -2,6 +2,7 @@ package ru.gidravpn.hydra.vpn.core
 
 import android.content.Context
 import ru.gidravpn.hydra.data.dpi.DpiArgs
+import ru.gidravpn.hydra.data.dpi.DpiEngine
 import ru.gidravpn.hydra.data.dpi.DpiSettings
 import java.io.File
 import java.net.InetSocketAddress
@@ -71,12 +72,20 @@ class SocksProcess(
     } catch (_: Exception) { false }
 }
 
-/** Локальный ByeDPI (`ciadpi`, MIT): SOCKS5, который режет и подделывает первые пакеты соединения. Бинарь собирает scripts/build-byedpi.sh. */
+/**
+ * Локальный движок обхода DPI (0.8.6: ByeDPI `ciadpi`, MIT — режет и подделывает первые пакеты соединения; SpoofDPI, Apache-2.0 —
+ * другой набор приёмов). Бинарь — `lib<движок>.so`, собирают scripts/build-byedpi.sh и scripts/build-spoofdpi.sh.
+ */
 class ByeDpiSidecar(ctx: Context, settings: DpiSettings, onLog: (String) -> Unit) : AutoCloseable {
-    private val proc = SocksProcess(ctx, "ByeDPI", BINARY, DpiArgs.build(settings.strategy, settings.port, sni = settings.fakeSni), settings.port, 5_000, emptyList(), onLog)
+    private val proc = SocksProcess(ctx, settings.engine.label, binary(settings.engine),
+        DpiArgs.build(settings.strategy, settings.port, sni = settings.fakeSni, engine = settings.engine), settings.port, 5_000, emptyList(), onLog)
     fun start() = proc.start()
     fun stop() = proc.close()
     override fun close() = proc.close()
 
-    companion object { const val BINARY = "libciadpi.so" }
+    companion object {
+        const val BINARY = "libciadpi.so"
+        const val SPOOF_BINARY = "libspoofdpi.so"
+        fun binary(engine: DpiEngine): String = if (engine == DpiEngine.SPOOFDPI) SPOOF_BINARY else BINARY
+    }
 }

@@ -95,8 +95,10 @@ object Platform {
     fun bundledOpenFlux(): File? = if (goClientsSupported) bundled("openflux", "HYDRA_OPENFLUX") else null
     fun bundledOlcRtc(): File? = if (goClientsSupported) bundled("olcrtc", "HYDRA_OLCRTC") else null
 
-    /** ByeDPI (`ciadpi`, MIT) — обход DPI (0.7.13); готовый бинарь релиза или сборка из исходников метки. */
+    /** Движок обхода DPI: ByeDPI (`ciadpi`, MIT, 0.7.13) или SpoofDPI (Apache-2.0, 0.8.6); готовый бинарь релиза или сборка из исходников метки. */
     fun bundledByeDpi(): File? = bundled("ciadpi", "HYDRA_BYEDPI")
+    fun bundledSpoofDpi(): File? = if (goClientsSupported) bundled("spoofdpi", "HYDRA_SPOOFDPI") else null
+    fun bundledDpi(engine: ru.gidravpn.hydra.data.dpi.DpiEngine): File? = if (engine == ru.gidravpn.hydra.data.dpi.DpiEngine.SPOOFDPI) bundledSpoofDpi() else bundledByeDpi()
 
     /** TrustTunnelClient v1.3.0 (`trusttunnel_client` в архиве → `trusttunnel` в пакете, Apache-2.0). */
     fun bundledTrustTunnel(): File? = bundled("trusttunnel", "HYDRA_TRUSTTUNNEL")

@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import ru.gidravpn.hydra.data.dpi.DpiArgs
+import ru.gidravpn.hydra.data.dpi.DpiEngine
 import ru.gidravpn.hydra.data.dpi.DpiSettings
 import ru.gidravpn.hydra.data.dpi.DpiStrategies
 import ru.gidravpn.hydra.data.model.ServerProfile
@@ -27,20 +28,22 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import kotlin.concurrent.thread
 
-/** Профиль «Обход DPI (ByeDPI)»: клиент → локальный SOCKS5 → sing-box → tun, трафик выходит напрямую, но «порезанным». */
+/** Профиль «Обход DPI» (ByeDPI или SpoofDPI — `extra.engine`): клиент → локальный SOCKS5 → sing-box → tun, трафик выходит напрямую, но «порезанным». */
 class ByeDpiCore : SocksBridgeCore() {
-    override val name = "ByeDPI"
-    override val binaryName = ByeDpiSidecar.BINARY
+    private var engine: DpiEngine = DpiEngine.BYEDPI
+    override val name = "Обход DPI"
+    override val binaryName: String get() = ByeDpiSidecar.binary(engine)
     override val socksPort = DpiSettings.DEFAULT_PORT + 2   // 10880 — ByeDPI «напрямую», +1 — SOCKS5 TG WS, проверка стратегий — DpiSettings.PROBE_PORT
-    override val label = "ByeDPI"
-    override val buildScript = "scripts/build-byedpi.sh"
+    override val label = "Обход DPI"
+    override val buildScript = "scripts/build-byedpi.sh, scripts/build-spoofdpi.sh"
     override val readyTimeoutMs = 8_000L
 
     override fun prepare(ctx: Context, profile: ServerProfile, secrets: MutableList<File>): List<String> {
+        engine = DpiEngine.of(profile)
         val strategy = runCatching { JSONObject(profile.extra).optString("strategy") }.getOrDefault("")
         // 0.8.5: `{sni}` в стратегии профиля подставляется тем, что задал пользователь, а не встроенным значением (как для трафика «напрямую»).
         val sni = runCatching { runBlocking { RoutingRepository(ctx).routeConfig.firstOrNull() }?.dpi?.fakeSni }.getOrNull()
-        return DpiArgs.build(strategy, socksPort, sni = sni ?: DpiStrategies.FAKE_SNI)
+        return DpiArgs.build(strategy, socksPort, sni = sni ?: DpiStrategies.FAKE_SNI, engine = engine)
     }
 }
 

@@ -68,12 +68,14 @@ internal class DpiPanel(private val c: AppController) : Renderable {
     private val wizBaseline = note("")
     private val resModel = DefaultListModel<DpiProbe.Result>()
     private val resList = JList(resModel).apply { visibleRowCount = 3; selectionMode = ListSelectionModel.SINGLE_SELECTION }
-    private val wizWarn = note("ByeDPI (ciadpi) не вошёл в эту сборку — подбор недоступен.", Warn)
+    private val wizWarn = note("Движок обхода DPI не вошёл в эту сборку — подбор недоступен.", Warn)
 
     // ---- обход DPI
-    private val dpiOn = Check("Пускать трафик «напрямую» через ByeDPI", quiet) { v -> c.setDpi { it.copy(enabled = v) } }
+    private val dpiOn = Check("Пускать трафик «напрямую» через обход DPI", quiet) { v -> c.setDpi { it.copy(enabled = v) } }
     private val strategy = Field(40, quiet)
-    private val presets = JComboBox(DpiStrategies.PRESETS.mapIndexed { i, s -> "${i + 1}. ${s.take(70)}" }.toTypedArray())
+    private val presets = JComboBox<String>()
+    /** Движок (0.8.6): ByeDPI или SpoofDPI; списки стратегий у них разные. */
+    private val engineBox = JComboBox(ru.gidravpn.hydra.data.dpi.DpiEngine.entries.map { it.label }.toTypedArray())
 
     // ---- правила
     private val ruleModel = DefaultListModel<RouteRule>()
@@ -116,7 +118,7 @@ internal class DpiPanel(private val c: AppController) : Renderable {
     private val root: JScrollPane = page(
         hint,
         section("Подобрать обход за меня",
-            note("Отметьте, что должно открываться. Hydra переберёт готовые стратегии ByeDPI на вашем подключении и покажет лучшие."),
+            note("Отметьте, что должно открываться. Hydra переберёт готовые стратегии выбранного движка на вашем подключении и покажет лучшие."),
             wizWarn,
             row(*wizGroups.values.toTypedArray()),
             row(JLabel("Свой сайт:"), wizSite),
@@ -128,12 +130,13 @@ internal class DpiPanel(private val c: AppController) : Renderable {
                 button("Сохранить профилем") { resList.selectedValue?.let { c.addByeDpiProfile(it.strategy) } }),
         ),
         section("Обход DPI для трафика напрямую",
-            note("ByeDPI — локальный прокси: режет и подделывает первые пакеты соединения, чтобы DPI провайдера не узнал сайт. Это не VPN: ваш IP он не скрывает."),
+            note("Локальный движок (ByeDPI или SpoofDPI) — прокси, который режет и подделывает первые пакеты соединения, чтобы DPI провайдера не узнал сайт. Это не VPN: ваш IP он не скрывает."),
             dpiOn,
+            row(JLabel("Движок:"), engineBox),
             row(JLabel("Стратегия:"), strategy),
-            row(button("Применить") { c.setDpi { it.copy(strategy = strategy.text.trim().ifBlank { DpiStrategies.DEFAULT }) } },
+            row(button("Применить") { c.setDpi { it.copy(strategy = strategy.text.trim().ifBlank { defaultStrategy(it.engine) }) } },
                 button("Профиль «Обход DPI»") { c.addByeDpiProfile(uiNow?.data?.settings?.routing?.routes?.dpi?.strategy ?: DpiStrategies.DEFAULT) }),
-            row(presets, button("Взять готовую") { c.setDpi { it.copy(strategy = DpiStrategies.PRESETS[presets.selectedIndex]) } }),
+            row(presets, button("Взять готовую") { currentPresets().getOrNull(presets.selectedIndex)?.let { s -> c.setDpi { it.copy(strategy = s) } } }),
         ),
         section("Правила маршрутизации",
             note("Разные программы, сайты, адреса и страны — через разные выходы одновременно. Условия с одной меткой группы объединяются по «И»; «НЕ» инвертирует условие."),
@@ -195,6 +198,7 @@ internal class DpiPanel(private val c: AppController) : Renderable {
         geoIp.addActionListener { if (!quiet.on) c.setGeo { it.copy(ipSource = GeoSources.ALL[geoIp.selectedIndex].id) } }
         geoSite.addActionListener { if (!quiet.on) c.setGeo { it.copy(siteSource = GeoSources.ALL[geoSite.selectedIndex].id) } }
         scopeLaunchProbeCollector()
+        engineBox.addActionListener { if (!quiet.on) c.setDpi { it.copy(engine = ru.gidravpn.hydra.data.dpi.DpiEngine.entries[engineBox.selectedIndex], strategy = defaultStrategy(ru.gidravpn.hydra.data.dpi.DpiEngine.entries[engineBox.selectedIndex])) } }
     }
 
     private fun scopeLaunchProbeCollector() {
@@ -266,6 +270,12 @@ internal class DpiPanel(private val c: AppController) : Renderable {
         GeoKind.fromDir(key.substringBefore('/'))?.let { it to key.substringAfter('/') }
     }
 
+    private fun currentPresets() = DpiStrategies.presets(ru.gidravpn.hydra.data.dpi.DpiEngine.entries.getOrElse(engineBox.selectedIndex) { ru.gidravpn.hydra.data.dpi.DpiEngine.BYEDPI })
+
+    /** Стратегия по умолчанию движка. */
+    private fun defaultStrategy(engine: ru.gidravpn.hydra.data.dpi.DpiEngine) =
+        if (engine == ru.gidravpn.hydra.data.dpi.DpiEngine.SPOOFDPI) DpiStrategies.SPOOF_DEFAULT else DpiStrategies.DEFAULT
+
     override fun render(ui: UiState) {
         uiNow = ui
         servers = ui.data.servers
@@ -273,11 +283,17 @@ internal class DpiPanel(private val c: AppController) : Renderable {
         groups = r.routes.groups
         hint.text = if (ui.active) "Изменения применятся при следующем подключении." else ""
         hint.isVisible = ui.active
-        val dpiOk = Platform.bundledByeDpi() != null
+        val dpiOk = Platform.bundledDpi(r.routes.dpi.engine) != null
+        wizWarn.text = "${r.routes.dpi.engine.label} не вошёл в эту сборку — подбор недоступен."
         wizWarn.isVisible = !dpiOk
 
         dpiOn.set(r.routes.dpi.enabled, dpiOk)
         strategy.sync(r.routes.dpi.strategy)
+        quiet.run {
+            engineBox.selectedIndex = ru.gidravpn.hydra.data.dpi.DpiEngine.entries.indexOf(r.routes.dpi.engine)
+            presets.removeAllItems(); currentPresets().forEach { s -> presets.addItem(s.take(90)) }
+            presets.selectedItem = presets.itemCount.let { n -> if (r.routes.dpi.strategy in currentPresets()) r.routes.dpi.strategy.take(90) else null }
+        }
 
         fillModel(ruleModel, r.routes.rules.filter { it.kind != RouteKind.APP })
         fillModel(groupModel, r.routes.groups)
