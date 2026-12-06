@@ -56,7 +56,7 @@
 | **SSTP** | userspace PPP/TLS | **готово на Kotlin** (LCP/PAP/MS-CHAPv2/IPCP + crypto-binding); нужен on-device тест |
 | **L2TP** | userspace PPP/UDP | **готово на Kotlin** (без IPsec/ESP); нужен on-device тест |
 | PPTP | userspace PPP + GRE | **0.7.19:** Android через root-помощника (raw GRE), Windows через RAS; не проверено на сервере |
-| **WDTT** (beta, 0.8.6) | подпроцесс `libwdtt.so` + SOCKS5 → sing-box | WG через TURN ВК, только режим VK Teams (без аккаунта и капчи); нужен свой `wdtt-server`; Android и ПК, не iOS |
+| **WDTT** (beta, 0.8.6) | подпроцесс `libwdtt.so` + SOCKS5 → sing-box | WG через TURN ВК, только режим VK Teams (без аккаунта и капчи); нужен свой `wdtt-server`; Android и ПК — подпроцесс, iOS — клиент внутри расширения (мост `hydrawdtt`) |
 | **olcRTC** (beta) | подпроцесс `libolcrtc.so` + SOCKS5 → sing-box | TCP-over-WebRTC; Android, ПК, iOS (0.7.10); апстрим заархивирован |
 | **OpenFlux** (beta) | подпроцесс `libopenflux.so` + SOCKS5 → sing-box | клиент v0.7.3 (0.8.2-b), `openflux://v1/`; Android, ПК, iOS |
 | **Обход DPI** (0.7.13) | ByeDPI (`ciadpi` v0.17.3), локальный SOCKS5 :10880 | профиль «Обход DPI», трафик «напрямую», выход `dpi`; мастер подбора; настройки подбора — 0.7.15; все платформы (iOS — внутри расширения) |

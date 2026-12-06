@@ -34,7 +34,8 @@ final class WdttTests: XCTestCase {
         let p = try XCTUnwrap(LinkParser.parseLine(
             "qwdtt://config?name=My%20WDTT&peer=203.0.113.5%3A56000&workers=27&port=9000&pass=p%40ss%20w&dk=\(dk)&raw=56003&direct=56002"))
         let link = try XCTUnwrap(LinkBuilder.link(p))
-        XCTAssertEqual(link, "qwdtt://config?name=My%20WDTT&peer=203.0.113.5:56000&workers=27&port=9000&pass=p%40ss%20w&dk=\(dk)&raw=56003&direct=56002")
+        // Как в Kotlin: dk и двоеточие в peer кодируются как есть (%3A, %3D).
+        XCTAssertEqual(link, "qwdtt://config?name=My%20WDTT&peer=203.0.113.5%3A56000&workers=27&port=9000&pass=p%40ss%20w&dk=\(dk.dropLast())%3D&raw=56003&direct=56002")
         // Порт в peer приоритетнее dtls_port; workers приводится к кратным 9.
         let q = try XCTUnwrap(LinkParser.parseLine("qwdtt:config?peer=vpn.example&dtls_port=56001&workers=20&pass=x"))
         XCTAssertEqual(q.port, 56001)

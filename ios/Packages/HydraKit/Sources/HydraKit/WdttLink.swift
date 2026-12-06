@@ -25,7 +25,8 @@ public enum WdttLink {
             guard let close = p.firstIndex(of: "]") else { return nil }
             let host = String(p[p.index(after: p.startIndex)..<close])
             let after = String(p[p.index(after: close)...])
-            if host.isEmpty || !after.hasPrefix(":") { return nil }
+            if host.isEmpty || (!after.hasPrefix(":") && !after.isEmpty) { return nil }
+        if after.isEmpty { return (host, nil) }
             return (host, port(String(after.dropFirst())))
         }
         guard let i = p.lastIndex(of: ":"), i != p.startIndex else { return p.isEmpty ? nil : (p, nil) }
@@ -189,7 +190,7 @@ public enum WdttArgs {
         guard !p.uuidOrPassword.isEmpty else { throw WdttError("WDTT: не задан пароль подключения") }
         let extra = p.extraObject
         let prt = (1...65535).contains(p.port) ? p.port : WdttLink.defaultPort
-        let localPort = (extra["listenPort"] as? NSNumber)?.intValue.flatMap { (1...65535).contains($0) ? $0 : nil }
+        let localPort = ((extra["listenPort"] as? NSNumber)?.intValue).flatMap { (1...65535).contains($0) ? $0 : nil }
         var args = ["-mode", "socks", "-peer", "\(LinkBuilder.host(host)):\(prt)", "-password", p.uuidOrPassword,
                     "-socks", "127.0.0.1:\(socksPort)", "-n", String(workers(extra))]
         if let l = localPort { args += ["-listen", "127.0.0.1:\(l)"] }
