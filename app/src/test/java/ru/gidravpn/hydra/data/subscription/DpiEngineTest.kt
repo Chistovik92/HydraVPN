@@ -59,6 +59,23 @@ class DpiEngineTest {
     }
 
     @Test
+    fun `broken or missing strategy takes the default of its own engine`() {
+        // Битая кодировка, недопустимый UTF-8 и пустая стратегия — умолчание движка из ссылки, а не всегда ByeDPI.
+        for (bad in listOf("%zz", "%FF", "")) {
+            val s = ByeDpiLink.parse("byedpi://?s=$bad&e=spoofdpi#x")!!
+            assertEquals(DpiEngine.SPOOFDPI, DpiEngine.of(s))
+            assertEquals(DpiStrategies.SPOOF_DEFAULT, JSONObject(s.extra).getString("strategy"))
+            assertEquals(DpiStrategies.DEFAULT, JSONObject(ByeDpiLink.parse("byedpi://?s=$bad")!!.extra).getString("strategy"))
+        }
+        assertEquals(DpiStrategies.SPOOF_DEFAULT, JSONObject(ByeDpiLink.parse("byedpi://?e=spoofdpi")!!.extra).getString("strategy"))
+        // Экспорт профиля с пустой стратегией — умолчание его движка.
+        val blank = ByeDpiLink.build(ByeDpiLink.profile("b", "", DpiEngine.SPOOFDPI))
+        assertEquals(ByeDpiLink.build(ByeDpiLink.profile("b", DpiStrategies.SPOOF_DEFAULT, DpiEngine.SPOOFDPI)), blank)
+        assertEquals(DpiStrategies.DEFAULT, DpiStrategies.defaultFor(DpiEngine.BYEDPI))
+        assertEquals(DpiStrategies.SPOOF_DEFAULT, DpiStrategies.defaultFor(DpiEngine.SPOOFDPI))
+    }
+
+    @Test
     fun `spoofdpi args are socks5 on the given port`() {
         val args = spoof("--desync-tls-split-mode chunk:5")
         assertEquals(spoofBase + listOf("--desync-tls-split-mode", "chunk:5"), DpiArgs.build("--desync-tls-split-mode chunk:5", 10885, engine = DpiEngine.SPOOFDPI))

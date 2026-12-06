@@ -406,11 +406,13 @@ val buildOlcRtc by tasks.registering {
 // по SNI / первому байту / кусками, перестановка кусков, сброс QUIC). Готовых бинарей апстрим не выпускает, поэтому собирается
 // из исходников метки v1.7.0 (коммит закреплён) без cgo: нужен только `go` и git, без компилятора C — тот же результат на любой машине.
 // Без cgo исходники 1.7.0 не собираются: работа с сокетами написана через unix-константы, а захват пакетов (нужен только фейкам)
-// под macOS и Windows ARM64 требует libpcap. scripts/spoofdpi-nocgo.patch разносит первые по файлам ОС, а второй там заменяет
-// ошибкой при открытии — Hydra запускает движок без прав и фейки не использует (DpiArgs.SPOOF_ALLOWED).
+// под macOS и Windows ARM64 требует libpcap. scripts/spoofdpi-hydra.patch разносит первые по файлам ОС, а второй там заменяет
+// ошибкой при открытии — Hydra запускает движок без прав и фейки не использует (DpiArgs.SPOOF_ALLOWED). Тот же патч добавляет
+// вход для запуска сервера внутри процесса (github.com/xvzc/spoofdpi/inprocess) — так движок работает в расширении VPN на iOS
+// (ios/Bridge/build.sh); в исполняемый файл ПК эта часть не входит.
 // Без `go` движок в пакет не входит, в приложении остаётся ByeDPI.
-val spoofDpiCommit = "ff973f891436de72f9c4748f95a50a6630343cc5"   // v1.7.0 — тот же, что в scripts/build-spoofdpi.sh
-val spoofDpiPatch = rootProject.file("scripts/spoofdpi-nocgo.patch")
+val spoofDpiCommit = "ff973f891436de72f9c4748f95a50a6630343cc5"   // v1.7.0 — тот же, что в scripts/build-spoofdpi.sh и ios/Bridge/build.sh
+val spoofDpiPatch = rootProject.file("scripts/spoofdpi-hydra.patch")
 
 val downloadSpoofDpi by tasks.registering {
     group = "hydra"

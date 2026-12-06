@@ -7,6 +7,9 @@
     <string name="dpi_enable">Обход DPI для трафика напрямую</string>
     <string name="dpi_enable_sub">Всё, что идёт мимо VPN, проходит через ByeDPI</string>
     <string name="dpi_strategy">Стратегия (аргументы ciadpi)</string>
+    <string name="dpi_intro_spoofdpi">SpoofDPI — локальный прокси: режет на части первый пакет данных соединения, чтобы DPI провайдера не узнал сайт. Это не VPN: ваш IP он не скрывает.</string>
+    <string name="dpi_enable_sub_spoofdpi">Всё, что идёт мимо VPN, проходит через SpoofDPI</string>
+    <string name="dpi_strategy_spoofdpi">Стратегия (аргументы spoofdpi)</string>
     <string name="dpi_apply">Применить</string>
     <string name="dpi_presets">Готовые</string>
     <string name="dpi_add_profile">Добавить профиль «Обход DPI» (без VPN)</string>

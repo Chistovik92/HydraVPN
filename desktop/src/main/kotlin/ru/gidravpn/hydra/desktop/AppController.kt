@@ -102,6 +102,8 @@ data class DpiProbeUi(
     val dnsHijack: Set<String> = emptySet(),
     /** Группы, где закрытый по HTTPS сайт по обычному HTTP отвечает редиректом на чужой домен — DPI подменяет ответ. */
     val httpRedirect: Set<String> = emptySet(),
+    /** Движок, на котором найдены [results]: его получают «Использовать» и «Сохранить профилем», даже если движок в настройках уже сменили. */
+    val engine: DpiEngine = DpiEngine.BYEDPI,
 )
 
 /** Фактические локальные слушатели текущего сеанса; сохранённый пресет сам по себе прокси не запускает. */
@@ -1659,8 +1661,8 @@ class AppController internal constructor(
         toast("Добавлен профиль «Обход DPI»")
     }
 
-    /** Применить найденную стратегию: она станет стратегией обхода «напрямую», сам обход включится. */
-    fun useDpiStrategy(strategy: String) = setDpi { it.copy(enabled = true, strategy = strategy) }
+    /** Применить найденную стратегию: она станет стратегией обхода «напрямую», сам обход включится. [engine] — движок, на котором она найдена. */
+    fun useDpiStrategy(strategy: String, engine: DpiEngine = dpiProbe.value.engine) = setDpi { it.copy(enabled = true, engine = engine, strategy = strategy) }
 
     /**
      * Пресет «Заблокированное в РФ → обход DPI»: правила geosite/geoip набора ru-blocked на выход «dpi» и включённый обход.
@@ -1749,7 +1751,7 @@ class AppController internal constructor(
             if (sites.isEmpty()) sites["general"] = DpiStrategies.SITES.getValue("general")
             val own = ps.strategyLines().takeIf { ps.customStrategiesOn && it.isNotEmpty() }
             val list = own ?: if (full) DpiStrategies.full(dpi.engine) else DpiStrategies.presets(dpi.engine).take(DpiProbe.QUICK)
-            dpiProbe.value = DpiProbeUi(running = true, total = list.size)
+            dpiProbe.value = DpiProbeUi(running = true, total = list.size, engine = dpi.engine)
             val port = DynamicPortAllocator(_ui.value.data.settings).next()
             try {
                 val res = DpiProbe.run(list, sites, port,
@@ -1765,7 +1767,7 @@ class AppController internal constructor(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                dpiProbe.value = DpiProbeUi(error = e.message ?: e.javaClass.simpleName)
+                dpiProbe.value = DpiProbeUi(error = e.message ?: e.javaClass.simpleName, engine = dpi.engine)
             }
         }
     }

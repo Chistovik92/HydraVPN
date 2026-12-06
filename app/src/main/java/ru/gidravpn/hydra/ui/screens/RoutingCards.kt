@@ -140,7 +140,7 @@ internal fun DpiEngineCard(vm: MainViewModel) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.dpi_enable), color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text(stringResource(R.string.dpi_enable_sub), color = TextMuted, fontSize = 11.sp)
+                Text(stringResource(if (engine == DpiEngine.SPOOFDPI) R.string.dpi_enable_sub_spoofdpi else R.string.dpi_enable_sub), color = TextMuted, fontSize = 11.sp)
             }
             Switch(checked = cfg.dpi.enabled, onCheckedChange = { v -> vm.setDpi { it.copy(enabled = v) } })
         }
@@ -161,7 +161,7 @@ internal fun DpiEngineCard(vm: MainViewModel) {
             Text(cfg.dpi.strategy, color = TextSecondary, fontSize = 11.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, modifier = Modifier.padding(top = 6.dp))
         }
         Spacer(Modifier.height(10.dp))
-        Text(stringResource(R.string.dpi_strategy_manual), color = TextSecondary, fontSize = 12.sp)
+        Text(stringResource(if (engine == DpiEngine.SPOOFDPI) R.string.dpi_strategy_manual_spoofdpi else R.string.dpi_strategy_manual), color = TextSecondary, fontSize = 12.sp)
         OutlinedTextField(
             value = custom, onValueChange = { custom = it }, modifier = Modifier.fillMaxWidth(),
             textStyle = androidx.compose.ui.text.TextStyle(color = TextPrimary, fontSize = 12.sp),
@@ -193,7 +193,7 @@ internal fun DpiEngineCard(vm: MainViewModel) {
 }
 
 /** Стратегия по умолчанию движка. */
-internal fun engineDefault(engine: DpiEngine): String = if (engine == DpiEngine.SPOOFDPI) DpiStrategies.SPOOF_DEFAULT else DpiStrategies.DEFAULT
+internal fun engineDefault(engine: DpiEngine): String = DpiStrategies.defaultFor(engine)
 
 /** Поле-«выпадашка», открывающее своё окно выбора (длинные списки: стратегии, приложения). */
 @Composable
@@ -575,8 +575,10 @@ internal fun StrategyResultCard(vm: MainViewModel, i: Int, r: DpiProbe.Result, l
         }
         Spacer(Modifier.height(6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Chip(stringResource(R.string.dpi_wiz_use), false) { vm.useDpiStrategy(r.strategy) }
-            Chip(stringResource(R.string.dpi_wiz_save), false) { vm.addByeDpiProfile(r.strategy) }
+            // Стратегия принадлежит движку, для которого её нашёл мастер, — даже если движок в настройках успели сменить.
+            val probe by vm.dpiProbe.collectAsState()
+            Chip(stringResource(R.string.dpi_wiz_use), false) { vm.useDpiStrategy(r.strategy, probe.engine) }
+            Chip(stringResource(R.string.dpi_wiz_save), false) { vm.addByeDpiProfile(r.strategy, probe.engine) }
             Chip(stringResource(if (copied) R.string.dpi_res_copied else R.string.dpi_res_copy), copied) { clip.setText(androidx.compose.ui.text.AnnotatedString(r.strategy)); copied = true }
         }
     }

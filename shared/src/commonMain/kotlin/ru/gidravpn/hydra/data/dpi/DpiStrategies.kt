@@ -12,6 +12,9 @@ object DpiStrategies {
     /** Мягкая стратегия по умолчанию (та же, что в роутерной версии Hydra). */
     const val DEFAULT = "-o 2 -d 2"
 
+    /** Стратегия по умолчанию движка: ею заменяется пустая или битая стратегия, при смене движка в интерфейсе. */
+    fun defaultFor(engine: DpiEngine): String = if (engine == DpiEngine.SPOOFDPI) SPOOF_DEFAULT else DEFAULT
+
     val PRESETS: List<String> = listOf(
         "-f-200 -Qr -s3:5+sm -a1 -As -d1 -s4+sm -s8+sh -f-300 -d6+sh -a1 -At,r,s -o2 -f-30 -As -r5 -Mh -r6+sh -f-250 -s2:7+s -s3:6+sm -a1 -At,r,s -s3:5+sm -s6+s -s7:9+s -q30+sm -a1",
         "-d1 -d3+s -s6+s -d9+s -s12+s -d15+s -s20+s -d25+s -s30+s -d35+s -r1+s -S -a1 -As -d1 -d3+s -s6+s -d9+s -s12+s -d15+s -s20+s -d25+s -s30+s -d35+s -S -a1",
@@ -93,7 +96,8 @@ object DpiStrategies {
      * (`--desync-tls-split-mode sni|first-byte|chunk:N|random`), перестановка кусков (`--desync-tls-disorder`), сброс QUIC
      * (`--desync-quic-mode drop`). Поддельные пакеты SpoofDPI требуют raw-сокет (права администратора/root), а на Windows
      * в 1.7.0 не работают вовсе, поэтому в Hydra их нет (см. [DpiArgs.spoofSanitize]).
-     * Значение по умолчанию — как у самого SpoofDPI: разрез кусками по 10 байт с перестановкой.
+     * Значение по умолчанию — выбор Hydra: разрез кусками по 10 байт с перестановкой (у самого SpoofDPI без флагов —
+     * `chunk:35`, `config.DefaultChunkSize`).
      */
     const val SPOOF_DEFAULT = "--desync-tls-split-mode chunk:10 --desync-tls-disorder"
     val SPOOF_PRESETS: List<String> = listOf(

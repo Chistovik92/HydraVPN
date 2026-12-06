@@ -127,7 +127,8 @@ internal class DpiPanel(private val c: AppController) : Renderable {
             wizStatus, wizBaseline,
             JScrollPane(resList).apply { alignmentX = Component.LEFT_ALIGNMENT; preferredSize = Dimension(300, 70) },
             row(button("Использовать выбранный") { resList.selectedValue?.let { c.useDpiStrategy(it.strategy) } },
-                button("Сохранить профилем") { resList.selectedValue?.let { c.addByeDpiProfile(it.strategy) } }),
+                // Стратегия принадлежит движку, для которого её нашёл мастер.
+                button("Сохранить профилем") { resList.selectedValue?.let { c.addByeDpiProfile(it.strategy, c.dpiProbe.value.engine) } }),
         ),
         section("Обход DPI для трафика напрямую",
             note("Локальный движок (ByeDPI или SpoofDPI) — прокси, который режет и подделывает первые пакеты соединения, чтобы DPI провайдера не узнал сайт. Это не VPN: ваш IP он не скрывает."),
@@ -273,8 +274,7 @@ internal class DpiPanel(private val c: AppController) : Renderable {
     private fun currentPresets() = DpiStrategies.presets(ru.gidravpn.hydra.data.dpi.DpiEngine.entries.getOrElse(engineBox.selectedIndex) { ru.gidravpn.hydra.data.dpi.DpiEngine.BYEDPI })
 
     /** Стратегия по умолчанию движка. */
-    private fun defaultStrategy(engine: ru.gidravpn.hydra.data.dpi.DpiEngine) =
-        if (engine == ru.gidravpn.hydra.data.dpi.DpiEngine.SPOOFDPI) DpiStrategies.SPOOF_DEFAULT else DpiStrategies.DEFAULT
+    private fun defaultStrategy(engine: ru.gidravpn.hydra.data.dpi.DpiEngine) = DpiStrategies.defaultFor(engine)
 
     override fun render(ui: UiState) {
         uiNow = ui

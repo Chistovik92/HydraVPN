@@ -13,8 +13,9 @@ extension RouteConfig {
         let groups: [[String: Any]] = self.groups.map {
             ["name": $0.name, "type": $0.type, "members": $0.members, "url": $0.url, "interval": $0.intervalSec]
         }
-        let dpi: [String: Any] = ["enabled": self.dpi.enabled, "strategy": self.dpi.strategy, "port": self.dpi.port, "direct_via_dpi": self.dpi.directViaDpi,
+        var dpi: [String: Any] = ["enabled": self.dpi.enabled, "strategy": self.dpi.strategy, "port": self.dpi.port, "direct_via_dpi": self.dpi.directViaDpi,
                                   "fake_sni": self.dpi.fakeSni, "probe": self.dpi.probe.androidObject()]
+        if self.dpi.engine != .byedpi { dpi["engine"] = self.dpi.engine.id }   // движок по умолчанию не пишется (как на Android)
         let root: [String: Any] = ["rules": rules, "groups": groups, "dpi": dpi]
         return (try? JSONSerialization.data(withJSONObject: root, options: [.sortedKeys])).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
     }
@@ -39,7 +40,8 @@ extension RouteConfig {
                               port: (1024...65535).contains(port) ? port : DpiSettings.defaultPort,
                               directViaDpi: x["direct_via_dpi"] as? Bool ?? true,
                               fakeSni: (x["fake_sni"] as? String).map { $0.trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 } ?? DpiStrategies.fakeSni,
-                              probe: DpiProbeSettings(androidObject: x["probe"] as? [String: Any]))
+                              probe: DpiProbeSettings(androidObject: x["probe"] as? [String: Any]),
+                              engine: DpiEngine.fromId(x["engine"] as? String))
         }
     }
 

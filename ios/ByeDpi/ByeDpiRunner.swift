@@ -5,7 +5,7 @@ import Foundation
 /// ByeDPI (`ciadpi`) внутри процесса (0.7.13): подпроцессы iOS запрещает, поэтому C-код (пакет CiaDPI) крутится в своём потоке.
 /// Одновременно в процессе работает один экземпляр — глобальное состояние ByeDPI общее; между запусками оно сбрасывается
 /// (`ciadpi_run`), так что мастер подбора может подряд проверять разные стратегии.
-final class ByeDpiRunner: @unchecked Sendable {
+final class ByeDpiRunner: DpiRunning, @unchecked Sendable {
     static let shared = ByeDpiRunner()
 
     enum RunnerError: Error, LocalizedError {

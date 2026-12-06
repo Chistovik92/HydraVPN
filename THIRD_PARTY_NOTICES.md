@@ -26,7 +26,7 @@ Hydra распространяется под GPL-3.0 (см. [LICENSE](../LICENS
 | Компонент | Лицензия | Где |
 |---|---|---|
 | ByeDPI (`ciadpi`, github.com/hufrea/byedpi, v0.17.3) | MIT | подпроцесс на Android/Windows/Linux/macOS; статическая библиотека `ios/Packages/CiaDPI` (исходники без изменений, кроме переименования `main` флагом компиляции) |
-| SpoofDPI (github.com/xvzc/spoofdpi, v1.7.0) | Apache-2.0 | второй движок обхода DPI (0.8.6): подпроцесс на Android/ПК из исходников метки с патчем `scripts/spoofdpi-nocgo.patch` (сборка без cgo: функции работы с сокетами разнесены по ОС, захват пакетов на macOS/Windows ARM64 заменён ошибкой) |
+| SpoofDPI (github.com/xvzc/spoofdpi, v1.7.0) | Apache-2.0 | второй движок обхода DPI (0.8.6): из исходников метки с патчем `scripts/spoofdpi-hydra.patch`: подпроцесс на Android/ПК, внутри Network Extension на iOS. Патч: сборка без cgo (функции работы с сокетами разнесены по ОС, захват пакетов на macOS/Windows ARM64 заменён ошибкой) и вход `RunEmbedded` для работы сервера внутри процесса |
 | Список из 60 стратегий и сайты проверки (ByeByeDPI, github.com/romanvht/ByeByeDPI) | GPL-3.0 (как Hydra) | `DpiStrategies.kt` / `DpiStrategies.swift` |
 | Источники geo-баз: MetaCubeX/meta-rules-dat, SagerNet/sing-geoip и sing-geosite, runetfreedom/russia-v2ray-rules-dat, v2fly/geoip и domain-list-community | данные, скачиваются приложением у источников; сами файлы в репозиторий не входят (вшитые `.srs` — из meta-rules-dat) | `data/geo` |
 

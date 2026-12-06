@@ -46,7 +46,8 @@
     <string name="dpi_engine_label">Рушій обходу DPI</string>
     <string name="dpi_strategy_n">Готовая стратегия %1$d из %2$d</string>
     <string name="dpi_strategy_custom">Своя</string>
-    <string name="dpi_strategy_manual">Или впишите свою (аргументы ciadpi, для опытных)</string>
+    <string name="dpi_strategy_manual">Або впишіть свою (аргументи ciadpi, для досвідчених)</string>
+    <string name="dpi_strategy_manual_spoofdpi">Або впишіть свою (аргументи spoofdpi, для досвідчених)</string>
     <string name="dpi_pick_strategy">Выберите стратегию</string>
     <string name="dpi_wiz_depth">Глубина проверки</string>
     <string name="dpi_t_tgws">Telegram по WebSocket</string>

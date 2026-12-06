@@ -7,6 +7,9 @@
     <string name="dpi_enable">Обхід DPI для трафіку напряму</string>
     <string name="dpi_enable_sub">Усе, що йде повз VPN, проходить через ByeDPI</string>
     <string name="dpi_strategy">Стратегія (аргументи ciadpi)</string>
+    <string name="dpi_intro_spoofdpi">SpoofDPI — локальний проксі: ріже на частини перший пакет даних з\'єднання, щоб DPI провайдера не впізнав сайт. Це не VPN: ваш IP він не приховує.</string>
+    <string name="dpi_enable_sub_spoofdpi">Усе, що йде повз VPN, проходить через SpoofDPI</string>
+    <string name="dpi_strategy_spoofdpi">Стратегія (аргументи spoofdpi)</string>
     <string name="dpi_apply">Застосувати</string>
     <string name="dpi_presets">Готові</string>
     <string name="dpi_add_profile">Додати профіль «Обхід DPI» (без VPN)</string>

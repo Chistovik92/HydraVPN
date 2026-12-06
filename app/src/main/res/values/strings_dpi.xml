@@ -7,6 +7,9 @@
     <string name="dpi_enable">DPI bypass for direct traffic</string>
     <string name="dpi_enable_sub">Everything that goes outside the VPN is sent through ByeDPI</string>
     <string name="dpi_strategy">Strategy (ciadpi arguments)</string>
+    <string name="dpi_intro_spoofdpi">SpoofDPI is a local proxy that splits the first data packet of a connection so your provider\'s DPI cannot recognise the site. Not a VPN: it does not hide your IP.</string>
+    <string name="dpi_enable_sub_spoofdpi">Everything that goes outside the VPN is sent through SpoofDPI</string>
+    <string name="dpi_strategy_spoofdpi">Strategy (spoofdpi arguments)</string>
     <string name="dpi_apply">Apply</string>
     <string name="dpi_presets">Presets</string>
     <string name="dpi_add_profile">Add a «DPI bypass» profile (no VPN)</string>

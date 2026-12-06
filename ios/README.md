@@ -1,4 +1,4 @@
-# Hydra для iOS (состояние на 0.8.5-b)
+# Hydra для iOS (состояние на 0.8.6)
 
 Нативный клиент на SwiftUI с ядром sing-box в Network Extension — тот же подход, что у
 официального клиента sing-box для Apple. Стратегия и почему не Kotlin Multiplatform сейчас —
@@ -9,7 +9,7 @@
 | Каталог | Что внутри |
 |---|---|
 | `Packages/HydraKit` | Переносимая логика (только Foundation): модели, парсер ссылок и подписок, WireGuard/AmneziaWG `.conf`, конфиг sing-box, синхронизация подписок, резервная копия **в формате Android**, маска ключей, локация. Тесты — `swift test`. |
-| `HydraTunnel` | Network Extension (`NEPacketTunnelProvider`): собирает конфиг из общего состояния в App Group и поднимает Libbox. ByeDPI, TG WS, olcRTC/OpenFlux и TrustTunnel работают внутри расширения; TrustTunnel использует dynamic VpnClientFramework → loopback SOCKS5 → sing-box. geo-базы `.srs` — те же файлы, что в Android-ассетах. |
+| `HydraTunnel` | Network Extension (`NEPacketTunnelProvider`): собирает конфиг из общего состояния в App Group и поднимает Libbox. ByeDPI, SpoofDPI (0.8.6), TG WS, olcRTC/OpenFlux и TrustTunnel работают внутри расширения; TrustTunnel использует dynamic VpnClientFramework → loopback SOCKS5 → sing-box. geo-базы `.srs` — те же файлы, что в Android-ассетах. |
 | `Hydra` | Приложение: Главная, Серверы, Профиль (аккаунт бота), Роутеры, Настройки; блокировка Face ID / кодом; фоновое автообновление подписок. |
 | `HydraAWG` | Network Extension для AmneziaWG: WireGuardKit и amneziawg-go из `Vendor/amneziawg-apple` (свой Go-рантайм — отдельный процесс). |
 | `HydraWidgets` | Виджет (экран «Домой» и экран блокировки: локация, статус, кнопка), кнопка Пункта управления (iOS 18). |
@@ -29,8 +29,8 @@
 | DNS, GeoIP по странам, фрагментация TLS, MTU, IPv6, профили маршрутизации | ✅ |
 | Раздельное туннелирование по IP/доменам | ✅ |
 | Kill Switch | ✅ `includeAllNetworks` |
-| Обход DPI (ByeDPI), мастер подбора, правила, группы, цепочки, geo-базы (0.7.13) | ✅ ByeDPI — статической библиотекой `CiaDPI` внутри расширения; интерфейс 0.7.13 |
-| Маршрутизации, ByeDPI, Telegram по WebSocket | ✅ ByeDPI и olcRTC/OpenFlux — in-process; TG WS поднимает независимые loopback SOCKS5 и MTProto listeners |
+| Обход DPI (ByeDPI), мастер подбора, правила, группы, цепочки, geo-базы (0.7.13) | ✅ ByeDPI — статической библиотекой `CiaDPI` внутри расширения; второй движок SpoofDPI (0.8.6) — в той же Go-сборке, что и ядро (пакет `hydraspoof`), тоже без подпроцесса; на устройстве не запускался |
+| Маршрутизации, ByeDPI, Telegram по WebSocket | ✅ ByeDPI, SpoofDPI (0.8.6) и olcRTC/OpenFlux — in-process; TG WS поднимает независимые loopback SOCKS5 и MTProto listeners |
 | TrustTunnel | ✅ in-process dynamic VpnClientFramework, AutoSetup SOCKS5 → sing-box; требуется проверка Network Extension на устройстве |
 | Автоподключение при запуске/загрузке, переподключение | ✅ правила On-Demand |
 | Плитка в шторке, виджет, ярлыки | ✅ виджет, Пункт управления, «Команды» |
@@ -52,7 +52,8 @@
 Нужен Mac с Xcode 16+ (CI: `.github/workflows/ios.yml`, собирает без подписи на каждом push).
 
 ```bash
-# 1. Libbox.xcframework: форк hiddify-sing-box (версия — в desktop/build.gradle.kts) + olcRTC/OpenFlux одной Go-сборкой
+# 1. Libbox.xcframework: форк hiddify-sing-box (версия — в desktop/build.gradle.kts) + olcRTC/OpenFlux + SpoofDPI (пакет hydraspoof) одной Go-сборкой.
+#    Нужен Go 1.27.1 (ios/Bridge/go.mod); клон SpoofDPI с патчем scripts/spoofdpi-hydra.patch скрипт готовит сам в third_party/.
 mkdir -p ios/Frameworks
 bash ios/Bridge/build.sh "$PWD/ios/Frameworks"
 

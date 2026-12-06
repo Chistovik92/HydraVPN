@@ -399,6 +399,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val dnsHijack: Set<String> = emptySet(),
         /** Группы, где закрытый по HTTPS сайт по обычному HTTP отвечает редиректом на чужой домен — DPI подменяет ответ. */
         val httpRedirect: Set<String> = emptySet(),
+        /** Движок, на котором найдены [results]: его получают «Использовать» и «Сохранить профилем», даже если движок в настройках уже сменили. */
+        val engine: DpiEngine = DpiEngine.BYEDPI,
     )
     private val _probe = MutableStateFlow(DpiProbeUi())
     val dpiProbe = _probe.asStateFlow()
@@ -420,7 +422,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (sites.isEmpty()) sites["general"] = DpiStrategies.SITES.getValue("general")
             val own = ps.strategyLines().takeIf { ps.customStrategiesOn && it.isNotEmpty() }
             val list = own ?: if (full) DpiStrategies.full(dpi.engine) else DpiStrategies.presets(dpi.engine).take(DpiProbe.QUICK)
-            _probe.value = DpiProbeUi(running = true, total = list.size)
+            _probe.value = DpiProbeUi(running = true, total = list.size, engine = dpi.engine)
             val port = DpiSettings.PROBE_PORT
             try {
                 val res = DpiProbe.run(list, sites, port,
@@ -438,13 +440,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _probe.value = DpiProbeUi(error = e.message ?: e.javaClass.simpleName)
+                _probe.value = DpiProbeUi(error = e.message ?: e.javaClass.simpleName, engine = dpi.engine)
             }
         }
     }
 
-    /** Применить найденную стратегию: она станет стратегией обхода «напрямую» и будет включён сам обход. */
-    fun useDpiStrategy(strategy: String) = setDpi { it.copy(enabled = true, strategy = strategy) }
+    /** Применить найденную стратегию: она станет стратегией обхода «напрямую» и будет включён сам обход. [engine] — движок, на котором она найдена. */
+    fun useDpiStrategy(strategy: String, engine: DpiEngine = _probe.value.engine) = setDpi { it.copy(enabled = true, engine = engine, strategy = strategy) }
 
     fun cancelProbe() { probeJob?.cancel(); _probe.value = DpiProbeUi() }
 

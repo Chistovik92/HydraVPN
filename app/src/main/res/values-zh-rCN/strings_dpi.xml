@@ -7,6 +7,9 @@
     <string name="dpi_enable">直连流量绕过 DPI</string>
     <string name="dpi_enable_sub">所有不走 VPN 的流量都经过 ByeDPI</string>
     <string name="dpi_strategy">策略（ciadpi 参数）</string>
+    <string name="dpi_intro_spoofdpi">SpoofDPI 是本地代理：拆分连接的第一个数据包，让运营商的 DPI 无法识别网站。它不是 VPN，不会隐藏你的 IP。</string>
+    <string name="dpi_enable_sub_spoofdpi">所有不走 VPN 的流量都经过 SpoofDPI</string>
+    <string name="dpi_strategy_spoofdpi">策略（spoofdpi 参数）</string>
     <string name="dpi_apply">应用</string>
     <string name="dpi_presets">预设</string>
     <string name="dpi_add_profile">添加“绕过 DPI”配置（无需 VPN）</string>

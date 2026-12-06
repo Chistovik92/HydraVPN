@@ -1,6 +1,11 @@
 # Контекстные Go-строки внутри .patch закономерно начинаются с пробела перед табуляцией.
-*.patch whitespace=-space-before-tab
+# Патчи всегда с LF: `git apply` не применяет патч с CRLF к дереву с LF (проверено на Git 2.56), а с LF — к любому.
+*.patch whitespace=-space-before-tab eol=lf
 
 # Shell/Python scripts: LF always (run via Git Bash on Windows).
 *.sh text eol=lf
 *.py text eol=lf
+
+# iOS .strings: LF always. scripts/android-strings-to-ios.sh adds IOSStrings/*.strings to Localizable.strings as is,
+# so CR characters from a CRLF checkout would end up in the generated file.
+*.strings text eol=lf

@@ -160,7 +160,7 @@ struct DpiRoutesView: View {
                 ProgressView(value: Double(wizard.done), total: Double(max(wizard.total, 1)))
                 Text(L("dpi_wiz_progress", wizard.done, wizard.total)).font(.caption).foregroundStyle(Color.hydraMuted)
             } else {
-                Button(L("dpi_wiz_start")) { showAll = false; wizard.start(settings: probe, sni: cfg.dpi.fakeSni, extra: extraSite, full: full) }
+                Button(L("dpi_wiz_start")) { showAll = false; wizard.start(settings: probe, sni: cfg.dpi.fakeSni, extra: extraSite, full: full, engine: cfg.dpi.engine) }
             }
             if let e = wizard.error { Text(e).font(.caption).foregroundStyle(.red) }
             if let b = wizard.baseline {
@@ -201,11 +201,12 @@ struct DpiRoutesView: View {
             Text(summary).font(.caption).foregroundStyle(Color.hydraMuted)
             Text(r.strategy).font(.caption2.monospaced()).foregroundStyle(Color.hydraMuted).textSelection(.enabled)
             HStack {
+                // Стратегия принадлежит движку, для которого её нашёл мастер, — даже если движок в настройках успели сменить.
                 Button(L("dpi_wiz_use")) {
-                    setRoutes { $0.dpi.enabled = true; $0.dpi.strategy = r.strategy }
+                    setRoutes { $0.dpi.enabled = true; $0.dpi.engine = wizard.engine; $0.dpi.strategy = r.strategy }
                     strategy = r.strategy
                 }.buttonStyle(.borderedProminent)
-                Button(L("dpi_wiz_save")) { addProfile(r.strategy) }.buttonStyle(.bordered)
+                Button(L("dpi_wiz_save")) { addProfile(r.strategy, engine: wizard.engine) }.buttonStyle(.bordered)
                 Button(copied ? L("dpi_res_copied") : L("dpi_res_copy")) {
                     UIPasteboard.general.string = r.strategy
                     copied = true
@@ -322,32 +323,39 @@ struct DpiRoutesView: View {
         }
     }
 
-    private func addProfile(_ strategy: String) {
-        guard let link = ByeDpiLink.parse("byedpi://?s=" + (strategy.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")) else { return }
-        var p = link
-        p.name = L("dpi_profile_name")
+    private func addProfile(_ strategy: String, engine: DpiEngine) {
+        var p = ByeDpiLink.profile(name: L("dpi_profile_name"), strategy: strategy, engine: engine)
         model.addServer(p)
     }
 
     // MARK: - обход DPI
 
     private var dpiSection: some View {
-        Section(header: Text(L("dpi_enable")), footer: Text(L("dpi_intro"))) {
-            Toggle(L("dpi_enable_sub"), isOn: Binding(get: { cfg.dpi.enabled }, set: { v in setRoutes { $0.dpi.enabled = v } }))
-            TextField(L("dpi_strategy"), text: $strategy, axis: .vertical)
+        let engine = cfg.dpi.engine
+        return Section(header: Text(L("dpi_enable")), footer: Text(L(engine == .spoofdpi ? "dpi_intro_spoofdpi" : "dpi_intro"))) {
+            Toggle(L(engine == .spoofdpi ? "dpi_enable_sub_spoofdpi" : "dpi_enable_sub"), isOn: Binding(get: { cfg.dpi.enabled }, set: { v in setRoutes { $0.dpi.enabled = v } }))
+            // Движок — поле настроек, а не отдельный протокол: у ByeDPI и SpoofDPI одно и то же место в схеме подключения.
+            Picker(L("dpi_engine_label"), selection: Binding(get: { engine }, set: { e in
+                // Смена движка заменяет и стратегию: аргументы у движков разные.
+                setRoutes { $0.dpi.engine = e; $0.dpi.strategy = DpiStrategies.defaultFor(e) }
+                strategy = DpiStrategies.defaultFor(e)
+            })) {
+                ForEach(DpiEngine.allCases, id: \.self) { Text($0.label).tag($0) }
+            }
+            TextField(L(engine == .spoofdpi ? "dpi_strategy_spoofdpi" : "dpi_strategy"), text: $strategy, axis: .vertical)
                 .textInputAutocapitalization(.never).autocorrectionDisabled().font(.footnote.monospaced())
             HStack {
                 Button(L("dpi_apply")) {
                     let s = strategy.trimmingCharacters(in: .whitespaces)
-                    setRoutes { $0.dpi.strategy = s.isEmpty ? DpiStrategies.defaultStrategy : s }
-                }.disabled(!DpiArgs.isUsable(strategy))
+                    setRoutes { $0.dpi.strategy = s.isEmpty ? DpiStrategies.defaultFor($0.dpi.engine) : s }
+                }.disabled(!DpiArgs.isUsable(strategy, engine: engine))
                 Spacer()
                 Button(L("dpi_presets")) { showPresets.toggle() }
                 Spacer()
-                Button(L("dpi_add_profile")) { addProfile(cfg.dpi.strategy) }
+                Button(L("dpi_add_profile")) { addProfile(cfg.dpi.strategy, engine: engine) }
             }.buttonStyle(.borderless)
             if showPresets {
-                ForEach(Array(DpiStrategies.presets.enumerated()), id: \.offset) { i, s in
+                ForEach(Array(DpiStrategies.presets(for: engine).enumerated()), id: \.offset) { i, s in
                     Button { strategy = s; setRoutes { $0.dpi.strategy = s } } label: {
                         Text("\(i + 1). \(s)").font(.caption2.monospaced()).lineLimit(2)
                             .foregroundStyle(s == cfg.dpi.strategy ? Color.accentColor : Color.hydraMuted)

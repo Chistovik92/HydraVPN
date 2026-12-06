@@ -1,7 +1,35 @@
 import Foundation
 
-/// Настройки обхода DPI (0.7.13) — порт `DpiSettings`/`DpiArgs` с Android. Движок — ByeDPI (`ciadpi`, MIT): локальный SOCKS5,
-/// который режет и подделывает первые пакеты соединения так, что DPI провайдера не узнаёт запрещённый хост (SNI).
+/// Движок обхода DPI (0.8.6) — поле настроек и профиля «Обход DPI», а не отдельный протокол (`DpiEngine.kt` на Android).
+/// Оба движка — локальный SOCKS5 с одним и тем же местом в схеме подключения; стратегия — аргументы выбранного движка.
+public enum DpiEngine: String, Codable, Hashable, Sendable, CaseIterable {
+    /// ByeDPI (`ciadpi`, github.com/hufrea/byedpi, MIT).
+    case byedpi
+    /// SpoofDPI (github.com/xvzc/spoofdpi, Apache-2.0): разрез ClientHello, перестановка кусков, сброс QUIC.
+    case spoofdpi
+
+    public var id: String { rawValue }
+    /// Имя движка в интерфейсе и журнале (`DpiEngine.label` на Android).
+    public var label: String { self == .spoofdpi ? "SpoofDPI" : "ByeDPI" }
+    /// Неизвестный или отсутствующий id (состояние до 0.8.6) — ByeDPI.
+    public static func fromId(_ id: String?) -> DpiEngine { DpiEngine(rawValue: id ?? "") ?? .byedpi }
+
+    /// Движок профиля «Обход DPI»: `extra.engine`.
+    public static func of(_ profile: ServerProfile) -> DpiEngine { fromId(profile.extraObject["engine"] as? String) }
+
+    /// Записать движок в `extra` профиля (движок по умолчанию не пишется — профиль и ссылка не меняются).
+    public static func withEngine(_ profile: ServerProfile, _ engine: DpiEngine) -> ServerProfile {
+        var p = profile
+        var o = profile.extraObject
+        if engine == .byedpi { o.removeValue(forKey: "engine") } else { o["engine"] = engine.id }
+        p.extra = (try? JSONSerialization.data(withJSONObject: o)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+        return p
+    }
+}
+
+/// Настройки обхода DPI (0.7.13) — порт `DpiSettings`/`DpiArgs` с Android. Движок (`engine`, 0.8.6) — ByeDPI (`ciadpi`, MIT)
+/// или SpoofDPI: локальный SOCKS5, который режет и подделывает первые пакеты соединения так, что DPI провайдера
+/// не узнаёт запрещённый хост (SNI).
 public struct DpiSettings: Codable, Hashable, Sendable {
     /// Порт локального SOCKS5 ByeDPI (OpenFlux/olcRTC - 10810/10809).
     public static let defaultPort = 10880
@@ -18,15 +46,18 @@ public struct DpiSettings: Codable, Hashable, Sendable {
     public var fakeSni: String
     /// Настройки мастера подбора (0.7.15 на Android, 0.7.20 на iOS).
     public var probe: DpiProbeSettings
+    /// Движок обхода (0.8.6). В состоянии до 0.8.6 поля нет — ByeDPI.
+    public var engine: DpiEngine
 
     public init(enabled: Bool = false, strategy: String = DpiStrategies.defaultStrategy, port: Int = DpiSettings.defaultPort,
-                directViaDpi: Bool = true, fakeSni: String = DpiStrategies.fakeSni, probe: DpiProbeSettings = DpiProbeSettings()) {
+                directViaDpi: Bool = true, fakeSni: String = DpiStrategies.fakeSni, probe: DpiProbeSettings = DpiProbeSettings(),
+                engine: DpiEngine = .byedpi) {
         self.enabled = enabled; self.strategy = strategy; self.port = port; self.directViaDpi = directViaDpi
-        self.fakeSni = fakeSni; self.probe = probe
+        self.fakeSni = fakeSni; self.probe = probe; self.engine = engine
     }
 
     // Состояние, сохранённое до 0.7.20, не содержит новых полей - читаем их с умолчаниями.
-    private enum CodingKeys: String, CodingKey { case enabled, strategy, port, directViaDpi, fakeSni, probe }
+    private enum CodingKeys: String, CodingKey { case enabled, strategy, port, directViaDpi, fakeSni, probe, engine }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(enabled: try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? false,
@@ -34,7 +65,20 @@ public struct DpiSettings: Codable, Hashable, Sendable {
                   port: try c.decodeIfPresent(Int.self, forKey: .port) ?? DpiSettings.defaultPort,
                   directViaDpi: try c.decodeIfPresent(Bool.self, forKey: .directViaDpi) ?? true,
                   fakeSni: try c.decodeIfPresent(String.self, forKey: .fakeSni) ?? DpiStrategies.fakeSni,
-                  probe: try c.decodeIfPresent(DpiProbeSettings.self, forKey: .probe) ?? DpiProbeSettings())
+                  probe: try c.decodeIfPresent(DpiProbeSettings.self, forKey: .probe) ?? DpiProbeSettings(),
+                  engine: DpiEngine.fromId(try c.decodeIfPresent(String.self, forKey: .engine)))
+    }
+
+    /// Движок по умолчанию в JSON не пишется — как в `RouteConfig.toJson` на Android.
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(enabled, forKey: .enabled)
+        try c.encode(strategy, forKey: .strategy)
+        try c.encode(port, forKey: .port)
+        try c.encode(directViaDpi, forKey: .directViaDpi)
+        try c.encode(fakeSni, forKey: .fakeSni)
+        try c.encode(probe, forKey: .probe)
+        if engine != .byedpi { try c.encode(engine.rawValue, forKey: .engine) }
     }
 }
 
@@ -88,13 +132,95 @@ public enum DpiArgs {
         return out
     }
 
-    /// Полный список аргументов для `ciadpi` (без имени программы).
-    public static func build(_ strategy: String, port: Int = DpiSettings.defaultPort, ip: String = "127.0.0.1", sni: String = DpiStrategies.fakeSni) -> [String] {
-        let s = strategy.trimmingCharacters(in: .whitespaces).isEmpty ? DpiStrategies.defaultStrategy : strategy
-        return ["-i", ip, "-p", String(port)] + sanitize(s, sni: sni)
+    /// Полный список аргументов для движка `engine` (без имени программы).
+    public static func build(_ strategy: String, port: Int = DpiSettings.defaultPort, ip: String = "127.0.0.1", sni: String = DpiStrategies.fakeSni,
+                              engine: DpiEngine = .byedpi) -> [String] {
+        switch engine {
+        case .byedpi:
+            let s = strategy.trimmingCharacters(in: .whitespaces).isEmpty ? DpiStrategies.defaultStrategy : strategy
+            return ["-i", ip, "-p", String(port)] + sanitize(s, sni: sni)
+        case .spoofdpi:
+            let s = strategy.trimmingCharacters(in: .whitespaces).isEmpty ? DpiStrategies.spoofDefault : strategy
+            return spoofBase(port, ip: ip) + spoofSanitize(s, sni: sni)
+        }
     }
 
-    public static func isUsable(_ strategy: String) -> Bool { !sanitize(strategy).isEmpty }
+    /// «Просто прокси, без обхода» — для проверки «без обхода» в мастере подбора.
+    public static func bare(port: Int = DpiSettings.defaultPort, ip: String = "127.0.0.1", engine: DpiEngine = .byedpi) -> [String] {
+        switch engine {
+        case .byedpi: return ["-i", ip, "-p", String(port)]
+        case .spoofdpi: return spoofBase(port, ip: ip) + ["--desync-tls-skip"]
+        }
+    }
+
+    public static func isUsable(_ strategy: String, engine: DpiEngine = .byedpi) -> Bool {
+        switch engine {
+        case .byedpi: return !sanitize(strategy).isEmpty
+        // В стратегии SpoofDPI обязателен разрез: без него остались бы только сброс QUIC и отключения, то есть не обход.
+        case .spoofdpi: return spoofSanitize(strategy).contains("--desync-tls-split-mode")
+        }
+    }
+
+    // ---- SpoofDPI 1.7.0 ----
+
+    /// Флаги SpoofDPI, разрешённые в стратегии, → число значений. Поддельные пакеты требуют raw-сокет (права root), а на Windows
+    /// в 1.7.0 не работают вовсе, поэтому Hydra их не использует: только разрез ClientHello, перестановка кусков, сброс QUIC и отключения.
+    private static let spoofAllowed: [String: Int] = [
+        "--desync-tls-split-mode": 1, "--desync-tls-disorder": 0,
+        "--desync-quic-mode": 1, "--desync-quic-skip": 0, "--desync-udp-skip": 0,
+    ]
+
+    /// socks5-режим без терминала и без чтения файлов конфигурации (`--clean`).
+    public static func spoofBase(_ port: Int, ip: String = "127.0.0.1") -> [String] {
+        ["--app-mode", "socks5", "--no-tui", "--clean", "--listen-addr", "\(ip):\(port)"]
+    }
+
+    /// Значение `--desync-tls-split-mode`: только то, что задаётся флагом (`custom` требует файл конфигурации — заменяется на `chunk`).
+    public static func spoofSplitMode(_ v: String) -> String {
+        let m = v.lowercased()
+        if ["sni", "random", "chunk", "first-byte"].contains(m) { return m }
+        if m.hasPrefix("chunk:"), let n = Int(m.dropFirst(6)), (1...255).contains(n) { return "chunk:\(n)" }
+        return "chunk"
+    }
+
+    /// Аргументы SpoofDPI без служебных и без того, что не работает без прав; `{sni}` подставлен; повтор флага — последний.
+    /// Флаг без значения оставляет умолчание самого SpoofDPI.
+    public static func spoofSanitize(_ strategy: String, sni: String = DpiStrategies.fakeSni) -> [String] {
+        let fake = sni.trimmingCharacters(in: .whitespaces)
+        let toks = shellSplit(strategy.replacingOccurrences(of: "{sni}", with: fake.isEmpty ? DpiStrategies.fakeSni : fake))
+        var kept: [String: String] = [:]
+        var order: [String] = []   // как LinkedHashMap: флаг → значение, порядок первого появления
+        func put(_ k: String, _ v: String) { if kept[k] == nil { order.append(k) }; kept[k] = v }
+        var i = 0
+        while i < toks.count {
+            let t = toks[i]
+            let key = String(t.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).first ?? "").lowercased()
+            let values = spoofAllowed[key]
+            if values == nil || !t.hasPrefix("-") { i += 1; continue }
+            let takesValue = values == 1 && !t.contains("=")
+            let next: String? = i + 1 < toks.count ? toks[i + 1].lowercased() : nil
+            var value: String? = nil
+            if !takesValue {
+                let eq = t.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+                value = eq.count > 1 ? String(eq[1]).lowercased() : "true"
+            } else if let n = next, !n.hasPrefix("--") {
+                value = n
+            }
+            put(key, value ?? "")   // флаг без значения → значение по умолчанию самого SpoofDPI
+            if takesValue, value != nil, next == value { i += 2 } else { i += 1 }
+        }
+        var out: [String] = []
+        for k in order {
+            let v = kept[k] ?? ""
+            let on = spoofAllowed[k] == 0 && !(v == "false" || v == "0")
+            var value: String? = nil
+            if k == "--desync-tls-split-mode" { value = spoofSplitMode(v) }
+            else if k == "--desync-quic-mode" { value = "drop" }
+            if on { out.append(k) }
+            if let value { out += [k, value] }
+        }
+        return out
+    }
 }
 
 /// Итог проверки стратегии: сколько сайтов открылось (порт `DpiProbe.Result` с Android).

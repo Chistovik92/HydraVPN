@@ -43,10 +43,11 @@
     <string name="rh_hint_geoip">Country code or set, e.g. ru</string>
     <string name="rh_hint_geosite">Domain set, e.g. category-ru, youtube</string>
     <string name="dpi_strategy_label">Strategy</string>
-    <string name="dpi_engine_label">DPI bypass engine</string>
+    <string name="dpi_engine_label">DPI 绕过引擎</string>
     <string name="dpi_strategy_n">Ready-made strategy %1$d of %2$d</string>
     <string name="dpi_strategy_custom">Custom</string>
-    <string name="dpi_strategy_manual">Or type your own (ciadpi arguments, for experts)</string>
+    <string name="dpi_strategy_manual">或自行输入（ciadpi 参数，适合高级用户）</string>
+    <string name="dpi_strategy_manual_spoofdpi">或自行输入（spoofdpi 参数，适合高级用户）</string>
     <string name="dpi_pick_strategy">Pick a strategy</string>
     <string name="dpi_wiz_depth">Check depth</string>
     <string name="dpi_t_tgws">Telegram over WebSocket</string>

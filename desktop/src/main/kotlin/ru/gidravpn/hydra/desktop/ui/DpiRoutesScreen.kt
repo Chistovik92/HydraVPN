@@ -150,7 +150,9 @@ private fun DpiWizardSection(c: AppController, ui: UiState) {
             Text(if (b.percent >= 95) "Без обхода уже открывается ${b.percent}% сайтов — скорее всего, обход вам не нужен." else "Без обхода открывается только ${b.percent}% сайтов.",
                 fontSize = 12.sp, color = if (b.percent >= 95) Accent else MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        (if (showAll) probe.results else probe.results.take(3)).forEachIndexed { i, r -> StrategyResult(c, i, r, best = i == 0) }
+        if (probe.results.isNotEmpty() && probe.engine != engine)
+            Text("Результаты найдены движком ${probe.engine.label}: «Использовать» переключит движок обхода на него.", fontSize = 12.sp, color = Warn)
+        (if (showAll) probe.results else probe.results.take(3)).forEachIndexed { i, r -> StrategyResult(c, i, r, best = i == 0, engine = probe.engine) }
         if (probe.results.size > 3) OutlinedButton(onClick = { showAll = !showAll }) { Text(if (showAll) "Свернуть" else "Показать все результаты (${probe.results.size})") }
         if (probe.finished) Text(
             if (probe.results.firstOrNull()?.ok ?: 0 == 0) "Ничего не помогло. Попробуйте «Тщательно» или другое подключение."
@@ -202,7 +204,7 @@ private fun DpiSection(c: AppController, ui: UiState) {
 }
 
 /** Стратегия по умолчанию движка. */
-internal fun defaultStrategy(engine: DpiEngine): String = if (engine == DpiEngine.SPOOFDPI) DpiStrategies.SPOOF_DEFAULT else DpiStrategies.DEFAULT
+internal fun defaultStrategy(engine: DpiEngine): String = DpiStrategies.defaultFor(engine)
 
 @Composable
 private fun TgWsSection(c: AppController, ui: UiState) {
@@ -515,7 +517,7 @@ private fun SiteListRow(title: String, domains: List<String>, on: Boolean, onDel
 
 /** Результат подбора целиком: сводка по спискам, ПОЛНАЯ строка стратегии (выделяется), «Использовать», «Сохранить профилем», «Копировать». */
 @Composable
-private fun StrategyResult(c: AppController, i: Int, r: ru.gidravpn.hydra.data.dpi.DpiProbe.Result, best: Boolean) {
+private fun StrategyResult(c: AppController, i: Int, r: ru.gidravpn.hydra.data.dpi.DpiProbe.Result, best: Boolean, engine: DpiEngine) {
     val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
     Section((if (best) "★ " else "") + "Вариант ${i + 1} — открылось ${r.ok} из ${r.total} (${r.percent}%)") {
@@ -524,8 +526,9 @@ private fun StrategyResult(c: AppController, i: Int, r: ru.gidravpn.hydra.data.d
             Text(r.strategy, fontSize = 11.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         ChipRow {
-            Button(onClick = { c.useDpiStrategy(r.strategy) }) { Text("Использовать") }
-            OutlinedButton(onClick = { c.addByeDpiProfile(r.strategy) }) { Text("Сохранить профилем") }
+            // Стратегия принадлежит движку, для которого её нашёл мастер.
+            Button(onClick = { c.useDpiStrategy(r.strategy, engine) }) { Text("Использовать") }
+            OutlinedButton(onClick = { c.addByeDpiProfile(r.strategy, engine) }) { Text("Сохранить профилем") }
             OutlinedButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(r.strategy)); copied = true }) { Text(if (copied) "Скопировано" else "Копировать") }
         }
     }

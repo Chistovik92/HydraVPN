@@ -1,0 +1,789 @@
+diff --git a/inprocess/inprocess.go b/inprocess/inprocess.go
+new file mode 100644
+index 0000000..3338bc8
+--- /dev/null
++++ b/inprocess/inprocess.go
+@@ -0,0 +1,31 @@
++// Package inprocess runs the spoofdpi server inside another program.
++//
++// The server is the one of the `spoofdpi` command, with the same arguments
++// and options, minus what belongs to a standalone process: see
++// cmd/serve.RunEmbedded. It is for a host that cannot start it as a child
++// process, such as a Network Extension on iOS.
++package inprocess
++
++import (
++	"context"
++	"io"
++
++	"github.com/xvzc/spoofdpi/internal/cmd/serve"
++)
++
++// Run runs the server with args, the arguments of the server command
++// without the program name, and logOut as the destination of its logs.
++// onListen, when it is not nil, is called once the server listens, with its
++// address: wait for it, a connection to the port may answer another
++// listener.
++//
++// Run blocks until ctx ends, then returns after the server has stopped, or
++// at once with the error that ended the run.
++func Run(
++	ctx context.Context,
++	args []string,
++	logOut io.Writer,
++	onListen func(addr string),
++) error {
++	return serve.RunEmbedded(ctx, args, logOut, onListen)
++}
+diff --git a/internal/cmd/probe/hops.go b/internal/cmd/probe/hops.go
+index c072540..f1802c5 100644
+--- a/internal/cmd/probe/hops.go
++++ b/internal/cmd/probe/hops.go
+@@ -129,7 +129,7 @@ func setSocketTTL(conn net.Conn, ttl int) error {
+ 	}
+ 	var sockErr error
+ 	err = raw.Control(func(fd uintptr) {
+-		sockErr = syscall.SetsockoptInt(int(fd), syscall.IPPROTO_IP, syscall.IP_TTL, ttl)
++		sockErr = syscall.SetsockoptInt(sockoptHandle(fd), syscall.IPPROTO_IP, sysoptTtl(), ttl)
+ 	})
+ 	if err != nil {
+ 		return err
+diff --git a/internal/cmd/probe/sockopt_unix.go b/internal/cmd/probe/sockopt_unix.go
+new file mode 100644
+index 0000000..ee0ade9
+--- /dev/null
++++ b/internal/cmd/probe/sockopt_unix.go
+@@ -0,0 +1,9 @@
++//go:build !windows
++
++package probe
++
++import "syscall"
++
++func sockoptHandle(fd uintptr) int { return int(fd) }
++
++func sysoptTtl() int { return syscall.IP_TTL }
+diff --git a/internal/cmd/probe/sockopt_windows.go b/internal/cmd/probe/sockopt_windows.go
+new file mode 100644
+index 0000000..04bb2ea
+--- /dev/null
++++ b/internal/cmd/probe/sockopt_windows.go
+@@ -0,0 +1,12 @@
++//go:build windows
++
++package probe
++
++import "syscall"
++
++// winIP_TTL is the Windows value of the option that syscall.IP_TTL names on unix.
++const winIP_TTL = 0x4
++
++func sockoptHandle(fd uintptr) syscall.Handle { return syscall.Handle(fd) }
++
++func sysoptTtl() int { return winIP_TTL }
+diff --git a/internal/cmd/serve/embed.go b/internal/cmd/serve/embed.go
+new file mode 100644
+index 0000000..5483ae2
+--- /dev/null
++++ b/internal/cmd/serve/embed.go
+@@ -0,0 +1,137 @@
++package serve
++
++import (
++	"context"
++	"errors"
++	"fmt"
++	"io"
++	"sync"
++	"time"
++
++	"github.com/rs/zerolog"
++	"github.com/xvzc/spoofdpi/internal/config"
++	"github.com/xvzc/spoofdpi/internal/logging"
++)
++
++// embeddedMu serializes RunEmbedded: config.CreateCommand changes the
++// package variables of cli, and config.WarnMsgs is a package variable too.
++var embeddedMu sync.Mutex
++
++// RunEmbedded runs the server inside another program, for a host that cannot
++// start it as a child process (a Network Extension on iOS). args are the
++// arguments of the server command without the program name, and logOut
++// receives the logs. nil discards them.
++//
++// onListen, when it is not nil, is called once the server listens, with its
++// address: that is how the host knows the run is up. A connection to the
++// port is no proof of it, as the port may answer another listener.
++//
++// It is runApp without what belongs to a standalone process: signals, the
++// terminal UI, the removal of the network configuration that an earlier run
++// left behind, and the configuration of the system network, which is never
++// applied here whatever the flags say. The logger is its own: the global
++// logger and level of zerolog are left as the host has them.
++//
++// It blocks until ctx ends, then stops the server and waits for its open
++// connections, as the standalone program does. It returns nil on a normal
++// stop.
++func RunEmbedded(
++	ctx context.Context,
++	args []string,
++	logOut io.Writer,
++	onListen func(addr string),
++) error {
++	if logOut == nil {
++		logOut = io.Discard
++	}
++	// The version flag ends the process that calls it, which is the host.
++	for _, a := range args {
++		if a == "--version" || a == "-v" {
++			return errors.New("--version is not available inside another program")
++		}
++	}
++
++	embeddedMu.Lock()
++	defer embeddedMu.Unlock()
++	// WarnMsgs collects the warnings of one Load and is a package variable:
++	// without a reset the warnings of every earlier run would repeat.
++	config.WarnMsgs = nil
++
++	var cfg *config.Config
++	cmd := config.CreateCommand(
++		func(_ context.Context, _ string, c *config.Config) error {
++			cfg = c
++			return nil
++		},
++		"", "", "",
++	)
++	// The usage of the help flag goes nowhere: the host owns the terminal.
++	cmd.Writer = io.Discard
++	if err := cmd.Run(ctx, append([]string{"spoofdpi"}, args...)); err != nil {
++		return err
++	}
++	// Help shows the usage and ends the command without loading a config.
++	if cfg == nil {
++		return errors.New("no configuration: the arguments did not start the server")
++	}
++	cfg.App.AutoConfigureNetwork = false
++
++	appctx := logging.ContextWithTraceID(ctx, logging.NewTraceID())
++	// The logs go to the host, which shows them in its own log view: no colors.
++	logger := zerolog.New(zerolog.ConsoleWriter{
++		Out:        logOut,
++		TimeFormat: time.RFC3339,
++		NoColor:    true,
++	}).Level(cfg.App.LogLevel).With().Timestamp().Logger()
++
++	logger.Info().Msg("spoofdpi")
++	for _, m := range config.WarnMsgs {
++		logger.Warn().Msg(m)
++	}
++	logger.Info().Str("mode", cfg.App.Mode.String()).Msgf("app")
++
++	// The safe-sni search connects out directly, so it runs before this run
++	// opens the proxy that its traffic must not go through.
++	if err := pickSafeSNI(appctx, logger, cfg, findSafeSNI); err != nil {
++		// A signal during the search ends the run before anything started.
++		if errors.Is(err, context.Canceled) && appctx.Err() != nil {
++			return nil
++		}
++		return err
++	}
++
++	srv, _, err := createProxy(appctx, logger, cfg)
++	if err != nil {
++		return fmt.Errorf("create server: %w", err)
++	}
++
++	// The server runs until stopServer, so its context does not end with
++	// appctx: the shutdown of the connections is not cut short.
++	serveCtx, stopServer := context.WithCancel(context.WithoutCancel(appctx))
++	defer stopServer()
++	if err := srv.Start(serveCtx); err != nil {
++		return fmt.Errorf("start: %w", err)
++	}
++	addr := srv.Addr()
++	logger.Info().Msgf("server started on %s", addr)
++	if onListen != nil {
++		onListen(addr)
++	}
++	return waitEmbedded(ctx, stopServer, srv.Wait)
++}
++
++// waitEmbedded ends the run when ctx ends or when the server stops on its
++// own, whichever comes first. On the end of ctx the server is stopped
++// first, so Wait returns. done is srv.Wait: it returns at once if the
++// server has stopped, and blocks until then.
++func waitEmbedded(ctx context.Context, stopServer func(), done func() error) error {
++	stopped := make(chan error, 1)
++	go func() { stopped <- done() }()
++	select {
++	case <-ctx.Done():
++		stopServer()
++		return <-stopped
++	case err := <-stopped:
++		return err
++	}
++}
+diff --git a/internal/cmd/serve/embed_network_test.go b/internal/cmd/serve/embed_network_test.go
+new file mode 100644
+index 0000000..a7a35c2
+--- /dev/null
++++ b/internal/cmd/serve/embed_network_test.go
+@@ -0,0 +1,126 @@
++//go:build network
++
++package serve
++
++import (
++	"bytes"
++	"context"
++	"net"
++	"strconv"
++	"strings"
++	"sync/atomic"
++	"testing"
++	"time"
++
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
++	"github.com/xvzc/spoofdpi/internal/proxy"
++)
++
++// freeLoopbackPort is a port of the loopback that was free a moment ago.
++func freeLoopbackPort(t *testing.T) int {
++	t.Helper()
++	ln, err := net.Listen("tcp", "127.0.0.1:0")
++	require.NoError(t, err)
++	port := ln.Addr().(*net.TCPAddr).Port
++	require.NoError(t, ln.Close())
++	return port
++}
++
++// embeddedRun is a run of RunEmbedded on port whose end is read from done
++// after cancel. listened counts the calls of onListen.
++type embeddedRun struct {
++	cancel   context.CancelFunc
++	done     <-chan error
++	listened *atomic.Int32
++}
++
++// startEmbedded runs the server on port, with its logs in logs, until it
++// reports that it listens, for a few seconds at most.
++func startEmbedded(t *testing.T, port int, logs *bytes.Buffer) embeddedRun {
++	t.Helper()
++	ctx, cancel := context.WithCancel(context.Background())
++	t.Cleanup(cancel)
++	ch := make(chan error, 1)
++	listened := &atomic.Int32{}
++	ready := make(chan struct{}, 1)
++	go func() {
++		ch <- RunEmbedded(ctx, embeddedArgs(port), logs, func(string) {
++			listened.Add(1)
++			select {
++			case ready <- struct{}{}:
++			default:
++			}
++		})
++	}()
++	select {
++	case <-ready:
++	case err := <-ch:
++		t.Fatalf("the run ended before it listened: %v", err)
++	case <-time.After(5 * time.Second):
++		t.Fatal("the run did not report that it listens")
++	}
++	return embeddedRun{cancel: cancel, done: ch, listened: listened}
++}
++
++// stopTimeout is how long a run may take to stop after the end of its
++// context: it waits for open connections, of which there are none.
++var stopTimeout = proxy.ShutdownSafetyTimeout + 5*time.Second
++
++// The server starts, reports its address to onListen, logs to the writer
++// without colors, and stops with a normal stop when ctx ends: no signal is
++// involved. onListen is called once per run.
++func TestRunEmbeddedStopsWithItsContext(t *testing.T) {
++	var logs bytes.Buffer
++	port := freeLoopbackPort(t)
++	run := startEmbedded(t, port, &logs)
++	assert.Contains(t, logs.String(), "server started on 127.0.0.1:"+strconv.Itoa(port))
++	assert.NotContains(t, logs.String(), "\x1b[")
++
++	run.cancel()
++	select {
++	case err := <-run.done:
++		require.NoError(t, err)
++	case <-time.After(stopTimeout):
++		t.Fatal("the run did not stop with the end of its context")
++	}
++	assert.Equal(t, int32(1), run.listened.Load(), "onListen is called once")
++	assert.Contains(t, logs.String(), "spoofdpi")
++}
++
++// The server runs again on the port of the run before it, and the warnings
++// of the config are logged once per run, whatever the runs before logged.
++func TestRunEmbeddedRunsAgainOnTheSamePort(t *testing.T) {
++	port := freeLoopbackPort(t)
++	var logs bytes.Buffer
++	run := startEmbedded(t, port, &logs)
++	run.cancel()
++	require.NoError(t, <-run.done)
++	require.Equal(t, 1, strings.Count(logs.String(), "'socks5' mode is an experimental feature"))
++
++	logs.Reset()
++	run = startEmbedded(t, port, &logs)
++	run.cancel()
++	require.NoError(t, <-run.done)
++	assert.Equal(t, 1, strings.Count(logs.String(), "'socks5' mode is an experimental feature"),
++		"the warnings of the earlier run are logged again")
++}
++
++// The port is taken by another listener: the run ends with the error of the
++// start and never reports that it listens, so the host does not mistake
++// the other listener for its server.
++func TestRunEmbeddedPortTakenIsAnError(t *testing.T) {
++	ln, err := net.Listen("tcp", "127.0.0.1:0")
++	require.NoError(t, err)
++	defer ln.Close()
++	port := ln.Addr().(*net.TCPAddr).Port
++
++	listened := &atomic.Int32{}
++	var logs bytes.Buffer
++	err = RunEmbedded(context.Background(), embeddedArgs(port), &logs,
++		func(string) { listened.Add(1) })
++	require.Error(t, err)
++	assert.Contains(t, err.Error(), "start:")
++	assert.Equal(t, int32(0), listened.Load(), "the run did not listen")
++	assert.NotContains(t, logs.String(), "server started on")
++}
+diff --git a/internal/cmd/serve/embed_test.go b/internal/cmd/serve/embed_test.go
+new file mode 100644
+index 0000000..d773e97
+--- /dev/null
++++ b/internal/cmd/serve/embed_test.go
+@@ -0,0 +1,54 @@
++package serve
++
++import (
++	"bytes"
++	"context"
++	"io"
++	"strconv"
++	"testing"
++
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
++)
++
++// embeddedArgs is the socks5 server of RunEmbedded on port, with more
++// arguments. The tests of this file never start it: the port is a value.
++func embeddedArgs(port int, more ...string) []string {
++	return append([]string{
++		"--app-mode", "socks5", "--no-tui", "--clean",
++		"--listen-addr", "127.0.0.1:" + strconv.Itoa(port),
++		"--desync-tls-split-mode", "chunk:10",
++	}, more...)
++}
++
++// The host calls RunEmbedded in its own process: the version flag, which
++// ends the process that runs it, is an error here.
++func TestRunEmbeddedVersionIsAnError(t *testing.T) {
++	for _, flag := range []string{"--version", "-v"} {
++		err := RunEmbedded(context.Background(), embeddedArgs(10897, flag), io.Discard, nil)
++		require.Error(t, err)
++		assert.Contains(t, err.Error(), "--version")
++	}
++}
++
++// An argument that the command does not know is an error of the run. The
++// command ends before a config is loaded, so the run logs nothing.
++func TestRunEmbeddedUnknownFlagIsAnError(t *testing.T) {
++	var logs bytes.Buffer
++	err := RunEmbedded(context.Background(),
++		embeddedArgs(10897, "--desync-tls-fake", "1"), &logs, nil)
++	require.Error(t, err)
++	assert.Contains(t, err.Error(), "not defined")
++	assert.Empty(t, logs.String())
++}
++
++// The help flag ends the command with the usage and without a config. The
++// usage goes to the discarded error writer of the command, so the run has
++// nothing to log and tells that it did not start.
++func TestRunEmbeddedHelpDoesNotStartTheServer(t *testing.T) {
++	var logs bytes.Buffer
++	err := RunEmbedded(context.Background(), embeddedArgs(10897, "--help"), &logs, nil)
++	require.Error(t, err)
++	assert.Contains(t, err.Error(), "did not start the server")
++	assert.Empty(t, logs.String())
++}
+diff --git a/internal/measure/measure.go b/internal/measure/measure.go
+index b495ade..d48d24d 100644
+--- a/internal/measure/measure.go
++++ b/internal/measure/measure.go
+@@ -97,7 +97,7 @@ func ttlControl(ttl int) func(network, address string, c syscall.RawConn) error
+ 	return func(network, address string, c syscall.RawConn) error {
+ 		var sockErr error
+ 		err := c.Control(func(fd uintptr) {
+-			sockErr = syscall.SetsockoptInt(int(fd), syscall.IPPROTO_IP, syscall.IP_TTL, ttl)
++			sockErr = setSocketInt(fd, syscall.IPPROTO_IP, syscall.IP_TTL, ttl)
+ 		})
+ 		if err != nil {
+ 			return err
+diff --git a/internal/measure/sockopt_unix.go b/internal/measure/sockopt_unix.go
+new file mode 100644
+index 0000000..49016fa
+--- /dev/null
++++ b/internal/measure/sockopt_unix.go
+@@ -0,0 +1,9 @@
++//go:build !windows
++
++package measure
++
++import "syscall"
++
++func setSocketInt(fd uintptr, level, opt, v int) error {
++	return syscall.SetsockoptInt(int(fd), level, opt, v)
++}
+diff --git a/internal/measure/sockopt_windows.go b/internal/measure/sockopt_windows.go
+new file mode 100644
+index 0000000..d1b1e52
+--- /dev/null
++++ b/internal/measure/sockopt_windows.go
+@@ -0,0 +1,15 @@
++//go:build windows
++
++package measure
++
++import "syscall"
++
++// winIP_TTL is the Windows value of the option that syscall.IP_TTL names on unix.
++const winIP_TTL = 0x4
++
++func setSocketInt(fd uintptr, level, opt, v int) error {
++	if opt == syscall.IP_TTL {
++		opt = winIP_TTL
++	}
++	return syscall.SetsockoptInt(syscall.Handle(fd), level, opt, v)
++}
+diff --git a/internal/netutil/conn.go b/internal/netutil/conn.go
+index 863284b..9ff75ac 100644
+--- a/internal/netutil/conn.go
++++ b/internal/netutil/conn.go
+@@ -385,81 +385,6 @@ func CloseConns(closers ...io.Closer) {
+ 	}
+ }
+ 
+-// SetTTL configures the TTL or Hop Limit depending on the IP version.
+-// The isIPv4 parameter is determined by examining the remote address of the connection.
+-func SetTTL(conn net.Conn, isIPv4 bool, ttl uint8) error {
+-	tcpConn, ok := conn.(*net.TCPConn)
+-	if !ok {
+-		return errors.New("failed to cast to TCPConn")
+-	}
+-
+-	rawConn, err := tcpConn.SyscallConn()
+-	if err != nil {
+-		return err
+-	}
+-
+-	// Re-check IP version using remote address to handle IPv4-mapped IPv6 addresses
+-	// On Linux, when using dual-stack sockets, the local address might be IPv6
+-	// but the actual connection could be IPv4-mapped (::ffff:x.x.x.x)
+-	actualIPv4 := isIPv4
+-	if tcpAddr, ok := conn.RemoteAddr().(*net.TCPAddr); ok {
+-		// If the IP is IPv4 or IPv4-mapped IPv6, we should use IPv4 options
+-		if ip4 := tcpAddr.IP.To4(); ip4 != nil {
+-			actualIPv4 = true
+-		}
+-	}
+-
+-	var level, opt int
+-	if actualIPv4 {
+-		level = syscall.IPPROTO_IP
+-		opt = syscall.IP_TTL
+-	} else {
+-		level = syscall.IPPROTO_IPV6
+-		opt = syscall.IPV6_UNICAST_HOPS
+-	}
+-
+-	var sysErr error
+-
+-	// Invoke Control to manipulate file descriptor directly.
+-	err = rawConn.Control(func(fd uintptr) {
+-		sysErr = syscall.SetsockoptInt(int(fd), level, opt, int(ttl))
+-	})
+-	if err != nil {
+-		return err
+-	}
+-
+-	return sysErr
+-}
+-
+-// MSS returns the maximum segment size the kernel uses for conn: the
+-// largest TCP payload it puts in one packet.
+-func MSS(conn net.Conn) (int, error) {
+-	tcpConn, ok := conn.(*net.TCPConn)
+-	if !ok {
+-		return 0, errors.New("failed to cast to TCPConn")
+-	}
+-
+-	rawConn, err := tcpConn.SyscallConn()
+-	if err != nil {
+-		return 0, err
+-	}
+-
+-	var mss int
+-	var sysErr error
+-	err = rawConn.Control(func(fd uintptr) {
+-		mss, sysErr = syscall.GetsockoptInt(
+-			int(fd),
+-			syscall.IPPROTO_TCP,
+-			syscall.TCP_MAXSEG,
+-		)
+-	})
+-	if err != nil {
+-		return 0, err
+-	}
+-
+-	return mss, sysErr
+-}
+-
+ // BufferedConn wraps a net.Conn with a bufio.Reader to support peeking.
+ type BufferedConn struct {
+ 	r *bufio.Reader
+diff --git a/internal/netutil/conn_sockopt_unix.go b/internal/netutil/conn_sockopt_unix.go
+new file mode 100644
+index 0000000..91dd6cb
+--- /dev/null
++++ b/internal/netutil/conn_sockopt_unix.go
+@@ -0,0 +1,84 @@
++//go:build !windows
++
++package netutil
++
++import (
++	"errors"
++	"net"
++	"syscall"
++)
++
++// SetTTL configures the TTL or Hop Limit depending on the IP version.
++// The isIPv4 parameter is determined by examining the remote address of the connection.
++func SetTTL(conn net.Conn, isIPv4 bool, ttl uint8) error {
++	tcpConn, ok := conn.(*net.TCPConn)
++	if !ok {
++		return errors.New("failed to cast to TCPConn")
++	}
++
++	rawConn, err := tcpConn.SyscallConn()
++	if err != nil {
++		return err
++	}
++
++	// Re-check IP version using remote address to handle IPv4-mapped IPv6 addresses
++	// On Linux, when using dual-stack sockets, the local address might be IPv6
++	// but the actual connection could be IPv4-mapped (::ffff:x.x.x.x)
++	actualIPv4 := isIPv4
++	if tcpAddr, ok := conn.RemoteAddr().(*net.TCPAddr); ok {
++		// If the IP is IPv4 or IPv4-mapped IPv6, we should use IPv4 options
++		if ip4 := tcpAddr.IP.To4(); ip4 != nil {
++			actualIPv4 = true
++		}
++	}
++
++	var level, opt int
++	if actualIPv4 {
++		level = syscall.IPPROTO_IP
++		opt = syscall.IP_TTL
++	} else {
++		level = syscall.IPPROTO_IPV6
++		opt = syscall.IPV6_UNICAST_HOPS
++	}
++
++	var sysErr error
++
++	// Invoke Control to manipulate file descriptor directly.
++	err = rawConn.Control(func(fd uintptr) {
++		sysErr = syscall.SetsockoptInt(int(fd), level, opt, int(ttl))
++	})
++	if err != nil {
++		return err
++	}
++
++	return sysErr
++}
++
++// MSS returns the maximum segment size the kernel uses for conn: the
++// largest TCP payload it puts in one packet.
++func MSS(conn net.Conn) (int, error) {
++	tcpConn, ok := conn.(*net.TCPConn)
++	if !ok {
++		return 0, errors.New("failed to cast to TCPConn")
++	}
++
++	rawConn, err := tcpConn.SyscallConn()
++	if err != nil {
++		return 0, err
++	}
++
++	var mss int
++	var sysErr error
++	err = rawConn.Control(func(fd uintptr) {
++		mss, sysErr = syscall.GetsockoptInt(
++			int(fd),
++			syscall.IPPROTO_TCP,
++			syscall.TCP_MAXSEG,
++		)
++	})
++	if err != nil {
++		return 0, err
++	}
++
++	return mss, sysErr
++}
+diff --git a/internal/netutil/conn_sockopt_windows.go b/internal/netutil/conn_sockopt_windows.go
+new file mode 100644
+index 0000000..5f32ce2
+--- /dev/null
++++ b/internal/netutil/conn_sockopt_windows.go
+@@ -0,0 +1,91 @@
++//go:build windows
++
++package netutil
++
++import (
++	"errors"
++	"net"
++	"syscall"
++)
++
++// Windows values of the socket options that the unix file names through syscall.
++const (
++	winIP_TTL            = 0x4
++	winIPV6_UNICAST_HOPS = 0xb
++	winTCP_MAXSEG        = 0x4
++)
++
++// SetTTL configures the TTL or Hop Limit depending on the IP version.
++// The isIPv4 parameter is determined by examining the remote address of the connection.
++func SetTTL(conn net.Conn, isIPv4 bool, ttl uint8) error {
++	tcpConn, ok := conn.(*net.TCPConn)
++	if !ok {
++		return errors.New("failed to cast to TCPConn")
++	}
++
++	rawConn, err := tcpConn.SyscallConn()
++	if err != nil {
++		return err
++	}
++
++	// Re-check IP version using remote address to handle IPv4-mapped IPv6 addresses
++	// On Linux, when using dual-stack sockets, the local address might be IPv6
++	// but the actual connection could be IPv4-mapped (::ffff:x.x.x.x)
++	actualIPv4 := isIPv4
++	if tcpAddr, ok := conn.RemoteAddr().(*net.TCPAddr); ok {
++		// If the IP is IPv4 or IPv4-mapped IPv6, we should use IPv4 options
++		if ip4 := tcpAddr.IP.To4(); ip4 != nil {
++			actualIPv4 = true
++		}
++	}
++
++	var level, opt int
++	if actualIPv4 {
++		level = syscall.IPPROTO_IP
++		opt = winIP_TTL
++	} else {
++		level = syscall.IPPROTO_IPV6
++		opt = winIPV6_UNICAST_HOPS
++	}
++
++	var sysErr error
++
++	// Invoke Control to manipulate file descriptor directly.
++	err = rawConn.Control(func(fd uintptr) {
++		sysErr = syscall.SetsockoptInt(syscall.Handle(fd), level, opt, int(ttl))
++	})
++	if err != nil {
++		return err
++	}
++
++	return sysErr
++}
++
++// MSS returns the maximum segment size the kernel uses for conn: the
++// largest TCP payload it puts in one packet.
++func MSS(conn net.Conn) (int, error) {
++	tcpConn, ok := conn.(*net.TCPConn)
++	if !ok {
++		return 0, errors.New("failed to cast to TCPConn")
++	}
++
++	rawConn, err := tcpConn.SyscallConn()
++	if err != nil {
++		return 0, err
++	}
++
++	var mss int
++	var sysErr error
++	err = rawConn.Control(func(fd uintptr) {
++		mss, sysErr = syscall.GetsockoptInt(
++			syscall.Handle(fd),
++			syscall.IPPROTO_TCP,
++			winTCP_MAXSEG,
++		)
++	})
++	if err != nil {
++		return 0, err
++	}
++
++	return mss, sysErr
++}
+diff --git a/internal/packetio/capture/handle_default.go b/internal/packetio/capture/handle_default.go
+index 763b4c6..f95deaf 100644
+--- a/internal/packetio/capture/handle_default.go
++++ b/internal/packetio/capture/handle_default.go
+@@ -1,4 +1,4 @@
+-//go:build !linux
++//go:build !linux && !darwin && !(windows && !386 && !amd64)
+ 
+ package capture
+ 
+diff --git a/internal/packetio/capture/handle_nocapture.go b/internal/packetio/capture/handle_nocapture.go
+new file mode 100644
+index 0000000..c61350f
+--- /dev/null
++++ b/internal/packetio/capture/handle_nocapture.go
+@@ -0,0 +1,33 @@
++//go:build darwin || (windows && !386 && !amd64)
++
++package capture
++
++import (
++	"errors"
++	"net"
++	"time"
++)
++
++// This build is made without cgo, and github.com/google/gopacket/pcap has no
++// pure-Go code for this platform: darwin goes through libpcap (cgo), and the
++// generated Windows definitions exist for 386 and amd64 only. spoofdpi is run
++// here unprivileged and without fake packets, the only feature that captures
++// packets, so opening a handle is an error instead of a build failure.
++
++var errNoCapture = errors.New("packet capture is not available in this build: it needs libpcap (cgo) on this platform")
++
++func NewHandle(iface *net.Interface) (Handle, error) {
++	return nil, errNoCapture
++}
++
++// NewHandleWithReadTimeout is like NewHandle, but ReadPacketData returns an
++// error for which IsReadTimeout is true when no packet arrives within d.
++func NewHandleWithReadTimeout(iface *net.Interface, d time.Duration) (Handle, error) {
++	return nil, errNoCapture
++}
++
++// IsReadTimeout reports whether err is the error ReadPacketData returns
++// when the read timeout of a handle from NewHandleWithReadTimeout expires.
++func IsReadTimeout(err error) bool {
++	return false
++}

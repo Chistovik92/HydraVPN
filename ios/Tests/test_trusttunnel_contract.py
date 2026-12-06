@@ -52,14 +52,27 @@ class TrustTunnelIOSContractTests(unittest.TestCase):
         self.assertIn("trustTunnel?.notifyWake()", provider)
         self.assertLess(provider.index("try await runner.start"), provider.index("LibboxNewCommandServer"))
 
-    def test_required_byedpi_route_is_fail_closed(self):
+    def test_required_dpi_route_is_fail_closed(self):
         provider = read("ios/HydraTunnel/PacketTunnelProvider.swift")
         self.assertNotIn("plan = plan.withoutDpi()", provider)
-        self.assertIn("обязательный ByeDPI", provider)
+        self.assertIn("обязательный \\(dpi.label)", provider)
         dpi_block = provider[provider.index("if plan.needsDpi"):provider.index("if plan.needsTgWs")]
-        self.assertIn("if engine == .byeDpi", dpi_block)
-        self.assertEqual(dpi_block.count("throw fail"), 2, "обе ошибки обязательного ByeDPI должны прерывать подключение")
+        self.assertIn("if engine == .byeDpi && DpiEngine.of(server) == dpi", dpi_block)
+        self.assertIn("dpi.runner.start(args: DpiArgs.build(plan.dpi.strategy", dpi_block)
+        self.assertEqual(dpi_block.count("throw fail"), 2, "обе ошибки обязательного движка DPI должны прерывать подключение")
         self.assertNotIn("продолжаем без", dpi_block)
+
+    def test_profile_dpi_engine_comes_from_profile(self):
+        provider = read("ios/HydraTunnel/PacketTunnelProvider.swift")
+        block = provider[provider.index("if engine == .byeDpi {"):provider.index("if plan.needsDpi")]
+        self.assertIn("let dpi = DpiEngine.of(server)", block)
+        self.assertIn("try dpi.runner.start(args: DpiArgs.build(strategy", block)
+        self.assertNotIn("ByeDpiRunner.shared", block, "движок профиля берётся из extra.engine")
+        cleanup = provider[provider.index("func cleanupTunnel"):]
+        self.assertIn("ByeDpiRunner.shared.stop()", cleanup)
+        self.assertIn("SpoofDpiRunner.shared.stop()", cleanup, "останавливаются оба движка, какой бы ни был запущен")
+        for name in ("DpiModel.swift",):
+            self.assertNotIn("ByeDpiRunner.shared", read("ios/Hydra/" + name), "мастер подбора использует движок запуска")
 
     def test_no_subprocess_in_trusttunnel_production_adapter(self):
         sources = "\n".join(p.read_text(encoding="utf-8") for p in (IOS / "HydraTunnel").glob("*TrustTunnel*.swift"))

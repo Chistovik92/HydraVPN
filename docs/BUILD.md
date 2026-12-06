@@ -5,7 +5,7 @@
 - Android Studio (Giraffe или новее) / Android Gradle Plugin 8.5+
 - JDK 17
 - Android SDK: `compileSdk 35`, `minSdk 26`
-- Для нативных ядер: Go (sing-box 1.14.6 — Go 1.26.0), `gomobile`, Android NDK; точные требования — в `scripts/build-*.sh`
+- Для нативных ядер: Go 1.27 (его требует форк hiddify-sing-box; `ios/Bridge/go.mod` — Go 1.27.1, этого требует SpoofDPI), `gomobile`, Android NDK; точные требования — в `scripts/build-*.sh`
 
 ## 1. Сборка без ядер (flavor `stub`)
 
@@ -286,10 +286,18 @@ scripts/build-spoofdpi.sh     # → app/libs/spoofdpi/<abi>/libspoofdpi.so (Go +
 
 - **ПК (включая Classic):** задачи `downloadSpoofDpi` и `classicPrepare*` собирают его из того же коммита без cgo — нужен
   только `go` и git. Без `go` движок в пакет не попадает, и `scripts/package-desktop.sh` останавливает сборку.
-- **`scripts/spoofdpi-nocgo.patch`:** без cgo исходники 1.7.0 не собираются — работа с сокетами написана через unix-константы,
-  а захват пакетов под macOS и Windows ARM64 требует libpcap. Патч разносит первое по файлам ОС, а второе там заменяет
-  ошибкой при открытии. Для Android патч ничего не меняет.
-- **iOS:** не сделано — на iOS движок один, ByeDPI (`CiaDPI`).
+- **`scripts/spoofdpi-hydra.patch`** (15 файлов, 789 строк): один патч для всех платформ, накладывается на чистую метку v1.7.0.
+  Первое — сборка без cgo: работа с сокетами написана через unix-константы, а захват пакетов (нужен только поддельным пакетам)
+  под macOS и Windows ARM64 требует libpcap; патч разносит первое по файлам ОС, а второе там заменяет ошибкой при открытии.
+  Для Android патч ничего не меняет. Второе — вход внутрь процесса для iOS: пакет `inprocess` и
+  `serve.RunEmbedded(ctx, args, logOut, onListen)` — тот же сервер с теми же аргументами, но без сигналов, TUI и настройки
+  сети; `onListen` вызывается один раз, когда сервер начал слушать.
+- **Патчи всегда с LF** (`*.patch eol=lf` в `.gitattributes`): `git apply` не применяет патч с CRLF к дереву с LF
+  (проверено на Git 2.56), а патч с LF — к любому дереву.
+- **iOS:** подпроцессов на iOS нет, поэтому движок работает внутри расширения. Он входит в ту же сборку gomobile, что и ядро
+  (`ios/Bridge/build.sh`, пакет `hydraspoof`; в Swift — `SpoofDpiRunner.swift`, вызывает `HydraspoofStart/Stop/IsRunning`). Готовность\n  сообщает сам сервер — когда его прослушиватель создан. Клон SpoofDPI с патчем
+  скрипт готовит сам (`third_party/spoofdpi`, `replace` в `ios/Bridge/go.mod`); модулю нужен Go 1.27.1 — так требует
+  `go.mod` самого SpoofDPI. На Windows 7 (Classic) движка нет — там недоступны Go-клиенты.
 
 ### 2.6 Сборка приложения с ядрами (flavor `native`)
 

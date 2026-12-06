@@ -70,6 +70,48 @@ public enum DpiStrategies {
         "-d7 -s2 -a1",
     ]
 
+    /// Скан TTL «фейка» (порт fake-класса blockcheck2: TTL 1..12), идёт после готовых стратегий в режиме «Тщательно».
+    public static let ttlMin = 1
+    public static let ttlMax = 12
+    public static let ttlScan: [String] = (ttlMin...ttlMax).map { "-f-1 -t\($0) -s1+s" }
+
+    /// Полный список для режима «Тщательно»: готовые стратегии + скан TTL.
+    public static let full: [String] = presets + ttlScan
+
+    /// SpoofDPI 1.7.0 (0.8.6) — аргументы `spoofdpi serve`, от мягкого к сильному: разрез ClientHello, перестановка кусков,
+    /// сброс QUIC. Поддельные пакеты требуют raw-сокет, поэтому в Hydra их нет (`DpiArgs.spoofSanitize`).
+    /// Значение по умолчанию — выбор Hydra: разрез кусками по 10 байт с перестановкой (у самого SpoofDPI без флагов — `chunk:35`,
+    /// `config.DefaultChunkSize`).
+    public static let spoofDefault = "--desync-tls-split-mode chunk:10 --desync-tls-disorder"
+    public static let spoofPresets: [String] = [
+        "--desync-tls-split-mode chunk:5",
+        "--desync-tls-split-mode chunk:1",
+        "--desync-tls-split-mode sni",
+        "--desync-tls-split-mode first-byte",
+        "--desync-tls-split-mode random",
+        spoofDefault,
+        "--desync-tls-split-mode chunk:1 --desync-tls-disorder",
+        "--desync-tls-split-mode sni --desync-tls-disorder",
+        "--desync-tls-split-mode first-byte --desync-tls-disorder",
+        "--desync-tls-split-mode random --desync-tls-disorder",
+        "--desync-tls-split-mode chunk:1 --desync-quic-mode drop",
+        "--desync-tls-split-mode sni --desync-quic-mode drop",
+        "--desync-tls-split-mode chunk:1 --desync-tls-disorder --desync-quic-mode drop",
+        "--desync-tls-split-mode sni --desync-tls-disorder --desync-quic-mode drop",
+    ]
+    /// Скан размера куска с перестановкой — размеры, которых нет среди готовых стратегий.
+    public static let spoofChunkScan: [String] = [2, 3, 7, 15, 20, 30, 64].map { "--desync-tls-split-mode chunk:\($0) --desync-tls-disorder" }
+    public static let spoofFull: [String] = spoofPresets + spoofChunkScan
+
+    /// Готовые стратегии движка (режим «быстро» берёт первые `DpiProbe.quick`).
+    public static func presets(for engine: DpiEngine) -> [String] { engine == .spoofdpi ? spoofPresets : presets }
+
+    /// Все стратегии движка (режим «Тщательно»).
+    public static func full(for engine: DpiEngine) -> [String] { engine == .spoofdpi ? spoofFull : full }
+
+    /// Стратегия по умолчанию движка: ею заменяется пустая или битая стратегия, при смене движка в интерфейсе.
+    public static func defaultFor(_ engine: DpiEngine) -> String { engine == .spoofdpi ? spoofDefault : defaultStrategy }
+
     /// Сайты проверки по группам.
     public static let sites: [String: [String]] = [
         "youtube": ["youtu.be", "youtube.com", "i.ytimg.com", "i9.ytimg.com", "yt3.ggpht.com", "yt4.ggpht.com", "googleapis.com", "jnn-pa.googleapis.com", "googleusercontent.com", "signaler-pa.youtube.com", "youtubei.googleapis.com", "manifest.googlevideo.com", "yt3.googleusercontent.com"],

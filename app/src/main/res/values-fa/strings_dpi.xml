@@ -7,6 +7,9 @@
     <string name="dpi_enable">دور زدن DPI برای ترافیک مستقیم</string>
     <string name="dpi_enable_sub">هر چه خارج از VPN می‌رود از ByeDPI عبور می‌کند</string>
     <string name="dpi_strategy">راهبرد (آرگومان‌های ciadpi)</string>
+    <string name="dpi_intro_spoofdpi">SpoofDPI یک پروکسی محلی است که بسته‌ی اول اتصال را تکه‌تکه می‌کند تا DPI اپراتور سایت را تشخیص ندهد. این VPN نیست و IP شما را پنهان نمی‌کند.</string>
+    <string name="dpi_enable_sub_spoofdpi">هر چه خارج از VPN می‌رود از SpoofDPI عبور می‌کند</string>
+    <string name="dpi_strategy_spoofdpi">راهبرد (آرگومان‌های spoofdpi)</string>
     <string name="dpi_apply">اعمال</string>
     <string name="dpi_presets">آماده</string>
     <string name="dpi_add_profile">افزودن نمایه «دور زدن DPI» (بدون VPN)</string>

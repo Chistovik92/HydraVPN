@@ -2,8 +2,9 @@ import Foundation
 import HydraKit
 import Network
 
-/// Мастер подбора обхода DPI (0.7.13) — порт `DpiProbe` с Android. Для каждой стратегии поднимается ByeDPI (в этом же процессе),
-/// сайты открываются через него по HTTPS, выигрывает та, где открылось больше. Сначала — проверка «без обхода».
+/// Мастер подбора обхода DPI (0.7.13) — порт `DpiProbe` с Android. Для каждой стратегии поднимается движок обхода
+/// (ByeDPI или SpoofDPI — `DpiEngine`, в этом же процессе), сайты открываются через него по HTTPS, выигрывает та,
+/// где открылось больше. Сначала — проверка «без обхода».
 @MainActor
 final class DpiWizardModel: ObservableObject {
     @Published var running = false
@@ -21,34 +22,38 @@ final class DpiWizardModel: ObservableObject {
     @Published var httpRedirect: Set<String> = []
 
     private var task: Task<Void, Never>?
+    /// Движок, чьи стратегии перебирает запуск: он же записывается в настройки и профиль («Использовать», «Сохранить»).
+    private(set) var engine: DpiEngine = .byedpi
 
-    func start(settings: DpiProbeSettings, sni: String, extra: String, full: Bool) {
+    func start(settings: DpiProbeSettings, sni: String, extra: String, full: Bool, engine: DpiEngine) {
         guard !running else { return }
         let sites = DpiProbe.sites(settings: settings, extra: extra)
-        // Свои стратегии (если включены и не пусты) заменяют встроенные 60.
+        // Свои стратегии (если включены и не пусты) заменяют встроенный список движка.
         let own = settings.strategyLines()
-        let list = (settings.customStrategiesOn && !own.isEmpty) ? own : (full ? DpiStrategies.presets : Array(DpiStrategies.presets.prefix(DpiProbe.quick)))
+        let list = (settings.customStrategiesOn && !own.isEmpty) ? own : (full ? DpiStrategies.full(for: engine) : Array(DpiStrategies.presets(for: engine).prefix(DpiProbe.quick)))
+        self.engine = engine
         running = true; finished = false; error = nil; baseline = nil; results = []; done = 0; total = list.count
         ipBlocked = []; unresolved = []; dnsHijack = []; httpRedirect = []
         task = Task { [weak self] in
-            await self?.run(list, sites, settings, sni)
+            await self?.run(list, sites, settings, sni, engine)
         }
     }
 
     func cancel() {
         task?.cancel()
-        ByeDpiRunner.shared.stop()
+        engine.runner.stop()
         running = false
     }
 
-    private func run(_ list: [String], _ sites: [(name: String, sites: [String])], _ settings: DpiProbeSettings, _ sni: String) async {
+    private func run(_ list: [String], _ sites: [(name: String, sites: [String])], _ settings: DpiProbeSettings, _ sni: String, _ engine: DpiEngine) async {
         let totalSites = sites.reduce(0) { $0 + $1.sites.count }
         let basePort = DpiSettings.probePort
         let timeout = TimeInterval(settings.timeoutSec)
+        let runner = engine.runner
         func probe(_ strategy: String, args: [String], port: Int, timeout: TimeInterval) async -> DpiProbeResult {
-            do { try ByeDpiRunner.shared.start(args: args, port: port) }
+            do { try runner.start(args: args, port: port) }
             catch { return DpiProbeResult(strategy: strategy, ok: 0, total: totalSites) }
-            defer { ByeDpiRunner.shared.stop() }
+            defer { runner.stop() }
             var groups: [DpiProbeResult.Group] = []
             var outcomes: [String: Outcome] = [:]
             for g in sites {
@@ -60,7 +65,8 @@ final class DpiWizardModel: ObservableObject {
         }
 
         // Прогрев: первое соединение в свежем процессе медленнее остальных и ложно «не открывается».
-        let base = await probe("", args: ["-i", "127.0.0.1", "-p", String(basePort)], port: basePort, timeout: max(7, timeout))
+        let bare = DpiArgs.bare(port: basePort, engine: engine)
+        let base = await probe("", args: bare, port: basePort, timeout: max(7, timeout))
         baseline = base.0.result
         let baselineOutcomes = base.0.outcomes
 
@@ -76,12 +82,12 @@ final class DpiWizardModel: ObservableObject {
         }
         dnsHijack = hijacked
         let closed = sites.map { (name: $0.name, sites: $0.sites.filter { baselineOutcomes[$0] == .closed }.prefix(Self.ipCheckSites).map { $0 }) }
-        if closed.contains(where: { !$0.sites.isEmpty }), (try? ByeDpiRunner.shared.start(args: ["-i", "127.0.0.1", "-p", String(basePort)], port: basePort)) != nil {
+        if closed.contains(where: { !$0.sites.isEmpty }), (try? runner.start(args: bare, port: basePort)) != nil {
             var redirected: Set<String> = []
             for g in closed where !g.sites.isEmpty {
                 for s in g.sites where await Self.httpRedirect(s, port: basePort, timeout: timeout) { redirected.insert(g.name); break }
             }
-            ByeDpiRunner.shared.stop()
+            runner.stop()
             httpRedirect = redirected
         }
 
@@ -98,7 +104,7 @@ final class DpiWizardModel: ObservableObject {
         for (i, s) in list.enumerated() {
             if Task.isCancelled { break }
             let port = basePort + 1 + (i % 20)
-            let r = await probe(s, args: DpiArgs.build(s, port: port, sni: sni), port: port, timeout: timeout).0
+            let r = await probe(s, args: DpiArgs.build(s, port: port, sni: sni, engine: engine), port: port, timeout: timeout).0
             all.append(r)
             done = i + 1
             // Все результаты: в окне их можно просмотреть целиком (0.7.20, как на Android с 0.7.15).

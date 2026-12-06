@@ -27,6 +27,7 @@ import ru.gidravpn.hydra.data.model.NetRuleType
 import ru.gidravpn.hydra.data.model.NetworkRule
 import ru.gidravpn.hydra.data.model.SplitTunnel
 import ru.gidravpn.hydra.data.model.SplitTunnelMode
+import ru.gidravpn.hydra.data.dpi.DpiEngine
 import ru.gidravpn.hydra.ui.MainViewModel
 import ru.gidravpn.hydra.ui.components.Card
 import ru.gidravpn.hydra.ui.components.DropdownField
@@ -58,7 +59,9 @@ fun RoutingHubScreen(vm: MainViewModel) {
                     RulesCard(vm, apps = null)
                 }
                 RouteTab.DPI -> TabColumn(vm) {
-                    Text(stringResource(R.string.dpi_intro), color = TextMuted, fontSize = 12.sp)
+                    // Вступление — о выбранном движке обхода (ByeDPI / SpoofDPI, 0.8.6).
+                    val engine = vm.routeConfig.collectAsState().value.dpi.engine
+                    Text(stringResource(if (engine == DpiEngine.SPOOFDPI) R.string.dpi_intro_spoofdpi else R.string.dpi_intro), color = TextMuted, fontSize = 12.sp)
                     DpiWizardCard(vm)
                     DpiEngineCard(vm)
                     DpiProbeSettingsCard(vm)

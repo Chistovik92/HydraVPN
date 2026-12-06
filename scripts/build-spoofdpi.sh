@@ -39,10 +39,12 @@ git -C "$WORK" clean -fdq
 echo "    SpoofDPI: $SPOOFDPI_REF ($(git -C "$WORK" rev-parse --short HEAD))"
 cd "$WORK"
 
-# Патч (scripts/spoofdpi-nocgo.patch) — сборка без cgo (так собирается desktop в desktop/build.gradle.kts: Windows, Linux, macOS):
-# работа с сокетами в 1.7.0 написана через unix-константы, а захват пакетов (нужен только фейкам) под macOS и
-# Windows ARM64 без libpcap не собирается. Для Android (cgo + NDK) дерево то же — патч там ничего не меняет.
-git apply --whitespace=nowarn "$REPO/scripts/spoofdpi-nocgo.patch"
+# Патч (scripts/spoofdpi-hydra.patch) — один для всех платформ. Без cgo исходники 1.7.0 не собираются (так собирается
+# desktop в desktop/build.gradle.kts: Windows, Linux, macOS): работа с сокетами написана через unix-константы, а захват
+# пакетов (нужен только фейкам) под macOS и Windows ARM64 без libpcap не собирается. Для Android (cgo + NDK) тот же патч
+# сборке не мешает. Ещё он добавляет вход для запуска сервера внутри процесса (iOS, ios/Bridge/build.sh): командный
+# файл его не импортирует, в libspoofdpi.so эта часть не входит.
+git apply --whitespace=nowarn "$REPO/scripts/spoofdpi-hydra.patch"
 
 export CGO_ENABLED=1 GOOS=android CGO_LDFLAGS="-Wl,-z,max-page-size=16384"
 build() { # abi goarch cc

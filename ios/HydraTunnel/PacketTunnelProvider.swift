@@ -97,12 +97,15 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             o.socksBridgePort = Self.bridgePort
         }
         if engine == .byeDpi {
-            // Профиль «Обход DPI»: ByeDPI — основной клиент, sing-box ходит к нему мостом (tun → socks → интернет напрямую).
+            // Профиль «Обход DPI»: движок профиля (extra.engine — ByeDPI или SpoofDPI) — основной клиент,
+            // sing-box ходит к нему мостом (tun → socks → интернет напрямую).
+            let dpi = DpiEngine.of(server)
             let strategy = (server.extraObject["strategy"] as? String) ?? ""
             do {
-                try ByeDpiRunner.shared.start(args: DpiArgs.build(strategy, port: Self.byeDpiPort, sni: state.routing.routes?.dpi.fakeSni ?? DpiStrategies.fakeSni), port: Self.byeDpiPort)
-            } catch { throw fail("ByeDPI: \(error.localizedDescription)") }
-            store.appendLog("ByeDPI: запущен, SOCKS5 127.0.0.1:\(Self.byeDpiPort)")
+                try dpi.runner.start(args: DpiArgs.build(strategy, port: Self.byeDpiPort, sni: state.routing.routes?.dpi.fakeSni ?? DpiStrategies.fakeSni, engine: dpi),
+                                     port: Self.byeDpiPort)
+            } catch { throw fail(error.localizedDescription) }   // ошибки движка уже начинаются с его имени
+            store.appendLog("\(dpi.label): запущен, SOCKS5 127.0.0.1:\(Self.byeDpiPort)")
             o.socksBridgePort = Self.byeDpiPort
         }
         o.routing = state.routing
@@ -195,7 +198,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     private static let trustTunnelPort = 10811
     /// Локальный SOCKS5 клиента olcRTC / OpenFlux (тот же, что у OlcRtcCore на Android).
     private static let bridgePort = 10809
-    /// SOCKS5 ByeDPI в профиле «Обход DPI» (как ByeDpiCore на Android).
+    /// SOCKS5 движка профиля «Обход DPI» (ByeDPI или SpoofDPI, как ByeDpiCore на Android).
     private static let byeDpiPort = DpiSettings.defaultPort + 2
 
     /// Конфиг sing-box с планом маршрутизации (0.7.13): правила, группы, цепочки, обход DPI, скачанные geo-базы.
@@ -212,16 +215,17 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                                               return n
                                           })
         if plan.needsDpi {
-            if engine == .byeDpi {
-                // В процессе один экземпляр ByeDPI: обязательный маршрут нельзя молча исключить.
-                throw fail("Маршрутизация: обязательный ByeDPI недоступен — профиль «Обход DPI» уже использует движок")
-            } else {
-                do {
-                    try ByeDpiRunner.shared.start(args: DpiArgs.build(plan.dpi.strategy, port: plan.dpi.port, sni: plan.dpi.fakeSni), port: plan.dpi.port)
-                    store.appendLog("ByeDPI: запущен (\(plan.dpi.strategy))")
-                } catch {
-                    throw fail("Маршрутизация: обязательный ByeDPI не запущен — \(error.localizedDescription)")
-                }
+            // Движок маршрутизации — свой (`RouteConfig.dpi.engine`); в процессе один экземпляр каждого движка, поэтому
+            // конфликт только с профилем «Обход DPI» на том же движке. Обязательный маршрут нельзя молча исключить.
+            let dpi = plan.dpi.engine
+            if engine == .byeDpi && DpiEngine.of(server) == dpi {
+                throw fail("Маршрутизация: обязательный \(dpi.label) недоступен — профиль «Обход DPI» уже использует этот движок")
+            }
+            do {
+                try dpi.runner.start(args: DpiArgs.build(plan.dpi.strategy, port: plan.dpi.port, sni: plan.dpi.fakeSni, engine: dpi), port: plan.dpi.port)
+                store.appendLog("\(dpi.label): запущен (\(plan.dpi.strategy))")
+            } catch {
+                throw fail("Маршрутизация: обязательный \(dpi.label) не запущен — \(error.localizedDescription)")
             }
         }
         if plan.needsTgWs {
@@ -385,6 +389,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         HydraolcStop()
         HydrafluxStop()
         ByeDpiRunner.shared.stop()
+        SpoofDpiRunner.shared.stop()
         platform?.reset()
         return cancelledActiveSession
     }

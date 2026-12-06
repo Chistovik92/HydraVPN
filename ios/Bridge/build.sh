@@ -9,10 +9,15 @@
 # Ядро (0.8.6) — форк hiddify/hiddify-sing-box (ветка v5), закреплённый коммит в desktop/build.gradle.kts
 # (val hiddifyCommit). Тот же путь модуля, что у исходного sing-box, база 1.15.0-alpha.16 + протоколы Hiddify.
 #
+# Движок обхода DPI SpoofDPI (0.8.6) — тоже частью этой сборки (пакет hydraspoof, классы Hydraspoof*): на ПК и
+# Android он подпроцесс, а здесь работает внутри расширения через github.com/xvzc/spoofdpi/inprocess.
+#
 # Флаги и теги — как у cmd/internal/build_libbox sing-box для `-target apple -platform ios`; плюс
 # -checklinkname=0 (зависимости olcRTC и OpenFlux ссылаются на внутренности net — так собирают их апстримы).
 #
 # Нужны: macOS с Xcode, Go 1.27 (версия из go.mod), git. Использование: ios/Bridge/build.sh [каталог-вывода]
+# BRIDGE_PREPARE_ONLY=1 — только подготовить third_party/ (клоны + патчи), без gomobile: так обновляют
+# go.mod/go.sum моста (`go mod tidy` в этом каталоге), это работает на любой ОС.
 #
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -61,8 +66,26 @@ if [[ "$(git -C third_party/sing-box rev-parse HEAD)" != "$HIDDIFY_COMMIT" ]]; t
   git -C third_party/sing-box -c advice.detachedHead=false checkout -q FETCH_HEAD
 fi
 [[ "$(git -C third_party/sing-box rev-parse HEAD)" == "$HIDDIFY_COMMIT" ]] || { echo "ОШИБКА: не получен коммит $HIDDIFY_COMMIT" >&2; exit 1; }
-git -C third_party/sing-box submodule update -q --init --depth 1
+# Нужны только подмодули replace/ (go.mod: replace → third_party/sing-box/replace/…); клиенты из clients/ мост не
+# использует, а на Windows их длинные пути не выкачиваются. core.longpaths — перестраховка для replace/.
+git -C third_party/sing-box -c core.longpaths=true submodule update -q --init --depth 1 -- replace
 echo "    sing-box: hiddify-sing-box ${HIDDIFY_COMMIT:0:7} (ветка v5)"
+
+# SpoofDPI — тот же коммит, что у ПК и Android (spoofDpiCommit в desktop/build.gradle.kts), и тот же патч
+# scripts/spoofdpi-hydra.patch: сборка без cgo и вход для запуска внутри процесса (пакет inprocess).
+# Каждый раз заново: после патча дерево грязное, повторный checkout его не очищает.
+SPOOF_DPI_COMMIT="${SPOOF_DPI_COMMIT:-$(get spoofDpiCommit)}"
+[[ -n "$SPOOF_DPI_COMMIT" ]] || { echo "ОШИБКА: нет spoofDpiCommit в desktop/build.gradle.kts" >&2; exit 1; }
+rm -rf third_party/spoofdpi
+git init -q third_party/spoofdpi
+git -C third_party/spoofdpi remote add origin https://github.com/xvzc/spoofdpi.git
+git -C third_party/spoofdpi fetch -q --depth 1 origin "$SPOOF_DPI_COMMIT"
+git -C third_party/spoofdpi -c advice.detachedHead=false checkout -q FETCH_HEAD
+[[ "$(git -C third_party/spoofdpi rev-parse HEAD)" == "$SPOOF_DPI_COMMIT" ]] || { echo "ОШИБКА: не получен коммит $SPOOF_DPI_COMMIT" >&2; exit 1; }
+git -C third_party/spoofdpi apply --whitespace=nowarn "$ROOT/scripts/spoofdpi-hydra.patch"
+echo "    spoofdpi: ${SPOOF_DPI_COMMIT:0:7} + scripts/spoofdpi-hydra.patch"
+
+if [[ "${BRIDGE_PREPARE_ONLY:-0}" == "1" ]]; then echo "Исходники готовы: $PWD/third_party"; exit 0; fi
 
 # gomobile закреплён в go.mod моста.
 go install github.com/sagernet/gomobile/cmd/gomobile github.com/sagernet/gomobile/cmd/gobind
@@ -76,5 +99,5 @@ export GOFLAGS=-mod=mod
 gomobile bind -v -target ios -libname=box -trimpath -buildvcs=false \
   -ldflags "-X github.com/sagernet/sing-box/constant.Version=$SING_BOX_VERSION -s -w -checklinkname=0" \
   -tags "$TAGS" -o "$OUT/Libbox.xcframework" \
-  github.com/sagernet/sing-box/experimental/libbox ./hydraolc ./hydraflux
+  github.com/sagernet/sing-box/experimental/libbox ./hydraolc ./hydraflux ./hydraspoof
 echo "Готово: $OUT/Libbox.xcframework"

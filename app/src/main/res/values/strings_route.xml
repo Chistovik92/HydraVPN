@@ -47,6 +47,7 @@
     <string name="dpi_strategy_n">Ready-made strategy %1$d of %2$d</string>
     <string name="dpi_strategy_custom">Custom</string>
     <string name="dpi_strategy_manual">Or type your own (ciadpi arguments, for experts)</string>
+    <string name="dpi_strategy_manual_spoofdpi">Or type your own (spoofdpi arguments, for experts)</string>
     <string name="dpi_pick_strategy">Pick a strategy</string>
     <string name="dpi_wiz_depth">Check depth</string>
     <string name="dpi_t_tgws">Telegram over WebSocket</string>
