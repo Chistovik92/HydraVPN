@@ -42,6 +42,7 @@ internal class SettingsPanel(private val c: AppController) : Renderable {
     private val preferXray = Check("Предпочитать Xray для VLESS/VMess/Trojan/Shadowsocks", quiet) { v -> c.updateSettings { it.copy(preferXray = v) } }
     private val olcRtc = Check("olcRTC (BETA) — TCP поверх WebRTC через сервисы видеозвонков", quiet) { c.setEngine(EngineToggles.Kind.OLCRTC, it) }
     private val openFlux = Check("OpenFlux (BETA) — TCP-туннель через сервисы документов и чатов", quiet) { c.setEngine(EngineToggles.Kind.OPENFLUX, it) }
+    private val wdtt = Check("WDTT (BETA) — WireGuard через TURN-релеи ВКонтакте (гостевой аккаунт VK Teams)", quiet) { c.setEngine(EngineToggles.Kind.WDTT, it) }
     private val enginesNote = note("")
 
     // ---- оформление (0.7.9): темы и иконки как на Android
@@ -107,7 +108,7 @@ internal class SettingsPanel(private val c: AppController) : Renderable {
         hint,
         section("Режим подключения", proxy, tun, tunNote),
         section("Движки", note("Какое ядро обслуживает протокол. Маршрутизация, DNS и режимы TUN/прокси работают одинаково с каждым."),
-            singBox, xray, preferXray, olcRtc, openFlux, enginesNote),
+            singBox, xray, preferXray, olcRtc, openFlux, wdtt, enginesNote),
         section("Безопасность", kill, reconnect, keyboard, autoConnect, login),
         section("Прокси", row(JLabel("Порт:"), port), sysProxy),
         section("Права администратора",
@@ -200,6 +201,8 @@ internal class SettingsPanel(private val c: AppController) : Renderable {
         if (!c.olcRtcAvailable) olcRtc.text = "olcRTC (BETA) — не входит в эту сборку (нужен Go 1.21+, недоступен для Windows 7)"
         openFlux.set(s.openFluxEnabled && c.openFluxAvailable, c.openFluxAvailable)
         if (!c.openFluxAvailable) openFlux.text = "OpenFlux (BETA) — не входит в эту сборку (нужен Go 1.21+, недоступен для Windows 7)"
+        wdtt.set(s.wdttEnabled && c.wdttAvailable, c.wdttAvailable)
+        if (!c.wdttAvailable) wdtt.text = "WDTT (BETA) — не входит в эту сборку (недоступен для Windows 7)"
         enginesNote.text = when {
             !s.singBoxEnabled && !(s.xrayEnabled && xrayBuilt) -> "Все движки выключены — подключиться не к чему."
             !s.singBoxEnabled -> "Hysteria2, TUIC и WireGuard без sing-box недоступны."

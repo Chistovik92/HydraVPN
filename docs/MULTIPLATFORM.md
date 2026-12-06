@@ -81,7 +81,7 @@ Android-специфичные Room-сущности и `VpnCore` находят
 
 - На ПК доступны протоколы ядер sing-box и Xray: VLESS/REALITY, VMess, Trojan, Shadowsocks,
   Hysteria2, TUIC, WireGuard, а также TrustTunnel, olcRTC/OpenFlux/ByeDPI и PPTP на Windows.
-  AmneziaWG, SSTP, L2TP и WDTT — только Android; iOS TrustTunnel работает через in-process
+  AmneziaWG, SSTP, L2TP — только Android; WDTT — Android и ПК (0.8.6); iOS TrustTunnel работает через in-process
   dynamic VpnClientFramework и SOCKS5-мост, без подпроцесса.
 - Kill switch на ПК — только в режиме «Системный прокси» (прокси ОС остаётся на мёртвый порт).
   В TUN блокировки на уровне брандмауэра нет: при обрыве до переподключения трафик идёт напрямую.

@@ -140,9 +140,10 @@ Go-длительности (`500ms`). Общепринятой ссылки н�
 ## Ознакомительные движки (BETA)
 
 ### WDTT — WireGuard через TURN-релей ВК
-- Нативный `libclient.so` (JNI) + VK-авторизация (OAuth/WebView) →
-  TURN-credentials. Внешне трафик выглядит как WebRTC/TURN к облаку ВК.
-- До сборки библиотеки ядро честно отказывает (`WdttCore`). См. docs/SERVICES.md.
+- Исполняемый `libwdtt.so` (режим `-mode socks`, только VK Teams) → локальный
+  SOCKS5 → sing-box → tun. Та же схема, что OpenFlux (`SocksBridgeCore`).
+- На ПК — `wdtt`/`wdtt.exe` как подпроцесс-«sidecar» (`AppController.wdttSidecar`);
+  на iOS недоступен. См. docs/SERVICES.md и docs/ECOSYSTEM.md.
 
 ### olcRTC — TCP поверх WebRTC
 - Исполняемый `libolcrtc.so` (режим `cnc`) → локальный SOCKS5 → sing-box → tun.

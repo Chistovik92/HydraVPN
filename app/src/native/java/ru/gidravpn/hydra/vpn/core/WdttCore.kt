@@ -1,62 +1,29 @@
 package ru.gidravpn.hydra.vpn.core
 
-import android.os.ParcelFileDescriptor
+import android.content.Context
 import ru.gidravpn.hydra.data.model.ServerProfile
+import ru.gidravpn.hydra.data.subscription.WdttArgs
+import java.io.File
 
 /**
- * WDTT (beta) — WireGuard через TURN-релей облака VK.
+ * WDTT (BETA) — WireGuard поверх TURN-релеев облака VK. Клиент — Go-бинарь upstream
+ * (github.com/SpaceNeuroX/proxy-turn-vk-android, GPL-3.0; в сборке Hydra — только режим VK Teams, без решателя
+ * капчи и режимов «Ссылки VK»/«Аккаунт VK», см. scripts/wdtt-hydra.patch и scripts/build-wdtt.sh).
  *
- * Движок: нативная библиотека `libclient.so` (JNI). Схема:
- *  1. VK-авторизация (OAuth через WebView) → TURN-credentials;
- *  2. WG-сессия заворачивается в TURN-релей (внешний трафик выглядит
- *     как обычный WebRTC/TURN к облаку ВК);
- *  3. нативный клиент сам поднимает туннель, JNI-мост отдаёт ему tun-fd.
- *
- * До сборки `libclient.so` и проверки лицензии upstream ядро честно
- * отказывает. См. docs/BUILD.md и docs/SERVICES.md (раздел WDTT).
+ * Схема — [SocksBridgeCore]: клиент `-mode socks` → локальный SOCKS5 → sing-box → tun. Клиент сам регистрирует
+ * гостя VK Teams, создаёт звонок, получает TURN-креды и забирает у своего сервера конфигурацию WireGuard
+ * (`-peer` = адрес сервера wdtt-server). Кэш кредов (`-teams-cache`) живёт в filesDir: около 8 часов клиент
+ * не регистрирует нового гостя заново. Аккаунт VK и капча не нужны. С живым сервером не проверено.
  */
-class WdttCore : VpnCore {
-
+class WdttCore : SocksBridgeCore() {
     override val name = "WDTT (VK TURN, beta)"
+    override val binaryName = WdttArgs.BINARY_NAME
+    override val socksPort = 10812
+    override val label = "WDTT"
+    override val buildScript = "scripts/build-wdtt.sh"
+    /** Сервер недоступен — клиент повторяет подключение бесконечно, поэтому срок ожидания задаём сами. */
+    override val readyTimeoutMs: Long = 60_000
 
-    @Volatile private var running = false
-
-    override fun start(
-        tun: ParcelFileDescriptor,
-        profile: ServerProfile,
-        onLog: (String) -> Unit,
-        onStats: (TrafficStats) -> Unit,
-    ) {
-        onLog("WDTT: движок beta — требуется libclient.so (см. docs/BUILD.md)")
-
-        // TODO(libclient.so): JNI-интеграция после сборки:
-        //   1. System.loadLibrary("client") — в companion/init;
-        //   2. external fun nativeStart(tunFd: Int, turnUrl: String, user: String, cred: String): Int
-        //   3. поток VK-авторизации: WebView OAuth → TURN-credentials
-        //      (сохранять в profile.extra: turn_user / turn_credential);
-        //   4. статистика: nativeGetStats() → TrafficStats.
-        running = true
-        throw NotImplementedError(
-            "WDTT (beta): положите libclient.so в app/libs и подключите JNI-мост (docs/BUILD.md)"
-        )
-    }
-
-    override fun stop() {
-        running = false
-        // TODO(libclient.so): nativeStop()
-    }
-
-    companion object {
-        /** Безопасная попытка загрузки нативной библиотеки (может отсутствовать). */
-        @Volatile private var libLoaded = false
-        private fun ensureLib(onLog: (String) -> Unit) {
-            if (libLoaded) return
-            runCatching { System.loadLibrary("client") }
-                .onSuccess {
-                    libLoaded = true
-                    onLog("WDTT: libclient.so загружена")
-                }
-                .onFailure { onLog("WDTT: libclient.so не найдена (${it.message})") }
-        }
-    }
+    override fun prepare(ctx: Context, profile: ServerProfile, secrets: MutableList<File>): List<String> =
+        WdttArgs.build(profile, socksPort, cacheFile = File(ctx.filesDir, "wdtt-teams-cache.json").path)
 }

@@ -332,6 +332,8 @@
     <string name="eng_olcrtc_desc">TCP روی WebRTC از طریق سرویس‌های تماس تصویری (Jitsi، Telemost، WB Stream). به سرور olcrtc خودتان نیاز دارد.</string>
     <string name="eng_openflux">OpenFlux</string>
     <string name="eng_openflux_desc">تونل TCP از طریق سرویس‌های سند و پیام‌رسان (Yandex، MAX، Mail.ru، Cups). به گره خروجی خودتان نیاز دارد.</string>
+    <string name="eng_wdtt">WDTT</string>
+    <string name="eng_wdtt_desc">WireGuard روی رله‌های TURN ВКонтакте. از طریق حساب مهمان VK Teams وصل می‌شود (حساب VK و کپچا لازم نیست). به سرور wdtt-server خودتان نیاز دارد.</string>
     <string name="srv_engine_off">هسته خاموش است</string>
     <string name="srv_summary">%1$d سرور · %2$d اشتراک</string>
     <string name="srv_search">جست‌وجو</string>

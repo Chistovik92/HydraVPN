@@ -203,13 +203,25 @@ ABI. Что важно знать:
 - `HydraVpnService.establishTun` для AWG берёт адрес/DNS/MTU/маршруты из конфига (WireGuard
   не делает NAT — заглушка 172.19.0.1 не годится).
 
-### 2.4 WDTT — не интегрирован
+### 2.4 WDTT → `libwdtt.so` (beta, 0.8.6)
 
-Апстрим `amurcanov/proxy-turn-vk-android` (GPL-3.0) **заархивирован 11.09.2026**, автор
-отправляет к преемнику `amurcanov/csqtt`. Клиент работает через TURN-серверы VK и решает
-VK Smart Captcha автоматически (`captcha_v2*.go`). Автоматический обход капчи и
-использование чужой инфраструктуры в обход её защиты мы в проект не тащим — см. ROADMAP.
-`WdttCore` остаётся честной заглушкой.
+Клиент — `go_client` из SpaceNeuroX/proxy-turn-vk-android (GPL-3.0, метка v1.5.0, коммит закреплён)
+с патчем `scripts/wdtt-hydra.patch`: в сборке Hydra остаётся только авторизация через VK Teams
+(без аккаунта VK и без капчи); режимы «Ссылки VK»/«Аккаунт VK», автоматический решатель капчи
+и ротация браузерных профилей удалены. Это обычный Go-**исполняемый файл**: приложение запускает
+его подпроцессом из `nativeLibraryDir` в режиме `-mode socks` (SOCKS5 на `127.0.0.1:10812`), а sing-box
+ведёт tun — та же схема, что у OpenFlux. Для ПК тот же клиент собирает `desktop/build.gradle.kts`
+(`downloadWdtt`, без cgo). Детали и лицензии — docs/ECOSYSTEM.md, THIRD_PARTY_NOTICES.md.
+
+```bash
+scripts/build-wdtt.sh       # → app/libs/wdtt/<abi>/libwdtt.so (arm64-v8a, armeabi-v7a, x86_64, x86)
+```
+
+- Нужны Go ≥ 1.26 и Android NDK: без cgo клиент под Android не линкуется.
+- Нужен флаг `-checklinkname=0` (зависимость `wlynxg/anet`), он есть в скрипте.
+- Файл ≈ 17–19 МБ на ABI.
+- Сервер — на стороне пользователя (`wdtt-server`); ссылки импортируются как обычные
+  (`wdtt://…`, `qwdtt://config?…`, JSON-профиль), в т.ч. по QR.
 
 ### 2.5 olcRTC → `libolcrtc.so` (beta)
 

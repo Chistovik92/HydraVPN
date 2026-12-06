@@ -76,7 +76,7 @@ Hydra Classic (Windows 7 / 32-бит) — тот же набор экранов 
 
 - 🎛 **Единый клиент** для нескольких семейств протоколов (что где доступно — таблица ниже):
   sing-box (VLESS/REALITY, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard), Xray, AmneziaWG 1.0–3.x,
-  SSTP и L2TP (userspace-PPP на Kotlin, без root), olcRTC и OpenFlux (BETA); обход DPI — ByeDPI на всех платформах.
+  SSTP и L2TP (userspace-PPP на Kotlin, без root), olcRTC, OpenFlux и WDTT (BETA); обход DPI — ByeDPI на всех платформах.
 - 🖥 **Мои серверы** (Android и ПК, с 0.8.0): свой VPS — по адресу и паролю/ключу SSH (отпечаток закрепляется, вход можно
   запомнить зашифрованно). На него из приложения ставится **AmneziaWG** (устройства, конфиг и QR, перезапуск, удаление) и
   **узел OpenFlux**; «Очистить сервер полностью» убирает всё, что ставила Hydra; тот же сервер виден со второго устройства.
@@ -128,6 +128,7 @@ Hydra Classic (Windows 7 / 32-бит) — тот же набор экранов 
 | Xray как второе ядро (не BETA) | ✅ | ✅ | — |
 | AmneziaWG 1.0–3.x | ✅ | — | ✅ |
 | SSTP, L2TP (без IPsec) | ✅ нужен тест на сервере | — | PPP-стек есть, транспорт ждёт проверки |
+| WDTT (BETA, 0.8.6) | ✅ | ✅ нужен свой сервер (Classic — тоже) | — |
 | olcRTC, OpenFlux (BETA) | ✅ | ✅ нужен свой узел/сервер (Classic — кроме Windows 7) | ✅ внутри расширения VPN (с 0.7.10, проверено сборкой) |
 | Обход DPI (ByeDPI) и мастер подбора | ✅ | ✅ (Classic — тоже) | ✅ внутри расширения VPN (вкладки и настройки подбора - с 0.7.20) |
 | Telegram по WebSocket (TG WS), MTProto-прокси | ✅ | ✅ (Classic — тоже) | ✅ внутри расширения VPN (с 0.7.20, проверено сборкой) |

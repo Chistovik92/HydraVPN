@@ -45,7 +45,7 @@ object DesktopConfig {
         (p.protocol?.engine in SUPPORTED_ENGINES && (p.protocol != Protocol.TRUSTTUNNEL || trustTunnelAvailable)) ||
             (p.protocol == Protocol.PPTP && WindowsPptp.available)
 
-    private val SUPPORTED_ENGINES = setOf(Engine.SINGBOX, Engine.OLCRTC, Engine.OPENFLUX, Engine.BYEDPI, Engine.TRUSTTUNNEL)
+    private val SUPPORTED_ENGINES = setOf(Engine.SINGBOX, Engine.OLCRTC, Engine.OPENFLUX, Engine.BYEDPI, Engine.TRUSTTUNNEL, Engine.WDTT)
 
     /** TrustTunnel — отдельное ядро; sing-box остаётся его обязательным SOCKS-мостом, отдельного тумблера нет. */
     fun engineFor(

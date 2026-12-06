@@ -332,6 +332,8 @@
     <string name="eng_olcrtc_desc">通过视频通话服务（Jitsi、Telemost、WB Stream）以 WebRTC 承载 TCP。需要自己的 olcrtc 服务器。</string>
     <string name="eng_openflux">OpenFlux</string>
     <string name="eng_openflux_desc">通过文档和即时通讯服务（Yandex、MAX、Mail.ru、Cups）建立 TCP 隧道。需要自己的出口节点。</string>
+    <string name="eng_wdtt">WDTT</string>
+    <string name="eng_wdtt_desc">基于 VK TURN 中继的 WireGuard。通过 VK Teams 访客账号连接（无需 VK 账号和验证码）。需要自己的 wdtt-server。</string>
     <string name="srv_engine_off">内核已关闭</string>
     <string name="srv_summary">%1$d 个服务器 · %2$d 个订阅</string>
     <string name="srv_search">搜索</string>

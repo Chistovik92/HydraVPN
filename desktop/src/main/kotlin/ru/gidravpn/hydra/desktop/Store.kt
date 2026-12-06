@@ -70,6 +70,8 @@ data class DesktopSettings(
     /** olcRTC и OpenFlux (0.7.4, BETA): клиенты-подпроцессы, нужны бинарники в пакете. */
     val olcRtcEnabled: Boolean = true,
     val openFluxEnabled: Boolean = true,
+    /** WDTT (0.8.6, BETA): клиент-подпроцесс (только VK Teams). */
+    val wdttEnabled: Boolean = true,
     val preferXray: Boolean = false,
     // Безопасность.
     val killSwitch: Boolean = false,
@@ -92,7 +94,7 @@ data class DesktopSettings(
     val zapret2: ru.gidravpn.hydra.desktop.core.Zapret2Settings = ru.gidravpn.hydra.desktop.core.Zapret2Settings(),
 ) {
     val engines: EngineToggles
-        get() = EngineToggles(singBox = singBoxEnabled, xray = xrayEnabled, preferXray = preferXray, olcRtc = olcRtcEnabled, openFlux = openFluxEnabled)
+        get() = EngineToggles(singBox = singBoxEnabled, xray = xrayEnabled, preferXray = preferXray, olcRtc = olcRtcEnabled, openFlux = openFluxEnabled, wdtt = wdttEnabled)
 }
 
 /** Подключение к боту «Радар» (0.7.0). [panels] — сколько панелей выдано (из `/me`), null — ещё не узнавали. */
@@ -293,7 +295,7 @@ class Store(val file: File = File(Platform.dataDir, "hydra.json")) {
             .put("selectedServerId", s.selectedServerId ?: JSONObject.NULL)
             .put("routing", routingToJson(s.routing))
             .put("singBoxEnabled", s.singBoxEnabled).put("xrayEnabled", s.xrayEnabled).put("preferXray", s.preferXray)
-            .put("olcRtcEnabled", s.olcRtcEnabled).put("openFluxEnabled", s.openFluxEnabled)
+            .put("olcRtcEnabled", s.olcRtcEnabled).put("openFluxEnabled", s.openFluxEnabled).put("wdttEnabled", s.wdttEnabled)
             .put("killSwitch", s.killSwitch).put("autoReconnect", s.autoReconnect).put("appThroughVpn", s.appThroughVpn)
             .put("keyboardControl", s.keyboardControl)
             .put("autoConnect", s.autoConnect).put("launchAtLogin", s.launchAtLogin)
@@ -318,6 +320,7 @@ class Store(val file: File = File(Platform.dataDir, "hydra.json")) {
                 xrayEnabled = o.optBoolean("xrayEnabled", true),
                 olcRtcEnabled = o.optBoolean("olcRtcEnabled", true),
                 openFluxEnabled = o.optBoolean("openFluxEnabled", true),
+                wdttEnabled = o.optBoolean("wdttEnabled", true),
                 preferXray = o.optBoolean("preferXray", false),
                 killSwitch = o.optBoolean("killSwitch", false),
                 autoReconnect = o.optBoolean("autoReconnect", true),

@@ -12,8 +12,7 @@ import java.util.Base64
  *
  * Поля, которых у профиля нет (или они равны значению по умолчанию), в ссылку не
  * попадают — она остаётся короткой, а короткая ссылка помещается в QR.
- * Возвращает null для протоколов без общепринятого формата ссылки (PPTP недоступен,
- * WDTT — формата нет; olcRTC — compact URI из docs/uri.md).
+ * Возвращает null для протоколов без общепринятого формата ссылки (PPTP недоступен; olcRTC — compact URI из docs/uri.md).
  */
 object LinkBuilder {
 
@@ -36,6 +35,8 @@ object LinkBuilder {
             Protocol.OLCRTC -> OlcRtcLink.build(p)
             Protocol.OPENFLUX -> OpenFluxLink.build(p)
             Protocol.BYEDPI -> ByeDpiLink.build(p)
+            // 0.8.6: WDTT — основная ссылка upstream qwdtt://config (только VK Teams, без hashes); без адреса — hydra://node1/
+            Protocol.WDTT -> WdttLink.build(p) ?: HydraNodeLink.build(p)
             // 0.8.6: форматы Hiddify (mierus://, psiphon://, …); без общей ссылки (Sudoku, Bond…) — hydra://node1/
             in HiddifyLinks.FORK_ONLY -> HiddifyLinks.toLink(p) ?: HydraNodeLink.build(p)
             else -> null

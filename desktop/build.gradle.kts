@@ -431,6 +431,34 @@ val downloadSpoofDpi by tasks.registering {
     }
 }
 
+// ---- WDTT (0.8.6): WireGuard поверх TURN-релеев ВКонтакте, клиент-подпроцесс (BETA) ---------------------------
+// Клиент upstream (github.com/SpaceNeuroX/proxy-turn-vk-android, GPL-3.0) из исходников метки v1.5.0 (коммит закреплён) с патчем
+// scripts/wdtt-hydra.patch: в сборке Hydra оставлен только режим VK Teams — клиент сам регистрирует гостя и создаёт звонок,
+// режимы «Ссылки VK»/«Аккаунт VK», решатель капчи и ротация браузерных профилей удалены. Запускается с `-mode socks`
+// (локальный SOCKS5, sing-box — мост к tun/прокси). GPL-3.0: распространяется как отдельный исполняемый файл, в код Hydra
+// не линкуется (THIRD_PARTY_NOTICES.md).
+// Чистый Go без cgo (в отличие от Android, где нужен NDK — scripts/build-wdtt.sh); пакет — `./go_client` (свой go.mod).
+// Без `go` клиент в пакет не входит, в приложении WDTT недоступен.
+val wdttCommit = "3c5ccb6ae0e80c04a81c5177e4e2d8eb0d4cc649"   // v1.5.0 — тот же, что в scripts/build-wdtt.sh
+val wdttPatch = rootProject.file("scripts/wdtt-hydra.patch")
+
+val downloadWdtt by tasks.registering {
+    group = "hydra"
+    val target = hostTarget()
+    val exe = if (target.startsWith("windows")) "wdtt.exe" else "wdtt"
+    val outDir = appResourcesDir.map { it.dir(target) }
+    outputs.dir(outDir)
+    inputs.property("wdtt", wdttCommit)
+    inputs.files(wdttPatch)
+    doLast {
+        val goos = target.substringBefore('-').let { if (it == "macos") "darwin" else it }
+        val goarch = target.substringAfter('-').let { if (it == "x64") "amd64" else if (it == "armv7") "arm" else it }
+        val dest = outDir.get().asFile.apply { mkdirs() }.resolve(exe)
+        buildWdtt(goos, goarch, if (goarch == "arm") "5" else "", dest)
+        dest.setExecutable(true, false)
+    }
+}
+
 // ---- zapret2 (0.8.6): перехват на уровне пакетов через WinDivert, только Windows ---------------------------------
 // Готовые бинари релиза v1.0.8 (github.com/bol-van/zapret2, MIT; SHA-256 архива закреплён): winws2.exe, cygwin1.dll,
 // WinDivert.dll + .sys и lua/. В архиве WinDivert 2.2.2 — на Windows 7/8.1 он не работает, поэтому приложение
@@ -482,7 +510,7 @@ val downloadZapret2 by tasks.registering {
 
 val hydraAppResources by tasks.registering {
     group = "hydra"
-    dependsOn(downloadSingBox, downloadXray, downloadOpenFlux, downloadTrustTunnel, downloadByeDpi, downloadSpoofDpi, downloadZapret2, buildOlcRtc, syncGeoAssets)
+    dependsOn(downloadSingBox, downloadXray, downloadOpenFlux, downloadTrustTunnel, downloadByeDpi, downloadSpoofDpi, downloadZapret2, downloadWdtt, buildOlcRtc, syncGeoAssets)
 }
 
 // ---- Иконки: PNG/ICO/ICNS из одной 1024px-иконки iOS ---------------------------
@@ -881,13 +909,21 @@ fun buildOlcRtc(goos: String, goarch: String, goarm: String, dest: File) =
 fun buildSpoofDpi(goos: String, goarch: String, goarm: String, dest: File) =
     buildGoClient("spoofdpi-src", "https://github.com/xvzc/spoofdpi.git", spoofDpiCommit, "./cmd/spoofdpi", goos, goarch, goarm, dest, patch = spoofDpiPatch)
 
+/** WDTT — клиент upstream с патчем Hydra. У upstream два модуля: корневой и `go_client` со своим go.mod, поэтому сборка
+ *  идёт внутри `go_client` ([buildGoClient] с рабочим каталогом), а патч применяется от корня клон (пути в нём — go_client/…).
+ *  В `go_client` upstream не хранит `go.sum`, поэтому нужен `-mod=mod` (Go сам дописывает недостающие суммы). */
+fun buildWdtt(goos: String, goarch: String, goarm: String, dest: File) =
+    buildGoClient("wdtt-src", "https://github.com/SpaceNeuroX/proxy-turn-vk-android.git", wdttCommit, ".", goos, goarch, goarm, dest,
+        patch = wdttPatch, workDir = "go_client", extraEnv = mapOf("GOFLAGS" to "-mod=mod"))
+
 /** Коммит OpenFlux — тот же, что у готовых бинарей (метка v0.17.1) и у Android/iOS-сборки. */
 val openFluxCommit = "f492a1a33b7581ad8f88118f97e0b866adda3cdc"
 fun buildOpenFlux(goos: String, goarch: String, goarm: String, dest: File) =
     buildGoClient("openflux-src", "https://github.com/p1neappleXpress/OpenFlux.git", openFluxCommit, ".", goos, goarch, goarm, dest)
 
 /** Кросс-сборка Go-клиента из закреплённого коммита (без cgo). [patch] применяется к исходникам (нужен, когда апстрим без cgo не собирается). */
-fun buildGoClient(srcDir: String, repo: String, commit: String, pkg: String, goos: String, goarch: String, goarm: String, dest: File, patch: File? = null) {
+fun buildGoClient(srcDir: String, repo: String, commit: String, pkg: String, goos: String, goarch: String, goarm: String, dest: File, patch: File? = null,
+    workDir: String = "", extraEnv: Map<String, String> = emptyMap()) {
     fun run(dir: File, vararg cmd: String, env: Map<String, String> = emptyMap()) {
         val pb = ProcessBuilder(*cmd).directory(dir).redirectErrorStream(true)
         pb.environment().putAll(env)
@@ -911,8 +947,9 @@ fun buildGoClient(srcDir: String, repo: String, commit: String, pkg: String, goo
     }
     val env = mutableMapOf("CGO_ENABLED" to "0", "GOOS" to goos, "GOARCH" to goarch)
     if (goarm.isNotEmpty()) env["GOARM"] = goarm
+    env.putAll(extraEnv)
     // -checklinkname=0: обе программы через зависимости ссылаются на внутренности net (так же собирает апстрим).
-    run(src, "go", "build", "-trimpath", "-ldflags=-s -w -checklinkname=0", "-o", dest.absolutePath, pkg, env = env)
+    run(src.resolve(workDir), "go", "build", "-trimpath", "-ldflags=-s -w -checklinkname=0", "-o", dest.absolutePath, pkg, env = env)
 }
 
 // ---- Сборка архива ---------------------------------------------------------------------------------------------
@@ -981,8 +1018,8 @@ val classicDistTasks = classicTargets.map { t ->
         val liteRuntime = configurations.getByName("liteRuntimeClasspath")
         inputs.files(liteRuntime)
         inputs.files(tasks.named("liteJar").map { it.outputs.files })
-        inputs.property("t", t.toString() + singBoxVersion + xrayVersion + trustTunnelVersion + olcRtcCommit + openFluxCommit + spoofDpiCommit + zapret2Version + zapret2Sha)
-        inputs.files(spoofDpiPatch)
+        inputs.property("t", t.toString() + singBoxVersion + xrayVersion + trustTunnelVersion + olcRtcCommit + openFluxCommit + spoofDpiCommit + zapret2Version + zapret2Sha + wdttCommit)
+        inputs.files(spoofDpiPatch, wdttPatch)
         outputs.dir(root)
         doLast {
             check(t.trustTunnelSource || t.trustTunnel != null) {
@@ -1041,6 +1078,8 @@ val classicDistTasks = classicTargets.map { t ->
             t.openFluxSrc?.let { (goos, goarch, goarm) -> buildOpenFlux(goos, goarch, goarm, File(res, "openflux$exe")) }
             // SpoofDPI (0.8.6) — туда же, куда olcRTC: цель Classic либо собирает оба Go-клиента из исходников, либо ни одного (Windows 7).
             t.olcRtc?.let { (goos, goarch, goarm) -> buildSpoofDpi(goos, goarch, goarm, File(res, "spoofdpi$exe")) }
+            // WDTT (0.8.6) — туда же (чистый Go, патч Hydra); на Windows 7 клиент лежит в архиве, но не предлагается (Go 1.27).
+            t.olcRtc?.let { (goos, goarch, goarm) -> buildWdtt(goos, goarch, goarm, File(res, "wdtt$exe")) }
             // zapret2 (0.8.6) — только Windows: ресурсы/zapret2/ (winws2.exe ищет cygwin1.dll, WinDivert и lua/ рядом с собой).
             t.zapret2Arch?.let { arch ->
                 val (target) = zapret2Binaries.entries.first { it.value == arch }

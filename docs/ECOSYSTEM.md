@@ -26,7 +26,7 @@
 | OpenFlux | Android, ПК, iOS | клиент **v0.7.3** с 0.8.2-b (коммит `f12e981`; было v0.4.2) | v0.7.3 (узел node-v1.4.2) | новые транспорты Telemost и Avito (ссылки, ручной ввод), stripes у cups.online/Avito, Mail.ru через чат документа; клиент 0.7.3 работает со старыми узлами 0.4.2 (`direct`, классика и сессия — проверено); узел из «Моих серверов» ставится node-install.sh того же коммита (ядро node-v1.4.2); пересобирать перед каждым релизом (апстрим перетегирует релизы) |
 | ByeDPI (`ciadpi`) | Android (`libciadpi.so`), ПК (бинарь релиза), iOS (`CiaDPI`) | **v0.17.3** | v0.17.3 | актуально (0.7.13); SHA-256 закреплены в `desktop/build.gradle.kts` |
 | SSTP / L2TP / PPTP | Android (PPTP — с root), ПК (PPTP — Windows RAS) | собственный код (`PppSession`, `vpn/pptp` и др.) | — | нет апстрима; проверка на живом сервере — TODO №2 (PPTP — тоже) |
-| WDTT, snolc | — | не интегрируются | см. ниже | без изменений |
+| WDTT, snolc | WDTT — с 0.8.6 (BETA, только VK Teams); snolc — нет | snolc: не интегрируется | см. ниже | WDTT — новый клиент-подпроцесс |
 
 Кандидаты в новые движки (после переноса на libbox 1.13+/1.14, 0.8.4): NaiveProxy (1.13), OpenVPN и OpenConnect (клиент, 1.14),
 Snell (1.14). До переноса их нет, и мы их не обещаем.
@@ -100,11 +100,31 @@ policy-local/dummy), установщик `snolpkg`, клиент `snolcNG` (д�
 и `tunnel/tools/libwg-go` — готовая C-shared сборка с JNI). В Hydra — `libwg-go.so`
 (`scripts/build-awg.sh`). Ключи UAPI сверены по `device/uapi.go`.
 
-## WDTT — WireGuard поверх TURN ВК (не интегрируется)
+## WDTT — WireGuard поверх TURN ВК (интегрируется в 0.8.6, BETA)
 
-[amurcanov/proxy-turn-vk-android](https://github.com/amurcanov/proxy-turn-vk-android) (GPL-3.0),
-**заархивирован 11.09.2026**, преемник — [amurcanov/csqtt](https://github.com/amurcanov/csqtt).
-Клиент получает TURN-учётки через звонок VK и **автоматически решает VK Smart Captcha**
-(`captcha_v2*.go`). Это обход защиты стороннего сервиса от ботов — Hydra такого функционала не
-включает. Возможный безопасный вариант на будущее: капчу проходит сам пользователь в WebView,
-без автоматического решателя (отдельная задача, не сделана).
+Поддерживаемая линия — [SpaceNeuroX/proxy-turn-vk-android](https://github.com/SpaceNeuroX/proxy-turn-vk-android)
+(GPL-3.0, метка v1.5.0 от 05.12.2026, коммит `3c5ccb6`, закреплён в `desktop/build.gradle.kts` и
+`scripts/build-wdtt.sh`). Исходный [amurcanov/proxy-turn-vk-android](https://github.com/amurcanov/proxy-turn-vk-android)
+**заархивирован 11.09.2026**, автор отправляет к преемнику [amurcanov/csqtt](https://github.com/amurcanov/csqtt).
+
+Как это работает: пользователю нужен свой VPS с `wdtt-server`; облако VK используется как бесплатный
+TURN-релей: пакеты WireGuard клиент оборачивает в RTP-obfs (AEAD) и передаёт через TURN поверх DTLS. У клиента три способа
+авторизации, и в сборку Hydra входит **только один**:
+
+| Способ (upstream) | Что нужно | В Hydra |
+|---|---|---|
+| VK Teams (`creds_teams.go`) | ничего: клиент сам регистрирует гостя, создаёт звонок и получает TURN-креды (~8 ч) | **входит**, единственный способ |
+| «Ссылки VK» по хэшу звонка | аккаунт VK, **VK Smart Captcha** решается автоматически (`captcha_v2*.go`) | удалено патчем |
+| «Аккаунт VK» | аккаунт VK, та же капча | удалено патчем |
+
+Автоматический решатель капчи — обход защиты стороннего сервиса от ботов — Hydra не включает: вместе с ним
+из сборки удалены режимы, которым он нужен (`scripts/wdtt-hydra.patch`: минус `captcha_v2*.go`, `profiles.go`,
+`creds_vkcalls.go`, флаги `-vk`, `-account-per-hash`, `-captcha-mode`, `-vk-auth`, `-vk-anon-path`, `-vk-creds-file`,
+`-check-hashes`). Ручной ввод капчи пользователю не нужен: режим VK Teams капчи не требует. Гость VK Teams — гостевой
+аккаунт стороннего сервиса, создаётся автоматически; лимиты upstream: не более 20 регистраций за 10 минут, полученные
+креды живут около 8 часов, из кэша используются не дольше 2 часов.
+
+Проверено 06.12.2026 на машине владельца: патч накладывается на исходный коммит, клиент собирается под
+Windows/Linux/macOS (без cgo) и под четыре ABI Android (cgo + NDK); живой запуск в режиме SOCKS5 получил
+реальные TURN-адреса VK Teams без аккаунта и капчи. **Не проверено**: туннель до настоящего `wdtt-server`
+(тестового сервера нет), пропускная способность, запуск на Android/macOS/Linux, сборка в CI.

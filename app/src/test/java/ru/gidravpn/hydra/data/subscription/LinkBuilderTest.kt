@@ -79,7 +79,8 @@ class LinkBuilderTest {
 
     @Test fun unshareableProtocolsReturnNull() {
         assertNull(LinkBuilder.toLink(p("pptp")))
-        assertNull(LinkBuilder.toLink(p("wdtt")))
+        // 0.8.6: WDTT экспортируется ссылкой qwdtt://config (или hydra://node1), если в профиле есть адрес и пароль
+        assertTrue(LinkBuilder.toLink(p("wdtt") { copy(uuidOrPassword = "pw", transport = "vkteams") })!!.startsWith("qwdtt://config?"))
         assertNull(LinkBuilder.toLink(p("nonsense")))
         assertNotNull(LinkBuilder.toLink(p("vless")))
     }

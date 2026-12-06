@@ -15,7 +15,7 @@ Hydra распространяется под GPL-3.0 (см. [LICENSE](../LICENS
 | amneziawg-go | github.com/amnezia-extensions/amneziawg-go | MIT (форк wireguard-go) | AmneziaWG 1.0/1.5/2.0 |
 | wireguard-go | git.zx2c4.com/wireguard-go | MIT | референс WG-стека (входит в amneziawg-go) |
 | hev-socks5-tunnel | github.com/heiyehack/hev-socks5-tunnel | MIT — сверьте upstream | tun2socks-мост для Xray/olcRTC |
-| WDTT libclient (beta) | upstream WDTT | **проверить перед включением** | WG через TURN ВК |
+| WDTT (beta, 0.8.6) | github.com/SpaceNeuroX/proxy-turn-vk-android (`go_client`, метка v1.5.0, коммит `3c5ccb6`) | **GPL-3.0** | WireGuard поверх TURN ВК; отдельный исполняемый файл (`libwdtt.so` на Android, `wdtt` на ПК), в код Hydra не линкуется. Собирается из исходников метки с патчем `scripts/wdtt-hydra.patch` (удалены режимы «Ссылки VK»/«Аккаунт VK» и автоматический решатель капчи); полный исходный текст = указанный коммит + патч |
 | olcRTC (beta) | github.com/openlibrecommunity/olcrtc | WTFPL (апстрим заархивирован) | TCP over WebRTC; Android — libolcrtc.so, ПК — собирается из закреплённого коммита |
 | OpenFlux (beta) | github.com/p1neappleXpress/OpenFlux | GPL-3.0 | TCP-туннель с транспортами; Android — libopenflux.so, ПК — бинарь релиза v0.3.0 (SHA-256 закреплён) |
 | TrustTunnel | github.com/TrustTunnel/TrustTunnel | **Apache-2.0** | эндпоинт-сервер trusttunnel_endpoint; протокол HTTPS (h2/h3) TCP/UDP/ICMP; AdGuard |

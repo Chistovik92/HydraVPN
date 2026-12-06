@@ -94,6 +94,8 @@ object Platform {
     /** Клиент OpenFlux (готовый бинарь из релиза апстрима) и клиент olcRTC (собран из закреплённого коммита) — 0.7.4. */
     fun bundledOpenFlux(): File? = if (goClientsSupported) bundled("openflux", "HYDRA_OPENFLUX") else null
     fun bundledOlcRtc(): File? = if (goClientsSupported) bundled("olcrtc", "HYDRA_OLCRTC") else null
+    /** Клиент WDTT (0.8.6, BETA): Go-бинарь upstream с патчем Hydra, только режим VK Teams. */
+    fun bundledWdtt(): File? = if (goClientsSupported) bundled("wdtt", "HYDRA_WDTT") else null
 
     /** Движок обхода DPI: ByeDPI (`ciadpi`, MIT, 0.7.13) или SpoofDPI (Apache-2.0, 0.8.6); готовый бинарь релиза или сборка из исходников метки. */
     fun bundledByeDpi(): File? = bundled("ciadpi", "HYDRA_BYEDPI")

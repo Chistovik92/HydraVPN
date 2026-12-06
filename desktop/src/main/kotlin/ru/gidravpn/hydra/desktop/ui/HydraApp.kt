@@ -549,6 +549,7 @@ internal fun engineLabel(kind: ru.gidravpn.hydra.data.model.EngineToggles.Kind?)
     ru.gidravpn.hydra.data.model.EngineToggles.Kind.SINGBOX -> "sing-box"
     ru.gidravpn.hydra.data.model.EngineToggles.Kind.OLCRTC -> "olcRTC (BETA)"
     ru.gidravpn.hydra.data.model.EngineToggles.Kind.OPENFLUX -> "OpenFlux (BETA)"
+    ru.gidravpn.hydra.data.model.EngineToggles.Kind.WDTT -> "WDTT (BETA)"
     ru.gidravpn.hydra.data.model.EngineToggles.Kind.TRUSTTUNNEL -> "TrustTunnel"
     null -> "ядро выключено"
     else -> kind.name

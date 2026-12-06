@@ -1,0 +1,3678 @@
+diff --git a/go_client/account_workers_test.go b/go_client/account_workers_test.go
+deleted file mode 100644
+index aae128b..0000000
+--- a/go_client/account_workers_test.go
++++ /dev/null
+@@ -1,38 +0,0 @@
+-package main
+-
+-import "testing"
+-
+-func TestAccountWorkerPlan(t *testing.T) {
+-	cases := []struct {
+-		name                       string
+-		requested, perHash, hashes int
+-		wantTotal, wantGroupSize   int
+-	}{
+-		{"по умолчанию 8 на 5 ссылок", 40, 8, 5, 40, 8},
+-		{"просят больше квоты", 162, 8, 5, 40, 8},
+-		{"максимум 10 на ссылку", 60, 10, 6, 60, 10},
+-		{"больше 10 на ссылку не даём", 100, 15, 3, 30, 10},
+-		{"старое приложение без флага", 4, 0, 2, 4, 8},
+-		{"одна ссылка", 50, 8, 1, 8, 8},
+-		{"меньше одной ссылки", 3, 3, 1, 3, 3},
+-		{"ноль потоков", 0, 8, 3, 1, 8},
+-		{"нет хешей", 20, 8, 0, 8, 8},
+-		{"отрицательное на ссылку", 9, -1, 2, 9, 8},
+-	}
+-	for _, c := range cases {
+-		total, size := accountWorkerPlan(c.requested, c.perHash, c.hashes)
+-		if total != c.wantTotal || size != c.wantGroupSize {
+-			t.Errorf("%s: accountWorkerPlan(%d, %d, %d) = (%d, %d), want (%d, %d)",
+-				c.name, c.requested, c.perHash, c.hashes, total, size, c.wantTotal, c.wantGroupSize)
+-		}
+-		// Квота: групп не больше, чем ссылок, и ни одна группа не больше 10.
+-		groups := (total + size - 1) / size
+-		hashes := c.hashes
+-		if hashes < 1 {
+-			hashes = 1
+-		}
+-		if groups > hashes || size > accountMaxWorkersPerHash {
+-			t.Errorf("%s: %d групп по %d на %d ссылок — превышение квоты", c.name, groups, size, hashes)
+-		}
+-	}
+-}
+diff --git a/go_client/captcha_v2.go b/go_client/captcha_v2.go
+deleted file mode 100644
+index 53c3408..0000000
+--- a/go_client/captcha_v2.go
++++ /dev/null
+@@ -1,819 +0,0 @@
+-package main
+-
+-import (
+-	"bytes"
+-	"context"
+-	"crypto/rand"
+-	"crypto/sha256"
+-	"encoding/base64"
+-	"encoding/hex"
+-	"encoding/json"
+-	"errors"
+-	"fmt"
+-	"io"
+-	"log"
+-	mathrand "math/rand"
+-	"net/url"
+-	"regexp"
+-	"strconv"
+-	"strings"
+-	"sync"
+-	"time"
+-
+-	neturl "net/url"
+-
+-	fhttp "github.com/bogdanfinn/fhttp"
+-	tlsclient "github.com/bogdanfinn/tls-client"
+-)
+-
+-const (
+-	captchaV2APIVersion    = "5.131"
+-	captchaV2ScriptVersion = "1.1.1324"
+-	captchaV2DeviceInfo    = `{"screenWidth":1920,"screenHeight":1080,"screenAvailWidth":1920,"screenAvailHeight":1080,"innerWidth":1920,"innerHeight":951,"devicePixelRatio":1,"language":"en-US","languages":["en-US","en"],"webdriver":false,"hardwareConcurrency":8,"notificationsPermission":"denied"}`
+-)
+-
+-var (
+-	reCaptchaV2PowInput   = regexp.MustCompile(`const\s+powInput\s*=\s*"([^"]+)"`)
+-	reCaptchaV2Difficulty = regexp.MustCompile(`const\s+difficulty\s*=\s*(\d+)`)
+-	reCaptchaV2WindowInit = regexp.MustCompile(`(?s)window\.init\s*=\s*(\{.*?})\s*;`)
+-	reCaptchaV2ScriptSrc  = regexp.MustCompile(`src="(https://[^"]+not_robot_captcha[^"]+)"`)
+-	reCaptchaV2DebugInfo  = regexp.MustCompile(`debug_info:(?:[^"]*\|\|)?"([a-fA-F0-9]{64})"`)
+-	reCaptchaV2Version    = regexp.MustCompile(`vkid/([0-9.]*)/not_robot_captcha\.js`)
+-
+-	errCaptchaV2RateLimit      = errors.New("captcha session rate limit reached")
+-	errCaptchaV2Bot            = errors.New("captcha bot challenge")
+-	errCaptchaSessionExpired     = errors.New("captcha session expired, need fresh challenge")
+-
+-	captchaV2MaxAttempts = 2
+-	captchaV2MaxSliderChecks = 2
+-
+-	captchaV2DebugCache  sync.Map // scriptURL -> string
+-	captchaV2HeaderOrder = []string{
+-		"host",
+-		"content-length",
+-		"sec-ch-ua-platform",
+-		"accept-language",
+-		"sec-ch-ua",
+-		"content-type",
+-		"sec-ch-ua-mobile",
+-		"user-agent",
+-		"accept",
+-		"origin",
+-		"sec-fetch-site",
+-		"sec-fetch-mode",
+-		"sec-fetch-dest",
+-		"referer",
+-		"accept-encoding",
+-		"priority",
+-	}
+-	captchaV2PHeaderOrder = []string{":method", ":path", ":authority", ":scheme"}
+-)
+-
+-type captchaV2Init struct {
+-	Data captchaV2InitData `json:"data"`
+-}
+-
+-type captchaV2InitData struct {
+-	ShowCaptchaType string                 `json:"show_captcha_type"`
+-	CaptchaSettings []captchaV2InitSetting `json:"captcha_settings"`
+-}
+-
+-type captchaV2InitSetting struct {
+-	Type     string `json:"type"`
+-	Settings string `json:"settings"`
+-}
+-
+-type captchaV2Page struct {
+-	PowInput      string
+-	PowDifficulty int
+-	ScriptURL     string
+-	Init          *captchaV2Init
+-}
+-
+-type captchaV2Check struct {
+-	Status       string
+-	SuccessToken string
+-	ShowType     string
+-}
+-
+-type captchaV2ShowTypeError struct {
+-	ShowType string
+-}
+-
+-func (e *captchaV2ShowTypeError) Error() string {
+-	return "captcha show type mismatch: " + e.ShowType
+-}
+-
+-type captchaV2Session struct {
+-	ctx              context.Context
+-	client           tlsclient.HttpClient
+-	profile          Profile
+-	savedProfile     *SavedProfile
+-	variedDeviceJSON string
+-	domain           string
+-}
+-
+-func solveVkCaptchaV2Attempts(
+-	ctx context.Context,
+-	captchaErr *VkCaptchaError,
+-	client tlsclient.HttpClient,
+-	profile Profile,
+-	savedProfile *SavedProfile,
+-	maxAttempts int,
+-) (string, error) {
+-	if captchaErr == nil || captchaErr.SessionToken == "" {
+-		return "", fmt.Errorf("no session_token in redirect_uri")
+-	}
+-	if maxAttempts < 1 {
+-		maxAttempts = 1
+-	}
+-	log.Printf("[КАПЧА] Решаю VK Smart Captcha автоматически (v2, попыток=%d)...", maxAttempts)
+-
+-	s := &captchaV2Session{
+-		ctx:          ctx,
+-		client:       client,
+-		profile:      profile,
+-		savedProfile: savedProfile,
+-		domain:       captchaDomainFromRedirectURI(captchaErr.RedirectURI),
+-	}
+-
+-	for attempt := 1; attempt <= maxAttempts; attempt++ {
+-		rotateCaptchaV2Identity(s, savedProfile)
+-		token, solveErr := s.solveOnce(captchaErr)
+-		if solveErr == nil {
+-			return token, nil
+-		}
+-		log.Printf("[КАПЧА] v2 попытка %d ошибка: %v", attempt, solveErr)
+-		if errors.Is(solveErr, errCaptchaV2RateLimit) {
+-			return "", solveErr
+-		}
+-
+-		backoffSteps := attempt
+-		if backoffSteps > 10 {
+-			backoffSteps = 10
+-		}
+-		timer := time.NewTimer(time.Duration(backoffSteps) * 500 * time.Millisecond)
+-		select {
+-		case <-ctx.Done():
+-			timer.Stop()
+-			return "", ctx.Err()
+-		case <-timer.C:
+-		}
+-	}
+-	return "", fmt.Errorf("v2 captcha attempts exhausted (%d)", maxAttempts)
+-}
+-
+-func (s *captchaV2Session) solveOnce(captchaErr *VkCaptchaError) (string, error) {
+-	html, err := s.fetchCaptchaHTML(captchaErr.RedirectURI)
+-	if err != nil {
+-		return "", err
+-	}
+-
+-	page, err := parseCaptchaV2Page(html)
+-	if err != nil {
+-		return "", err
+-	}
+-	if page.PowInput == "" {
+-		return "", errors.New("failed to find PoW settings")
+-	}
+-
+-	sliderSettings := ""
+-	if page.Init != nil {
+-		for _, setting := range page.Init.Data.CaptchaSettings {
+-			if setting.Type == "slider" {
+-				sliderSettings = setting.Settings
+-			}
+-		}
+-	}
+-	if page.Init != nil && page.Init.Data.ShowCaptchaType == "slider" && sliderSettings == "" {
+-		return "", errors.New("failed to find slider captcha settings")
+-	}
+-
+-	log.Printf("[КАПЧА] v2 solving pow difficulty=%d", page.PowDifficulty)
+-	hash := solveCaptchaPoWV2(s.ctx, page.PowInput, page.PowDifficulty)
+-	if hash == "" {
+-		return "", errors.New("captcha pow failed")
+-	}
+-	log.Printf("[КАПЧА] v2 pow solved")
+-
+-	base := captchaV2BaseValues(captchaErr.SessionToken, s.domain)
+-	if _, settingsErr := s.captchaRequest("captchaNotRobot.settings", base); settingsErr != nil {
+-		return "", fmt.Errorf("captcha settings failed: %w", settingsErr)
+-	}
+-
+-	browserFP := ""
+-	if s.savedProfile != nil {
+-		browserFP = strings.TrimSpace(s.savedProfile.BrowserFp)
+-	}
+-	if browserFP == "" {
+-		var err error
+-		browserFP, err = captchaV2BrowserFP()
+-		if err != nil {
+-			return "", err
+-		}
+-	}
+-
+-	if m := reCaptchaV2Version.FindStringSubmatch(page.ScriptURL); len(m) > 1 {
+-		if m[1] != captchaV2ScriptVersion {
+-			log.Printf("[КАПЧА] v2 script version drift: known=%s latest=%s", captchaV2ScriptVersion, m[1])
+-		}
+-	}
+-
+-	debugInfo, err := s.fetchDebugInfo(page.ScriptURL)
+-	if err != nil {
+-		return "", fmt.Errorf("failed to fetch debug info: %w (script_version=%s)", err, captchaV2ScriptVersion)
+-	}
+-
+-	showType := ""
+-	if page.Init != nil {
+-		showType = page.Init.Data.ShowCaptchaType
+-	}
+-	var token string
+-	for {
+-		log.Printf("[КАПЧА] v2 solving show_type=%s", showType)
+-		switch showType {
+-		case "slider":
+-			token, err = s.solveSliderCaptcha(captchaErr.SessionToken, browserFP, hash, sliderSettings, debugInfo)
+-		case "checkbox", "":
+-			token, err = s.solveCheckboxCaptcha(captchaErr.SessionToken, browserFP, hash, debugInfo)
+-		default:
+-			return "", fmt.Errorf("unsupported captcha type: %s", showType)
+-		}
+-		if err == nil {
+-			break
+-		}
+-		if errors.Is(err, errCaptchaV2Bot) && !strings.EqualFold(showType, "slider") && sliderSettings != "" {
+-			log.Printf("[КАПЧА] v2 checkbox returned BOT, trying slider")
+-			showType = "slider"
+-			continue
+-		}
+-		var stErr *captchaV2ShowTypeError
+-		if !errors.As(err, &stErr) || stErr.ShowType == "" {
+-			return "", err
+-		}
+-		showType = stErr.ShowType
+-	}
+-
+-	if _, endErr := s.captchaRequest("captchaNotRobot.endSession", base); endErr != nil {
+-		log.Printf("[КАПЧА] v2 endSession failed: %v", endErr)
+-	}
+-	return token, nil
+-}
+-
+-func captchaV2BaseValues(sessionToken, domain string) [][2]string {
+-	return [][2]string{
+-		{"session_token", sessionToken},
+-		{"domain", domain},
+-		{"adFp", ""},
+-		{"access_token", ""},
+-	}
+-}
+-
+-func captchaDomainFromRedirectURI(redirectURI string) string {
+-	const fallback = "vk.com"
+-	parsed, err := url.Parse(redirectURI)
+-	if err != nil {
+-		return fallback
+-	}
+-	domain := strings.TrimSpace(parsed.Query().Get("domain"))
+-	if domain == "" {
+-		return fallback
+-	}
+-	return domain
+-}
+-
+-func isCaptchaSessionDead(err error) bool {
+-	if err == nil {
+-		return false
+-	}
+-	msg := strings.ToLower(err.Error())
+-	return strings.Contains(msg, "getcontent status:") ||
+-		strings.Contains(msg, "error_limit")
+-}
+-
+-func isCaptchaSessionExhausted(err error) bool {
+-	if err == nil {
+-		return false
+-	}
+-	if errors.Is(err, errCaptchaV2RateLimit) {
+-		return true
+-	}
+-	msg := strings.ToLower(err.Error())
+-	return isCaptchaSessionDead(err) ||
+-		strings.Contains(msg, "rate limit")
+-}
+-
+-func captchaV2DeviceJSON(savedProfile *SavedProfile) string {
+-	if savedProfile != nil && strings.TrimSpace(savedProfile.DeviceJSON) != "" {
+-		return savedProfile.DeviceJSON
+-	}
+-	return captchaV2DeviceInfo
+-}
+-
+-func (s *captchaV2Session) deviceJSON() string {
+-	if strings.TrimSpace(s.variedDeviceJSON) != "" {
+-		return s.variedDeviceJSON
+-	}
+-	return captchaV2DeviceJSON(s.savedProfile)
+-}
+-
+-// rotateCaptchaV2Identity — новый browser_fp, UA и device_json на каждую попытку v2.
+-func rotateCaptchaV2Identity(s *captchaV2Session, base *SavedProfile) {
+-	s.profile = getRandomProfile()
+-	fp, err := captchaV2BrowserFP()
+-	if err != nil {
+-		log.Printf("[КАПЧА] v2 fp generate failed: %v", err)
+-		return
+-	}
+-	if s.savedProfile == nil {
+-		s.savedProfile = &SavedProfile{}
+-	}
+-	s.savedProfile.Profile = s.profile
+-	s.savedProfile.BrowserFp = fp
+-	s.variedDeviceJSON = captchaV2VariedDeviceJSON(captchaV2DeviceJSON(base))
+-	short := fp
+-	if len(short) > 8 {
+-		short = fp[:8]
+-	}
+-	log.Printf("[КАПЧА] v2 identity rotated fp=%s... ua=%s", short, truncateUA(s.profile.UserAgent))
+-}
+-
+-func truncateUA(ua string) string {
+-	if len(ua) <= 48 {
+-		return ua
+-	}
+-	return ua[:48] + "..."
+-}
+-
+-func captchaV2VariedDeviceJSON(base string) string {
+-	var m map[string]any
+-	if err := json.Unmarshal([]byte(base), &m); err != nil {
+-		return base
+-	}
+-	jitterInt := func(key string, delta int) {
+-		v, ok := m[key].(float64)
+-		if !ok {
+-			return
+-		}
+-		n := int(v) + mathrand.Intn(delta*2+1) - delta
+-		if n < 320 {
+-			n = 320
+-		}
+-		m[key] = n
+-	}
+-	jitterInt("screenWidth", 18)
+-	jitterInt("screenHeight", 24)
+-	jitterInt("screenAvailWidth", 18)
+-	jitterInt("screenAvailHeight", 24)
+-	jitterInt("innerWidth", 18)
+-	jitterInt("innerHeight", 20)
+-	if dpr, ok := m["devicePixelRatio"].(float64); ok && mathrand.Intn(3) == 0 {
+-		m["devicePixelRatio"] = dpr
+-	} else {
+-		opts := []float64{1, 1.25, 1.5, 2, 2.5, 3}
+-		m["devicePixelRatio"] = opts[mathrand.Intn(len(opts))]
+-	}
+-	m["hardwareConcurrency"] = 4 + mathrand.Intn(5)
+-	langs := [][]string{
+-		{"ru-RU", "ru", "en-US"},
+-		{"ru-RU", "ru"},
+-		{"en-US", "en", "ru-RU"},
+-	}
+-	pick := langs[mathrand.Intn(len(langs))]
+-	m["language"] = pick[0]
+-	langArr := make([]any, len(pick))
+-	for i, l := range pick {
+-		langArr[i] = l
+-	}
+-	m["languages"] = langArr
+-	perms := []string{"default", "denied", "granted"}
+-	m["notificationsPermission"] = perms[mathrand.Intn(len(perms))]
+-	out, err := json.Marshal(m)
+-	if err != nil {
+-		return base
+-	}
+-	return string(out)
+-}
+-
+-func captchaV2AcceptLanguage(profile Profile) string {
+-	if strings.Contains(profile.SecChUaMobile, "?1") {
+-		return "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7"
+-	}
+-	return "en-US,en;q=0.9"
+-}
+-
+-func captchaV2BrowserFP() (string, error) {
+-	b := make([]byte, 16)
+-	if _, err := rand.Read(b); err != nil {
+-		return "", fmt.Errorf("browser fp generate: %w", err)
+-	}
+-	return hex.EncodeToString(b), nil
+-}
+-
+-func (s *captchaV2Session) fetchCaptchaHTML(redirectURI string) (string, error) {
+-	body, err := s.doRaw(fhttp.MethodGet, redirectURI, nil, map[string]string{
+-		"Accept":         "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+-		"Sec-Fetch-Dest": "document",
+-		"Sec-Fetch-Mode": "navigate",
+-		"Sec-Fetch-Site": "cross-site",
+-	})
+-	if err != nil {
+-		return "", err
+-	}
+-	return string(body), nil
+-}
+-
+-func (s *captchaV2Session) fetchDebugInfo(scriptURL string) (string, error) {
+-	if cached, ok := captchaV2DebugCache.Load(scriptURL); ok {
+-		if cachedDebugInfo, ok := cached.(string); ok {
+-			return cachedDebugInfo, nil
+-		}
+-		captchaV2DebugCache.Delete(scriptURL)
+-	}
+-	body, err := s.doRaw(fhttp.MethodGet, scriptURL, nil, map[string]string{
+-		"Accept":  "text/javascript,*/*",
+-		"Referer": "https://id.vk.com/",
+-	})
+-	if err != nil {
+-		return "", err
+-	}
+-	m := reCaptchaV2DebugInfo.FindSubmatch(body)
+-	if len(m) < 2 {
+-		return "", errors.New("debug_info match not found")
+-	}
+-	v := string(m[1])
+-	captchaV2DebugCache.Store(scriptURL, v)
+-	log.Printf("[КАПЧА] v2 debug_info fetched url=%s", scriptURL)
+-	return v, nil
+-}
+-
+-func parseCaptchaV2Page(html string) (*captchaV2Page, error) {
+-	page := &captchaV2Page{}
+-
+-	match := reCaptchaV2WindowInit.FindStringSubmatch(html)
+-	if len(match) < 2 {
+-		return nil, errors.New("captcha init json not found")
+-	}
+-	var init captchaV2Init
+-	if err := json.Unmarshal([]byte(match[1]), &init); err != nil {
+-		return nil, fmt.Errorf("captcha init json parse: %w", err)
+-	}
+-	page.Init = &init
+-
+-	match = reCaptchaV2ScriptSrc.FindStringSubmatch(html)
+-	if len(match) < 2 {
+-		return nil, errors.New("captcha script url not found")
+-	}
+-	page.ScriptURL = match[1]
+-
+-	if m := reCaptchaV2PowInput.FindStringSubmatch(html); len(m) >= 2 {
+-		page.PowInput = m[1]
+-	}
+-	if page.PowInput == "" {
+-		return page, nil
+-	}
+-
+-	match = reCaptchaV2Difficulty.FindStringSubmatch(html)
+-	if len(match) < 2 {
+-		return nil, errors.New("captcha difficulty const not found")
+-	}
+-	difficulty, err := strconv.Atoi(match[1])
+-	if err != nil || difficulty <= 0 {
+-		return nil, fmt.Errorf("invalid captcha difficulty %q", match[1])
+-	}
+-	page.PowDifficulty = difficulty
+-	return page, nil
+-}
+-
+-func (s *captchaV2Session) captchaRequest(method string, form [][2]string) (map[string]any, error) {
+-	endpoint := "https://api.vk.ru/method/" + method + "?v=" + captchaV2APIVersion
+-	body, err := s.doRaw(fhttp.MethodPost, endpoint, form, map[string]string{
+-		"Origin":   "https://id.vk.com",
+-		"Referer":  "https://id.vk.com/",
+-		"Priority": "u=1, i",
+-	})
+-	if err != nil {
+-		return nil, err
+-	}
+-	var out map[string]any
+-	if err := json.Unmarshal(body, &out); err != nil {
+-		return nil, fmt.Errorf("captcha api decode: %w", err)
+-	}
+-	return out, nil
+-}
+-
+-func (s *captchaV2Session) performCaptchaCheck(
+-	sessionToken string,
+-	browserFP string,
+-	hash string,
+-	answerJSON string,
+-	cursor string,
+-	debugInfo string,
+-) (*captchaV2Check, error) {
+-	values := [][2]string{
+-		{"session_token", sessionToken},
+-		{"domain", s.domain},
+-		{"adFp", ""},
+-		{"accelerometer", "[]"},
+-		{"gyroscope", "[]"},
+-		{"motion", "[]"},
+-		{"cursor", cursor},
+-		{"taps", "[]"},
+-		{"connectionRtt", "[]"},
+-		{"connectionDownlink", "[]"},
+-		{"browser_fp", browserFP},
+-		{"hash", hash},
+-		{"answer", base64.StdEncoding.EncodeToString([]byte(answerJSON))},
+-		{"debug_info", debugInfo},
+-		{"access_token", ""},
+-	}
+-	resp, err := s.captchaRequest("captchaNotRobot.check", values)
+-	if err != nil {
+-		return nil, fmt.Errorf("captcha check failed: %w", err)
+-	}
+-	check, err := parseCaptchaV2Check(resp)
+-	if err != nil {
+-		return nil, err
+-	}
+-	if check.ShowType != "" {
+-		log.Printf("[КАПЧА] v2 check status=%s show_type=%s", check.Status, check.ShowType)
+-	} else {
+-		log.Printf("[КАПЧА] v2 check status=%s", check.Status)
+-	}
+-	return check, nil
+-}
+-
+-func parseCaptchaV2Check(raw map[string]any) (*captchaV2Check, error) {
+-	resp, ok := raw["response"].(map[string]any)
+-	if !ok {
+-		return nil, fmt.Errorf("invalid captcha check response: %v", raw)
+-	}
+-	out := &captchaV2Check{
+-		Status:       captchaV2StringifyAny(resp["status"]),
+-		SuccessToken: captchaV2StringifyAny(resp["success_token"]),
+-		ShowType:     captchaV2StringifyAny(resp["show_captcha_type"]),
+-	}
+-	if out.Status == "" {
+-		return nil, fmt.Errorf("captcha check status missing: %v", raw)
+-	}
+-	return out, nil
+-}
+-
+-func (s *captchaV2Session) solveCheckboxCaptcha(
+-	sessionToken string,
+-	browserFP string,
+-	hash string,
+-	debugInfo string,
+-) (string, error) {
+-	deviceJSON := s.deviceJSON()
+-	if _, err := s.captchaRequest("captchaNotRobot.componentDone", [][2]string{
+-		{"session_token", sessionToken},
+-		{"domain", s.domain},
+-		{"adFp", ""},
+-		{"browser_fp", browserFP},
+-		{"device", deviceJSON},
+-		{"access_token", ""},
+-	}); err != nil {
+-		return "", fmt.Errorf("captcha componentDone failed: %w", err)
+-	}
+-
+-	select {
+-	case <-s.ctx.Done():
+-		return "", s.ctx.Err()
+-	case <-time.After(time.Duration(800+mathrand.Intn(500)) * time.Millisecond):
+-	}
+-
+-	check, err := s.performCaptchaCheck(sessionToken, browserFP, hash, "{}", "[]", debugInfo)
+-	if err != nil {
+-		return "", err
+-	}
+-	if check.ShowType != "" && !strings.EqualFold(check.ShowType, "checkbox") {
+-		return "", &captchaV2ShowTypeError{ShowType: check.ShowType}
+-	}
+-	if strings.EqualFold(check.Status, "error_limit") {
+-		return "", errCaptchaV2RateLimit
+-	}
+-	if strings.EqualFold(check.Status, "bot") {
+-		return "", fmt.Errorf("%w: checkbox captcha rejected: status=%s", errCaptchaV2Bot, check.Status)
+-	}
+-	if !strings.EqualFold(check.Status, "ok") {
+-		return "", fmt.Errorf("checkbox captcha rejected: status=%s", check.Status)
+-	}
+-	if check.SuccessToken == "" {
+-		return "", errors.New("captcha success token not found")
+-	}
+-	return check.SuccessToken, nil
+-}
+-
+-func solveCaptchaPoWV2(ctx context.Context, input string, difficulty int) string {
+-	if input == "" || difficulty <= 0 {
+-		return ""
+-	}
+-	target := strings.Repeat("0", difficulty)
+-	for nonce := 1; nonce <= 10_000_000; nonce++ {
+-		if nonce%4096 == 0 {
+-			select {
+-			case <-ctx.Done():
+-				return ""
+-			default:
+-			}
+-		}
+-		sum := sha256.Sum256([]byte(input + strconv.Itoa(nonce)))
+-		hashHex := hex.EncodeToString(sum[:])
+-		if strings.HasPrefix(hashHex, target) {
+-			return hashHex
+-		}
+-	}
+-	return ""
+-}
+-
+-func (s *captchaV2Session) doRaw(
+-	method string,
+-	endpoint string,
+-	form [][2]string,
+-	extraHeaders map[string]string,
+-) ([]byte, error) {
+-	var body []byte
+-	if form != nil {
+-		body = []byte(captchaV2EncodeForm(form))
+-	}
+-	req, err := fhttp.NewRequestWithContext(s.ctx, method, endpoint, bytes.NewReader(body))
+-	if err != nil {
+-		return nil, err
+-	}
+-	applyBrowserProfileFhttp(req, s.profile)
+-	req.Header.Set("Accept", "*/*")
+-	req.Header.Set("Sec-Fetch-Site", "same-site")
+-	req.Header.Set("Sec-Fetch-Mode", "cors")
+-	req.Header.Set("Sec-Fetch-Dest", "empty")
+-	req.Header.Set("Origin", "https://vk.com")
+-	req.Header.Set("Referer", "https://vk.com/")
+-	if form != nil {
+-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+-	}
+-	for k, v := range extraHeaders {
+-		req.Header.Set(k, v)
+-	}
+-	req.Header[fhttp.HeaderOrderKey] = captchaV2HeaderOrder
+-	req.Header[fhttp.PHeaderOrderKey] = captchaV2PHeaderOrder
+-
+-	resp, err := s.client.Do(req)
+-	if err != nil {
+-		return nil, err
+-	}
+-	defer func() {
+-		if closeErr := resp.Body.Close(); closeErr != nil {
+-			log.Printf("[КАПЧА] v2 close body: %s", closeErr)
+-		}
+-	}()
+-	return io.ReadAll(resp.Body)
+-}
+-
+-func captchaV2EncodeForm(values [][2]string) string {
+-	if len(values) == 0 {
+-		return ""
+-	}
+-	var sb strings.Builder
+-	for i, kv := range values {
+-		if i > 0 {
+-			sb.WriteByte('&')
+-		}
+-		sb.WriteString(captchaV2QueryEscape(kv[0]))
+-		sb.WriteByte('=')
+-		sb.WriteString(captchaV2QueryEscape(kv[1]))
+-	}
+-	return sb.String()
+-}
+-
+-func captchaV2QueryEscape(s string) string {
+-	const upper = "0123456789ABCDEF"
+-	hexDigits := func(b byte) [3]byte {
+-		return [3]byte{'%', upper[b>>4], upper[b&0xF]}
+-	}
+-	out := make([]byte, 0, len(s))
+-	for i := 0; i < len(s); i++ {
+-		c := s[i]
+-		switch {
+-		case c == ' ':
+-			out = append(out, '+')
+-		case ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') || ('0' <= c && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~':
+-			out = append(out, c)
+-		default:
+-			h := hexDigits(c)
+-			out = append(out, h[:]...)
+-		}
+-	}
+-	return string(out)
+-}
+-
+-func captchaV2StringifyAny(value any) string {
+-	switch v := value.(type) {
+-	case nil:
+-		return ""
+-	case string:
+-		return v
+-	case float64:
+-		return strconv.FormatFloat(v, 'f', -1, 64)
+-	case bool:
+-		return strconv.FormatBool(v)
+-	default:
+-		data, err := json.Marshal(v)
+-		if err != nil {
+-			return fmt.Sprintf("%v", v)
+-		}
+-		return string(data)
+-	}
+-}
+-
+-// applyBrowserProfileFhttp applies browser headers to fhttp requests
+-func applyBrowserProfileFhttp(req *fhttp.Request, profile Profile) {
+-	req.Header.Set("User-Agent", profile.UserAgent)
+-	req.Header.Set("sec-ch-ua", profile.SecChUa)
+-	req.Header.Set("sec-ch-ua-mobile", profile.SecChUaMobile)
+-	req.Header.Set("sec-ch-ua-platform", profile.SecChUaPlatform)
+-	req.Header.Set("Accept-Language", captchaV2AcceptLanguage(profile))
+-	req.Header.Set("DNT", "1")
+-}
+-
+-// VkCaptchaError represents a VK captcha challenge
+-type VkCaptchaError struct {
+-	ErrorCode      int
+-	ErrorMsg       string
+-	CaptchaSid     string
+-	CaptchaImg     string
+-	RedirectURI    string
+-	SessionToken   string
+-	CaptchaTs      string
+-	CaptchaAttempt string
+-}
+-
+-func (e *VkCaptchaError) Error() string {
+-	if e == nil {
+-		return "VK captcha required"
+-	}
+-	if e.ErrorCode != 0 && e.ErrorCode != 14 {
+-		if e.ErrorMsg != "" {
+-			return fmt.Sprintf("VK API error %d: %s", e.ErrorCode, e.ErrorMsg)
+-		}
+-		return fmt.Sprintf("VK API error %d", e.ErrorCode)
+-	}
+-	if e.RedirectURI != "" {
+-		return fmt.Sprintf("VK captcha required: redirect_uri, sid=%q", e.CaptchaSid)
+-	}
+-	if e.CaptchaImg != "" {
+-		return fmt.Sprintf("VK captcha required: captcha_img, sid=%q", e.CaptchaSid)
+-	}
+-	if e.CaptchaSid != "" {
+-		return fmt.Sprintf("VK captcha required: sid=%q", e.CaptchaSid)
+-	}
+-	if e.ErrorMsg != "" {
+-		return fmt.Sprintf("VK captcha required: %s", e.ErrorMsg)
+-	}
+-	return "VK captcha required"
+-}
+-
+-func parseVkCaptchaError(errData map[string]interface{}) *VkCaptchaError {
+-	codeFloat, _ := errData["error_code"].(float64)
+-	redirectUri, _ := errData["redirect_uri"].(string)
+-	errorMsg, _ := errData["error_msg"].(string)
+-	captchaImg, _ := errData["captcha_img"].(string)
+-
+-	captchaSid, _ := errData["captcha_sid"].(string)
+-	if captchaSid == "" {
+-		if sidNum, ok := errData["captcha_sid"].(float64); ok {
+-			captchaSid = fmt.Sprintf("%.0f", sidNum)
+-		}
+-	}
+-
+-	var sessionToken string
+-	if redirectUri != "" {
+-		if parsed, err := neturl.Parse(redirectUri); err == nil {
+-			sessionToken = parsed.Query().Get("session_token")
+-		}
+-	}
+-
+-	var captchaTs string
+-	if tsFloat, ok := errData["captcha_ts"].(float64); ok {
+-		captchaTs = fmt.Sprintf("%.0f", tsFloat)
+-	} else if tsStr, ok := errData["captcha_ts"].(string); ok {
+-		captchaTs = tsStr
+-	}
+-
+-	var captchaAttempt string
+-	if attFloat, ok := errData["captcha_attempt"].(float64); ok {
+-		captchaAttempt = fmt.Sprintf("%.0f", attFloat)
+-	} else if attStr, ok := errData["captcha_attempt"].(string); ok {
+-		captchaAttempt = attStr
+-	}
+-
+-	return &VkCaptchaError{
+-		ErrorCode:      int(codeFloat),
+-		ErrorMsg:       errorMsg,
+-		CaptchaSid:     captchaSid,
+-		CaptchaImg:     captchaImg,
+-		RedirectURI:    redirectUri,
+-		SessionToken:   sessionToken,
+-		CaptchaTs:      captchaTs,
+-		CaptchaAttempt: captchaAttempt,
+-	}
+-}
+diff --git a/go_client/captcha_v2_slider.go b/go_client/captcha_v2_slider.go
+deleted file mode 100644
+index 9913ef8..0000000
+--- a/go_client/captcha_v2_slider.go
++++ /dev/null
+@@ -1,646 +0,0 @@
+-package main
+-
+-import (
+-	"bytes"
+-	"encoding/base64"
+-	"encoding/json"
+-	"errors"
+-	"fmt"
+-	"image"
+-	"image/color"
+-	_ "image/jpeg"
+-	"log"
+-	"math"
+-	mathrand "math/rand"
+-	"runtime"
+-	"sort"
+-	"strconv"
+-	"strings"
+-	"sync"
+-	"time"
+-)
+-
+-type sliderPuzzleV2 struct {
+-	Image    image.Image
+-	Size     int
+-	Swaps    []int
+-	Attempts int
+-}
+-
+-type sliderGuessV2 struct {
+-	Index         int
+-	Swaps         []int
+-	Score         int64
+-	ScoreRGB      int64
+-	ScoreLuma     int64
+-	ScoreText     float64
+-	ConsensusRank int
+-}
+-
+-func (s *captchaV2Session) solveSliderCaptcha(
+-	sessionToken string,
+-	browserFP string,
+-	hash string,
+-	settings string,
+-	debugInfo string,
+-) (string, error) {
+-	values := [][2]string{
+-		{"session_token", sessionToken},
+-		{"domain", s.domain},
+-		{"adFp", ""},
+-		{"access_token", ""},
+-		{"captcha_settings", settings},
+-	}
+-
+-	resp, err := s.captchaRequest("captchaNotRobot.getContent", values)
+-	if err != nil {
+-		return "", fmt.Errorf("slider getContent failed: %w", err)
+-	}
+-	puzzle, err := parseSliderPuzzleV2(resp)
+-	if err != nil {
+-		return "", err
+-	}
+-	log.Printf("[КАПЧА] v2 slider puzzle decoded: grid=%d attempts=%d swaps=%d", puzzle.Size, puzzle.Attempts, len(puzzle.Swaps))
+-
+-	guesses, err := rankSliderGuessesV2(puzzle.Image, puzzle.Size, puzzle.Swaps)
+-	if err != nil {
+-		return "", err
+-	}
+-
+-	limit := puzzle.Attempts
+-	if limit > captchaV2MaxSliderChecks {
+-		limit = captchaV2MaxSliderChecks
+-	}
+-	if limit > len(guesses) {
+-		limit = len(guesses)
+-	}
+-	if limit <= 0 {
+-		return "", errors.New("slider has no attempts available")
+-	}
+-	log.Printf("[КАПЧА] v2 slider guesses ranked: total=%d limit=%d", len(guesses), limit)
+-
+-	deviceJSON := s.deviceJSON()
+-	if _, err := s.captchaRequest("captchaNotRobot.componentDone", [][2]string{
+-		{"session_token", sessionToken},
+-		{"domain", s.domain},
+-		{"adFp", ""},
+-		{"access_token", ""},
+-		{"browser_fp", browserFP},
+-		{"device", deviceJSON},
+-	}); err != nil {
+-		return "", fmt.Errorf("captcha componentDone failed: %w", err)
+-	}
+-
+-	for i := 0; i < limit; i++ {
+-		log.Printf("[КАПЧА] v2 slider attempt %d/%d (guess #%d)", i+1, limit, guesses[i].Index)
+-		answerData, err := json.Marshal(struct {
+-			Value []int `json:"value"`
+-		}{Value: guesses[i].Swaps})
+-		if err != nil {
+-			return "", err
+-		}
+-		check, err := s.performCaptchaCheck(
+-			sessionToken,
+-			browserFP,
+-			hash,
+-			string(answerData),
+-			buildSliderCursorV2(guesses[i].Index, len(guesses)),
+-			debugInfo,
+-		)
+-		if err != nil {
+-			return "", err
+-		}
+-		if strings.EqualFold(check.Status, "ok") {
+-			if check.SuccessToken == "" {
+-				return "", errors.New("captcha success token not found")
+-			}
+-			log.Printf("[КАПЧА] v2 slider accepted on attempt %d", i+1)
+-			return check.SuccessToken, nil
+-		}
+-		if strings.EqualFold(check.Status, "error_limit") {
+-			return "", errCaptchaV2RateLimit
+-		}
+-		if i+1 < limit {
+-			select {
+-			case <-s.ctx.Done():
+-				return "", s.ctx.Err()
+-			case <-time.After(time.Duration(350+mathrand.Intn(300)) * time.Millisecond):
+-			}
+-		}
+-	}
+-	return "", errors.New("slider guesses exhausted")
+-}
+-
+-func parseSliderPuzzleV2(raw map[string]any) (*sliderPuzzleV2, error) {
+-	resp, ok := raw["response"].(map[string]any)
+-	if !ok {
+-		return nil, fmt.Errorf("invalid slider content response: %v", raw)
+-	}
+-	status := captchaV2StringifyAny(resp["status"])
+-	if !strings.EqualFold(status, "ok") {
+-		if strings.EqualFold(status, "error") || strings.EqualFold(status, "error_limit") {
+-			return nil, errCaptchaV2RateLimit
+-		}
+-		return nil, fmt.Errorf("slider getContent status: %s", status)
+-	}
+-	rawImage := captchaV2StringifyAny(resp["image"])
+-	if rawImage == "" {
+-		return nil, errors.New("slider image missing")
+-	}
+-	rawSteps, ok := resp["steps"].([]any)
+-	if !ok {
+-		return nil, errors.New("slider steps missing")
+-	}
+-	steps := make([]int, 0, len(rawSteps))
+-	for _, item := range rawSteps {
+-		switch v := item.(type) {
+-		case float64:
+-			steps = append(steps, int(v))
+-		case int:
+-			steps = append(steps, v)
+-		case string:
+-			n, err := strconv.Atoi(strings.TrimSpace(v))
+-			if err != nil {
+-				return nil, fmt.Errorf("invalid numeric value: %v", item)
+-			}
+-			steps = append(steps, n)
+-		default:
+-			return nil, fmt.Errorf("invalid numeric value: %v", item)
+-		}
+-	}
+-	size, swaps, attempts, err := splitSliderStepsV2(steps)
+-	if err != nil {
+-		return nil, err
+-	}
+-	data, err := base64.StdEncoding.DecodeString(rawImage)
+-	if err != nil {
+-		return nil, fmt.Errorf("decode slider image: %w", err)
+-	}
+-	img, _, err := image.Decode(bytes.NewReader(data))
+-	if err != nil {
+-		return nil, fmt.Errorf("decode slider image: %w", err)
+-	}
+-	return &sliderPuzzleV2{Image: img, Size: size, Swaps: swaps, Attempts: attempts}, nil
+-}
+-
+-func splitSliderStepsV2(steps []int) (int, []int, int, error) {
+-	if len(steps) < 3 {
+-		return 0, nil, 0, errors.New("slider steps payload too short")
+-	}
+-	size := steps[0]
+-	if size <= 0 {
+-		return 0, nil, 0, fmt.Errorf("invalid slider size: %d", size)
+-	}
+-	tail := append([]int(nil), steps[1:]...)
+-	attempts := 4
+-	if len(tail)%2 != 0 {
+-		attempts = tail[len(tail)-1]
+-		tail = tail[:len(tail)-1]
+-		log.Printf("[КАПЧА] v2 slider payload had odd-length tail; fallback attempts=%d", attempts)
+-	}
+-	if attempts <= 0 {
+-		attempts = 4
+-	}
+-	if len(tail) == 0 || len(tail)%2 != 0 {
+-		return 0, nil, 0, errors.New("invalid slider swap payload")
+-	}
+-	return size, tail, attempts, nil
+-}
+-
+-func rankSliderGuessesV2(img image.Image, gridSize int, swaps []int) ([]sliderGuessV2, error) {
+-	candidateCount := len(swaps) / 2
+-	if candidateCount == 0 {
+-		return nil, errors.New("slider has no candidates")
+-	}
+-
+-	guesses := make([]sliderGuessV2, candidateCount)
+-	for idx := 1; idx <= candidateCount; idx++ {
+-		active := activeSwapsForIndexV2(swaps, idx)
+-		mapping, err := applySliderSwapsV2(gridSize, active)
+-		if err != nil {
+-			return nil, err
+-		}
+-		guesses[idx-1] = sliderGuessV2{Index: idx, Swaps: active}
+-		guesses[idx-1].ScoreLuma = seamScoreLumaV2(img, gridSize, mapping)
+-	}
+-
+-	lumaOrder := append([]sliderGuessV2(nil), guesses...)
+-	sort.SliceStable(lumaOrder, func(i, j int) bool {
+-		if lumaOrder[i].ScoreLuma == lumaOrder[j].ScoreLuma {
+-			return lumaOrder[i].Index < lumaOrder[j].Index
+-		}
+-		return lumaOrder[i].ScoreLuma < lumaOrder[j].ScoreLuma
+-	})
+-	lumaRank := make(map[int]int, candidateCount)
+-	for rank, g := range lumaOrder {
+-		lumaRank[g.Index] = rank
+-	}
+-
+-	stage2Count := candidateCount
+-	if stage2Count > 12 {
+-		stage2Count = 12
+-	}
+-	stage2Set := make(map[int]struct{}, stage2Count)
+-	for i := 0; i < stage2Count; i++ {
+-		stage2Set[lumaOrder[i].Index] = struct{}{}
+-	}
+-
+-	type stage2Result struct {
+-		index int
+-		rgb   int64
+-		text  float64
+-		err   error
+-	}
+-	jobs := make([]int, 0, stage2Count)
+-	for idx := range stage2Set {
+-		jobs = append(jobs, idx)
+-	}
+-	jobCh := make(chan int, len(jobs))
+-	resCh := make(chan stage2Result, len(jobs))
+-
+-	workers := runtime.NumCPU()
+-	if workers < 1 {
+-		workers = 1
+-	}
+-	if workers > len(jobs) {
+-		workers = len(jobs)
+-	}
+-	var wg sync.WaitGroup
+-	for w := 0; w < workers; w++ {
+-		wg.Add(1)
+-		go func() {
+-			defer wg.Done()
+-			for index := range jobCh {
+-				mapping, err := applySliderSwapsV2(gridSize, guesses[index-1].Swaps)
+-				if err != nil {
+-					resCh <- stage2Result{index: index, err: err}
+-					continue
+-				}
+-				rgb, text := seamScoreRGBTextV2(img, gridSize, mapping)
+-				resCh <- stage2Result{index: index, rgb: rgb, text: text}
+-			}
+-		}()
+-	}
+-	for _, idx := range jobs {
+-		jobCh <- idx
+-	}
+-	close(jobCh)
+-	wg.Wait()
+-	close(resCh)
+-	for r := range resCh {
+-		if r.err != nil {
+-			return nil, r.err
+-		}
+-		g := &guesses[r.index-1]
+-		g.ScoreRGB = r.rgb
+-		g.ScoreText = r.text
+-	}
+-
+-	stage2 := make([]sliderGuessV2, 0, stage2Count)
+-	for _, g := range guesses {
+-		if _, ok := stage2Set[g.Index]; ok {
+-			stage2 = append(stage2, g)
+-		}
+-	}
+-
+-	rgbOrder := append([]sliderGuessV2(nil), stage2...)
+-	sort.SliceStable(rgbOrder, func(i, j int) bool {
+-		if rgbOrder[i].ScoreRGB == rgbOrder[j].ScoreRGB {
+-			return rgbOrder[i].Index < rgbOrder[j].Index
+-		}
+-		return rgbOrder[i].ScoreRGB < rgbOrder[j].ScoreRGB
+-	})
+-	rgbRank := make(map[int]int, len(rgbOrder))
+-	for rank, g := range rgbOrder {
+-		rgbRank[g.Index] = rank
+-	}
+-
+-	textOrder := append([]sliderGuessV2(nil), stage2...)
+-	sort.SliceStable(textOrder, func(i, j int) bool {
+-		if textOrder[i].ScoreText == textOrder[j].ScoreText {
+-			return textOrder[i].Index < textOrder[j].Index
+-		}
+-		return textOrder[i].ScoreText < textOrder[j].ScoreText
+-	})
+-	textRank := make(map[int]int, len(textOrder))
+-	for rank, g := range textOrder {
+-		textRank[g.Index] = rank
+-	}
+-
+-	for i := range guesses {
+-		g := &guesses[i]
+-		g.ConsensusRank = lumaRank[g.Index]
+-		if _, ok := stage2Set[g.Index]; ok {
+-			g.ConsensusRank += rgbRank[g.Index] + textRank[g.Index]
+-		} else {
+-			g.ConsensusRank += candidateCount
+-		}
+-		g.Score = int64(g.ConsensusRank)
+-	}
+-
+-	sort.SliceStable(guesses, func(i, j int) bool {
+-		if guesses[i].ConsensusRank == guesses[j].ConsensusRank {
+-			if guesses[i].ScoreLuma == guesses[j].ScoreLuma {
+-				return guesses[i].Index < guesses[j].Index
+-			}
+-			return guesses[i].ScoreLuma < guesses[j].ScoreLuma
+-		}
+-		return guesses[i].ConsensusRank < guesses[j].ConsensusRank
+-	})
+-	return guesses, nil
+-}
+-
+-func activeSwapsForIndexV2(swaps []int, index int) []int {
+-	if index <= 0 {
+-		return []int{}
+-	}
+-	end := index * 2
+-	if end > len(swaps) {
+-		end = len(swaps)
+-	}
+-	return append([]int(nil), swaps[:end]...)
+-}
+-
+-func applySliderSwapsV2(gridSize int, swaps []int) ([]int, error) {
+-	tileCount := gridSize * gridSize
+-	if tileCount <= 0 {
+-		return nil, fmt.Errorf("invalid slider tile count: %d", tileCount)
+-	}
+-	if len(swaps)%2 != 0 {
+-		return nil, fmt.Errorf("invalid slider swaps length: %d", len(swaps))
+-	}
+-	mapping := make([]int, tileCount)
+-	for i := range mapping {
+-		mapping[i] = i
+-	}
+-	for i := 0; i < len(swaps); i += 2 {
+-		left := swaps[i]
+-		right := swaps[i+1]
+-		if left < 0 || right < 0 || left >= tileCount || right >= tileCount {
+-			return nil, fmt.Errorf("slider step out of range: %d,%d", left, right)
+-		}
+-		mapping[left], mapping[right] = mapping[right], mapping[left]
+-	}
+-	return mapping, nil
+-}
+-
+-func sliderTileRect(bounds image.Rectangle, gridSize int, index int) image.Rectangle {
+-	col := index % gridSize
+-	row := index / gridSize
+-	return image.Rect(
+-		bounds.Min.X+(col*bounds.Dx())/gridSize,
+-		bounds.Min.Y+(row*bounds.Dy())/gridSize,
+-		bounds.Min.X+((col+1)*bounds.Dx())/gridSize,
+-		bounds.Min.Y+((row+1)*bounds.Dy())/gridSize,
+-	)
+-}
+-
+-func pixelDiff(a, b color.Color) int64 {
+-	ar, ag, ab, _ := a.RGBA()
+-	br, bg, bb, _ := b.RGBA()
+-	dr := int64(ar>>8) - int64(br>>8)
+-	dg := int64(ag>>8) - int64(bg>>8)
+-	db := int64(ab>>8) - int64(bb>>8)
+-	if dr < 0 {
+-		dr = -dr
+-	}
+-	if dg < 0 {
+-		dg = -dg
+-	}
+-	if db < 0 {
+-		db = -db
+-	}
+-	return dr + dg + db
+-}
+-
+-func seamScoreLumaV2(img image.Image, gridSize int, mapping []int) int64 {
+-	bounds := img.Bounds()
+-	var score int64
+-	for row := 0; row < gridSize; row++ {
+-		for col := 0; col < gridSize-1; col++ {
+-			leftIdx := row*gridSize + col
+-			rightIdx := leftIdx + 1
+-			leftDst := sliderTileRect(bounds, gridSize, leftIdx)
+-			rightDst := sliderTileRect(bounds, gridSize, rightIdx)
+-			leftSrc := sliderTileRect(bounds, gridSize, mapping[leftIdx])
+-			rightSrc := sliderTileRect(bounds, gridSize, mapping[rightIdx])
+-			h := leftDst.Dy()
+-			if rightDst.Dy() < h {
+-				h = rightDst.Dy()
+-			}
+-			for y := 0; y < h; y++ {
+-				yy := leftDst.Min.Y + y
+-				a := sampleLumaMappedV2(img, leftDst, leftSrc, leftDst.Max.X-1, yy)
+-				b := sampleLumaMappedV2(img, rightDst, rightSrc, rightDst.Min.X, yy)
+-				score += int64(absIntV2(int(a) - int(b)))
+-			}
+-		}
+-	}
+-	for row := 0; row < gridSize-1; row++ {
+-		for col := 0; col < gridSize; col++ {
+-			topIdx := row*gridSize + col
+-			bottomIdx := (row+1)*gridSize + col
+-			topDst := sliderTileRect(bounds, gridSize, topIdx)
+-			bottomDst := sliderTileRect(bounds, gridSize, bottomIdx)
+-			topSrc := sliderTileRect(bounds, gridSize, mapping[topIdx])
+-			bottomSrc := sliderTileRect(bounds, gridSize, mapping[bottomIdx])
+-			w := topDst.Dx()
+-			if bottomDst.Dx() < w {
+-				w = bottomDst.Dx()
+-			}
+-			for x := 0; x < w; x++ {
+-				xx := topDst.Min.X + x
+-				a := sampleLumaMappedV2(img, topDst, topSrc, xx, topDst.Max.Y-1)
+-				b := sampleLumaMappedV2(img, bottomDst, bottomSrc, xx, bottomDst.Min.Y)
+-				score += int64(absIntV2(int(a) - int(b)))
+-			}
+-		}
+-	}
+-	return score
+-}
+-
+-func seamScoreRGBTextV2(img image.Image, gridSize int, mapping []int) (int64, float64) {
+-	bounds := img.Bounds()
+-	height := float64(bounds.Dy())
+-	textCenters := []float64{
+-		float64(bounds.Min.Y) + 0.2*height,
+-		float64(bounds.Min.Y) + 0.5*height,
+-		float64(bounds.Min.Y) + 0.8*height,
+-	}
+-	sigma := height * 0.14
+-	if sigma < 1.0 {
+-		sigma = 1.0
+-	}
+-	weight := func(y int) float64 {
+-		yf := float64(y)
+-		best := absFloatV2(yf - textCenters[0])
+-		for i := 1; i < len(textCenters); i++ {
+-			d := absFloatV2(yf - textCenters[i])
+-			if d < best {
+-				best = d
+-			}
+-		}
+-		return 1 + 3*math.Exp(-(best*best)/(2*sigma*sigma))
+-	}
+-
+-	var rgbScore int64
+-	var textScore float64
+-	for row := 0; row < gridSize; row++ {
+-		for col := 0; col < gridSize-1; col++ {
+-			leftIdx := row*gridSize + col
+-			rightIdx := leftIdx + 1
+-			leftDst := sliderTileRect(bounds, gridSize, leftIdx)
+-			rightDst := sliderTileRect(bounds, gridSize, rightIdx)
+-			leftSrc := sliderTileRect(bounds, gridSize, mapping[leftIdx])
+-			rightSrc := sliderTileRect(bounds, gridSize, mapping[rightIdx])
+-			h := leftDst.Dy()
+-			if rightDst.Dy() < h {
+-				h = rightDst.Dy()
+-			}
+-			for y := 0; y < h; y++ {
+-				yy := leftDst.Min.Y + y
+-				l := sampleColorMappedV2(img, leftDst, leftSrc, leftDst.Max.X-1, yy)
+-				r := sampleColorMappedV2(img, rightDst, rightSrc, rightDst.Min.X, yy)
+-				rgbScore += pixelDiff(l, r)
+-				_, _, lb, _ := l.RGBA()
+-				_, _, rb, _ := r.RGBA()
+-				textScore += weight(yy) * float64(absIntV2(int(lb>>8)-int(rb>>8)))
+-			}
+-		}
+-	}
+-	for row := 0; row < gridSize-1; row++ {
+-		for col := 0; col < gridSize; col++ {
+-			topIdx := row*gridSize + col
+-			bottomIdx := (row+1)*gridSize + col
+-			topDst := sliderTileRect(bounds, gridSize, topIdx)
+-			bottomDst := sliderTileRect(bounds, gridSize, bottomIdx)
+-			topSrc := sliderTileRect(bounds, gridSize, mapping[topIdx])
+-			bottomSrc := sliderTileRect(bounds, gridSize, mapping[bottomIdx])
+-			w := topDst.Dx()
+-			if bottomDst.Dx() < w {
+-				w = bottomDst.Dx()
+-			}
+-			for x := 0; x < w; x++ {
+-				xx := topDst.Min.X + x
+-				t := sampleColorMappedV2(img, topDst, topSrc, xx, topDst.Max.Y-1)
+-				b := sampleColorMappedV2(img, bottomDst, bottomSrc, xx, bottomDst.Min.Y)
+-				rgbScore += pixelDiff(t, b)
+-				_, _, tb, _ := t.RGBA()
+-				_, _, bb, _ := b.RGBA()
+-				textScore += 0.65 * float64(absIntV2(int(tb>>8)-int(bb>>8)))
+-			}
+-		}
+-	}
+-	return rgbScore, textScore
+-}
+-
+-func sampleColorMappedV2(img image.Image, dstRect image.Rectangle, srcRect image.Rectangle, dstX int, dstY int) color.Color {
+-	dx := dstRect.Dx()
+-	if dx < 1 {
+-		dx = 1
+-	}
+-	dy := dstRect.Dy()
+-	if dy < 1 {
+-		dy = 1
+-	}
+-	sx := srcRect.Min.X + (dstX-dstRect.Min.X)*srcRect.Dx()/dx
+-	sy := srcRect.Min.Y + (dstY-dstRect.Min.Y)*srcRect.Dy()/dy
+-	return img.At(sx, sy)
+-}
+-
+-func sampleLumaMappedV2(img image.Image, dstRect image.Rectangle, srcRect image.Rectangle, dstX int, dstY int) uint8 {
+-	c := sampleColorMappedV2(img, dstRect, srcRect, dstX, dstY)
+-	r, g, b, _ := c.RGBA()
+-	y := (299*(r>>8) + 587*(g>>8) + 114*(b>>8)) / 1000
+-	return uint8(y)
+-}
+-
+-func absFloatV2(v float64) float64 {
+-	if v < 0 {
+-		return -v
+-	}
+-	return v
+-}
+-
+-func absIntV2(v int) int {
+-	if v < 0 {
+-		return -v
+-	}
+-	return v
+-}
+-
+-func buildSliderCursorV2(candidateIndex int, candidateCount int) string {
+-	if candidateCount <= 0 {
+-		return "[]"
+-	}
+-	if candidateIndex < 1 {
+-		candidateIndex = 1
+-	}
+-	if candidateIndex > candidateCount {
+-		candidateIndex = candidateCount
+-	}
+-
+-	type cursorPoint struct {
+-		X int `json:"x"`
+-		Y int `json:"y"`
+-	}
+-
+-	startX := 570 + mathrand.Intn(40)
+-	startY := 875 + mathrand.Intn(30)
+-
+-	denom := candidateCount - 1
+-	if denom < 1 {
+-		denom = 1
+-	}
+-	baseTargetX := 734 + (937-734)*(candidateIndex-1)/denom
+-	targetX := baseTargetX + mathrand.Intn(10) - 5
+-	targetY := 655 + mathrand.Intn(14)
+-
+-	points := make([]cursorPoint, 0, 28)
+-
+-	for i := 0; i < 1+mathrand.Intn(3); i++ {
+-		points = append(points, cursorPoint{
+-			X: startX + mathrand.Intn(5) - 2,
+-			Y: startY + mathrand.Intn(5) - 2,
+-		})
+-	}
+-
+-	transitSteps := 2 + mathrand.Intn(3)
+-	arcOffX := mathrand.Intn(60) - 30
+-	arcOffY := -(mathrand.Intn(30) + 10)
+-	for i := 1; i <= transitSteps; i++ {
+-		t := float64(i) / float64(transitSteps+1)
+-		cx := float64(startX+targetX)/2 + float64(arcOffX)
+-		cy := float64(startY+targetY)/2 + float64(arcOffY)
+-		bx := (1-t)*(1-t)*float64(startX) + 2*t*(1-t)*cx + t*t*float64(targetX)
+-		by := (1-t)*(1-t)*float64(startY) + 2*t*(1-t)*cy + t*t*float64(targetY)
+-		jitter := int((1-t)*8) + 2
+-		points = append(points, cursorPoint{
+-			X: int(math.Round(bx)) + mathrand.Intn(jitter*2+1) - jitter,
+-			Y: int(math.Round(by)) + mathrand.Intn(jitter*2+1) - jitter,
+-		})
+-	}
+-
+-	approachSteps := 4 + mathrand.Intn(4)
+-	prev := points[len(points)-1]
+-	for i := 1; i <= approachSteps; i++ {
+-		t := float64(i) / float64(approachSteps)
+-		ax := prev.X + int(math.Round(t*float64(targetX-prev.X))) + mathrand.Intn(5) - 2
+-		ay := prev.Y + int(math.Round(t*float64(targetY-prev.Y))) + mathrand.Intn(5) - 2
+-		points = append(points, cursorPoint{X: ax, Y: ay})
+-	}
+-
+-	settleCount := 3 + mathrand.Intn(5)
+-	for i := 0; i < settleCount; i++ {
+-		points = append(points, cursorPoint{
+-			X: targetX + mathrand.Intn(7) - 3,
+-			Y: targetY + mathrand.Intn(7) - 3,
+-		})
+-	}
+-
+-	data, err := json.Marshal(points)
+-	if err != nil {
+-		return "[]"
+-	}
+-	return string(data)
+-}
+diff --git a/go_client/creds.go b/go_client/creds.go
+index 8fe5c85..232ba8b 100644
+--- a/go_client/creds.go
++++ b/go_client/creds.go
+@@ -1,102 +1,21 @@
+ package main
+ 
++// Креды TURN для Hydra: только режим VK Teams (creds_teams.go). Способы «Ссылки
++// VK» и «Аккаунт VK» вместе с автоматическим решателем капчи и подстановкой
++// браузерных профилей в сборку Hydra не входят — Hydra не обходит защиту
++// стороннего сервиса от ботов.
++
+ import (
+-	"bytes"
+ 	"context"
+-	"encoding/json"
+-	"errors"
+ 	"fmt"
+-	"io"
+ 	"log"
+-	"math/rand"
+ 	"net"
+-	neturl "net/url"
+-	"strconv"
+ 	"strings"
+ 	"sync"
+ 	"sync/atomic"
+ 	"time"
+-
+-	fhttp "github.com/bogdanfinn/fhttp"
+-	tlsclient "github.com/bogdanfinn/tls-client"
+-	"github.com/bogdanfinn/tls-client/profiles"
+-	"github.com/google/uuid"
+ )
+ 
+-// ─── VK Credential Sets (2 stable app_id with rotating fallback) ───
+-
+-type VKCredentials struct {
+-	ClientID     string
+-	ClientSecret string
+-}
+-
+-var vkCredentialsList = []VKCredentials{
+-	{ClientID: "6287487", ClientSecret: "MuAxFaKDYDOICzGnEOhp"},
+-	{ClientID: "8202606", ClientSecret: "lMRsTiMCyPnp5vfoldmn"},
+-}
+-
+-// CallUnavailableError is a non-retryable VK error about the call/link itself:
+-// the call was ended/deleted or the join link is invalid. Retrying another
+-// client_id or solving captcha cannot fix this.
+-type CallUnavailableError struct {
+-	Code    int
+-	Message string
+-}
+-
+-func (e *CallUnavailableError) Error() string {
+-	if e == nil {
+-		return "VK call is unavailable"
+-	}
+-	if e.Message != "" {
+-		return fmt.Sprintf("VK returns error: %s (error_code=%d)", e.Message, e.Code)
+-	}
+-	return fmt.Sprintf("VK call is unavailable (error_code=%d)", e.Code)
+-}
+-
+-func asCallUnavailableError(err error) (*CallUnavailableError, bool) {
+-	var callErr *CallUnavailableError
+-	if errors.As(err, &callErr) {
+-		return callErr, true
+-	}
+-	return nil, false
+-}
+-
+-func fatalCallError(resp map[string]interface{}) *CallUnavailableError {
+-	errObj, ok := resp["error"].(map[string]interface{})
+-	if !ok {
+-		return nil
+-	}
+-
+-	code := vkErrorCode(errObj["error_code"])
+-	switch {
+-	case code == 951, code == 954:
+-		// VKCalls messages.*: call not found / invalid join link.
+-	case code >= 9000 && code <= 9999:
+-		// Legacy calls.getAnonymousToken call-domain errors.
+-	default:
+-		return nil
+-	}
+-
+-	msg, _ := errObj["error_msg"].(string)
+-	return &CallUnavailableError{Code: code, Message: msg}
+-}
+-
+-func vkErrorCode(raw interface{}) int {
+-	switch v := raw.(type) {
+-	case float64:
+-		return int(v)
+-	case int:
+-		return v
+-	case string:
+-		n, _ := strconv.Atoi(v)
+-		return n
+-	default:
+-		return 0
+-	}
+-}
+-
+-const vkCredentialAttemptLimit = 4
+-
+ // ─── Credential Caching ───
+ 
+ type TurnCredentials struct {
+@@ -162,14 +81,12 @@ func (c *StreamCredentialsCache) invalidate(streamID int) {
+ 	c.creds = TurnCredentials{}
+ 	c.mutex.Unlock()
+ 
+-	if getVkAuthMode() == vkAuthModeTeams {
+-		dropTeamsStored(getCacheID(streamID))
+-	}
++	dropTeamsStored(getCacheID(streamID))
+ 
+ 	c.errorCount.Store(0)
+ 	c.lastErrorTime.Store(0)
+ 
+-	log.Printf("[STREAM %d] [VK Auth] Credentials cache invalidated", streamID)
++	log.Printf("[STREAM %d] [VK Teams] Credentials cache invalidated", streamID)
+ }
+ 
+ func cloneStringSlice(in []string) []string {
+@@ -206,38 +123,33 @@ func handleAuthError(streamID int) bool {
+ 	log.Printf("[STREAM %d] Auth error (cache=%d, count=%d/%d)", streamID, cacheID, count, maxCacheErrors)
+ 
+ 	if count >= maxCacheErrors {
+-		log.Printf("[VK Auth] Multiple auth errors detected (%d), invalidating cache %d", count, cacheID)
++		log.Printf("[VK Teams] Multiple auth errors detected (%d), invalidating cache %d", count, cacheID)
+ 		cache.invalidate(streamID)
+ 		return true
+ 	}
+ 	return false
+ }
+ 
+-// ─── Captcha lockout ───
+-
+-var globalCaptchaLockout atomic.Int64
+-
+-const (
+-	captchaAutoWebViewTimeout     = 10 * time.Second
+-	captchaManualWebViewTimeout   = 60 * time.Second
+-	captchaSelectedWebViewTimeout = 120 * time.Second
+-)
+-
+-// ─── Random delay ───
++// ─── Cached credential fetcher ───
+ 
+-func vkDelayRandom(minMs, maxMs int) {
+-	ms := minMs + rand.Intn(maxMs-minMs+1)
+-	time.Sleep(time.Duration(ms) * time.Millisecond)
++// truncateVKCallsLog clips request/response bodies for logs and errors.
++func truncateVKCallsLog(s string, n int) string {
++	if len(s) <= n {
++		return s
++	}
++	return s[:n] + "..."
+ }
+ 
+-// ─── Cached credential fetcher ───
++// truncateLog обрезает текст для журнала и сообщений об ошибке.
++func truncateLog(s string, n int) string {
++	if n <= 0 || len(s) <= n {
++		return s
++	}
++	return s[:n] + "..."
++}
+ 
+ func getVkCredsCached(ctx context.Context, link string, streamID int) (string, string, []string, error) {
+-	source := fetchCachedVKCredentials
+-	if getVkAuthMode() == vkAuthModeTeams {
+-		source = fetchTeamsCredentials
+-	}
+-	return getStreamCache(streamID).getOrRefresh(ctx, link, streamID, source)
++	return getStreamCache(streamID).getOrRefresh(ctx, link, streamID, fetchTeamsCredentials)
+ }
+ 
+ type credentialSource func(context.Context, string, int) (TurnCredentials, error)
+@@ -251,7 +163,7 @@ func (cache *StreamCredentialsCache) getOrRefresh(ctx context.Context, link stri
+ 		addr := cache.creds.ServerAddrs[streamID%len(cache.creds.ServerAddrs)]
+ 		addrs := cloneStringSlice(cache.creds.ServerAddrs)
+ 		cache.mutex.RUnlock()
+-		log.Printf("[STREAM %d] [VK Auth] Using cached credentials (cache=%d, expires in %v, selected=%s, urls=%d)", streamID, cacheID, expires.Truncate(time.Second), addr, len(addrs))
++		log.Printf("[STREAM %d] [VK Teams] Using cached credentials (cache=%d, expires in %v, selected=%s, urls=%d)", streamID, cacheID, expires.Truncate(time.Second), addr, len(addrs))
+ 		return u, p, addrs, nil
+ 	}
+ 	cache.mutex.RUnlock()
+@@ -279,517 +191,6 @@ func (cache *StreamCredentialsCache) getOrRefresh(ctx context.Context, link stri
+ 	return fresh.Username, fresh.Password, cloneStringSlice(fresh.ServerAddrs), nil
+ }
+ 
+-func fetchCachedVKCredentials(ctx context.Context, link string, streamID int) (TurnCredentials, error) {
+-	user, pass, addrs, err := fetchVkCredsSerialized(ctx, link, streamID)
+-	if err != nil {
+-		if getVkAuthMode() != "account" && isVkAnonDisabledError(err) {
+-			announceVkAnonDisabled()
+-		}
+-		return TurnCredentials{}, err
+-	}
+-
+-	return TurnCredentials{
+-		Username:    user,
+-		Password:    pass,
+-		ServerAddrs: addrs,
+-		ExpiresAt:   time.Now().Add(credentialLifetime - cacheSafetyMargin),
+-	}, nil
+-}
+-
+-// ─── Serialized (throttled) fetcher ───
+-
+-var (
+-	vkRequestMu           sync.Mutex
+-	globalLastVkFetchTime time.Time
+-)
+-
+-func fetchVkCredsSerialized(ctx context.Context, link string, streamID int) (string, string, []string, error) {
+-	vkRequestMu.Lock()
+-	defer vkRequestMu.Unlock()
+-
+-	// Запросы кредов к VK идут строго по одному (мьютекс выше) с короткой
+-	// паузой между ними. Раньше пауза была 3-6 с, и каждая следующая группа
+-	// из 9 потоков ждала её целиком — на 18-36 потоках это главная задержка
+-	// набора. csqtt держит 0,1 с при тех же VK-лимитах; берём с запасом.
+-	minInterval := 600*time.Millisecond + time.Duration(rand.Intn(400))*time.Millisecond
+-	elapsed := time.Since(globalLastVkFetchTime)
+-
+-	if !globalLastVkFetchTime.IsZero() && elapsed < minInterval {
+-		wait := minInterval - elapsed
+-		log.Printf("[STREAM %d] [VK Auth] Throttling: waiting %v to prevent rate limit...", streamID, wait.Truncate(time.Millisecond))
+-		select {
+-		case <-ctx.Done():
+-			return "", "", nil, ctx.Err()
+-		case <-time.After(wait):
+-		}
+-	}
+-
+-	defer func() {
+-		globalLastVkFetchTime = time.Now()
+-	}()
+-
+-	return fetchVkCreds(ctx, link, streamID)
+-}
+-
+-// ─── Main credential fetcher (rotates through stable credential sets) ───
+-
+-func fetchVkCreds(ctx context.Context, link string, streamID int) (string, string, []string, error) {
+-	if getVkAuthMode() == "account" {
+-		return fetchAccountVkCreds(ctx, link, streamID)
+-	}
+-
+-	if time.Now().Unix() < globalCaptchaLockout.Load() {
+-		return "", "", nil, fmt.Errorf("CAPTCHA_WAIT_REQUIRED: global lockout active")
+-	}
+-
+-	if getVkAnonPath() == "vkcalls" {
+-		if user, pass, addrs, err := getVKCredsViaVKCallsPath(ctx, link, streamID); err == nil {
+-			log.Printf("[STREAM %d] [VK Auth] Success via VK Calls path", streamID)
+-			return user, pass, addrs, nil
+-		} else {
+-			if callErr, ok := asCallUnavailableError(err); ok {
+-				log.Printf("[STREAM %d] [VK Auth] VK Calls path returned non-retryable call error: %v", streamID, callErr)
+-				return "", "", nil, callErr
+-			}
+-			if isVkAnonDisabledError(err) {
+-				// Legacy ответит тем же 9005 — не тратим лишний запрос.
+-				log.Printf("[STREAM %d] [VK Auth] VK Calls: анонимный вход отключён (%s)", streamID, describeVKCallsFailure(err))
+-				return "", "", nil, err
+-			}
+-			log.Printf("[STREAM %d] [VK Auth] VK Calls path failed (%s), falling back to legacy", streamID, describeVKCallsFailure(err))
+-		}
+-	} else {
+-		log.Printf("[STREAM %d] [VK Auth] Legacy path selected, skipping VK Calls", streamID)
+-	}
+-
+-	var lastErr error
+-	jar := tlsclient.NewCookieJar()
+-
+-	for attempt := 0; attempt < vkCredentialAttemptLimit; attempt++ {
+-		creds := vkCredentialsList[attempt%len(vkCredentialsList)]
+-		log.Printf("[STREAM %d] [VK Auth] Trying credentials: client_id=%s (attempt %d/%d)", streamID, creds.ClientID, attempt+1, vkCredentialAttemptLimit)
+-
+-		user, pass, addrs, err := getTokenChain(ctx, link, streamID, creds, jar)
+-
+-		if err == nil {
+-			log.Printf("[STREAM %d] [VK Auth] Success with client_id=%s", streamID, creds.ClientID)
+-			return user, pass, addrs, nil
+-		}
+-
+-		lastErr = err
+-		log.Printf("[STREAM %d] [VK Auth] Failed with client_id=%s: %v", streamID, creds.ClientID, err)
+-
+-		if callErr, ok := asCallUnavailableError(err); ok {
+-			return "", "", nil, callErr
+-		}
+-
+-		if strings.Contains(err.Error(), "CAPTCHA_WAIT_REQUIRED") || strings.Contains(err.Error(), "FATAL_CAPTCHA") {
+-			return "", "", nil, err
+-		}
+-
+-		if strings.Contains(err.Error(), "error_code:29") || strings.Contains(err.Error(), "error_code: 29") || strings.Contains(err.Error(), "Rate limit") {
+-			log.Printf("[STREAM %d] [VK Auth] Rate limit detected, trying next credentials...", streamID)
+-		}
+-
+-		if attempt%len(vkCredentialsList) == len(vkCredentialsList)-1 && attempt+1 < vkCredentialAttemptLimit {
+-			wait := time.Duration(900+rand.Intn(900)) * time.Millisecond
+-			log.Printf("[STREAM %d] [VK Auth] Both VK credentials failed, retrying stable pair after %v...", streamID, wait)
+-			select {
+-			case <-ctx.Done():
+-				return "", "", nil, ctx.Err()
+-			case <-time.After(wait):
+-			}
+-		}
+-	}
+-
+-	return "", "", nil, fmt.Errorf("all VK credentials failed: %w", lastErr)
+-}
+-
+-// ─── Token chain: anon_token → getCallPreview → getAnonymousToken → OK session → joinConversation → TURN creds ───
+-
+-func getTokenChain(ctx context.Context, link string, streamID int, creds VKCredentials, jar tlsclient.CookieJar) (string, string, []string, error) {
+-	profile := getRandomProfile()
+-	if saved, err := LoadProfileFromDisk(); err == nil && saved != nil && strings.TrimSpace(saved.UserAgent) != "" {
+-		profile = saved.Profile
+-		log.Printf("[STREAM %d] [VK Auth] Используем профиль устройства из vk_profile.json", streamID)
+-	}
+-
+-	client, err := tlsclient.NewHttpClient(tlsclient.NewNoopLogger(),
+-		tlsclient.WithTimeoutSeconds(20),
+-		tlsclient.WithClientProfile(profiles.Chrome_146),
+-		tlsclient.WithCookieJar(jar),
+-	)
+-	if err != nil {
+-		return "", "", nil, fmt.Errorf("failed to initialize tls_client: %w", err)
+-	}
+-
+-	name := generateName()
+-	escapedName := neturl.QueryEscape(name)
+-
+-	log.Printf("[STREAM %d] [VK Auth] Identity - Name: %s | UA: %s", streamID, name, profile.UserAgent)
+-
+-	doRequest := func(data string, url string) (resp map[string]interface{}, err error) {
+-		parsedURL, err := neturl.Parse(url)
+-		if err != nil {
+-			return nil, fmt.Errorf("parse request URL: %w", err)
+-		}
+-		domain := parsedURL.Hostname()
+-
+-		req, err := fhttp.NewRequestWithContext(ctx, "POST", url, bytes.NewBuffer([]byte(data)))
+-		if err != nil {
+-			return nil, err
+-		}
+-
+-		req.Host = domain
+-		applyBrowserProfileFhttp(req, profile)
+-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+-		req.Header.Set("Accept", "*/*")
+-		req.Header.Set("Origin", "https://vk.ru")
+-		req.Header.Set("Referer", "https://vk.ru/")
+-		req.Header.Set("Sec-Fetch-Site", "same-site")
+-		req.Header.Set("Sec-Fetch-Mode", "cors")
+-		req.Header.Set("Sec-Fetch-Dest", "empty")
+-		req.Header.Set("Priority", "u=1, i")
+-
+-		httpResp, err := client.Do(req)
+-		if err != nil {
+-			return nil, err
+-		}
+-		defer func() {
+-			if closeErr := httpResp.Body.Close(); closeErr != nil {
+-				log.Printf("close response body: %s", closeErr)
+-			}
+-		}()
+-
+-		body, err := io.ReadAll(httpResp.Body)
+-		if err != nil {
+-			return nil, err
+-		}
+-
+-		err = json.Unmarshal(body, &resp)
+-		if err != nil {
+-			return nil, err
+-		}
+-		return resp, nil
+-	}
+-
+-	// Step 1: get_anonym_token
+-	data := fmt.Sprintf("client_id=%s&token_type=messages&client_secret=%s&version=1&app_id=%s", creds.ClientID, creds.ClientSecret, creds.ClientID)
+-	resp, err := doRequest(data, "https://login.vk.ru/?act=get_anonym_token")
+-	if err != nil {
+-		return "", "", nil, err
+-	}
+-	dataMap, ok := resp["data"].(map[string]interface{})
+-	if !ok {
+-		return "", "", nil, fmt.Errorf("unexpected anon token response: %v", resp)
+-	}
+-	token1, ok := dataMap["access_token"].(string)
+-	if !ok {
+-		return "", "", nil, fmt.Errorf("missing access_token in response: %v", resp)
+-	}
+-
+-	vkDelayRandom(100, 150)
+-
+-	// Step 2: getCallPreview (mimics real VK client behavior)
+-	data = fmt.Sprintf("vk_join_link=https://vk.com/call/join/%s&fields=photo_200&access_token=%s", link, token1)
+-	resp, err = doRequest(data, "https://api.vk.ru/method/calls.getCallPreview?v=5.275&client_id="+creds.ClientID)
+-	if err != nil {
+-		log.Printf("[STREAM %d] [VK Auth] Warning: getCallPreview failed: %v", streamID, err)
+-	} else if callErr := fatalCallError(resp); callErr != nil {
+-		log.Printf("[STREAM %d] [VK Auth] getCallPreview returned non-retryable call error: %v", streamID, callErr)
+-		return "", "", nil, callErr
+-	}
+-
+-	vkDelayRandom(200, 400)
+-
+-	// Step 3: getAnonymousToken (with captcha handling)
+-	originalData := fmt.Sprintf("vk_join_link=https://vk.com/call/join/%s&name=%s&access_token=%s", link, escapedName, token1)
+-	data = originalData
+-	urlAddr := fmt.Sprintf("https://api.vk.ru/method/calls.getAnonymousToken?v=5.275&client_id=%s", creds.ClientID)
+-
+-	var token2 string
+-	var savedProfile *SavedProfile
+-	savedProfile, _ = LoadProfileFromDisk()
+-
+-	for attempt := 0; ; attempt++ {
+-		resp, err = doRequest(data, urlAddr)
+-		if err != nil {
+-			return "", "", nil, err
+-		}
+-
+-		if errObj, hasErr := resp["error"].(map[string]interface{}); hasErr {
+-			if callErr := fatalCallError(resp); callErr != nil {
+-				log.Printf("[STREAM %d] [VK Auth] getAnonymousToken returned non-retryable call error: %v", streamID, callErr)
+-				return "", "", nil, callErr
+-			}
+-
+-			captchaErr := parseVkCaptchaError(errObj)
+-			if captchaErr != nil && captchaErr.RedirectURI != "" && captchaErr.SessionToken != "" {
+-				if attempt >= 3 {
+-					log.Printf("[STREAM %d] [Captcha] Max attempts reached", streamID)
+-					globalCaptchaLockout.Store(time.Now().Add(60 * time.Second).Unix())
+-					return "", "", nil, fmt.Errorf("CAPTCHA_WAIT_REQUIRED")
+-				}
+-
+-				successToken, solveErr := solveCaptchaBySelectedMode(ctx, streamID, attempt+1, captchaErr, client, profile, savedProfile)
+-				if solveErr != nil {
+-					if errors.Is(solveErr, errCaptchaSessionExpired) {
+-						log.Printf("[STREAM %d] [КАПЧА] сессия исчерпана — запрос новой капчи у VK", streamID)
+-						savedProfile, _ = LoadProfileFromDisk()
+-						data = originalData
+-						vkDelayRandom(800, 1500)
+-						continue
+-					}
+-					log.Printf("[STREAM %d] [Captcha] Solve failed: %v", streamID, solveErr)
+-					globalCaptchaLockout.Store(time.Now().Add(60 * time.Second).Unix())
+-					return "", "", nil, fmt.Errorf("CAPTCHA_WAIT_REQUIRED")
+-				}
+-
+-				captchaAttempt := captchaErr.CaptchaAttempt
+-				if captchaAttempt == "0" || captchaAttempt == "" {
+-					captchaAttempt = "1"
+-				}
+-
+-				data = fmt.Sprintf("vk_join_link=https://vk.com/call/join/%s&name=%s&captcha_key=&captcha_sid=%s&is_sound_captcha=0&success_token=%s&captcha_ts=%s&captcha_attempt=%s&access_token=%s",
+-					link, escapedName, captchaErr.CaptchaSid, neturl.QueryEscape(successToken), captchaErr.CaptchaTs, captchaAttempt, token1)
+-				continue
+-			}
+-			return "", "", nil, fmt.Errorf("VK API error: %v", errObj)
+-		}
+-
+-		respMap, okLoop := resp["response"].(map[string]interface{})
+-		if !okLoop {
+-			return "", "", nil, fmt.Errorf("unexpected getAnonymousToken response: %v", resp)
+-		}
+-		token2, okLoop = respMap["token"].(string)
+-		if !okLoop {
+-			return "", "", nil, fmt.Errorf("missing token in response: %v", resp)
+-		}
+-		break
+-	}
+-
+-	vkDelayRandom(100, 150)
+-
+-	// Step 4: OK.ru anonymLogin
+-	sessionData := fmt.Sprintf(`{"version":2,"device_id":"%s","client_version":1.1,"client_type":"SDK_JS"}`, uuid.New())
+-	data = fmt.Sprintf("session_data=%s&method=auth.anonymLogin&format=JSON&application_key=CGMMEJLGDIHBABABA", neturl.QueryEscape(sessionData))
+-	resp, err = doRequest(data, "https://calls.okcdn.ru/fb.do")
+-	if err != nil {
+-		return "", "", nil, err
+-	}
+-	token3, ok := resp["session_key"].(string)
+-	if !ok {
+-		return "", "", nil, fmt.Errorf("missing session_key in response: %v", resp)
+-	}
+-
+-	vkDelayRandom(100, 150)
+-
+-	// Step 5: joinConversationByLink → TURN creds
+-	data = fmt.Sprintf("joinLink=%s&isVideo=false&protocolVersion=5&capabilities=2F7F&anonymToken=%s&method=vchat.joinConversationByLink&format=JSON&application_key=CGMMEJLGDIHBABABA&session_key=%s", link, token2, token3)
+-	resp, err = doRequest(data, "https://calls.okcdn.ru/fb.do")
+-	if err != nil {
+-		return "", "", nil, err
+-	}
+-
+-	tsRaw, ok := resp["turn_server"].(map[string]interface{})
+-	if !ok {
+-		return "", "", nil, fmt.Errorf("missing turn_server in response: %v", resp)
+-	}
+-	user, ok := tsRaw["username"].(string)
+-	if !ok {
+-		return "", "", nil, fmt.Errorf("missing username in turn_server")
+-	}
+-	pass, ok := tsRaw["credential"].(string)
+-	if !ok {
+-		return "", "", nil, fmt.Errorf("missing credential in turn_server")
+-	}
+-	urlsRaw, ok := tsRaw["urls"].([]interface{})
+-	if !ok || len(urlsRaw) == 0 {
+-		return "", "", nil, fmt.Errorf("missing or empty urls in turn_server")
+-	}
+-
+-	log.Printf("[STREAM %d] [VK Auth] TURN urls (%d total):", streamID, len(urlsRaw))
+-	for i, u := range urlsRaw {
+-		log.Printf("[STREAM %d] [VK Auth]   [%d] %v", streamID, i, u)
+-	}
+-
+-	var addresses []string
+-	for _, u := range urlsRaw {
+-		urlStr, ok := u.(string)
+-		if !ok {
+-			continue
+-		}
+-		addresses = append(addresses, turnURLsToAddresses([]string{urlStr})...)
+-	}
+-
+-	if len(addresses) == 0 {
+-		return "", "", nil, fmt.Errorf("no valid TURN addresses found")
+-	}
+-
+-	return user, pass, addresses, nil
+-}
+-
+-func markCaptchaSessionExpired(streamID int) error {
+-	if _, err := rotateCaptchaBrowserFP(); err != nil {
+-		log.Printf("[STREAM %d] [КАПЧА] не удалось обновить browser_fp: %v", streamID, err)
+-	} else {
+-		log.Printf("[STREAM %d] [КАПЧА] browser_fp обновлён после исчерпания сессии", streamID)
+-	}
+-	return errCaptchaSessionExpired
+-}
+-
+-func solveCaptchaBySelectedMode(
+-	ctx context.Context,
+-	streamID int,
+-	attempt int,
+-	captchaErr *VkCaptchaError,
+-	client tlsclient.HttpClient,
+-	profile Profile,
+-	savedProfile *SavedProfile,
+-) (string, error) {
+-	if fresh, err := rotateCaptchaProfile(); err == nil {
+-		savedProfile = fresh
+-	} else {
+-		log.Printf("[STREAM %d] [КАПЧА] profile rotate failed: %v", streamID, err)
+-	}
+-
+-	switch getCaptchaMode() {
+-	case "wv":
+-		log.Printf("[STREAM %d] [КАПЧА] WBV: режим из настроек Android (attempt %d)", streamID, attempt)
+-		return requestWebViewCaptcha(streamID, captchaErr, "selected", captchaSelectedWebViewTimeout)
+-	case "rjs":
+-		log.Printf("[STREAM %d] [КАПЧА] RJS: Go v2 выбран в настройках (attempt %d)", streamID, attempt)
+-		token, solveErr := solveVkCaptchaV2Attempts(ctx, captchaErr, client, profile, savedProfile, 2)
+-		if solveErr == nil {
+-			return token, nil
+-		}
+-		if ctx.Err() != nil {
+-			return "", solveErr
+-		}
+-		if isCaptchaSessionDead(solveErr) {
+-			log.Printf("[STREAM %d] [КАПЧА] RJS: сессия капчи мёртва, запрашиваем новую у VK", streamID)
+-			return "", markCaptchaSessionExpired(streamID)
+-		}
+-		if isCaptchaSessionExhausted(solveErr) {
+-			log.Printf("[STREAM %d] [КАПЧА] RJS: rate limit, fallback на WBV Auto", streamID)
+-			return requestWebViewCaptcha(streamID, captchaErr, "auto", captchaAutoWebViewTimeout)
+-		}
+-		log.Printf("[STREAM %d] [КАПЧА] RJS: ошибка, fallback на WBV Auto: %v", streamID, solveErr)
+-		return requestWebViewCaptcha(streamID, captchaErr, "auto", captchaAutoWebViewTimeout)
+-	}
+-
+-	log.Printf("[STREAM %d] [КАПЧА] AUTO: старт цепочки (captcha attempt %d)", streamID, attempt)
+-
+-	token, solveErr := solveVkCaptchaV2Attempts(ctx, captchaErr, client, profile, savedProfile, 2)
+-	if solveErr == nil {
+-		log.Printf("[STREAM %d] [КАПЧА] AUTO: Go v2 решил капчу", streamID)
+-		return token, nil
+-	}
+-	if ctx.Err() != nil {
+-		return "", solveErr
+-	}
+-	lastErr := solveErr
+-	if isCaptchaSessionDead(solveErr) {
+-		log.Printf("[STREAM %d] [КАПЧА] AUTO: сессия капчи мёртва, запрашиваем новую у VK", streamID)
+-		return "", markCaptchaSessionExpired(streamID)
+-	}
+-	if errors.Is(solveErr, errCaptchaV2RateLimit) || strings.Contains(strings.ToLower(solveErr.Error()), "rate limit") {
+-		log.Printf("[STREAM %d] [КАПЧА] AUTO: rate limit на Go v2, пробуем WBV", streamID)
+-	}
+-	log.Printf("[STREAM %d] [КАПЧА] AUTO: Go v2 не решил за 2 попытки: %v", streamID, solveErr)
+-
+-	for wbvAttempt := 1; wbvAttempt <= 2; wbvAttempt++ {
+-		log.Printf("[STREAM %d] [КАПЧА] AUTO: WBV Auto попытка %d/2 (timeout %s)", streamID, wbvAttempt, captchaAutoWebViewTimeout)
+-		token, solveErr = requestWebViewCaptcha(streamID, captchaErr, "auto", captchaAutoWebViewTimeout)
+-		if solveErr == nil {
+-			log.Printf("[STREAM %d] [КАПЧА] AUTO: WBV Auto решил капчу", streamID)
+-			return token, nil
+-		}
+-		if ctx.Err() != nil {
+-			return "", solveErr
+-		}
+-		lastErr = solveErr
+-		if isWebViewCaptchaTimeout(solveErr) {
+-			log.Printf("[STREAM %d] [КАПЧА] AUTO: WBV Auto timeout %d/2", streamID, wbvAttempt)
+-		} else {
+-			log.Printf("[STREAM %d] [КАПЧА] AUTO: WBV Auto ошибка %d/2: %v", streamID, wbvAttempt, solveErr)
+-		}
+-
+-		timer := time.NewTimer(time.Duration(250+rand.Intn(250)) * time.Millisecond)
+-		select {
+-		case <-ctx.Done():
+-			timer.Stop()
+-			return "", ctx.Err()
+-		case <-timer.C:
+-		}
+-	}
+-
+-	log.Printf("[STREAM %d] [КАПЧА] AUTO: финальная Go v2 попытка после WBV", streamID)
+-	token, solveErr = solveVkCaptchaV2Attempts(ctx, captchaErr, client, profile, savedProfile, 1)
+-	if solveErr == nil {
+-		log.Printf("[STREAM %d] [КАПЧА] AUTO: финальная Go v2 решила капчу", streamID)
+-		return token, nil
+-	}
+-	if ctx.Err() != nil {
+-		return "", solveErr
+-	}
+-	lastErr = solveErr
+-	log.Printf("[STREAM %d] [КАПЧА] AUTO: финальная Go v2 ошибка: %v", streamID, solveErr)
+-
+-	log.Printf("[STREAM %d] [КАПЧА] AUTO: автоцепочка не прошла, открыт ручной WebView", streamID)
+-	token, solveErr = requestWebViewCaptcha(streamID, captchaErr, "manual", captchaManualWebViewTimeout)
+-	if solveErr == nil {
+-		log.Printf("[STREAM %d] [КАПЧА] AUTO: ручной WebView решил капчу", streamID)
+-		return token, nil
+-	}
+-	if lastErr != nil {
+-		return "", fmt.Errorf("automatic captcha chain failed: %w; manual fallback failed: %v", lastErr, solveErr)
+-	}
+-	return "", solveErr
+-}
+-
+-func requestWebViewCaptcha(streamID int, captchaErr *VkCaptchaError, mode string, timeout time.Duration) (string, error) {
+-	if CaptchaResultChan == nil || captchaErr == nil || captchaErr.RedirectURI == "" || captchaErr.SessionToken == "" {
+-		return "", fmt.Errorf("webview captcha data is incomplete")
+-	}
+-	mode = strings.ToLower(strings.TrimSpace(mode))
+-	if mode != "manual" && mode != "selected" {
+-		mode = "auto"
+-	}
+-	if timeout <= 0 {
+-		timeout = captchaAutoWebViewTimeout
+-	}
+-
+-	drainCaptchaResult()
+-	fmt.Printf("CAPTCHA_SOLVE|%s|%s|%s\n", mode, captchaErr.RedirectURI, captchaErr.SessionToken)
+-
+-	waitCtx, cancel := context.WithTimeout(context.Background(), timeout)
+-	defer cancel()
+-
+-	select {
+-	case result := <-CaptchaResultChan:
+-		result = strings.TrimSpace(result)
+-		if result == "" {
+-			return "", fmt.Errorf("webview captcha returned empty result")
+-		}
+-		lowerResult := strings.ToLower(result)
+-		if lowerResult == "error:timeout" {
+-			return "", fmt.Errorf("webview captcha timed out")
+-		}
+-		if strings.HasPrefix(lowerResult, "error:") {
+-			return "", fmt.Errorf("webview captcha failed: %s", result)
+-		}
+-		log.Printf("[STREAM %d] [КАПЧА] WBV: %s solve succeeded", streamID, mode)
+-		return result, nil
+-	case <-waitCtx.Done():
+-		return "", fmt.Errorf("webview captcha timed out")
+-	}
+-}
+-
+-func isWebViewCaptchaTimeout(err error) bool {
+-	return err != nil && strings.Contains(strings.ToLower(err.Error()), "timed out")
+-}
+-
+ // ─── GetCreds returns TURN credentials for a given stream ───
+ 
+ func GetCreds(ctx context.Context, link string, streamID int) (string, string, []string, error) {
+diff --git a/go_client/creds_teams_test.go b/go_client/creds_teams_test.go
+index e22675a..cf6b97f 100644
+--- a/go_client/creds_teams_test.go
++++ b/go_client/creds_teams_test.go
+@@ -7,6 +7,7 @@ import (
+ 	neturl "net/url"
+ 	"os"
+ 	"path/filepath"
++	"runtime"
+ 	"strconv"
+ 	"strings"
+ 	"testing"
+@@ -87,7 +88,8 @@ func TestMintTeamsErrorHidesTokens(t *testing.T) {
+ func TestTeamsAuthModeSurvivesNormalization(t *testing.T) {
+ 	previous := getVkAuthMode()
+ 	defer setVkAuthMode(previous)
+-	for in, want := range map[string]string{"Teams": "teams", "anonymous": "anonymous", "account": "account", "": "account"} {
++	// Hydra: только VK Teams; любые другие значения приводятся к teams.
++	for in, want := range map[string]string{"Teams": "teams", "anonymous": "teams", "account": "teams", "": "teams"} {
+ 		if got := setVkAuthMode(in); got != want {
+ 			t.Errorf("setVkAuthMode(%q) = %q, want %q", in, got, want)
+ 		}
+@@ -141,9 +143,11 @@ func TestTeamsDiskCacheSurvivesRestartAndDrop(t *testing.T) {
+ 	if _, ok := loadTeamsStored(getCacheID(100), time.Now().Add(teamsReuseMaxAge+time.Minute)); ok {
+ 		t.Error("stale entry reused")
+ 	}
+-	info, err := os.Stat(teamsCacheFile)
+-	if err != nil || info.Mode().Perm() != 0o600 {
+-		t.Errorf("cache file mode: %v %v", info, err)
++	if runtime.GOOS != "windows" { // POSIX rights are not reported on Windows
++		info, err := os.Stat(teamsCacheFile)
++		if err != nil || info.Mode().Perm() != 0o600 {
++			t.Errorf("cache file mode: %v %v", info, err)
++		}
+ 	}
+ }
+ 
+diff --git a/go_client/creds_vkcalls.go b/go_client/creds_vkcalls.go
+deleted file mode 100644
+index 30be879..0000000
+--- a/go_client/creds_vkcalls.go
++++ /dev/null
+@@ -1,397 +0,0 @@
+-package main
+-
+-import (
+-	"bytes"
+-	"context"
+-	"encoding/json"
+-	"errors"
+-	"fmt"
+-	"io"
+-	"log"
+-	neturl "net/url"
+-	"os"
+-
+-	fhttp "github.com/bogdanfinn/fhttp"
+-	tlsclient "github.com/bogdanfinn/tls-client"
+-	"github.com/bogdanfinn/tls-client/profiles"
+-	"github.com/google/uuid"
+-)
+-
+-const (
+-	vkConnectClientID     = "8093730"
+-	vkCallsAPIHost        = "api.vk.me"
+-	vkCallsAnonAPIVersion = "5.276"
+-)
+-
+-var vkCallsProfile = Profile{
+-	UserAgent:       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36",
+-	SecChUa:         `"Chromium";v="146", "Not-A.Brand";v="24", "Google Chrome";v="146"`,
+-	SecChUaMobile:   "?0",
+-	SecChUaPlatform: `"Windows"`,
+-}
+-
+-type vkCallsFailureKind string
+-
+-const (
+-	vkCallsFailureSkipped vkCallsFailureKind = "skipped"
+-	vkCallsFailureSetup   vkCallsFailureKind = "setup"
+-	vkCallsFailureNetwork vkCallsFailureKind = "network"
+-	vkCallsFailureDecode  vkCallsFailureKind = "decode"
+-	vkCallsFailureVKAPI   vkCallsFailureKind = "vk_api"
+-	vkCallsFailureCaptcha vkCallsFailureKind = "captcha"
+-	vkCallsFailureCall    vkCallsFailureKind = "call_unavailable"
+-	vkCallsFailureOKCDN   vkCallsFailureKind = "okcdn_api"
+-	vkCallsFailureParse   vkCallsFailureKind = "parse"
+-)
+-
+-type vkCallsFailure struct {
+-	Step string
+-	Kind vkCallsFailureKind
+-	Err  error
+-}
+-
+-func (e *vkCallsFailure) Error() string {
+-	if e == nil {
+-		return "vkcalls failure"
+-	}
+-	if e.Err == nil {
+-		return fmt.Sprintf("step=%s kind=%s", e.Step, e.Kind)
+-	}
+-	return fmt.Sprintf("step=%s kind=%s: %v", e.Step, e.Kind, e.Err)
+-}
+-
+-func (e *vkCallsFailure) Unwrap() error {
+-	if e == nil {
+-		return nil
+-	}
+-	return e.Err
+-}
+-
+-func newVKCallsFailure(step string, kind vkCallsFailureKind, err error) error {
+-	if err == nil {
+-		err = fmt.Errorf("unknown error")
+-	}
+-	return &vkCallsFailure{Step: step, Kind: kind, Err: err}
+-}
+-
+-func describeVKCallsFailure(err error) string {
+-	if err == nil {
+-		return ""
+-	}
+-	var failure *vkCallsFailure
+-	if errors.As(err, &failure) {
+-		return failure.Error()
+-	}
+-	return err.Error()
+-}
+-
+-func vkCallsAPIErrorKind(err error) vkCallsFailureKind {
+-	if _, ok := asCallUnavailableError(err); ok {
+-		return vkCallsFailureCall
+-	}
+-	var captchaErr *VkCaptchaError
+-	if errors.As(err, &captchaErr) {
+-		return vkCallsFailureCaptcha
+-	}
+-	return vkCallsFailureVKAPI
+-}
+-
+-type vkCallsVKAPIError struct {
+-	Code    int
+-	Message string
+-}
+-
+-func (e *vkCallsVKAPIError) Error() string {
+-	if e == nil {
+-		return "VK API error"
+-	}
+-	if e.Message == "" {
+-		return fmt.Sprintf("error_code=%d", e.Code)
+-	}
+-	return fmt.Sprintf("error_code=%d %s", e.Code, e.Message)
+-}
+-
+-type vkCallsOKAPIError struct {
+-	Code    int
+-	Message string
+-}
+-
+-func (e *vkCallsOKAPIError) Error() string {
+-	if e == nil {
+-		return "OK CDN API error"
+-	}
+-	if e.Message == "" {
+-		return fmt.Sprintf("error_code=%d", e.Code)
+-	}
+-	return fmt.Sprintf("error_code=%d %s", e.Code, e.Message)
+-}
+-
+-func getVKCredsViaVKCallsPath(ctx context.Context, link string, streamID int) (string, string, []string, error) {
+-	if os.Getenv("VK_SKIP_VKCALLS") == "1" {
+-		return "", "", nil, newVKCallsFailure("preflight", vkCallsFailureSkipped, fmt.Errorf("disabled by VK_SKIP_VKCALLS=1"))
+-	}
+-
+-	deviceID := uuid.New().String()
+-	name := generateName()
+-	profile := vkCallsProfile
+-	linkURL := neturl.QueryEscape("https://vk.com/call/join/" + link)
+-	nameEnc := neturl.QueryEscape(name)
+-
+-	client, err := tlsclient.NewHttpClient(tlsclient.NewNoopLogger(),
+-		tlsclient.WithTimeoutSeconds(20),
+-		tlsclient.WithClientProfile(profiles.Chrome_146),
+-		tlsclient.WithCookieJar(tlsclient.NewCookieJar()),
+-	)
+-	if err != nil {
+-		return "", "", nil, newVKCallsFailure("setup", vkCallsFailureSetup, fmt.Errorf("create tls client: %w", err))
+-	}
+-
+-	log.Printf("[STREAM %d] [VKCalls] Identity - Name: %s | device_id=%s | TLS=Chrome_146 | UA: %s", streamID, name, deviceID, profile.UserAgent)
+-
+-	doRequest := func(step string, url string) (map[string]interface{}, error) {
+-		req, err := fhttp.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(nil))
+-		if err != nil {
+-			return nil, newVKCallsFailure(step, vkCallsFailureSetup, fmt.Errorf("create request: %w", err))
+-		}
+-		req.Header.Set("User-Agent", profile.UserAgent)
+-		req.Header.Set("Accept", "*/*")
+-		req.Header.Set("Accept-Encoding", "gzip, deflate, br, zstd")
+-		req.Header.Set("Accept-Language", "en-GB,en;q=0.9")
+-
+-		httpResp, err := client.Do(req)
+-		if err != nil {
+-			return nil, newVKCallsFailure(step, vkCallsFailureNetwork, fmt.Errorf("request failed: %w", err))
+-		}
+-		defer func() {
+-			if closeErr := httpResp.Body.Close(); closeErr != nil {
+-				log.Printf("close response body: %s", closeErr)
+-			}
+-		}()
+-
+-		body, err := io.ReadAll(httpResp.Body)
+-		if err != nil {
+-			return nil, newVKCallsFailure(step, vkCallsFailureNetwork, fmt.Errorf("read response: %w", err))
+-		}
+-
+-		var resp map[string]interface{}
+-		if err := json.Unmarshal(body, &resp); err != nil {
+-			return nil, newVKCallsFailure(step, vkCallsFailureDecode, fmt.Errorf("unmarshal JSON: %w, body: %s", err, truncateVKCallsLog(string(body), 200)))
+-		}
+-		return resp, nil
+-	}
+-
+-	step1 := "step1 auth.getAnonymToken"
+-	step1URL := fmt.Sprintf(
+-		"https://%s/method/auth.getAnonymToken?v=%s&client_id=%s&link=%s&device_id=%s&anonymName=%s&lang=en",
+-		vkCallsAPIHost, vkCallsAnonAPIVersion, vkConnectClientID,
+-		linkURL, deviceID, nameEnc,
+-	)
+-	resp1, err := doRequest(step1, step1URL)
+-	if err != nil {
+-		return "", "", nil, err
+-	}
+-	anonymToken, err := extractVKCallsStr(resp1, "response", "token")
+-	if err != nil {
+-		return "", "", nil, newVKCallsFailure(step1, vkCallsFailureParse, fmt.Errorf("parse token: %w (resp: %s)", err, truncateVKCallsResp(resp1)))
+-	}
+-	anonymTokenEnc := neturl.QueryEscape(anonymToken)
+-	log.Printf("[STREAM %d] [VKCalls] step1 OK, anonymous_token (%d chars)", streamID, len(anonymToken))
+-
+-	step2 := "step2 messages.getCallPreview"
+-	step2URL := fmt.Sprintf(
+-		"https://%s/method/messages.getCallPreview?v=%s&anonymous_token=%s&device_id=%s&extended=1&fields=first_name,last_name,photo_200&lang=en&link=%s",
+-		vkCallsAPIHost, vkCallsAnonAPIVersion, anonymTokenEnc, deviceID, linkURL,
+-	)
+-	resp2, err := doRequest(step2, step2URL)
+-	if err != nil {
+-		return "", "", nil, err
+-	}
+-	if apiErr := vkCallsAPIError(resp2); apiErr != nil {
+-		if captchaErr, ok := apiErr.(*VkCaptchaError); ok {
+-			log.Printf("[STREAM %d] [VKCalls] step2 captcha gate appeared (sid=%q, redirect_uri=%t)", streamID, captchaErr.CaptchaSid, captchaErr.RedirectURI != "")
+-		} else if callErr, ok := asCallUnavailableError(apiErr); ok {
+-			log.Printf("[STREAM %d] [VKCalls] step2 non-retryable call error: %v", streamID, callErr)
+-		}
+-		return "", "", nil, newVKCallsFailure(step2, vkCallsAPIErrorKind(apiErr), apiErr)
+-	}
+-	userIDFloat, err := extractVKCallsFloat(resp2, "response", "user_id")
+-	if err != nil {
+-		return "", "", nil, newVKCallsFailure(step2, vkCallsFailureParse, fmt.Errorf("parse user_id: %w (resp: %s)", err, truncateVKCallsResp(resp2)))
+-	}
+-	userIDStr := fmt.Sprintf("%.0f", userIDFloat)
+-	secret, err := extractVKCallsStr(resp2, "response", "secret")
+-	if err != nil {
+-		return "", "", nil, newVKCallsFailure(step2, vkCallsFailureParse, fmt.Errorf("parse secret: %w", err))
+-	}
+-	log.Printf("[STREAM %d] [VKCalls] step2 OK, user_id=%s, secret (%d chars)", streamID, userIDStr, len(secret))
+-
+-	step3 := "step3 messages.getAnonymCallToken"
+-	step3URL := fmt.Sprintf(
+-		"https://%s/method/messages.getAnonymCallToken?v=%s&anonymous_token=%s&device_id=%s&link=%s&name=%s&user_id=%s&secret=%s&lang=en",
+-		vkCallsAPIHost, vkCallsAnonAPIVersion, anonymTokenEnc, deviceID, linkURL,
+-		nameEnc, userIDStr, neturl.QueryEscape(secret),
+-	)
+-	resp3, err := doRequest(step3, step3URL)
+-	if err != nil {
+-		return "", "", nil, err
+-	}
+-	if apiErr := vkCallsAPIError(resp3); apiErr != nil {
+-		if captchaErr, ok := apiErr.(*VkCaptchaError); ok {
+-			log.Printf("[STREAM %d] [VKCalls] step3 captcha gate appeared (sid=%q, redirect_uri=%t)", streamID, captchaErr.CaptchaSid, captchaErr.RedirectURI != "")
+-		} else if callErr, ok := asCallUnavailableError(apiErr); ok {
+-			log.Printf("[STREAM %d] [VKCalls] step3 non-retryable call error: %v", streamID, callErr)
+-		}
+-		return "", "", nil, newVKCallsFailure(step3, vkCallsAPIErrorKind(apiErr), apiErr)
+-	}
+-	okAnonymToken, err := extractVKCallsStr(resp3, "response", "token")
+-	if err != nil {
+-		return "", "", nil, newVKCallsFailure(step3, vkCallsFailureParse, fmt.Errorf("parse token: %w (resp: %s)", err, truncateVKCallsResp(resp3)))
+-	}
+-	log.Printf("[STREAM %d] [VKCalls] step3 OK, OK anonymToken (%d chars)", streamID, len(okAnonymToken))
+-
+-	okDeviceID := uuid.New().String()
+-	step4 := "step4 auth.anonymLogin"
+-	step4URL := "https://calls.okcdn.ru/fb.do?session_data=" +
+-		neturl.QueryEscape(fmt.Sprintf(
+-			`{"version":2,"device_id":"%s","client_version":"1.0.1"}`, okDeviceID,
+-		)) +
+-		"&method=auth.anonymLogin&format=JSON&application_key=CGMMEJLGDIHBABABA"
+-	resp4, err := doRequest(step4, step4URL)
+-	if err != nil {
+-		return "", "", nil, err
+-	}
+-	sessionKey, err := extractVKCallsStr(resp4, "session_key")
+-	if err != nil {
+-		return "", "", nil, newVKCallsFailure(step4, vkCallsFailureParse, fmt.Errorf("parse session_key: %w (resp: %s)", err, truncateVKCallsResp(resp4)))
+-	}
+-	log.Printf("[STREAM %d] [VKCalls] step4 OK, OK session_key (%d chars)", streamID, len(sessionKey))
+-
+-	step5 := "step5 vchat.joinConversationByLink"
+-	step5URL := fmt.Sprintf(
+-		"https://calls.okcdn.ru/fb.do?joinLink=%s&isVideo=false&protocolVersion=5&anonymToken=%s&method=vchat.joinConversationByLink&format=JSON&application_key=CGMMEJLGDIHBABABA&session_key=%s",
+-		link, okAnonymToken, sessionKey,
+-	)
+-	resp5, err := doRequest(step5, step5URL)
+-	if err != nil {
+-		return "", "", nil, err
+-	}
+-	if okErr := vkCallsOKError(resp5); okErr != nil {
+-		return "", "", nil, newVKCallsFailure(step5, vkCallsFailureOKCDN, fmt.Errorf("%w (resp: %s)", okErr, truncateVKCallsResp(resp5)))
+-	}
+-
+-	user, err := extractVKCallsStr(resp5, "turn_server", "username")
+-	if err != nil {
+-		return "", "", nil, newVKCallsFailure(step5, vkCallsFailureParse, fmt.Errorf("parse username: %w (resp: %s)", err, truncateVKCallsResp(resp5)))
+-	}
+-	pass, err := extractVKCallsStr(resp5, "turn_server", "credential")
+-	if err != nil {
+-		return "", "", nil, newVKCallsFailure(step5, vkCallsFailureParse, fmt.Errorf("parse credential: %w", err))
+-	}
+-	addrs := parseVKCallsTURNAddresses(resp5)
+-	if len(addrs) == 0 {
+-		return "", "", nil, newVKCallsFailure(step5, vkCallsFailureParse, fmt.Errorf("turn_server.urls empty"))
+-	}
+-
+-	log.Printf("[STREAM %d] [VKCalls] SUCCESS, TURN urls=%d", streamID, len(addrs))
+-	return user, pass, addrs, nil
+-}
+-
+-func extractVKCallsStr(resp map[string]interface{}, keys ...string) (string, error) {
+-	var cur interface{} = resp
+-	for _, k := range keys {
+-		m, ok := cur.(map[string]interface{})
+-		if !ok {
+-			return "", fmt.Errorf("expected map at key %q, got %T", k, cur)
+-		}
+-		cur = m[k]
+-	}
+-	s, ok := cur.(string)
+-	if !ok {
+-		return "", fmt.Errorf("expected string at end of path, got %T", cur)
+-	}
+-	return s, nil
+-}
+-
+-func extractVKCallsFloat(resp map[string]interface{}, keys ...string) (float64, error) {
+-	var cur interface{} = resp
+-	for _, k := range keys {
+-		m, ok := cur.(map[string]interface{})
+-		if !ok {
+-			return 0, fmt.Errorf("expected map at key %q, got %T", k, cur)
+-		}
+-		cur = m[k]
+-	}
+-	f, ok := cur.(float64)
+-	if !ok {
+-		return 0, fmt.Errorf("expected float64 at end of path, got %T", cur)
+-	}
+-	return f, nil
+-}
+-
+-func parseVKCallsTURNAddresses(resp map[string]interface{}) []string {
+-	turnServer, ok := resp["turn_server"].(map[string]interface{})
+-	if !ok {
+-		return nil
+-	}
+-	urls, ok := turnServer["urls"].([]interface{})
+-	if !ok {
+-		return nil
+-	}
+-	var addrs []string
+-	for i, u := range urls {
+-		s, ok := u.(string)
+-		if !ok {
+-			log.Printf("[VKCalls] turn_server.urls[%d]=<non-string %T>, skipping", i, u)
+-			continue
+-		}
+-		log.Printf("[VKCalls] turn_server.urls[%d]=%s", i, s)
+-		addrs = append(addrs, turnURLsToAddresses([]string{s})...)
+-	}
+-	return addrs
+-}
+-
+-func vkCallsAPIError(resp map[string]interface{}) error {
+-	errObj, ok := resp["error"].(map[string]interface{})
+-	if !ok {
+-		return nil
+-	}
+-	code, _ := errObj["error_code"].(float64)
+-	msg, _ := errObj["error_msg"].(string)
+-	if code == 0 && msg == "" {
+-		return nil
+-	}
+-	if callErr := fatalCallError(resp); callErr != nil {
+-		return callErr
+-	}
+-	if int(code) == 14 {
+-		if errJSON, err := json.Marshal(errObj); err == nil {
+-			log.Printf("[VKCalls] captcha error response: %s", truncateVKCallsLog(string(errJSON), 300))
+-		}
+-		return parseVkCaptchaError(errObj)
+-	}
+-	return &vkCallsVKAPIError{Code: int(code), Message: msg}
+-}
+-
+-func vkCallsOKError(resp map[string]interface{}) error {
+-	code, ok := resp["error_code"].(float64)
+-	if !ok || code == 0 {
+-		return nil
+-	}
+-	msg, _ := resp["error_msg"].(string)
+-	return &vkCallsOKAPIError{Code: int(code), Message: msg}
+-}
+-
+-func truncateVKCallsLog(s string, n int) string {
+-	if len(s) <= n {
+-		return s
+-	}
+-	return s[:n] + "..."
+-}
+-
+-func truncateVKCallsResp(resp map[string]interface{}) string {
+-	b, err := json.Marshal(resp)
+-	if err != nil {
+-		return fmt.Sprintf("(unmarshallable: %v)", err)
+-	}
+-	return truncateVKCallsLog(string(b), 300)
+-}
+diff --git a/go_client/group.go b/go_client/group.go
+index 82ad4ff..858bb93 100644
+--- a/go_client/group.go
++++ b/go_client/group.go
+@@ -173,9 +173,6 @@ func WorkerGroup(
+ 		}
+ 
+ 		getStreamCache(credStreamID).invalidate(credStreamID)
+-		if getVkAuthMode() == "account" {
+-			invalidateInjectedTurnCreds(hash)
+-		}
+ 		u, p, urls, refreshErr := GetCreds(ctx, hash, credStreamID)
+ 		if refreshErr != nil {
+ 			log.Printf("[TURN] Не удалось обновить креды после %s: %v", reason, refreshErr)
+diff --git a/go_client/listen.go b/go_client/listen.go
+deleted file mode 100644
+index 7b55f7f..0000000
+--- a/go_client/listen.go
++++ /dev/null
+@@ -1,24 +0,0 @@
+-package main
+-
+-import (
+-	"context"
+-	"net"
+-	"syscall"
+-)
+-
+-// listenUDP binds a UDP socket with SO_REUSEADDR so a quick restart can reclaim
+-// 127.0.0.1:port after the previous client process exits.
+-func listenUDP(addr string) (net.PacketConn, error) {
+-	lc := net.ListenConfig{
+-		Control: func(network, address string, c syscall.RawConn) error {
+-			var setErr error
+-			if err := c.Control(func(fd uintptr) {
+-				setErr = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_REUSEADDR, 1)
+-			}); err != nil {
+-				return err
+-			}
+-			return setErr
+-		},
+-	}
+-	return lc.ListenPacket(context.Background(), "udp", addr)
+-}
+diff --git a/go_client/listen_unix.go b/go_client/listen_unix.go
+new file mode 100644
+index 0000000..8236adf
+--- /dev/null
++++ b/go_client/listen_unix.go
+@@ -0,0 +1,26 @@
++//go:build unix
++
++package main
++
++import (
++	"context"
++	"net"
++	"syscall"
++)
++
++// listenUDP binds a UDP socket with SO_REUSEADDR so a quick restart can reclaim
++// 127.0.0.1:port after the previous client process exits.
++func listenUDP(addr string) (net.PacketConn, error) {
++	lc := net.ListenConfig{
++		Control: func(network, address string, c syscall.RawConn) error {
++			var setErr error
++			if err := c.Control(func(fd uintptr) {
++				setErr = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_REUSEADDR, 1)
++			}); err != nil {
++				return err
++			}
++			return setErr
++		},
++	}
++	return lc.ListenPacket(context.Background(), "udp", addr)
++}
+diff --git a/go_client/listen_windows.go b/go_client/listen_windows.go
+new file mode 100644
+index 0000000..5a90d22
+--- /dev/null
++++ b/go_client/listen_windows.go
+@@ -0,0 +1,26 @@
++//go:build windows
++
++package main
++
++import (
++	"context"
++	"net"
++	"syscall"
++)
++
++// listenUDP binds a UDP socket with SO_REUSEADDR so a quick restart can reclaim
++// 127.0.0.1:port after the previous client process exits.
++func listenUDP(addr string) (net.PacketConn, error) {
++	lc := net.ListenConfig{
++		Control: func(network, address string, c syscall.RawConn) error {
++			var setErr error
++			if err := c.Control(func(fd uintptr) {
++				setErr = syscall.SetsockoptInt(syscall.Handle(fd), syscall.SOL_SOCKET, syscall.SO_REUSEADDR, 1)
++			}); err != nil {
++				return err
++			}
++			return setErr
++		},
++	}
++	return lc.ListenPacket(context.Background(), "udp", addr)
++}
+diff --git a/go_client/main.go b/go_client/main.go
+index 364fd44..e997c38 100644
+--- a/go_client/main.go
++++ b/go_client/main.go
+@@ -16,46 +16,6 @@ import (
+ 	"time"
+ )
+ 
+-// CaptchaResultChan — канал для получения токена капчи из внешнего решателя (WebView)
+-var CaptchaResultChan = make(chan string, 1)
+-
+-var captchaModeValue atomic.Value
+-
+-func init() {
+-	captchaModeValue.Store("auto")
+-}
+-
+-func normalizeCaptchaMode(mode string) string {
+-	switch strings.ToLower(strings.TrimSpace(mode)) {
+-	case "auto", "rjs", "wv":
+-		return strings.ToLower(strings.TrimSpace(mode))
+-	default:
+-		return "auto"
+-	}
+-}
+-
+-func setCaptchaMode(mode string) string {
+-	normalized := normalizeCaptchaMode(mode)
+-	captchaModeValue.Store(normalized)
+-	return normalized
+-}
+-
+-func getCaptchaMode() string {
+-	mode, _ := captchaModeValue.Load().(string)
+-	if mode == "" {
+-		return "auto"
+-	}
+-	return mode
+-}
+-
+-// drainCaptchaResult удаляет устаревший результат капчи из канала
+-func drainCaptchaResult() {
+-	select {
+-	case <-CaptchaResultChan:
+-	default:
+-	}
+-}
+-
+ func runHashChecks(ctx context.Context, hashes []string) {
+ 	log.Printf("[CHECK] Проверка VK-хешей: %d", len(hashes))
+ 	for i, hash := range hashes {
+@@ -79,10 +39,6 @@ func classifyHashCheckError(err error) (string, string) {
+ 	}
+ 	text := strings.ToLower(err.Error())
+ 	switch {
+-	case isVkAnonDisabledError(err):
+-		return "auth", "VK отключил анонимный вход: нужен вход через аккаунт VK"
+-	case strings.Contains(text, "captcha_required") || strings.Contains(text, "captcha_wait_required"):
+-		return "captcha", "VK просит капчу"
+ 	case strings.Contains(text, "call not found") ||
+ 		strings.Contains(text, "joinconversationbylink") ||
+ 		strings.Contains(text, "missing turn_server") ||
+@@ -156,13 +112,6 @@ func main() {
+ 			case line == "STOP":
+ 				cancel()
+ 				return
+-			case strings.HasPrefix(line, "CAPTCHA_RESULT|"):
+-				result := strings.TrimPrefix(line, "CAPTCHA_RESULT|")
+-				drainCaptchaResult()
+-				CaptchaResultChan <- result
+-				log.Printf("[КАПЧА] Результат от Kotlin записан в канал")
+-			case strings.HasPrefix(line, "TURN_CREDS|"):
+-				handleTurnCredsStdinLine(line)
+ 			}
+ 		}
+ 	}()
+@@ -170,23 +119,16 @@ func main() {
+ 	host := flag.String("turn", "", "свои TURN-адреса вместо адресов VK: IP или IP:порт через запятую")
+ 	port := flag.String("port", "", "переопределить порт TURN")
+ 	listen := flag.String("listen", "127.0.0.1:9000", "локальный адрес")
+-	vkHash := flag.String("vk", "", "хеши VK-звонков (через запятую)")
+ 	peerAddr := flag.String("peer", "", "адрес:порт VPS сервера")
+ 	numW := flag.Int("n", 9, "количество воркеров")
+-	accountPerHash := flag.Int("account-per-hash", accountDefaultWorkersPerHash, "потоков на одну ссылку в режиме аккаунта VK (1-10; квота VK — 10)")
+ 	pingOnly := flag.Bool("ping-only", false, "запустить только замер задержки и выйти")
+ 
+ 	deviceID := flag.String("device-id", "unknown", "уникальный ID устройства")
+ 	connPassword := flag.String("password", "", "пароль подключения")
+-	captchaMode := flag.String("captcha-mode", "auto", "режим обхода капчи (auto/wv/rjs)")
+-	vkAuthMode := flag.String("vk-auth", "anonymous", "режим VK авторизации (account/anonymous/teams — VK Teams без ссылки на звонок)")
+-	vkAnonPath := flag.String("vk-anon-path", "vkcalls", "анонимный путь VK TURN (vkcalls/legacy)")
+-	vkCredsFile := flag.String("vk-creds-file", "", "файл с TURN кредами от аккаунта VK")
+ 	goDNS := flag.String("go-dns", "yandex", "DNS для VK (yandex/cloudflare/google, doh-yandex/doh-cloudflare/doh-google, custom:IP или doh:URL)")
+ 	dnsFallback := flag.String("dns-fallback", "", "DNS текущей сети (оператора/роутера) через запятую — запасной для -go-dns, основной для -go-dns operator")
+ 	obfsMode := flag.String("obfs", "audio", "режим обфускации (audio/video)")
+ 	teamsCache := flag.String("teams-cache", "", "файл кэша кредов VK Teams (только -vk-auth teams)")
+-	checkHashes := flag.Bool("check-hashes", false, "проверить VK-хеши и выйти")
+ 	connMode := flag.String("mode", "vpn", "режим клиента (vpn|socks|rawtun)")
+ 	socksAddr := flag.String("socks", "127.0.0.1:1080", "локальный SOCKS5 (только -mode socks)")
+ 	socksAuth := flag.Bool("socks-auth", false, "требовать логин и пароль SOCKS5")
+@@ -216,41 +158,13 @@ func main() {
+ 		}
+ 	}
+ 	setupGlobalResolver(*goDNS, parseDNSFallback(*dnsFallback))
+-	activeCaptchaMode := setCaptchaMode(*captchaMode)
+-	activeVkAuthMode := setVkAuthMode(*vkAuthMode)
+-	activeVkAnonPath := setVkAnonPath(*vkAnonPath)
++	// Hydra: только VK Teams. Ссылки на звонок не используются.
++	setTeamsCacheFile(*teamsCache)
++	hashes := []string{teamsLinkPlaceholder}
++	log.Printf("[CLIENT] VK auth mode: %s", vkAuthModeTeams)
+ 
+-	if err := loadVkCredsFile(*vkCredsFile); err != nil {
+-		log.Fatalf("[КЛИЕНТ] Ошибка чтения vk-creds-file: %v", err)
+-	}
+-
+-	hashes := ParseHashes(*vkHash)
+-	if activeVkAuthMode == vkAuthModeTeams {
+-		setTeamsCacheFile(*teamsCache)
+-		// Звонок клиент создаёт сам, переданные ссылки не используются.
+-		*vkHash = teamsLinkPlaceholder
+-		hashes = []string{teamsLinkPlaceholder}
+-	}
+-	if *checkHashes {
+-		if len(hashes) == 0 {
+-			log.Fatal("[CHECK] Нужен -vk со списком хешей")
+-		}
+-		log.Printf("[КЛИЕНТ] VK auth mode: %s (hash-check)", activeVkAuthMode)
+-		if activeVkAuthMode == "anonymous" {
+-			log.Printf("[КЛИЕНТ] VK anon path: %s", activeVkAnonPath)
+-		}
+-		log.Printf("[КЛИЕНТ] Captcha mode: %s", activeCaptchaMode)
+-		runHashChecks(ctx, hashes)
+-		return
+-	}
+-
+-	log.Printf("[КЛИЕНТ] VK auth mode: %s", activeVkAuthMode)
+-	if activeVkAuthMode == "anonymous" {
+-		log.Printf("[КЛИЕНТ] VK anon path: %s", activeVkAnonPath)
+-	}
+-
+-	if *peerAddr == "" || *vkHash == "" {
+-		log.Fatal("[КЛИЕНТ] Нужны -peer и -vk")
++	if *peerAddr == "" {
++		log.Fatal("need -peer")
+ 	}
+ 
+ 	peer, err := net.ResolveUDPAddr("udp", *peerAddr)
+@@ -278,16 +192,10 @@ func main() {
+ 		*numW = maxWorkers
+ 	}
+ 	groupSize := workersPerGroup
+-	if getVkAuthMode() == "account" {
+-		requested := *numW
+-		*numW, groupSize = accountWorkerPlan(requested, *accountPerHash, len(hashes))
+-		log.Printf("[КЛИЕНТ] Аккаунт VK: %d потоков на ссылку × %d ссылок (запрошено %d, запущу %d)", groupSize, len(hashes), requested, *numW)
+-	} else {
+-		if *numW < workersPerGroup {
+-			*numW = workersPerGroup
+-		}
+-		*numW = (*numW / workersPerGroup) * workersPerGroup
++	if *numW < workersPerGroup {
++		*numW = workersPerGroup
+ 	}
++	*numW = (*numW / workersPerGroup) * workersPerGroup
+ 
+ 	activeTurnTransport := normalizeTurnTransport(*turnTransport)
+ 	if strings.TrimSpace(*turnTransport) == "" && *turnTCP {
+@@ -390,14 +298,6 @@ func main() {
+ 		wrapStatus = "ON (password HKDF + RTP AEAD)"
+ 	}
+ 
+-	captchaStatus := "AUTO: Go v2 x2 -> WBV Auto x2 -> Go v2 x1 -> Manual WBV"
+-	switch activeCaptchaMode {
+-	case "wv":
+-		captchaStatus = "WBV selected in Android"
+-	case "rjs":
+-		captchaStatus = "RJS Go v2 with WBV Auto fallback"
+-	}
+-
+ 	log.Println("[КЛИЕНТ] ═══════════════════════════════════════")
+ 	log.Printf("[КЛИЕНТ] VK Creds: 2 stable app_id с циклическим fallback")
+ 	log.Printf("[КЛИЕНТ] TLS: Chrome 146 fingerprint")
+@@ -418,7 +318,6 @@ func main() {
+ 	log.Printf("[КЛИЕНТ] WRAP: %s", wrapStatus)
+ 	log.Printf("[WRAP] Ключ выведен из пароля, режим RTP AEAD активен")
+ 	log.Printf("[КЛИЕНТ] Device ID: %s", *deviceID)
+-	log.Printf("[КЛИЕНТ] Captcha: %s", captchaStatus)
+ 	log.Println("[КЛИЕНТ] ═══════════════════════════════════════")
+ 
+ 	stats := NewStats()
+@@ -507,14 +406,13 @@ func main() {
+ 			fmt.Println()
+ 			fmt.Println("╔══════════════ WireGuard Конфиг ══════════════╗")
+ 			for _, line := range strings.Split(finalConf, "\n") {
++				if strings.HasPrefix(strings.TrimSpace(strings.ToLower(line)), "privatekey") {
++					line = "PrivateKey = (hidden)"
++				}
+ 				fmt.Printf("║ %-44s ║\n", line)
+ 			}
+ 			fmt.Println("╚══════════════════════════════════════════════╝")
+-			if err := os.WriteFile("wg-turn.conf", []byte(finalConf+"\n"), 0600); err != nil {
+-				log.Printf("[КОНФИГ] Ошибка сохранения: %v", err)
+-			} else {
+-				log.Println("[КОНФИГ] Сохранён в wg-turn.conf")
+-			}
++			// Hydra: the config with keys is not written to disk.
+ 
+ 			if activeConnMode == "socks" {
+ 				dev, tnet, err := startUserspaceWireGuard(finalConf)
+diff --git a/go_client/netdiag.go b/go_client/netdiag.go
+index 1b24aca..d8574f8 100644
+--- a/go_client/netdiag.go
++++ b/go_client/netdiag.go
+@@ -754,18 +754,6 @@ func (cfg *diagConfig) diagnose(ctx context.Context, rep *diagReporter) diagVerd
+ 				Text:  "Приложение не смогло само создать звонок. Проверьте интернет и DNS и повторите через минуту. Если не проходит, в настройках туннеля переключитесь на «Ссылки VK».",
+ 				Facts: withFact(facts, "error", shortErr(err))}
+ 		}
+-		if isVkAnonDisabledError(err) {
+-			rep.step("turn", diagFail, "VK: анонимный вход в звонки отключён")
+-			return diagVerdict{Code: "vk_anon_disabled", Sev: "error", Title: "VK отключил анонимный вход",
+-				Text:  "Ссылка рабочая, но VK больше не пускает в звонки без аккаунта. Включите «Вход через аккаунт VK» в настройках туннеля и войдите в VK.",
+-				Facts: withFact(facts, "error", shortErr(err))}
+-		}
+-		if callErr, ok := asCallUnavailableError(err); ok {
+-			rep.step("turn", diagFail, fmt.Sprintf("VK: ссылка на звонок недействительна (код %d)", callErr.Code))
+-			return diagVerdict{Code: "vk_call_invalid", Sev: "error", Title: "Ссылка на звонок VK не работает",
+-				Text:  "VK отвечает, что звонка нет или ссылка недействительна: звонок завершён или хеш устарел. Обновите VK-хеши или возьмите новую ссылку у администратора.",
+-				Facts: withFact(facts, "error", shortErr(err))}
+-		}
+ 		rep.step("turn", diagFail, "VK не выдал доступ к TURN: "+shortErr(err))
+ 		return diagVerdict{Code: "vk_creds", Sev: "error", Title: "VK не выдал доступ к TURN",
+ 			Text:  "Не удалось получить TURN-креды по ссылке на звонок. Проверьте VK-хеши (вкладка «Хеши») или решите капчу и подключитесь снова.",
+diff --git a/go_client/profiles.go b/go_client/profiles.go
+deleted file mode 100644
+index a279d23..0000000
+--- a/go_client/profiles.go
++++ /dev/null
+@@ -1,141 +0,0 @@
+-package main
+-
+-import (
+-	"encoding/json"
+-	"log"
+-	"math/rand"
+-	"os"
+-)
+-
+-// Profile holds consistent browser fingerprint headers for TLS+HTTP requests.
+-type Profile struct {
+-	UserAgent       string `json:"user_agent"`
+-	SecChUa         string `json:"sec_ch_ua"`
+-	SecChUaMobile   string `json:"sec_ch_ua_mobile"`
+-	SecChUaPlatform string `json:"sec_ch_ua_platform"`
+-}
+-
+-// SavedProfile is a saved real browser profile loaded from disk.
+-type SavedProfile struct {
+-	Profile
+-	DeviceJSON string `json:"device_json"`
+-	BrowserFp  string `json:"browser_fp"`
+-}
+-
+-const (
+-	profileFile         = "vk_profile.json"
+-	captchaBrowserFpFile = "captcha_browser_fp"
+-)
+-
+-func LoadProfileFromDisk() (*SavedProfile, error) {
+-	data, err := os.ReadFile(profileFile)
+-	if err != nil {
+-		return nil, err
+-	}
+-	var sp SavedProfile
+-	if err := json.Unmarshal(data, &sp); err != nil {
+-		return nil, err
+-	}
+-	return &sp, nil
+-}
+-
+-// rotateCaptchaBrowserFP — полная ротация профиля капчи (fp + UA + device_json).
+-func rotateCaptchaBrowserFP() (*SavedProfile, error) {
+-	return rotateCaptchaProfile()
+-}
+-
+-func rotateCaptchaProfile() (*SavedProfile, error) {
+-	fp, err := captchaV2BrowserFP()
+-	if err != nil {
+-		return nil, err
+-	}
+-	p := getRandomProfile()
+-	deviceJSON := captchaV2VariedDeviceJSON(captchaV2DeviceInfo)
+-	sp := &SavedProfile{
+-		Profile:    p,
+-		DeviceJSON: deviceJSON,
+-		BrowserFp:  fp,
+-	}
+-	data, err := json.Marshal(sp)
+-	if err != nil {
+-		return nil, err
+-	}
+-	if err := os.WriteFile(profileFile, data, 0644); err != nil {
+-		return nil, err
+-	}
+-	if err := os.WriteFile(captchaBrowserFpFile, []byte(fp), 0644); err != nil {
+-		return nil, err
+-	}
+-	log.Printf("[КАПЧА] captcha profile rotated (fp=%s...)", fp[:8])
+-	return sp, nil
+-}
+-
+-// profileList contains paired User-Agent and Client Hints strings.
+-var profileList = []Profile{
+-	// Windows Chrome
+-	{
+-		UserAgent:       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36",
+-		SecChUa:         `"Chromium";v="146", "Not-A.Brand";v="24", "Google Chrome";v="146"`,
+-		SecChUaMobile:   "?0",
+-		SecChUaPlatform: `"Windows"`,
+-	},
+-	{
+-		UserAgent:       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36",
+-		SecChUa:         `"Chromium";v="145", "Not-A.Brand";v="99", "Google Chrome";v="145"`,
+-		SecChUaMobile:   "?0",
+-		SecChUaPlatform: `"Windows"`,
+-	},
+-	{
+-		UserAgent:       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36",
+-		SecChUa:         `"Chromium";v="144", "Not-A.Brand";v="8", "Google Chrome";v="144"`,
+-		SecChUaMobile:   "?0",
+-		SecChUaPlatform: `"Windows"`,
+-	},
+-
+-	// Windows Edge
+-	{
+-		UserAgent:       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36 Edg/146.0.0.0",
+-		SecChUa:         `"Chromium";v="146", "Not-A.Brand";v="24", "Microsoft Edge";v="146"`,
+-		SecChUaMobile:   "?0",
+-		SecChUaPlatform: `"Windows"`,
+-	},
+-	{
+-		UserAgent:       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 Edg/145.0.0.0",
+-		SecChUa:         `"Chromium";v="145", "Not-A.Brand";v="99", "Microsoft Edge";v="145"`,
+-		SecChUaMobile:   "?0",
+-		SecChUaPlatform: `"Windows"`,
+-	},
+-
+-	// macOS Chrome
+-	{
+-		UserAgent:       "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36",
+-		SecChUa:         `"Chromium";v="146", "Not-A.Brand";v="24", "Google Chrome";v="146"`,
+-		SecChUaMobile:   "?0",
+-		SecChUaPlatform: `"macOS"`,
+-	},
+-	{
+-		UserAgent:       "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36",
+-		SecChUa:         `"Chromium";v="145", "Not-A.Brand";v="99", "Google Chrome";v="145"`,
+-		SecChUaMobile:   "?0",
+-		SecChUaPlatform: `"macOS"`,
+-	},
+-
+-	// Linux Chrome
+-	{
+-		UserAgent:       "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36",
+-		SecChUa:         `"Chromium";v="146", "Not-A.Brand";v="24", "Google Chrome";v="146"`,
+-		SecChUaMobile:   "?0",
+-		SecChUaPlatform: `"Linux"`,
+-	},
+-	{
+-		UserAgent:       "Mozilla/5.0 (X11; Ubuntu; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36",
+-		SecChUa:         `"Chromium";v="144", "Not-A.Brand";v="8", "Google Chrome";v="144"`,
+-		SecChUaMobile:   "?0",
+-		SecChUaPlatform: `"Linux"`,
+-	},
+-}
+-
+-// getRandomProfile returns a paired User-Agent and Client Hints profile.
+-func getRandomProfile() Profile {
+-	return profileList[rand.Intn(len(profileList))]
+-}
+diff --git a/go_client/tun_fd.go b/go_client/tun_fd.go
+deleted file mode 100644
+index 7ebd698..0000000
+--- a/go_client/tun_fd.go
++++ /dev/null
+@@ -1,78 +0,0 @@
+-package main
+-
+-import (
+-	"fmt"
+-	"net"
+-	"os"
+-
+-	"golang.org/x/sys/unix"
+-)
+-
+-// recvTunFD слушает unix-сокет sockPath и получает ровно один файловый
+-// дескриптор, переданный Android-стороной через SCM_RIGHTS (см.
+-// LocalSocket.setFileDescriptorsForSend в TunFdBridge.kt). Нужен, потому что
+-// go_client — отдельный OS-процесс (не JNI/in-process), поэтому TUN, который
+-// Android создаёт через VpnService.Builder().establish(), нельзя передать
+-// иначе как через межпроцессную передачу дескриптора.
+-//
+-// go_client — сервер (слушает), Android — клиент (подключается после
+-// establish()), а не наоборот. Раньше было наоборот (Android слушал,
+-// go_client дозванивался Dial-ом с ретраями) — это создавало гонку: go_client
+-// стартует раньше Android успевает поднять TUN и создать LocalServerSocket,
+-// первая попытка почти всегда получала connection refused. Инверсия убирает
+-// гонку полностью — go_client уже слушает задолго до того, как Android вообще
+-// начнёт establish().
+-func recvTunFD(sockPath string) (*os.File, error) {
+-	rawDiagf("recvTunFD: listen unix %q", sockPath)
+-	addr, err := net.ResolveUnixAddr("unix", sockPath)
+-	if err != nil {
+-		rawDiagf("recvTunFD: ResolveUnixAddr FAILED: %v", err)
+-		return nil, fmt.Errorf("tun-fd-sock resolve: %w", err)
+-	}
+-	ln, err := net.ListenUnix("unix", addr)
+-	if err != nil {
+-		rawDiagf("recvTunFD: ListenUnix FAILED: %v", err)
+-		return nil, fmt.Errorf("tun-fd-sock listen: %w", err)
+-	}
+-	defer ln.Close()
+-	rawDiagf("recvTunFD: listening, waiting for Android to connect...")
+-
+-	uc, err := ln.AcceptUnix()
+-	if err != nil {
+-		rawDiagf("recvTunFD: AcceptUnix FAILED: %v", err)
+-		return nil, fmt.Errorf("tun-fd-sock accept: %w", err)
+-	}
+-	defer uc.Close()
+-	rawDiagf("recvTunFD: accept OK, waiting for SCM_RIGHTS...")
+-
+-	buf := make([]byte, 4)
+-	oob := make([]byte, unix.CmsgSpace(4))
+-	_, oobn, _, _, err := uc.ReadMsgUnix(buf, oob)
+-	if err != nil {
+-		rawDiagf("recvTunFD: ReadMsgUnix FAILED: %v", err)
+-		return nil, fmt.Errorf("tun-fd-sock read: %w", err)
+-	}
+-	rawDiagf("recvTunFD: ReadMsgUnix OK, oobn=%d", oobn)
+-
+-	scms, err := unix.ParseSocketControlMessage(oob[:oobn])
+-	if err != nil {
+-		rawDiagf("recvTunFD: ParseSocketControlMessage FAILED: %v", err)
+-		return nil, fmt.Errorf("tun-fd-sock parse cmsg: %w", err)
+-	}
+-	if len(scms) == 0 {
+-		rawDiagf("recvTunFD: 0 control messages received")
+-		return nil, fmt.Errorf("tun-fd-sock: контрольное сообщение не получено")
+-	}
+-	fds, err := unix.ParseUnixRights(&scms[0])
+-	if err != nil {
+-		rawDiagf("recvTunFD: ParseUnixRights FAILED: %v", err)
+-		return nil, fmt.Errorf("tun-fd-sock parse rights: %w", err)
+-	}
+-	if len(fds) == 0 {
+-		rawDiagf("recvTunFD: 0 fds in rights message")
+-		return nil, fmt.Errorf("tun-fd-sock: fd не получен")
+-	}
+-
+-	rawDiagf("recvTunFD: received fd=%d", fds[0])
+-	return os.NewFile(uintptr(fds[0]), "tun"), nil
+-}
+diff --git a/go_client/tun_fd_other.go b/go_client/tun_fd_other.go
+new file mode 100644
+index 0000000..2209259
+--- /dev/null
++++ b/go_client/tun_fd_other.go
+@@ -0,0 +1,13 @@
++//go:build !unix
++
++package main
++
++import (
++	"errors"
++	"os"
++)
++
++// recvTunFD is only available on Android/Linux (SCM_RIGHTS fd passing).
++func recvTunFD(sockPath string) (*os.File, error) {
++	return nil, errors.New("rawtun mode is not supported on this platform")
++}
+diff --git a/go_client/tun_fd_unix.go b/go_client/tun_fd_unix.go
+new file mode 100644
+index 0000000..8ab5ccb
+--- /dev/null
++++ b/go_client/tun_fd_unix.go
+@@ -0,0 +1,80 @@
++//go:build unix
++
++package main
++
++import (
++	"fmt"
++	"net"
++	"os"
++
++	"golang.org/x/sys/unix"
++)
++
++// recvTunFD слушает unix-сокет sockPath и получает ровно один файловый
++// дескриптор, переданный Android-стороной через SCM_RIGHTS (см.
++// LocalSocket.setFileDescriptorsForSend в TunFdBridge.kt). Нужен, потому что
++// go_client — отдельный OS-процесс (не JNI/in-process), поэтому TUN, который
++// Android создаёт через VpnService.Builder().establish(), нельзя передать
++// иначе как через межпроцессную передачу дескриптора.
++//
++// go_client — сервер (слушает), Android — клиент (подключается после
++// establish()), а не наоборот. Раньше было наоборот (Android слушал,
++// go_client дозванивался Dial-ом с ретраями) — это создавало гонку: go_client
++// стартует раньше Android успевает поднять TUN и создать LocalServerSocket,
++// первая попытка почти всегда получала connection refused. Инверсия убирает
++// гонку полностью — go_client уже слушает задолго до того, как Android вообще
++// начнёт establish().
++func recvTunFD(sockPath string) (*os.File, error) {
++	rawDiagf("recvTunFD: listen unix %q", sockPath)
++	addr, err := net.ResolveUnixAddr("unix", sockPath)
++	if err != nil {
++		rawDiagf("recvTunFD: ResolveUnixAddr FAILED: %v", err)
++		return nil, fmt.Errorf("tun-fd-sock resolve: %w", err)
++	}
++	ln, err := net.ListenUnix("unix", addr)
++	if err != nil {
++		rawDiagf("recvTunFD: ListenUnix FAILED: %v", err)
++		return nil, fmt.Errorf("tun-fd-sock listen: %w", err)
++	}
++	defer ln.Close()
++	rawDiagf("recvTunFD: listening, waiting for Android to connect...")
++
++	uc, err := ln.AcceptUnix()
++	if err != nil {
++		rawDiagf("recvTunFD: AcceptUnix FAILED: %v", err)
++		return nil, fmt.Errorf("tun-fd-sock accept: %w", err)
++	}
++	defer uc.Close()
++	rawDiagf("recvTunFD: accept OK, waiting for SCM_RIGHTS...")
++
++	buf := make([]byte, 4)
++	oob := make([]byte, unix.CmsgSpace(4))
++	_, oobn, _, _, err := uc.ReadMsgUnix(buf, oob)
++	if err != nil {
++		rawDiagf("recvTunFD: ReadMsgUnix FAILED: %v", err)
++		return nil, fmt.Errorf("tun-fd-sock read: %w", err)
++	}
++	rawDiagf("recvTunFD: ReadMsgUnix OK, oobn=%d", oobn)
++
++	scms, err := unix.ParseSocketControlMessage(oob[:oobn])
++	if err != nil {
++		rawDiagf("recvTunFD: ParseSocketControlMessage FAILED: %v", err)
++		return nil, fmt.Errorf("tun-fd-sock parse cmsg: %w", err)
++	}
++	if len(scms) == 0 {
++		rawDiagf("recvTunFD: 0 control messages received")
++		return nil, fmt.Errorf("tun-fd-sock: контрольное сообщение не получено")
++	}
++	fds, err := unix.ParseUnixRights(&scms[0])
++	if err != nil {
++		rawDiagf("recvTunFD: ParseUnixRights FAILED: %v", err)
++		return nil, fmt.Errorf("tun-fd-sock parse rights: %w", err)
++	}
++	if len(fds) == 0 {
++		rawDiagf("recvTunFD: 0 fds in rights message")
++		return nil, fmt.Errorf("tun-fd-sock: fd не получен")
++	}
++
++	rawDiagf("recvTunFD: received fd=%d", fds[0])
++	return os.NewFile(uintptr(fds[0]), "tun"), nil
++}
+diff --git a/go_client/vk_account.go b/go_client/vk_account.go
+index bfdcfc1..824cb40 100644
+--- a/go_client/vk_account.go
++++ b/go_client/vk_account.go
+@@ -1,229 +1,20 @@
+ package main
+ 
+-import (
+-	"context"
+-	"encoding/base64"
+-	"encoding/json"
+-	"fmt"
+-	"log"
+-	"os"
+-	"strings"
+-	"sync"
+-	"sync/atomic"
+-	"time"
+-)
++// Режим авторизации VK для Hydra — только VK Teams: клиент сам регистрирует
++// гостя и создаёт звонок (creds_teams.go). Режимы «Ссылки VK» и «Аккаунт VK»
++// в сборку Hydra не входят.
+ 
+-const accountCredsLifetime = 9 * time.Minute
+-
+-type injectedTurnCreds struct {
+-	Username  string
+-	Password  string
+-	URLs      []string
+-	ExpiresAt time.Time
+-}
+-
+-type turnCredsPayload struct {
+-	User string   `json:"u"`
+-	Pass string   `json:"p"`
+-	URLs []string `json:"urls"`
+-}
+-
+-type vkCredsFile struct {
+-	Hashes map[string]turnCredsPayload `json:"hashes"`
+-}
+-
+-var (
+-	vkAuthModeValue     atomic.Value
+-	vkAnonPathValue     atomic.Value
+-	injectedCredsMu     sync.RWMutex
+-	injectedCredsByLink map[string]injectedTurnCreds
+-)
+-
+-func init() {
+-	vkAuthModeValue.Store("anonymous")
+-	vkAnonPathValue.Store("vkcalls")
+-	injectedCredsByLink = make(map[string]injectedTurnCreds)
+-}
+-
+-// TurnCredsResultChan receives TURN credentials from Android stdin handler.
+-var TurnCredsResultChan = make(chan turnCredsPayload, 1)
++import "strings"
+ 
++// setVkAuthMode принимает только "teams"; любое другое значение — тоже teams.
+ func setVkAuthMode(mode string) string {
+ 	mode = strings.ToLower(strings.TrimSpace(mode))
+-	if mode != "anonymous" && mode != vkAuthModeTeams {
+-		mode = "account"
++	if mode != vkAuthModeTeams {
++		return vkAuthModeTeams
+ 	}
+-	vkAuthModeValue.Store(mode)
+ 	return mode
+ }
+ 
+ func getVkAuthMode() string {
+-	mode, _ := vkAuthModeValue.Load().(string)
+-	if mode == "" {
+-		return "anonymous"
+-	}
+-	return mode
+-}
+-
+-func setVkAnonPath(path string) string {
+-	path = strings.ToLower(strings.TrimSpace(path))
+-	if path == "legacy" {
+-		vkAnonPathValue.Store("legacy")
+-		return "legacy"
+-	}
+-	vkAnonPathValue.Store("vkcalls")
+-	return "vkcalls"
+-}
+-
+-func getVkAnonPath() string {
+-	path, _ := vkAnonPathValue.Load().(string)
+-	if path == "" {
+-		return "vkcalls"
+-	}
+-	return path
+-}
+-
+-func drainTurnCredsResult() {
+-	select {
+-	case <-TurnCredsResultChan:
+-	default:
+-	}
+-}
+-
+-func injectTurnCreds(link, user, pass string, urls []string) {
+-	link = strings.TrimSpace(link)
+-	addresses := turnURLsToAddresses(urls)
+-	if link == "" || user == "" || pass == "" || len(addresses) == 0 {
+-		return
+-	}
+-	injectedCredsMu.Lock()
+-	defer injectedCredsMu.Unlock()
+-	injectedCredsByLink[link] = injectedTurnCreds{
+-		Username:  user,
+-		Password:  pass,
+-		URLs:      cloneStringSlice(addresses),
+-		ExpiresAt: time.Now().Add(accountCredsLifetime),
+-	}
+-}
+-
+-func getInjectedTurnCreds(link string) (user, pass string, urls []string, ok bool) {
+-	link = strings.TrimSpace(link)
+-	injectedCredsMu.RLock()
+-	creds, exists := injectedCredsByLink[link]
+-	injectedCredsMu.RUnlock()
+-	if !exists {
+-		return "", "", nil, false
+-	}
+-	if time.Now().After(creds.ExpiresAt) {
+-		injectedCredsMu.Lock()
+-		delete(injectedCredsByLink, link)
+-		injectedCredsMu.Unlock()
+-		return "", "", nil, false
+-	}
+-	return creds.Username, creds.Password, cloneStringSlice(creds.URLs), true
+-}
+-
+-func invalidateInjectedTurnCreds(link string) {
+-	link = strings.TrimSpace(link)
+-	injectedCredsMu.Lock()
+-	delete(injectedCredsByLink, link)
+-	injectedCredsMu.Unlock()
+-}
+-
+-func loadVkCredsFile(path string) error {
+-	path = strings.TrimSpace(path)
+-	if path == "" {
+-		return nil
+-	}
+-	raw, err := os.ReadFile(path)
+-	if err != nil {
+-		return err
+-	}
+-	var file vkCredsFile
+-	if err := json.Unmarshal(raw, &file); err != nil {
+-		return err
+-	}
+-	for link, payload := range file.Hashes {
+-		injectTurnCreds(link, payload.User, payload.Pass, payload.URLs)
+-	}
+-	log.Printf("[VK Auth] Loaded %d account TURN credential set(s) from file", len(file.Hashes))
+-	return nil
+-}
+-
+-func handleTurnCredsStdinLine(line string) {
+-	line = strings.TrimPrefix(line, "TURN_CREDS|")
+-	if strings.HasPrefix(line, "error:") {
+-		drainTurnCredsResult()
+-		TurnCredsResultChan <- turnCredsPayload{}
+-		return
+-	}
+-
+-	parts := strings.SplitN(line, "|", 2)
+-	if len(parts) != 2 {
+-		return
+-	}
+-	link := strings.TrimSpace(parts[0])
+-	payloadRaw, err := base64.StdEncoding.DecodeString(parts[1])
+-	if err != nil {
+-		log.Printf("[VK Auth] TURN_CREDS decode error: %v", err)
+-		return
+-	}
+-	var payload turnCredsPayload
+-	if err := json.Unmarshal(payloadRaw, &payload); err != nil {
+-		log.Printf("[VK Auth] TURN_CREDS JSON error: %v", err)
+-		return
+-	}
+-	if payload.User == "" || payload.Pass == "" || len(payload.URLs) == 0 {
+-		log.Printf("[VK Auth] TURN_CREDS rejected: empty fields for link %s", link)
+-		return
+-	}
+-		injectTurnCreds(link, payload.User, payload.Pass, payload.URLs)
+-		normalized := turnURLsToAddresses(payload.URLs)
+-		payload.URLs = cloneStringSlice(normalized)
+-		drainTurnCredsResult()
+-		TurnCredsResultChan <- payload
+-	log.Printf("[VK Auth] Account TURN creds received for link %s (urls=%d)", link, len(payload.URLs))
+-}
+-
+-func requestAccountTurnCreds(ctx context.Context, link string, streamID int) (string, string, []string, error) {
+-	link = strings.TrimSpace(link)
+-	if u, p, urls, ok := getInjectedTurnCreds(link); ok {
+-		return u, p, urls, nil
+-	}
+-
+-	drainTurnCredsResult()
+-	fmt.Printf("VK_AUTH_REQUIRED|%s\n", link)
+-	log.Printf("[STREAM %d] [VK Auth] Waiting for account TURN creds (link=%s...)", streamID, shortLink(link))
+-
+-	waitCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+-	defer cancel()
+-
+-	select {
+-	case payload := <-TurnCredsResultChan:
+-		if payload.User == "" {
+-			return "", "", nil, fmt.Errorf("VK account auth cancelled")
+-		}
+-		injectTurnCreds(link, payload.User, payload.Pass, payload.URLs)
+-		if u, p, urls, ok := getInjectedTurnCreds(link); ok {
+-			return u, p, urls, nil
+-		}
+-		return payload.User, payload.Pass, turnURLsToAddresses(payload.URLs), nil
+-	case <-waitCtx.Done():
+-		return "", "", nil, fmt.Errorf("VK account auth timeout: %w", waitCtx.Err())
+-	}
+-}
+-
+-func shortLink(link string) string {
+-	if len(link) <= 8 {
+-		return link
+-	}
+-	return link[:8]
+-}
+-
+-func fetchAccountVkCreds(ctx context.Context, link string, streamID int) (string, string, []string, error) {
+-	if u, p, urls, ok := getInjectedTurnCreds(link); ok {
+-		log.Printf("[STREAM %d] [VK Auth] Using injected account creds (urls=%d)", streamID, len(urls))
+-		return u, p, urls, nil
+-	}
+-	return requestAccountTurnCreds(ctx, link, streamID)
++	return vkAuthModeTeams
+ }
+diff --git a/go_client/vk_anon_disabled.go b/go_client/vk_anon_disabled.go
+deleted file mode 100644
+index aea40cb..0000000
+--- a/go_client/vk_anon_disabled.go
++++ /dev/null
+@@ -1,35 +0,0 @@
+-package main
+-
+-import (
+-	"fmt"
+-	"log"
+-	"regexp"
+-	"strings"
+-	"sync"
+-)
+-
+-// VK отключил анонимный вход в звонки (02.12.2026): VK Calls отвечает
+-// error_code=960, legacy-путь — error_code=9005, оба с текстом
+-// "Call requires auth: anonymous calls are disabled". Это не «мёртвый
+-// звонок»: ссылка живая, в неё пускают только с аккаунтом VK.
+-var vkAnonDisabledCodeRe = regexp.MustCompile(`error_code[=:]\s*(960|9005)\b`)
+-
+-func isVkAnonDisabledError(err error) bool {
+-	if err == nil {
+-		return false
+-	}
+-	text := strings.ToLower(err.Error())
+-	return strings.Contains(text, "anonymous calls are disabled") ||
+-		vkAnonDisabledCodeRe.MatchString(text)
+-}
+-
+-var vkAnonDisabledOnce sync.Once
+-
+-// announceVkAnonDisabled один раз сообщает приложению, что без аккаунта
+-// подключиться нельзя: строка VK_ANON_DISABLED| ловится в TunnelManager.
+-func announceVkAnonDisabled() {
+-	vkAnonDisabledOnce.Do(func() {
+-		log.Printf("[VK Auth] VK отключил анонимный вход в звонки — нужен вход через аккаунт VK")
+-		fmt.Println("VK_ANON_DISABLED|")
+-	})
+-}
+diff --git a/go_client/vk_anon_disabled_test.go b/go_client/vk_anon_disabled_test.go
+deleted file mode 100644
+index 7ef1dc2..0000000
+--- a/go_client/vk_anon_disabled_test.go
++++ /dev/null
+@@ -1,40 +0,0 @@
+-package main
+-
+-import (
+-	"errors"
+-	"testing"
+-)
+-
+-func TestIsVkAnonDisabledError(t *testing.T) {
+-	cases := []struct {
+-		err  error
+-		want bool
+-	}{
+-		{nil, false},
+-		// Реальные ответы VK от 02.12.2026.
+-		{errors.New("step=step2 messages.getCallPreview kind=vk_api: error_code=960 Call requires auth: anonymous calls are disabled"), true},
+-		{&CallUnavailableError{Code: 9005, Message: "Call requires auth: anonymous calls are disabled"}, true},
+-		{errors.New("error_code=960"), true},
+-		{errors.New("error_code=9600 something"), false},
+-		{&CallUnavailableError{Code: 9000, Message: "Call not found"}, false},
+-		{&CallUnavailableError{Code: 951, Message: "call not found"}, false},
+-		{errors.New("captcha_required"), false},
+-	}
+-	for _, c := range cases {
+-		if got := isVkAnonDisabledError(c.err); got != c.want {
+-			t.Errorf("isVkAnonDisabledError(%v) = %v, want %v", c.err, got, c.want)
+-		}
+-	}
+-}
+-
+-func TestClassifyHashCheckAnonDisabled(t *testing.T) {
+-	err := &CallUnavailableError{Code: 9005, Message: "Call requires auth: anonymous calls are disabled"}
+-	status, _ := classifyHashCheckError(err)
+-	if status != "auth" {
+-		t.Fatalf("status = %q, want auth", status)
+-	}
+-	status, _ = classifyHashCheckError(&CallUnavailableError{Code: 9000, Message: "Call not found"})
+-	if status != "dead" {
+-		t.Fatalf("dead call status = %q, want dead", status)
+-	}
+-}

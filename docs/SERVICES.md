@@ -30,12 +30,20 @@
 - **Что это:** обфусцированный канал поверх TURN-серверов VK Cloud. Внешне
   трафик неотличим от обычного WebRTC-медиа-ретранслята, что помогает в
   сетях с DPI-блокировками VPN-протоколов.
-- **Как устроено:** нативный клиент `libclient.so` — WG-сессия инкапсулируется
-  в TURN-allocate/relay; авторизация в VK (OAuth 2.0 через WebView) выдаёт
-  TURN-credentials (user/credential в `extra` профиля).
-- **Статус:** BETA. Требуется сборка `libclient.so` (docs/BUILD.md, п. 2.4),
-  JNI-мост в `WdttCore` и проверка лицензии upstream перед включением
-  бинарника в дистрибутив.
+- **Как устроено (0.8.6):** клиент upstream `go_client` (SpaceNeuroX,
+  GPL-3.0, v1.5.0) с патчем Hydra собирается как исполняемый файл
+  (`libwdtt.so` на Android, `wdtt`/`wdtt.exe` на ПК) и запускается подпроцессом
+  в режиме `-mode socks`: локальный SOCKS5 → sing-box → tun (`SocksBridgeCore`,
+  та же схема, что OpenFlux). Аккаунт VK и капча не нужны: клиент сам
+  регистрирует гостя VK Teams и получает TURN-креды (живут около 8 часов, кэшируются).
+- **Что нужно:** свой сервер `wdtt-server` (адрес и пароль подключения).
+- **Ссылки:** `wdtt://IP:dtls_port:wg_port:local_port:password[:hash…]`,
+  `qwdtt://config?name=&peer=&hashes=&workers=&port=&pass=&dk=&raw=&direct=`
+  (псевдоним `qwdtt:config`), JSON-профиль (сырой или base64). Ссылки на звонок
+  (`hashes`) не используются и не хранятся. Экспорт — `qwdtt://config` без `hashes`
+  (`WdttLink.kt`).
+- **Статус:** BETA. Включён на ПК и Android, туннель с живым сервером ещё не проверен;
+  на iOS недоступен (нет подпроцессов). Тумблер — в списке движков в Настройках.
 - В UI помечен плашкой BETA (`Protocol.beta = true` → `BetaBadge`).
 
 ### olcRTC — TCP поверх WebRTC
@@ -80,7 +88,7 @@
 | PPTP | Android — только с root (GRE через `su`), iOS/Linux/macOS — нет, Windows — встроенный RAS; MS-CHAPv2 и MPPE/RC4 слабы | SSTP / WireGuard |
 | L2TP+IPsec | ESP недоступен в userspace | SSTP (TLS) или AWG |
 | SSTP+PAP | Нет crypto-binding (PAP не даёт CMK) | MS-CHAPv2 |
-| WDTT | Не интегрирован (обход VK-капчи) | AmneziaWG / WireGuard на своём сервере |
+| WDTT | Интегрирован в 0.8.6 (BETA, только режим VK Teams без капчи; нужен свой `wdtt-server`) | AmneziaWG / WireGuard на своём сервере |
 | olcRTC / OpenFlux | Нужен свой сервер (`olcrtc srv` / `openflux --role exit`); BETA | См. docs/ECOSYSTEM.md |
 | Обход DPI (ByeDPI) | Помогает не везде: зависит от провайдера; на включённом VPN подбор идёт через VPN | «Подобрать обход за меня» с отключённым VPN; своя стратегия |
 | Telegram по WebSocket | Только Android и ПК; прокси живёт, пока Hydra подключена; звонки (UDP) идут как обычно | ByeDPI или VPN на своём сервере |

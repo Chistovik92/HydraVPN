@@ -24,6 +24,7 @@ class EngineRepository(private val context: Context) {
     private val KEY_PPP = booleanPreferencesKey("engine_ppp")
     private val KEY_OLCRTC = booleanPreferencesKey("engine_olcrtc")
     private val KEY_OPENFLUX = booleanPreferencesKey("engine_openflux")
+    private val KEY_WDTT = booleanPreferencesKey("engine_wdtt")
 
     val preferXray: Flow<Boolean> = context.engineStore.data.map { it[KEY_PREFER_XRAY] == true }
 
@@ -39,6 +40,7 @@ class EngineRepository(private val context: Context) {
             ppp = p[KEY_PPP] != false,
             olcRtc = p[KEY_OLCRTC] != false,
             openFlux = p[KEY_OPENFLUX] != false,
+            wdtt = p[KEY_WDTT] != false,
             preferXray = p[KEY_PREFER_XRAY] == true,
         )
     }
@@ -51,6 +53,7 @@ class EngineRepository(private val context: Context) {
             EngineToggles.Kind.PPP -> KEY_PPP
             EngineToggles.Kind.OLCRTC -> KEY_OLCRTC
             EngineToggles.Kind.OPENFLUX -> KEY_OPENFLUX
+            EngineToggles.Kind.WDTT -> KEY_WDTT
             EngineToggles.Kind.TRUSTTUNNEL,
             EngineToggles.Kind.BYEDPI -> return  // тумблера нет
         }

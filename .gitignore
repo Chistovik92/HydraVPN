@@ -49,6 +49,8 @@ keystore.properties
 /app/libs/byedpi/
 # SpoofDPI: libspoofdpi.so по ABI (scripts/build-spoofdpi.sh)
 /app/libs/spoofdpi/
+# WDTT: libwdtt.so по ABI (scripts/build-wdtt.sh)
+/app/libs/wdtt/
 # TrustTunnel: executable trusttunnel_client по ABI (scripts/build-trusttunnel.sh)
 /app/libs/trusttunnel/
 

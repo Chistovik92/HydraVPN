@@ -129,6 +129,8 @@ android {
             if (file("libs/byedpi").isDirectory) jniLibs.srcDir("libs/byedpi")
             // SpoofDPI (второй движок обхода DPI, 0.8.6): исполняемый libspoofdpi.so по ABI — app/libs/spoofdpi/<abi>/ (scripts/build-spoofdpi.sh).
             if (file("libs/spoofdpi").isDirectory) jniLibs.srcDir("libs/spoofdpi")
+            // WDTT (0.8.6): исполняемый libwdtt.so по ABI — app/libs/wdtt/<abi>/ (scripts/build-wdtt.sh).
+            if (file("libs/wdtt").isDirectory) jniLibs.srcDir("libs/wdtt")
             // TrustTunnel: исполняемый libtrusttunnel.so по ABI — app/libs/trusttunnel/<abi>/.
             if (file("libs/trusttunnel").isDirectory) jniLibs.srcDir("libs/trusttunnel")
         }

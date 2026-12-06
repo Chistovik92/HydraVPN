@@ -57,6 +57,7 @@ import ru.gidravpn.hydra.data.subscription.LinkParser
 import ru.gidravpn.hydra.data.subscription.OlcRtcConfigBuilder
 import ru.gidravpn.hydra.data.subscription.OpenFluxArgs
 import ru.gidravpn.hydra.data.subscription.OpenFluxLink
+import ru.gidravpn.hydra.data.subscription.WdttArgs
 import ru.gidravpn.hydra.data.subscription.XrayConfigBuilder
 import ru.gidravpn.hydra.data.subscription.ByeDpiLink
 import ru.gidravpn.hydra.desktop.core.AppNet
@@ -289,6 +290,7 @@ internal fun verificationEngineName(kind: EngineToggles.Kind): String = when (ki
     EngineToggles.Kind.PPP -> "PPP"
     EngineToggles.Kind.OLCRTC -> "olcRTC"
     EngineToggles.Kind.OPENFLUX -> "OpenFlux"
+    EngineToggles.Kind.WDTT -> "WDTT"
     EngineToggles.Kind.TRUSTTUNNEL -> "TrustTunnel"
     EngineToggles.Kind.BYEDPI -> "ByeDPI"
 }
@@ -449,6 +451,9 @@ class AppController internal constructor(
     /** Клиенты olcRTC и OpenFlux есть в пакете (0.7.4). */
     val olcRtcAvailable: Boolean by lazy { Platform.bundledOlcRtc() != null }
     val openFluxAvailable: Boolean by lazy { Platform.bundledOpenFlux() != null }
+
+    /** Клиент WDTT есть в паке (0.8.6). */
+    val wdttAvailable: Boolean by lazy { Platform.bundledWdtt() != null }
     val trustTunnelAvailable: Boolean by lazy { trustTunnelAvailability() }
 
     private val runner = coreFactory(
@@ -926,6 +931,7 @@ class AppController internal constructor(
             EngineToggles.Kind.XRAY -> it.copy(xrayEnabled = enabled)
             EngineToggles.Kind.OLCRTC -> it.copy(olcRtcEnabled = enabled)
             EngineToggles.Kind.OPENFLUX -> it.copy(openFluxEnabled = enabled)
+            EngineToggles.Kind.WDTT -> it.copy(wdttEnabled = enabled)
             EngineToggles.Kind.TRUSTTUNNEL, EngineToggles.Kind.BYEDPI -> it   // тумблера нет
             else -> it
         }
@@ -1139,6 +1145,7 @@ class AppController internal constructor(
                 profile.protocol == Protocol.TRUSTTUNNEL -> trustTunnelFactory(profile, ports.next())
                 engine == EngineToggles.Kind.OLCRTC -> olcRtcSidecar(profile, ports)
                 engine == EngineToggles.Kind.OPENFLUX -> openFluxSidecar(profile, ports)
+                engine == EngineToggles.Kind.WDTT -> wdttSidecar(profile, ports)
                 engine == EngineToggles.Kind.BYEDPI -> byeDpiSidecar(profile, ports)
                 else -> null
             }
@@ -1662,6 +1669,17 @@ class AppController internal constructor(
         return Sidecar("OpenFlux", exe, OpenFluxArgs.build(profile, port, key?.absolutePath), port, secrets = listOfNotNull(key))
     }
 
+    /**
+     * Клиент WDTT (0.8.6): режим SOCKS5, авторизация только через VK Teams (гость, без капчи). Кэш кредов лежит
+     * в каталоге данных. Сервер недоступен — клиент повторяет подключение бесконечно, поэтому срок ожидания свой.
+     */
+    private fun wdttSidecar(profile: ServerProfile, ports: DynamicPortAllocator): Sidecar {
+        val exe = Platform.bundledWdtt() ?: error("WDTT не входит в эту сборку Hydra — выберите другой сервер")
+        val port = ports.next()
+        val cache = File(Platform.dataDir, "wdtt-teams-cache.json")
+        return Sidecar("WDTT", exe, WdttArgs.build(profile, port, cache.absolutePath), port, readyTimeoutMs = 60_000)
+    }
+
     /** Профиль «Обход DPI» (движок — `extra.engine`): движок как основной клиент, sing-box — мост от tun/прокси к его SOCKS5. */
     private fun byeDpiSidecar(profile: ServerProfile, ports: DynamicPortAllocator): Sidecar {
         val engine = DpiEngine.of(profile)
@@ -1684,6 +1702,7 @@ class AppController internal constructor(
             val sc = when (p.protocol?.engine) {
                 Engine.OPENFLUX -> openFluxSidecar(p, ports)
                 Engine.OLCRTC -> olcRtcSidecar(p, ports)
+                Engine.WDTT -> wdttSidecar(p, ports)
                 else -> null
             } ?: return@runCatching null
             extras += sc

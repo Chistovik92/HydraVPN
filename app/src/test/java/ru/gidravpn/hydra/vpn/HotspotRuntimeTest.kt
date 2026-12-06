@@ -98,11 +98,13 @@ class HotspotRuntimeTest {
 
     @Test fun supportMatrixMatchesActualCoreBridges() {
         fun profile(protocol: Protocol) = ServerProfile(name = protocol.id, protocolId = protocol.id, address = "192.0.2.1", port = 443)
-        listOf(Protocol.SSTP, Protocol.L2TP, Protocol.PPTP, Protocol.WDTT, Protocol.AMNEZIAWG).forEach {
+        listOf(Protocol.SSTP, Protocol.L2TP, Protocol.PPTP, Protocol.AMNEZIAWG).forEach {
             assertFalse(it.id, HotspotRuntime.supports(profile(it), EngineToggles()))
         }
         assertTrue(HotspotRuntime.supports(profile(Protocol.VLESS), EngineToggles()))
         assertTrue(HotspotRuntime.supports(profile(Protocol.OLCRTC), EngineToggles()))
+        // WDTT (0.8.6) — SOCKS5-мост, как olcRTC
+        assertTrue(HotspotRuntime.supports(profile(Protocol.WDTT), EngineToggles()))
         assertFalse(HotspotRuntime.supports(profile(Protocol.WIREGUARD), EngineToggles()))
         assertTrue(HotspotRuntime.supports(profile(Protocol.WIREGUARD), EngineToggles(amneziaWg = false)))
     }

@@ -575,6 +575,7 @@ private fun engineName(kind: EngineToggles.Kind) = when (kind) {
     EngineToggles.Kind.PPP -> "PPP"
     EngineToggles.Kind.OLCRTC -> "olcRTC"
     EngineToggles.Kind.OPENFLUX -> "OpenFlux"
+    EngineToggles.Kind.WDTT -> "WDTT"
     EngineToggles.Kind.TRUSTTUNNEL -> "TrustTunnel"
     EngineToggles.Kind.BYEDPI -> "ByeDPI"
 }

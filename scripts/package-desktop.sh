@@ -46,9 +46,9 @@ pkg_version() {
 }
 
 case "$TARGET" in
-  windows-*) CORE="sing-box.exe"; XRAY="xray.exe"; OPENFLUX="openflux.exe"; OLCRTC="olcrtc.exe"; BYEDPI="ciadpi.exe"; SPOOFDPI="spoofdpi.exe"; TRUSTTUNNEL="trusttunnel.exe"; APP_DIR="$BIN/app/Hydra"; LAUNCHER="$APP_DIR/Hydra.exe"; RES="$APP_DIR/app/resources" ;;
-  linux-*)   CORE="sing-box";     XRAY="xray"; OPENFLUX="openflux"; OLCRTC="olcrtc"; BYEDPI="ciadpi"; SPOOFDPI="spoofdpi"; TRUSTTUNNEL="trusttunnel"; APP_DIR="$BIN/app/Hydra"; LAUNCHER="$APP_DIR/bin/Hydra";  RES="$APP_DIR/lib/app/resources" ;;
-  macos-*)   CORE="sing-box";     XRAY="xray"; OPENFLUX="openflux"; OLCRTC="olcrtc"; BYEDPI="ciadpi"; SPOOFDPI="spoofdpi"; TRUSTTUNNEL="trusttunnel"; APP_DIR="$BIN/app/Hydra.app"; LAUNCHER="$APP_DIR/Contents/MacOS/Hydra"; RES="$APP_DIR/Contents/app/resources" ;;
+  windows-*) CORE="sing-box.exe"; XRAY="xray.exe"; OPENFLUX="openflux.exe"; OLCRTC="olcrtc.exe"; BYEDPI="ciadpi.exe"; SPOOFDPI="spoofdpi.exe"; TRUSTTUNNEL="trusttunnel.exe"; WDTT="wdtt.exe"; APP_DIR="$BIN/app/Hydra"; LAUNCHER="$APP_DIR/Hydra.exe"; RES="$APP_DIR/app/resources" ;;
+  linux-*)   CORE="sing-box";     XRAY="xray"; OPENFLUX="openflux"; OLCRTC="olcrtc"; BYEDPI="ciadpi"; SPOOFDPI="spoofdpi"; TRUSTTUNNEL="trusttunnel"; WDTT="wdtt"; APP_DIR="$BIN/app/Hydra"; LAUNCHER="$APP_DIR/bin/Hydra";  RES="$APP_DIR/lib/app/resources" ;;
+  macos-*)   CORE="sing-box";     XRAY="xray"; OPENFLUX="openflux"; OLCRTC="olcrtc"; BYEDPI="ciadpi"; SPOOFDPI="spoofdpi"; TRUSTTUNNEL="trusttunnel"; WDTT="wdtt"; APP_DIR="$BIN/app/Hydra.app"; LAUNCHER="$APP_DIR/Contents/MacOS/Hydra"; RES="$APP_DIR/Contents/app/resources" ;;
   *) err "неизвестная цель $TARGET" ;;
 esac
 
@@ -87,6 +87,8 @@ step "Проверка: ядра и geo-базы внутри пакета"
 [[ -f "$RES/$BYEDPI" ]] || err "в пакете нет клиента ByeDPI: $RES/$BYEDPI"
 # 0.8.6: SpoofDPI — второй движок обхода DPI (собран из закреплённого коммита, нужен только go).
 [[ -f "$RES/$SPOOFDPI" ]] || err "в пакете нет движка SpoofDPI: $RES/$SPOOFDPI (на сборочной машине нужен go)"
+# 0.8.6: WDTT — клиент WireGuard-over-TURN (собран из закреплённого коммита с патчем Hydra, нужен go).
+[[ -f "$RES/$WDTT" ]] || err "в пакете нет клиента WDTT: $RES/$WDTT (на сборочной машине нужен go)"
 [[ -f "$RES/$TRUSTTUNNEL" ]] || err "в пакете нет обязательного клиента TrustTunnel: $RES/$TRUSTTUNNEL"
 [[ -f "$RES/LICENSE-trusttunnel" ]] || err "в пакете нет LICENSE-trusttunnel"
 [[ -d "$RES/geo/geoip" ]] || err "в пакете нет geo-баз: $RES/geo/geoip"

@@ -60,18 +60,23 @@ object LinkParser {
             "openflux"  -> OpenFluxLink.parse(link)
             "byedpi"    -> ByeDpiLink.parse(link)
             "trusttunnel", "tt" -> TrustTunnelLink.parse(link)
+            // 0.8.6: WDTT/qWDTT (WG поверх TURN ВКонтакте) — устаревшая wdtt:// и qwdtt://config
+            "wdtt" -> WdttLink.parseLegacy(link)
+            "qwdtt" -> WdttLink.parseQuery(link)
             // 0.8.6: сервер без общепринятой ссылки (Sudoku, Bond, Call, ShadowTLS…) — формат Hydra
             "hydra" -> HydraNodeLink.parse(link)
             // 0.8.6: форматы экосистемы Hiddify (только форк hiddify-sing-box) — HiddifyLinks
             in HiddifyLinks.SCHEMES -> HiddifyLinks.parse(link)
+            // 0.8.6: `qwdtt:config?…` (псевдоним схемы без «//») и JSON WDTT — сырой или в base64
+            else -> if (link.startsWith("qwdtt:config", ignoreCase = true)) WdttLink.parseQuery(link)
             // вставленный целиком .conf (без схемы): AWG-параметры → AmneziaWG, иначе WireGuard
-            else -> if ("[Interface]" in link) {
+            else if ("[Interface]" in link) {
                 // MULTILINE (0.8.0-rc4): без него «^» видел только первую строку, и AmneziaWG-.conf становился обычным WireGuard
                 val awg = Regex("^\\s*(Jc|Jmin|Jmax|S[1-4]|H[1-4]|I[1-5]|HeaderProtectionKey|ContentPaddingAddition|RandomTrailers)\\s*=",
                     setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
                     .containsMatchIn(link)
                 WireGuardParser.toProfile(link, if (awg) "AmneziaWG" else "WireGuard", isAmnezia = awg)
-            } else null
+            } else WdttLink.parseJson(link) // JSON профиля WDTT без схемы: сырой или в base64
         }
     }
 

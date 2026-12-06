@@ -289,6 +289,9 @@ private fun EnginesSection(c: AppController, ui: UiState) {
         ToggleRow("OpenFlux (BETA)", s.openFluxEnabled && c.openFluxAvailable,
             if (c.openFluxAvailable) "TCP-туннель через сервисы документов и чатов (Яндекс, MAX, Mail.ru, Cups) или напрямую до своего узла. Нужен exit-узел OpenFlux."
             else "Клиент OpenFlux не вошёл в эту сборку.", enabled = c.openFluxAvailable) { v -> c.setEngine(EngineToggles.Kind.OPENFLUX, v) }
+        ToggleRow("WDTT (BETA)", s.wdttEnabled && c.wdttAvailable,
+            if (c.wdttAvailable) "WireGuard поверх TURN-релеев ВКонтакте: подключение через гостевой аккаунт VK Teams (аккаунт VK и капча не нужны). Нужен свой сервер wdtt-server."
+            else "Клиент WDTT не вошёл в эту сборку.", enabled = c.wdttAvailable) { v -> c.setEngine(EngineToggles.Kind.WDTT, v) }
         if (!s.singBoxEnabled && !(s.xrayEnabled && xrayBuilt)) Text("Все движки выключены — подключиться не к чему.", color = Danger, fontSize = 12.sp)
         else if (!s.singBoxEnabled) Text("Hysteria2, TUIC и WireGuard без sing-box недоступны.", color = Warn, fontSize = 12.sp)
     }

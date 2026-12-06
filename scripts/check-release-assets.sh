@@ -25,11 +25,11 @@ assert_arch() {
 
 assert_cores() {
   local root="$1" suffix="$2" expected="$3" core path
-  for core in sing-box xray openflux olcrtc ciadpi spoofdpi trusttunnel; do
+  for core in sing-box xray openflux olcrtc ciadpi spoofdpi trusttunnel wdtt; do
     path="$root/$core$suffix"
     [[ -f "$path" ]] || fail "в готовом пакете нет $path"
     assert_arch "$path" "$expected"
-    if [[ "$core" == trusttunnel && "$suffix" != .exe ]]; then
+    if [[ ( "$core" == trusttunnel || "$core" == wdtt ) && "$suffix" != .exe ]]; then
       [[ -x "$path" ]] || fail "$path не исполняемый"
     fi
   done
@@ -50,7 +50,7 @@ assert_zapret2() {
 
 assert_classic_cores() {
   local root="$1" suffix="$2" expected="$3" core path
-  for core in sing-box xray openflux olcrtc ciadpi spoofdpi trusttunnel; do
+  for core in sing-box xray openflux olcrtc ciadpi spoofdpi trusttunnel wdtt; do
     path="$root/$core$suffix"
     [[ -f "$path" ]] || fail "в Classic-пакете нет $path"
     assert_arch "$path" "$expected"

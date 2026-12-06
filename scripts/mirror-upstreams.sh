@@ -20,7 +20,7 @@ declare -A basenames=()
 repos=(
   XTLS/Xray-core XTLS/libXray SagerNet/sing-box p1neappleXpress/OpenFlux
   amnezia-vpn/amneziawg-go amnezia-vpn/amneziawg-android amnezia-vpn/amneziawg-apple amnezia-vpn/amneziawg-tools
-  openlibrecommunity/olcrtc hufrea/byedpi sagernet/gomobile xvzc/spoofdpi hiddify/hiddify-sing-box
+  openlibrecommunity/olcrtc hufrea/byedpi sagernet/gomobile xvzc/spoofdpi hiddify/hiddify-sing-box SpaceNeuroX/proxy-turn-vk-android
   TrustTunnel/TrustTunnelClient TrustTunnel/TrustTunnel
   MHSanaei/3x-ui alireza0/s-ui alireza0/x-ui PasarGuard/panel PasarGuard/scripts
   remnawave/backend remnawave/node nx-panel/panel

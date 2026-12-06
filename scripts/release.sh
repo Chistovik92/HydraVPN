@@ -239,6 +239,17 @@ for i in "${!ABIS[@]}"; do
 "внутри $src нет lib/$abi/$lib (нужен app/libs/<движок>/$abi/$lib, см. app/libs/README.md).
        Без него часть протоколов не работает — публикация отменена."
   done
+  # 0.8.6: клиент WDTT — executable под все четыре ABI (scripts/build-wdtt.sh); ELF-структура проверяется как у TrustTunnel.
+  [[ "$(apk_list "$src" | grep -cE "^lib/$abi/libwdtt\.so$" || true)" -ge 1 ]] || err \
+"внутри $src нет lib/$abi/libwdtt.so (нужен app/libs/wdtt/$abi/libwdtt.so, см. scripts/build-wdtt.sh).
+        Без него WDTT не работает — публикация отменена."
+  WDTT_ELF="$(mktemp)"
+  zip_entry "$src" "lib/$abi/libwdtt.so" > "$WDTT_ELF"
+  bash scripts/check-trusttunnel-elf.sh "$abi" "$WDTT_ELF" || {
+    rm -f "$WDTT_ELF"
+    err "в $src лежит не executable клиента WDTT: lib/$abi/libwdtt.so"
+  }
+  rm -f "$WDTT_ELF"
   TT_ELF="$(mktemp)"
   zip_entry "$src" "lib/$abi/libtrusttunnel.so" > "$TT_ELF"
   bash scripts/check-trusttunnel-elf.sh "$abi" "$TT_ELF" || {

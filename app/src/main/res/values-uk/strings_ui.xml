@@ -332,6 +332,8 @@
     <string name="eng_olcrtc_desc">TCP поверх WebRTC через сервіси відеодзвінків (Jitsi, Телемост, WB Stream). Потрібен власний сервер olcrtc.</string>
     <string name="eng_openflux">OpenFlux</string>
     <string name="eng_openflux_desc">TCP-тунель через сервіси документів і месенджери (Яндекс, MAX, Mail.ru, Cups). Потрібен власний вихідний вузол.</string>
+    <string name="eng_wdtt">WDTT</string>
+    <string name="eng_wdtt_desc">WireGuard поверх TURN-релеїв ВКонтакте. Підключається через гостьовий акаунт VK Teams (аккаунт VK і капча не потрібні). Потрібен власний сервер wdtt-server.</string>
     <string name="srv_engine_off">ядро вимкнено</string>
     <string name="srv_summary">Серверів: %1$d · підписок: %2$d</string>
     <string name="srv_search">Пошук</string>

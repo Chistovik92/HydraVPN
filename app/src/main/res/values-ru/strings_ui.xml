@@ -310,6 +310,8 @@
     <string name="eng_olcrtc_desc">TCP поверх WebRTC через сервисы видеозвонков (Jitsi, Телемост, WB Stream). Нужен свой сервер olcrtc.</string>
     <string name="eng_openflux">OpenFlux</string>
     <string name="eng_openflux_desc">TCP-туннель через сервисы документов и мессенджеров (Яндекс, MAX, Mail.ru, Cups). Нужен свой узел выхода.</string>
+    <string name="eng_wdtt">WDTT</string>
+    <string name="eng_wdtt_desc">WireGuard поверх TURN-релеев ВКонтакте. Подключается через гостевой аккаунт VK Teams (аккаунт VK и капча не нужны). Нужен свой сервер wdtt-server.</string>
     <string name="srv_engine_off">ядро выключено</string>
     <string name="profile_hwid_hint">Передаётся панелям подписок заголовком x-hwid. Панели с лимитом устройств по нему учитывают этот телефон.</string>
     <string name="set_tunnel_sub">Ядра: включить / выключить</string>

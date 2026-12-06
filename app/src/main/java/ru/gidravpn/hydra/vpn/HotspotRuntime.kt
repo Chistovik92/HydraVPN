@@ -25,7 +25,7 @@ internal object HotspotRuntime {
 
     /** Только движки, чей sing-box/socks-bridge действительно создаёт hotspot-inbound. */
     fun supports(profile: ServerProfile, toggles: EngineToggles): Boolean = when (profile.protocol) {
-        Protocol.SSTP, Protocol.L2TP, Protocol.PPTP, Protocol.WDTT, Protocol.AMNEZIAWG, null -> false
+        Protocol.SSTP, Protocol.L2TP, Protocol.PPTP, Protocol.AMNEZIAWG, null -> false
         Protocol.WIREGUARD -> toggles.engineFor(profile, true) != EngineToggles.Kind.AWG
         else -> true
     }

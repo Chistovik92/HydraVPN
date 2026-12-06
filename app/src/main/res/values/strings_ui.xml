@@ -313,6 +313,8 @@
     <string name="eng_olcrtc_desc">TCP over WebRTC through video-call services (Jitsi, Telemost, WB Stream). Needs your own olcrtc server.</string>
     <string name="eng_openflux">OpenFlux</string>
     <string name="eng_openflux_desc">TCP tunnel through document and messenger services (Yandex, MAX, Mail.ru, Cups). Needs your own exit node.</string>
+    <string name="eng_wdtt">WDTT</string>
+    <string name="eng_wdtt_desc">WireGuard over VK TURN relays. Connects through a VK Teams guest account (no VK account or captcha). Needs your own wdtt-server.</string>
     <string name="srv_engine_off">core is off</string>
     <string name="srv_summary">%1$d servers · %2$d subscriptions</string>
     <string name="srv_search">Search</string>
