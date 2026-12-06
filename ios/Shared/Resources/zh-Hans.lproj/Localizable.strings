@@ -937,6 +937,8 @@
 "eng_olcrtc_desc" = "通过视频通话服务（Jitsi、Telemost、WB Stream）以 WebRTC 承载 TCP。需要自己的 olcrtc 服务器。";
 "eng_openflux" = "OpenFlux";
 "eng_openflux_desc" = "通过文档和即时通讯服务（Yandex、MAX、Mail.ru、Cups）建立 TCP 隧道。需要自己的出口节点。";
+"eng_wdtt" = "WDTT";
+"eng_wdtt_desc" = "基于 VK TURN 中继的 WireGuard。通过 VK Teams 访客账号连接（无需 VK 账号和验证码）。需要自己的 wdtt-server。";
 "srv_engine_off" = "内核已关闭";
 "srv_summary" = "%1$ld 个服务器 · %2$ld 个订阅";
 "srv_search" = "搜索";
@@ -995,6 +997,21 @@
 "ms_backup_restore" = "恢复";
 "ms_node_of" = "服务器“%2$@”上 %1$@ 面板的节点";
 "ms_node_of_hint" = "面板的连接也通过此服务器工作。移除节点请到“%1$@”卡片。";
+"wdtt_connect_title" = "无需账号连接";
+"wdtt_connect_about" = "WDTT 以 VK Teams 访客身份登录：无需 VK 账号和验证码。需要 wdtt-server 所有者提供的 qwdtt:// 链接。";
+"wdtt_server" = "WDTT 服务器";
+"wdtt_no_servers" = "还没有 WDTT 服务器。请在下方添加 qwdtt:// 链接。";
+"wdtt_add_hint" = "qwdtt:// 或 wdtt:// 链接";
+"wdtt_status_title" = "状态与日志";
+"wdtt_log_empty" = "日志为空。";
+"wdtt_guest_title" = "重置访客账号";
+"wdtt_guest_about" = "客户端会自行注册 VK Teams 访客并保存其凭据约 8 小时。重置会删除已保存的访客：下次连接时将注册新访客。";
+"wdtt_guest_reset" = "重置访客";
+"wdtt_guest_saved" = "此设备上已保存访客。";
+"wdtt_guest_none" = "没有已保存的访客。";
+"wdtt_guest_done" = "VK Teams 访客已重置";
+"wdtt_servers_title" = "WDTT 服务器列表";
+"wdtt_engine_off" = "WDTT 已在“设置”→“引擎”中关闭。";
 /* iOS-only (ios/Shared/IOSStrings) */
 "ios_protocol_not_on_ios" = "%1$@ 暂不支持 iOS。可用的 sing-box 协议：VLESS、VMess、Trojan、Shadowsocks、Hysteria2、TUIC、WireGuard。";
 "ios_killswitch_desc" = "VPN 开启期间，系统不允许任何流量绕过隧道（includeAllNetworks）。局域网设备仍可访问。";

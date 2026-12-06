@@ -100,7 +100,7 @@ public enum ServerProtocol: String, Codable, CaseIterable, Sendable {
         }
     }
 
-    /// Протокол можно поднять на iOS (sing-box или AmneziaWG).
+    /// Протокол можно поднять на iOS (sing-box, AmneziaWG или клиент-мост внутри расширения).
     public var supportedOnIOS: Bool { engine == .singBox || engine == .amneziaWG || engine == .socksBridge || engine == .byeDpi }
 
     public var engine: Engine {
@@ -114,7 +114,9 @@ public enum ServerProtocol: String, Codable, CaseIterable, Sendable {
         case .sstp, .l2tp: .notYetOnIOS
         case .olcrtc, .openflux, .trusttunnel: .socksBridge
         case .byedpi: .byeDpi
-        case .pptp, .wdtt: .unavailable
+        // 0.8.6: клиент WDTT внутри расширения (пакет hydrawdtt), sing-box — мост tun → socks.
+        case .wdtt: .socksBridge
+        case .pptp: .unavailable
         }
     }
 }

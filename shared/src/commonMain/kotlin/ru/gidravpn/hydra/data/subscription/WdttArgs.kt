@@ -22,6 +22,8 @@ object WdttArgs {
     const val BINARY_NAME = "libwdtt.so"
     const val WINDOWS_BINARY_NAME = "wdtt.exe"
     const val UNIX_BINARY_NAME = "wdtt"
+    /** Файл кэша кредов гостя VK Teams (`-teams-cache`): Android — filesDir, ПК — каталог данных, iOS — контейнер расширения. */
+    const val CACHE_FILE_NAME = "wdtt-teams-cache.json"
 
     /** Потоки: клиент приводит их к кратным 9 в пределах 9..162 (group.go, main.go upstream). */
     const val MIN_WORKERS = 9

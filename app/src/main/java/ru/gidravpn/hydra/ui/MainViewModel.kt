@@ -11,6 +11,8 @@ import ru.gidravpn.hydra.data.model.GeoRoutingMode
 import ru.gidravpn.hydra.data.model.NetworkRule
 import ru.gidravpn.hydra.data.model.Protocol
 import ru.gidravpn.hydra.data.model.ServerProfile
+import ru.gidravpn.hydra.data.subscription.WdttArgs
+import java.io.File
 import ru.gidravpn.hydra.data.model.SplitTunnel
 import ru.gidravpn.hydra.data.model.SplitTunnelMode
 import ru.gidravpn.hydra.data.net.PingMeasurer
@@ -619,6 +621,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }.onFailure {
             VpnState.log("Ошибка: отключение не отправлено сервису — ${it.javaClass.simpleName}")
         }
+    }
+
+    // ----- 0.8.6: вкладка WDTT -----
+
+    /** Сохранён ли гость VK Teams: клиент держит креды гостя в файле кэша ([WdttArgs.CACHE_FILE_NAME]) около 8 часов. */
+    private val _wdttGuestSaved = MutableStateFlow(guestCacheFile().exists())
+    val wdttGuestSaved: StateFlow<Boolean> = _wdttGuestSaved.asStateFlow()
+
+    private fun guestCacheFile(): File = File(getApplication<Application>().filesDir, WdttArgs.CACHE_FILE_NAME)
+
+    /** Файл мог появиться или уйти во время подключения — вкладка обновляет признак при показе. */
+    fun refreshWdttGuest() { _wdttGuestSaved.value = guestCacheFile().exists() }
+
+    fun resetWdttGuest() = safeLaunch {
+        runCatching { guestCacheFile().delete() }
+        _wdttGuestSaved.value = guestCacheFile().exists()
+        VpnState.log(getApplication<Application>().getString(ru.gidravpn.hydra.R.string.wdtt_guest_done))
+    }
+
+    /**
+     * «Подключить / Отключить» на вкладке WDTT: тот же туннель, что и с Главной, — сервер WDTT выбирается и
+     * подключается без создания чего-либо ещё (гостя VK Teams регистрирует сам клиент). VPN-согласие — как у toggle().
+     */
+    fun wdttToggle(server: ServerProfile?) {
+        if (state.value != ConnectionState.DISCONNECTED && state.value != ConnectionState.ERROR) { disconnect(); return }
+        if (server == null) return
+        select(server.id)
+        _requestPermission.tryEmit(Unit)
     }
 
     /** Сохранить готовый профиль (ручная форма с 0.8.0-rc4 идёт через ссылку и importAuto, см. AddServerDialog). */

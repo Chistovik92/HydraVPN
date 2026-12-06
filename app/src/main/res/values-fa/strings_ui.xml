@@ -392,4 +392,19 @@
     <string name="ms_backup_restore">بازیابی</string>
     <string name="ms_node_of">نود پنل %1$s سرور «%2$s»</string>
     <string name="ms_node_of_hint">اتصال‌های پنل از این سرور هم کار می‌کنند. حذف نود — در کارت «%1$s».</string>
+    <string name="wdtt_connect_title">اتصال بدون پروفایل</string>
+    <string name="wdtt_connect_about">WDTT به‌عنوان مهمان VK Teams وارد می‌شود: به حساب VK و کپچا نیازی نیست. یک پیوند qwdtt:// از صاحب سرور wdtt-server لازم است.</string>
+    <string name="wdtt_server">سرور WDTT</string>
+    <string name="wdtt_no_servers">هنوز سرور WDTT وجود ندارد. یک پیوند qwdtt:// در پایین اضافه کنید.</string>
+    <string name="wdtt_add_hint">پیوند qwdtt:// یا wdtt://</string>
+    <string name="wdtt_status_title">وضعیت و گزارش</string>
+    <string name="wdtt_log_empty">گزارش خالی است.</string>
+    <string name="wdtt_guest_title">بازنشانی حساب مهمان</string>
+    <string name="wdtt_guest_about">کلاینت خودش یک مهمان VK Teams ثبت می‌کند و اعتبارنامه آن را حدود ۸ ساعت نگه می‌دارد. بازنشانی مهمان ذخیره‌شده را حذف می‌کند: در اتصال بعدی مهمان جدیدی ثبت می‌شود.</string>
+    <string name="wdtt_guest_reset">بازنشانی مهمان</string>
+    <string name="wdtt_guest_saved">یک مهمان روی این دستگاه ذخیره شده است.</string>
+    <string name="wdtt_guest_none">مهمان ذخیره‌شده‌ای وجود ندارد.</string>
+    <string name="wdtt_guest_done">مهمان VK Teams بازنشانی شد</string>
+    <string name="wdtt_servers_title">فهرست سرورهای WDTT</string>
+    <string name="wdtt_engine_off">WDTT در «تنظیمات» ← «موتورها» خاموش است.</string>
 </resources>

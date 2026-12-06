@@ -150,6 +150,10 @@ public enum ImportDetector {
         if (text.hasPrefix("http://") || text.hasPrefix("https://")) && !text.contains(where: \.isWhitespace) {
             return .subscriptionURL(url: text.components(separatedBy: "#")[0], nameHint: nameFrom(text))
         }
+        // JSON профиля WDTT `{peer, password}` (0.8.6) — это сервер, а не конфиг ядра.
+        if text.hasPrefix("{"), !text.contains("[Interface]"), WdttLink.parseJson(text) != nil {
+            return .servers([WdttLink.parseJson(text)!])
+        }
         if text.hasPrefix("{") || text.hasPrefix("[") && !text.hasPrefix("[Interface]") { return .unsupportedJSON }
         let profiles = text.contains("[Interface]")
             ? [LinkParser.parseLine(text)].compactMap { $0 }

@@ -25,5 +25,5 @@ class WdttCore : SocksBridgeCore() {
     override val readyTimeoutMs: Long = 60_000
 
     override fun prepare(ctx: Context, profile: ServerProfile, secrets: MutableList<File>): List<String> =
-        WdttArgs.build(profile, socksPort, cacheFile = File(ctx.filesDir, "wdtt-teams-cache.json").path)
+        WdttArgs.build(profile, socksPort, cacheFile = File(ctx.filesDir, WdttArgs.CACHE_FILE_NAME).path)
 }

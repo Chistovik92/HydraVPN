@@ -916,6 +916,8 @@
 "eng_olcrtc_desc" = "TCP поверх WebRTC через сервисы видеозвонков (Jitsi, Телемост, WB Stream). Нужен свой сервер olcrtc.";
 "eng_openflux" = "OpenFlux";
 "eng_openflux_desc" = "TCP-туннель через сервисы документов и мессенджеров (Яндекс, MAX, Mail.ru, Cups). Нужен свой узел выхода.";
+"eng_wdtt" = "WDTT";
+"eng_wdtt_desc" = "WireGuard поверх TURN-релеев ВКонтакте. Подключается через гостевой аккаунт VK Teams (аккаунт VK и капча не нужны). Нужен свой сервер wdtt-server.";
 "srv_engine_off" = "ядро выключено";
 "profile_hwid_hint" = "Передаётся панелям подписок заголовком x-hwid. Панели с лимитом устройств по нему учитывают этот телефон.";
 "set_tunnel_sub" = "Ядра: включить / выключить";
@@ -995,6 +997,21 @@
 "ms_backup_restore" = "Восстановить";
 "ms_node_of" = "Нода панели %1$@ сервера «%2$@»";
 "ms_node_of_hint" = "Подключения панели работают и через этот сервер. Убрать ноду — на карточке «%1$@».";
+"wdtt_connect_title" = "Подключение без профиля";
+"wdtt_connect_about" = "WDTT подключается гостем VK Teams: аккаунт ВКонтакте и капча не нужны. Нужна ссылка qwdtt:// от владельца сервера wdtt-server.";
+"wdtt_server" = "Сервер WDTT";
+"wdtt_no_servers" = "Серверов WDTT пока нет. Добавьте ссылку qwdtt:// ниже.";
+"wdtt_add_hint" = "Ссылка qwdtt:// или wdtt://";
+"wdtt_status_title" = "Статус и журнал";
+"wdtt_log_empty" = "Журнал пуст.";
+"wdtt_guest_title" = "Сброс гостевого аккаунта";
+"wdtt_guest_about" = "Клиент сам регистрирует гостя VK Teams и хранит его учётные данные около 8 часов. Сброс удаляет сохранённого гостя: при следующем подключении будет зарегистрирован новый.";
+"wdtt_guest_reset" = "Сбросить гостя";
+"wdtt_guest_saved" = "Гость сохранён на этом устройстве.";
+"wdtt_guest_none" = "Сохранённого гостя нет.";
+"wdtt_guest_done" = "Гость VK Teams сброшен";
+"wdtt_servers_title" = "Список серверов WDTT";
+"wdtt_engine_off" = "WDTT выключен в «Настройки» → «Движки».";
 /* iOS-only (ios/Shared/IOSStrings) */
 "ios_protocol_not_on_ios" = "%1$@ на iOS пока недоступен. Работают протоколы sing-box: VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard.";
 "ios_killswitch_desc" = "Пока VPN включён, система не выпускает трафик мимо туннеля (includeAllNetworks). Устройства в локальной сети остаются доступны.";

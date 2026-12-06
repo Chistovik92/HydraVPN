@@ -10,6 +10,7 @@ import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Router
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -39,10 +40,11 @@ import ru.gidravpn.hydra.ui.screens.*
 import ru.gidravpn.hydra.ui.theme.*
 import ru.gidravpn.hydra.vpn.core.ConnectionState
 
-// 5 вкладок нижней навигации: Главная/Серверы/Профиль/Роутеры/Настройки.
+// 6 вкладок нижней навигации: Главная/Серверы/WDTT/Профиль/Роутеры/Настройки.
 enum class Tab(@androidx.annotation.StringRes val label: Int, val icon: ImageVector) {
     MAIN(R.string.tab_main, Icons.Filled.Home),
     SERVERS(R.string.tab_servers, Icons.Filled.Dns),
+    WDTT(R.string.tab_wdtt, Icons.Filled.Bolt),
     PROFILE(R.string.tab_profile, Icons.Filled.Person),
     ROUTERS(R.string.tab_routers, Icons.Filled.Router),
     SETTINGS(R.string.tab_settings, Icons.Filled.Settings),
@@ -83,6 +85,7 @@ fun HydraRoot(
                                 Tab.MAIN -> MainScreen(vm, onGoServers = { tab = Tab.SERVERS })
                                 Tab.SERVERS -> if (myServers) MyServersScreen(vm, onBack = { myServers = false })
                                     else ServersScreen(vm, onSelected = { tab = Tab.MAIN }, onMyServers = { myServers = true })
+                                Tab.WDTT -> WdttScreen(vm)
                                 Tab.PROFILE -> ProfileScreen(vm)
                                 Tab.ROUTERS -> RoutersScreen(vm)
                                 Tab.SETTINGS -> SettingsScreen(vm)

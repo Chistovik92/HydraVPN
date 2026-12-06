@@ -35,15 +35,18 @@ public enum LinkParser {
         case "openflux": return parseOpenFlux(link)
         case "tt", "trusttunnel": return TrustTunnelLink.parse(link)
         case "byedpi": return ByeDpiLink.parse(link)
-        // 0.8.6: сервер без общепринятой ссылки (Sudoku, Bond, Call, ShadowTLS…) — формат Hydra
+        // 0.8.6: WDTT/qWDTT (WG поверх TURN ВКонтакте) — устаревшая wdtt:// и qwdtt://config
+        case "wdtt": return WdttLink.parseLegacy(link)
+        case "qwdtt": return WdttLink.parseQuery(link)
         case "hydra": return HydraNodeLink.parse(link)
         default:
-            // 0.8.6: форматы экосистемы Hiddify (только форк hiddify-sing-box) — HiddifyLinks
             if HiddifyLinks.schemes[scheme] != nil { return HiddifyLinks.parse(link) }
+            // 0.8.6: `qwdtt:config?…` (псевдоним схемы без «//») и JSON профиля WDTT — сырой или в base64
+            if link.lowercased().hasPrefix("qwdtt:config") { return WdttLink.parseQuery(link) }
             // вставленный целиком .conf: AWG-параметры → AmneziaWG, иначе WireGuard
-            guard link.contains("[Interface]") else { return nil }
-            let awg = link.range(of: #"(?im)^\s*(Jc|Jmin|Jmax|S1|S2|S3|S4|H[1-4]|I[1-5])\s*="#, options: .regularExpression) != nil
-            return WireGuardParser.toProfile(link, fallbackName: awg ? "AmneziaWG" : "WireGuard", isAmnezia: awg)
+            let isAwg = link.range(of: #"(?im)^\s*(Jc|Jmin|Jmax|S1|S2|S3|S4|H[1-4]|I[1-5])\s*="#, options: .regularExpression) != nil
+            guard link.contains("[Interface]") else { return WdttLink.parseJson(link) }
+            return WireGuardParser.toProfile(link, fallbackName: isAwg ? "AmneziaWG" : "WireGuard", isAmnezia: isAwg)
         }
     }
 

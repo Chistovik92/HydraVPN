@@ -6,6 +6,7 @@
     <string name="tab_servers">Servers</string>
     <string name="tab_profile">Profile</string>
     <string name="tab_settings">Settings</string>
+    <string name="tab_wdtt" translatable="false">WDTT</string>
 
     <!-- Common -->
     <string name="action_delete">Delete</string>
@@ -393,4 +394,19 @@
     <string name="ms_backup_restore">Restore</string>
     <string name="ms_node_of">Node of %1$s panel on “%2$s”</string>
     <string name="ms_node_of_hint">Connections of the panel also run through this server. Remove the node on the “%1$s” card.</string>
+    <string name="wdtt_connect_title">Connect without a profile</string>
+    <string name="wdtt_connect_about">WDTT signs in as a VK Teams guest: no VK account or captcha is needed. You need a qwdtt:// link from the owner of a wdtt-server.</string>
+    <string name="wdtt_server">WDTT server</string>
+    <string name="wdtt_no_servers">No WDTT servers yet. Add a qwdtt:// link below.</string>
+    <string name="wdtt_add_hint">qwdtt:// or wdtt:// link</string>
+    <string name="wdtt_status_title">Status and log</string>
+    <string name="wdtt_log_empty">The log is empty.</string>
+    <string name="wdtt_guest_title">Reset guest account</string>
+    <string name="wdtt_guest_about">The client registers a VK Teams guest by itself and keeps its credentials for about 8 hours. Reset deletes the saved guest: the next connection registers a new one.</string>
+    <string name="wdtt_guest_reset">Reset guest</string>
+    <string name="wdtt_guest_saved">A guest is saved on this device.</string>
+    <string name="wdtt_guest_none">No saved guest.</string>
+    <string name="wdtt_guest_done">VK Teams guest reset</string>
+    <string name="wdtt_servers_title">WDTT server list</string>
+    <string name="wdtt_engine_off">WDTT is switched off in Settings → Engines.</string>
 </resources>

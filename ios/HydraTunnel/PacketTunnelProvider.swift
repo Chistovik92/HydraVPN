@@ -11,6 +11,10 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     private var commandServer: LibboxCommandServer?
     /// Telegram через WebSocket (0.7.20): локальный SOCKS5, живёт столько же, сколько туннель.
     private var tgWs: TgWsServer?
+    /// Журнал клиента WDTT → общий журнал (0.8.6).
+    private var wdttLogTimer: Timer?
+    private var wdttLogSeen = 0
+    private var wdttLogTail = ""
     private var tgWsSession = TelegramProxyRuntime.Session()
     /// In-process TrustTunnel (AutoSetup + SOCKS), не использует packetFlow.
     private var trustTunnel: TrustTunnelRunner?
@@ -92,9 +96,15 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             }
             o.socksBridgePort = Self.trustTunnelPort
         } else if engine == .socksBridge {
-            // 0.7.10: клиент olcRTC / OpenFlux — внутри этого же расширения, sing-box ходит к нему мостом.
-            try startBridgeClient(server, port: Self.bridgePort)
-            o.socksBridgePort = Self.bridgePort
+            if server.serverProtocol == .wdtt {
+                // 0.8.6: клиент WDTT — внутри расширения (пакет hydrawdtt); до готовности он регистрирует гостя VK Teams.
+                try await startWdtt(server, session: session)
+                o.socksBridgePort = WdttRunner.port
+            } else {
+                // 0.7.10: клиент olcRTC / OpenFlux — внутри этого же расширения, sing-box ходит к нему мостом.
+                try startBridgeClient(server, port: Self.bridgePort)
+                o.socksBridgePort = Self.bridgePort
+            }
         }
         if engine == .byeDpi {
             // Профиль «Обход DPI»: движок профиля (extra.engine — ByeDPI или SpoofDPI) — основной клиент,
@@ -313,6 +323,53 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         store.appendLog("\(s.serverProtocol?.displayName ?? s.protocolId): клиент запущен, SOCKS5 127.0.0.1:\(port)")
     }
 
+    /// Поднимает клиент WDTT: SOCKS5 на петле (Libbox.xcframework, пакет hydrawdtt — ios/Bridge). Остановка или сбой
+    /// другой сессии во время запуска не должны оставить клиент висеть.
+    private func startWdtt(_ s: ServerProfile, session: UInt64) async throws {
+        let cache = store.directory.appendingPathComponent(WdttArgs.cacheFileName).path
+        store.appendLog("WDTT: регистрация гостя VK Teams и подключение к \(s.address)…")
+        do {
+            try await Task.detached(priority: .userInitiated) { try WdttRunner.shared.start(profile: s, cacheFile: cache) }.value
+        } catch {
+            WdttRunner.shared.stop()
+            throw fail(error.localizedDescription)
+        }
+        guard isSessionActive(session) else {
+            WdttRunner.shared.stop()
+            throw fail("WDTT: туннель отменён во время запуска")
+        }
+        startWdttLogPump(session: session)
+        store.appendLog("WDTT: клиент запущен, SOCKS5 127.0.0.1:\(WdttRunner.port)")
+    }
+
+    /// Журнал клиента — в общий журнал туннеля (вкладка WDTT читает его из App Group): только новые строки.
+    private func startWdttLogPump(session: UInt64) {
+        wdttLogSeen = 0
+        wdttLogTail = ""
+        wdttLogTimer?.invalidate()
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            guard let self, self.isSessionActive(session), WdttRunner.shared.isRunning else { return }
+            self.pumpWdttLogs()
+        }
+        wdttLogTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    /// Журнал клиента держит только последние 32 КБ: если буфер обрезался сверху, продолжением считается место,
+    /// где кончается уже записанный хвост (иначе строка задваивается).
+    private func pumpWdttLogs() {
+        let logs = WdttRunner.shared.logs
+        let seen = logs.utf16.index(logs.utf16.startIndex, offsetBy: min(wdttLogSeen, logs.utf16.count))
+        var fresh = String(logs.utf16[seen...])
+        if wdttLogSeen > 0, fresh.isEmpty || !fresh.hasPrefix("\n") {
+            let tail = wdttLogTail
+            fresh = tail.isEmpty || !logs.contains(tail) ? logs : String(logs.range(of: tail, options: .backwards).map { logs[$0.upperBound...] } ?? "")
+        }
+        for line in fresh.split(separator: "\n", omittingEmptySubsequences: true) { store.appendLog(String(line)) }
+        wdttLogSeen = logs.utf16.count
+        wdttLogTail = String(logs.suffix(64))
+    }
+
     private func prepareForStart() -> UInt64 {
         startGate.wait()
         // stopTunnel предыдущей сессии может ещё останавливать глобальные sidecar на другом потоке.
@@ -388,6 +445,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         TelegramProxyRuntime.clear(session: proxySession, store: store)
         HydraolcStop()
         HydrafluxStop()
+        wdttLogTimer?.invalidate()
+        wdttLogTimer = nil
+        HydrawdttStop()
         ByeDpiRunner.shared.stop()
         SpoofDpiRunner.shared.stop()
         platform?.reset()

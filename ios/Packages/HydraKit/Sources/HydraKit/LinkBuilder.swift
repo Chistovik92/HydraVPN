@@ -68,6 +68,9 @@ public enum LinkBuilder {
             return openFluxLink(p, e)
         case .byedpi:
             return ByeDpiLink.build(p)
+        case .wdtt:
+            // 0.8.6: WDTT — основная ссылка upstream qwdtt://config (только VK Teams, без hashes); без адреса — hydra://node1/
+            return WdttLink.build(p) ?? HydraNodeLink.build(p)
         case .anytls:
             var q: [(String, String)] = []
             if !p.sni.isEmpty { q.append(("sni", p.sni)) }

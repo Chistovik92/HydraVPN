@@ -918,6 +918,8 @@
 "eng_olcrtc_desc" = "TCP over WebRTC through video-call services (Jitsi, Telemost, WB Stream). Needs your own olcrtc server.";
 "eng_openflux" = "OpenFlux";
 "eng_openflux_desc" = "TCP tunnel through document and messenger services (Yandex, MAX, Mail.ru, Cups). Needs your own exit node.";
+"eng_wdtt" = "WDTT";
+"eng_wdtt_desc" = "WireGuard over VK TURN relays. Connects through a VK Teams guest account (no VK account or captcha). Needs your own wdtt-server.";
 "srv_engine_off" = "core is off";
 "srv_summary" = "%1$ld servers · %2$ld subscriptions";
 "srv_search" = "Search";
@@ -995,6 +997,21 @@
 "ms_backup_restore" = "Restore";
 "ms_node_of" = "Node of %1$@ panel on “%2$@”";
 "ms_node_of_hint" = "Connections of the panel also run through this server. Remove the node on the “%1$@” card.";
+"wdtt_connect_title" = "Connect without a profile";
+"wdtt_connect_about" = "WDTT signs in as a VK Teams guest: no VK account or captcha is needed. You need a qwdtt:// link from the owner of a wdtt-server.";
+"wdtt_server" = "WDTT server";
+"wdtt_no_servers" = "No WDTT servers yet. Add a qwdtt:// link below.";
+"wdtt_add_hint" = "qwdtt:// or wdtt:// link";
+"wdtt_status_title" = "Status and log";
+"wdtt_log_empty" = "The log is empty.";
+"wdtt_guest_title" = "Reset guest account";
+"wdtt_guest_about" = "The client registers a VK Teams guest by itself and keeps its credentials for about 8 hours. Reset deletes the saved guest: the next connection registers a new one.";
+"wdtt_guest_reset" = "Reset guest";
+"wdtt_guest_saved" = "A guest is saved on this device.";
+"wdtt_guest_none" = "No saved guest.";
+"wdtt_guest_done" = "VK Teams guest reset";
+"wdtt_servers_title" = "WDTT server list";
+"wdtt_engine_off" = "WDTT is switched off in Settings → Engines.";
 /* iOS-only (ios/Shared/IOSStrings) */
 "ios_protocol_not_on_ios" = "%1$@ is not available on iOS yet. sing-box protocols work: VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard.";
 "ios_killswitch_desc" = "The system does not let any traffic past the tunnel while the VPN is on (includeAllNetworks). Local network devices stay reachable.";

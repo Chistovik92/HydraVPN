@@ -60,7 +60,11 @@ object ImportDetector {
         }
 
         // 3. JSON целиком. Цельный .conf тоже начинается с «[» («[Interface]») — это не JSON-массив.
+        //    Исключение (0.8.6): JSON профиля WDTT `{peer, password}` — это сервер, а не конфиг ядра.
         val isConf = "[Interface]" in text
+        if (!isConf && text.startsWith("{")) {
+            runCatching { WdttLink.parseJson(text) }.getOrNull()?.let { return Result.Servers(listOf(it)) }
+        }
         if (!isConf && (text.startsWith("{") || text.startsWith("["))) return Result.Unsupported(Reason.JSON_CONFIG)
 
         // 4. Серверы: цельный .conf (у него нет "://"), либо ссылки списком / base64-подписка.

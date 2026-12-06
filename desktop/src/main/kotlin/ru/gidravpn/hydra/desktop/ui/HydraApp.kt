@@ -120,7 +120,7 @@ private fun colorSchemeFor(theme: AppTheme) = theme.colors().let { c ->
     )
 }
 
-private enum class Tab(val title: String) { HOME("Главная"), SERVERS("Серверы"), SUBS("Подписки"), ROUTING("Маршруты"), ROUTERS("Роутеры"), MYSERVERS("Мои серверы"), SETTINGS("Настройки"), LOG("Журнал"), ZAPRET2("zapret2") }
+private enum class Tab(val title: String) { HOME("Главная"), SERVERS("Серверы"), SUBS("Подписки"), ROUTING("Маршруты"), ROUTERS("Роутеры"), MYSERVERS("Мои серверы"), SETTINGS("Настройки"), LOG("Журнал"), ZAPRET2("zapret2"), WDTT("WDTT") }
 
 @Composable
 fun HydraApp(c: AppController, ui: UiState, onRelaunchAdmin: () -> Unit, startTab: Int = 0) {
@@ -150,6 +150,7 @@ fun HydraApp(c: AppController, ui: UiState, onRelaunchAdmin: () -> Unit, startTa
                                 Tab.SETTINGS -> SettingsScreen(c, ui)
                                 Tab.LOG -> LogScreen(c, ui)
                                 Tab.ZAPRET2 -> Zapret2Screen(c, ui, onRelaunchAdmin)
+                                Tab.WDTT -> WdttScreen(c, ui)
                             }
                         }
                     }
@@ -255,6 +256,7 @@ private fun ZolaSidebar(selected: Tab, tabs: List<Tab>, onSelect: (Tab) -> Unit)
                     Tab.SETTINGS -> Icons.Default.Settings
                     Tab.LOG -> Icons.Default.Info
                     Tab.ZAPRET2 -> Icons.Default.Lock
+                    Tab.WDTT -> Icons.Default.Lock
                 }, contentDescription = tab.title, tint = contentColor, modifier = Modifier.size(19.dp))
                 Spacer(Modifier.height(3.dp))
                 Text(tab.title, color = contentColor, fontSize = 10.sp, maxLines = 2,

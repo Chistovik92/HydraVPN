@@ -1676,8 +1676,31 @@ class AppController internal constructor(
     private fun wdttSidecar(profile: ServerProfile, ports: DynamicPortAllocator): Sidecar {
         val exe = Platform.bundledWdtt() ?: error("WDTT не входит в эту сборку Hydra — выберите другой сервер")
         val port = ports.next()
-        val cache = File(Platform.dataDir, "wdtt-teams-cache.json")
+        val cache = File(Platform.dataDir, WdttArgs.CACHE_FILE_NAME)
         return Sidecar("WDTT", exe, WdttArgs.build(profile, port, cache.absolutePath), port, readyTimeoutMs = 60_000)
+    }
+
+    // ----- 0.8.6: вкладка WDTT -----
+
+    /** Сохранён ли гость VK Teams: клиент держит креды гостя в файле кэша ([WdttArgs.CACHE_FILE_NAME]) около 8 часов. */
+    fun wdttGuestSaved(): Boolean = File(Platform.dataDir, WdttArgs.CACHE_FILE_NAME).exists()
+
+    fun resetWdttGuest() {
+        if (File(Platform.dataDir, WdttArgs.CACHE_FILE_NAME).delete()) appendLog("WDTT: гость VK Teams сброшен — при следующем подключении клиент зарегистрирует нового")
+    }
+
+    /**
+     * «Подключить / Отключить» вкладки WDTT: тот же туннель, что и с Главной ([connect] с выбранным сервером WDTT).
+     * Гостя VK Teams регистрирует сам клиент, от пользователя нужна только ссылка qwdtt://.
+     */
+    fun wdttToggle() {
+        val st = _ui.value
+        if (st.active || st.status == Status.STOPPING || st.blocked) return disconnect()
+        if (teardownFailed || hasOwnedResources()) return toggle()
+        val target = st.data.servers.firstOrNull { it.protocol == Protocol.WDTT && it.id == st.data.settings.selectedServerId }
+            ?: return toast("Серверов WDTT нет — добавьте ссылку qwdtt:// на этой вкладке")
+        select(target.id)
+        connect()
     }
 
     /** Профиль «Обход DPI» (движок — `extra.engine`): движок как основной клиент, sing-box — мост от tun/прокси к его SOCKS5. */

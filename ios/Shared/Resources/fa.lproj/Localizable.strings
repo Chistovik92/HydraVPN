@@ -937,6 +937,8 @@
 "eng_olcrtc_desc" = "TCP روی WebRTC از طریق سرویس‌های تماس تصویری (Jitsi، Telemost، WB Stream). به سرور olcrtc خودتان نیاز دارد.";
 "eng_openflux" = "OpenFlux";
 "eng_openflux_desc" = "تونل TCP از طریق سرویس‌های سند و پیام‌رسان (Yandex، MAX، Mail.ru، Cups). به گره خروجی خودتان نیاز دارد.";
+"eng_wdtt" = "WDTT";
+"eng_wdtt_desc" = "WireGuard روی رله‌های TURN ВКонтакте. از طریق حساب مهمان VK Teams وصل می‌شود (حساب VK و کپچا لازم نیست). به سرور wdtt-server خودتان نیاز دارد.";
 "srv_engine_off" = "هسته خاموش است";
 "srv_summary" = "%1$ld سرور · %2$ld اشتراک";
 "srv_search" = "جست‌وجو";
@@ -995,6 +997,21 @@
 "ms_backup_restore" = "بازیابی";
 "ms_node_of" = "نود پنل %1$@ سرور «%2$@»";
 "ms_node_of_hint" = "اتصال‌های پنل از این سرور هم کار می‌کنند. حذف نود — در کارت «%1$@».";
+"wdtt_connect_title" = "اتصال بدون پروفایل";
+"wdtt_connect_about" = "WDTT به‌عنوان مهمان VK Teams وارد می‌شود: به حساب VK و کپچا نیازی نیست. یک پیوند qwdtt:// از صاحب سرور wdtt-server لازم است.";
+"wdtt_server" = "سرور WDTT";
+"wdtt_no_servers" = "هنوز سرور WDTT وجود ندارد. یک پیوند qwdtt:// در پایین اضافه کنید.";
+"wdtt_add_hint" = "پیوند qwdtt:// یا wdtt://";
+"wdtt_status_title" = "وضعیت و گزارش";
+"wdtt_log_empty" = "گزارش خالی است.";
+"wdtt_guest_title" = "بازنشانی حساب مهمان";
+"wdtt_guest_about" = "کلاینت خودش یک مهمان VK Teams ثبت می‌کند و اعتبارنامه آن را حدود ۸ ساعت نگه می‌دارد. بازنشانی مهمان ذخیره‌شده را حذف می‌کند: در اتصال بعدی مهمان جدیدی ثبت می‌شود.";
+"wdtt_guest_reset" = "بازنشانی مهمان";
+"wdtt_guest_saved" = "یک مهمان روی این دستگاه ذخیره شده است.";
+"wdtt_guest_none" = "مهمان ذخیره‌شده‌ای وجود ندارد.";
+"wdtt_guest_done" = "مهمان VK Teams بازنشانی شد";
+"wdtt_servers_title" = "فهرست سرورهای WDTT";
+"wdtt_engine_off" = "WDTT در «تنظیمات» ← «موتورها» خاموش است.";
 /* iOS-only (ios/Shared/IOSStrings) */
 "ios_protocol_not_on_ios" = "%1$@ هنوز در iOS در دسترس نیست. پروتکل‌های sing-box کار می‌کنند: VLESS، VMess، Trojan، Shadowsocks، Hysteria2، TUIC، WireGuard.";
 "ios_killswitch_desc" = "تا وقتی VPN روشن است، سیستم هیچ ترافیکی را خارج از تونل عبور نمی‌دهد (includeAllNetworks). دستگاه‌های شبکه محلی در دسترس می‌مانند.";

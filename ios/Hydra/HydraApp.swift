@@ -112,6 +112,7 @@ struct RootView: View {
         TabView(selection: $tab) {
             HomeView(goServers: { tab = 1 }).tabItem { Label(L("tab_main"), systemImage: "house.fill") }.tag(0)
             ServersView(onSelected: { tab = 0 }).tabItem { Label(L("tab_servers"), systemImage: "server.rack") }.tag(1)
+            WdttView().tabItem { Label(L("tab_wdtt"), systemImage: "bolt.fill") }.tag(5)
             ProfileView().tabItem { Label(L("tab_profile"), systemImage: "person.fill") }.tag(2)
             RoutersView().tabItem { Label(L("tab_routers"), systemImage: "wifi.router") }.tag(3)
             SettingsView().tabItem { Label(L("tab_settings"), systemImage: "gearshape.fill") }.tag(4)

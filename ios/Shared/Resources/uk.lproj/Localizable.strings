@@ -937,6 +937,8 @@
 "eng_olcrtc_desc" = "TCP поверх WebRTC через сервіси відеодзвінків (Jitsi, Телемост, WB Stream). Потрібен власний сервер olcrtc.";
 "eng_openflux" = "OpenFlux";
 "eng_openflux_desc" = "TCP-тунель через сервіси документів і месенджери (Яндекс, MAX, Mail.ru, Cups). Потрібен власний вихідний вузол.";
+"eng_wdtt" = "WDTT";
+"eng_wdtt_desc" = "WireGuard поверх TURN-релеїв ВКонтакте. Підключається через гостьовий акаунт VK Teams (аккаунт VK і капча не потрібні). Потрібен власний сервер wdtt-server.";
 "srv_engine_off" = "ядро вимкнено";
 "srv_summary" = "Серверів: %1$ld · підписок: %2$ld";
 "srv_search" = "Пошук";
@@ -995,6 +997,21 @@
 "ms_backup_restore" = "Відновити";
 "ms_node_of" = "Нода панелі %1$@ сервера «%2$@»";
 "ms_node_of_hint" = "Підключення панелі працюють і через цей сервер. Прибрати ноду — на картці «%1$@».";
+"wdtt_connect_title" = "Підключення без профілю";
+"wdtt_connect_about" = "WDTT підключається гостем VK Teams: акаунт ВКонтакте та капча не потрібні. Потрібне посилання qwdtt:// від власника сервера wdtt-server.";
+"wdtt_server" = "Сервер WDTT";
+"wdtt_no_servers" = "Серверів WDTT поки немає. Додайте посилання qwdtt:// нижче.";
+"wdtt_add_hint" = "Посилання qwdtt:// або wdtt://";
+"wdtt_status_title" = "Статус і журнал";
+"wdtt_log_empty" = "Журнал порожній.";
+"wdtt_guest_title" = "Скидання гостьового акаунта";
+"wdtt_guest_about" = "Клієнт сам реєструє гостя VK Teams і зберігає його облікові дані близько 8 годин. Скидання видаляє збереженого гостя: при наступному підключенні буде зареєстрований новий.";
+"wdtt_guest_reset" = "Скинути гостя";
+"wdtt_guest_saved" = "Гість збережений на цьому пристрої.";
+"wdtt_guest_none" = "Збереженого гостя немає.";
+"wdtt_guest_done" = "Гостя VK Teams скинуто";
+"wdtt_servers_title" = "Список серверів WDTT";
+"wdtt_engine_off" = "WDTT вимкнено в «Налаштування» → «Рушії».";
 /* iOS-only (ios/Shared/IOSStrings) */
 "ios_protocol_not_on_ios" = "%1$@ на iOS поки недоступний. Працюють протоколи sing-box: VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard.";
 "ios_killswitch_desc" = "Поки VPN увімкнено, система не випускає трафік повз тунель (includeAllNetworks). Пристрої в локальній мережі лишаються доступними.";

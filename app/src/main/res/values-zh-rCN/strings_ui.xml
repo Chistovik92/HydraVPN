@@ -392,4 +392,19 @@
     <string name="ms_backup_restore">恢复</string>
     <string name="ms_node_of">服务器“%2$s”上 %1$s 面板的节点</string>
     <string name="ms_node_of_hint">面板的连接也通过此服务器工作。移除节点请到“%1$s”卡片。</string>
+    <string name="wdtt_connect_title">无需账号连接</string>
+    <string name="wdtt_connect_about">WDTT 以 VK Teams 访客身份登录：无需 VK 账号和验证码。需要 wdtt-server 所有者提供的 qwdtt:// 链接。</string>
+    <string name="wdtt_server">WDTT 服务器</string>
+    <string name="wdtt_no_servers">还没有 WDTT 服务器。请在下方添加 qwdtt:// 链接。</string>
+    <string name="wdtt_add_hint">qwdtt:// 或 wdtt:// 链接</string>
+    <string name="wdtt_status_title">状态与日志</string>
+    <string name="wdtt_log_empty">日志为空。</string>
+    <string name="wdtt_guest_title">重置访客账号</string>
+    <string name="wdtt_guest_about">客户端会自行注册 VK Teams 访客并保存其凭据约 8 小时。重置会删除已保存的访客：下次连接时将注册新访客。</string>
+    <string name="wdtt_guest_reset">重置访客</string>
+    <string name="wdtt_guest_saved">此设备上已保存访客。</string>
+    <string name="wdtt_guest_none">没有已保存的访客。</string>
+    <string name="wdtt_guest_done">VK Teams 访客已重置</string>
+    <string name="wdtt_servers_title">WDTT 服务器列表</string>
+    <string name="wdtt_engine_off">WDTT 已在“设置”→“引擎”中关闭。</string>
 </resources>
