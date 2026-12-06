@@ -125,6 +125,10 @@ private fun DpiWizardSection(c: AppController, ui: UiState) {
         else Button(onClick = { c.probeDpi(extra, full) }) { Text("Начать подбор") }
         if (ui.active && ui.data.settings.mode == ru.gidravpn.hydra.desktop.ConnectionMode.TUN)
             Text("Идёт подключение в режиме TUN: проверка пойдёт через VPN. Отключитесь для честного результата.", color = Warn, fontSize = 12.sp)
+        // 0.8.6: winws2 правит пакеты всех программ — и проверки мастера; результат тогда ничего не говорит о стратегии.
+        if (ui.zapret2Running)
+            Text("Работает zapret2: он уже режет и подменяет пакеты, поэтому любая стратегия покажется рабочей. Остановите его на вкладке «zapret2» для честного результата.",
+                color = Warn, fontSize = 12.sp)
         if (probe.running) {
             LinearProgressIndicator(progress = { if (probe.total == 0) 0f else probe.done.toFloat() / probe.total }, Modifier.fillMaxWidth())
             Text("Проверено ${probe.done} из ${probe.total}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

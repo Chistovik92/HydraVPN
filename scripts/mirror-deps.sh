@@ -69,6 +69,12 @@ while read -r asset sha; do
   fetch "https://github.com/p1neappleXpress/OpenFlux/releases/download/v$OF_VERSION/$asset" "OpenFlux-$OF_VERSION-$asset" "$sha"
 done < <(sed -n '/^val classicTargets/,/^)/p' "$REPO/desktop/build.gradle.kts" | sed -n 's/.*openFlux = "\([^"]*\)" to "\([0-9a-f]\{64\}\)".*/\1 \2/p')
 
+# zapret2 (0.8.6): готовые бинари релиза zapret2 — только Windows; на остальных платформах задача downloadZapret2 их не берёт.
+ZAP2_VERSION="$(sed -n 's/^val zapret2Version = "\([^"]*\)".*/\1/p' "$REPO/desktop/build.gradle.kts")"
+ZAP2_SHA="$(sed -n 's/^val zapret2Sha = "\([^"]*\)".*/\1/p' "$REPO/desktop/build.gradle.kts")"
+[[ -n "$ZAP2_VERSION" && ${#ZAP2_SHA} -eq 64 ]] || { echo "не нашёл zapret2Version / zapret2Sha" >&2; exit 1; }
+fetch "https://github.com/bol-van/zapret2/releases/download/v$ZAP2_VERSION/zapret2-v$ZAP2_VERSION.zip" "zapret2-v$ZAP2_VERSION.zip" "$ZAP2_SHA"
+
 # libXray для Android
 LV="$(sed -n 's/^LIBXRAY_VERSION="\([^"]*\)".*/\1/p' "$REPO/scripts/fetch-libxray.sh")"
 LS="$(sed -n 's/^LIBXRAY_SHA256="\([^"]*\)".*/\1/p' "$REPO/scripts/fetch-libxray.sh")"

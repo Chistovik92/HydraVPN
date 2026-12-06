@@ -219,7 +219,7 @@ HydraVPN/
 
 GPL-3.0 — см. [LICENSE](LICENSE) и [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 Компоненты: sing-box (GPL-3.0), Xray-core (MPL-2.0), amneziawg-go/wireguard-go (MIT),
-hev-socks5-tunnel (MIT), ByeDPI (MIT), SpoofDPI (Apache-2.0), OpenFlux (GPL-3.0), olcRTC (WTFPL); 60 стратегий и сайты проверки — из ByeByeDPI (GPL-3.0);
+hev-socks5-tunnel (MIT), ByeDPI (MIT), SpoofDPI (Apache-2.0), zapret2 (MIT, только ПК на Windows 10+), OpenFlux (GPL-3.0), olcRTC (WTFPL); 60 стратегий и сайты проверки — из ByeByeDPI (GPL-3.0);
 Бинарники ядер не распространяются в составе репозитория.
 
 ## Дисклеймер

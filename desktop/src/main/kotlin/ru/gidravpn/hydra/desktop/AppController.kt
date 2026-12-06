@@ -75,6 +75,10 @@ import ru.gidravpn.hydra.desktop.core.Rules
 import ru.gidravpn.hydra.desktop.core.Subscriptions
 import ru.gidravpn.hydra.desktop.core.SystemProxy
 import ru.gidravpn.hydra.desktop.core.WindowsPptp
+import ru.gidravpn.hydra.desktop.core.WinWs2Runner
+import ru.gidravpn.hydra.desktop.core.Zapret2Args
+import ru.gidravpn.hydra.desktop.core.Zapret2Preset
+import ru.gidravpn.hydra.desktop.core.Zapret2Settings
 import ru.gidravpn.hydra.desktop.core.Updates
 import ru.gidravpn.hydra.router.RouterManager
 import java.io.File
@@ -147,6 +151,12 @@ data class UiState(
     val updateProgress: Float? = null,
     /** Идёт вход или синхронизация с ботом «Радар». */
     val botBusy: Boolean = false,
+    /** zapret2 (0.8.6): winws2 работает и перехватывает пакеты. */
+    val zapret2Running: Boolean = false,
+    /** winws2 запускается или останавливается — кнопка ждёт результата. */
+    val zapret2Busy: Boolean = false,
+    /** Почему winws2 не запустился или чем закончился; сбрасывается успешным запуском. */
+    val zapret2Error: String? = null,
 ) {
     val selected: ServerProfile? get() = data.servers.firstOrNull { it.id == data.settings.selectedServerId }
     val active get() = status == Status.CONNECTING || status == Status.CONNECTED
@@ -296,6 +306,19 @@ internal fun operationalLanShare(ui: UiState): HotspotSettings? = ui.operational
 internal fun displayProxyEndpoint(ui: UiState): String =
     operationalProxyEndpoint(ui) ?: "127.0.0.1:${ui.data.settings.proxyPort}"
 
+/**
+ * Почему zapret2 нельзя запустить сейчас (0.8.6). TUN и PPTP забирают маршрут по умолчанию: WinDivert не держит
+ * интерфейс для внедряемых пакетов, и подправленное winws2 ушло бы в туннель. Режим «Системный прокси» не мешает.
+ */
+internal fun zapret2StartRefusal(available: Boolean, admin: Boolean, tunActive: Boolean, pptpActive: Boolean): String? = when {
+    !available -> "zapret2 не входит в эту сборку Hydra: нужны Windows 10 или новее (x64, x86)"
+    !admin -> "Для zapret2 Hydra должна быть запущена от имени администратора"
+    tunActive -> "zapret2 не запускается, пока Hydra подключена в режиме TUN: подменённые пакеты уйдут в туннель. " +
+        "Отключите Hydra или выберите режим «Системный прокси»"
+    pptpActive -> "zapret2 не запускается при активном PPTP: подменённые пакеты уйдут в туннель. Отключите PPTP"
+    else -> null
+}
+
 /** После начала сеанса pending LAN-настройки не должны изображать работающий слушатель. */
 internal fun displayLanShare(ui: UiState): HotspotSettings? = operationalLanShare(ui)
     ?: ui.data.settings.lanShare.takeIf { !ui.active && !ui.blocked && it.enabled }
@@ -414,6 +437,9 @@ class AppController internal constructor(
 
     /** Подключение и отключение строго по очереди — без осиротевших ядер и «чужих» статусов. */
     private val connLock = Mutex()
+    /** Запуск и остановка winws2 — по очереди; остановка перед сеансом TUN/PPTP ждёт незавершённый запуск. */
+    private val zapret2Lock = Mutex()
+    @Volatile private var winWs2: WinWs2Runner? = null
     /** Начальный cleanup — один наблюдаемый Job; connect ждёт его до входа в connLock. */
     @Volatile private var startupCleanup: Deferred<Unit>? = null
     private val saveLock = Any()
@@ -454,6 +480,9 @@ class AppController internal constructor(
                 }
             }
         }
+        // Остаток winws2 прошлого запуска мешает только новому запуску zapret2 (взаимоисключающий mutex) — выход и
+        // подключение он не блокирует, поэтому убирается отдельно и без ошибки.
+        if (background) scope.launch(Dispatchers.IO) { killStaleWinWs2() }
         if (background) {
             scope.launch(Dispatchers.IO) {
                 // Подписки — сейчас и затем раз в полчаса проверяем, не пора ли.
@@ -1023,6 +1052,7 @@ class AppController internal constructor(
             connLock.withLock {
                 if (session != sessionId || userStopped || teardownFailed) return@withLock
                 if (hasOwnedResources()) { failTeardown("прежний owned-ресурс ещё не остановлен", sessionId); return@withLock }
+                if (!stopZapret2ForTunnel(sessionId, "PPTP")) return@withLock
                 pptpRuntime.connect(profile)
                     .onSuccess {
                         if (session != sessionId) {
@@ -1094,6 +1124,7 @@ class AppController internal constructor(
         if (teardownFailed) return
         if (hasOwnedResources()) return failTeardown("прежний owned-ресурс ещё не остановлен", sessionId)
         if (userStopped) return
+        if (settings.mode == ConnectionMode.TUN && !stopZapret2ForTunnel(sessionId, "TUN")) return
         // Клиенты пишут приватные конфиги ещё до runner.start; при срыве подготовки чистим их сами.
         var sidecar: Sidecar? = null
         var extras: MutableList<Sidecar> = mutableListOf()
@@ -1473,12 +1504,89 @@ class AppController internal constructor(
         }
     }
 
+    /** Бинарь winws2 есть в пакете и подходит этой системе (Windows 10+, x64/x86). */
+    val zapret2Available: Boolean by lazy { Platform.bundledWinWs2() != null }
+
+    /** Почему zapret2 сейчас нельзя запустить; null — можно. */
+    private fun zapret2Refusal(): String? = zapret2StartRefusal(
+        available = zapret2Available,
+        admin = isElevated,
+        tunActive = _ui.value.active && _ui.value.operationalSettings?.mode == ConnectionMode.TUN,
+        pptpActive = pptpRuntime.active,
+    )
+
+    fun startZapret2() {
+        if (_ui.value.zapret2Running || _ui.value.zapret2Busy) return
+        zapret2Refusal()?.let { return toast(it) }
+        val exe = Platform.bundledWinWs2() ?: return toast("zapret2 не входит в эту сборку Hydra")
+        val built = Zapret2Args.build(_ui.value.data.settings.zapret2)
+        if (built.error != null) return _ui.update { it.copy(zapret2Error = built.error) }
+        _ui.update { it.copy(zapret2Busy = true, zapret2Error = null) }
+        scope.launch(Dispatchers.IO) {
+            zapret2Lock.withLock {
+                // Пока брали блокировку (после чужого запуска/остановки), мог начаться сеанс TUN — та же проверка, что перед запуском.
+                val late = zapret2Refusal()
+                if (late != null) return@withLock _ui.update { it.copy(zapret2Busy = false, zapret2Error = late) }
+                val runner = WinWs2Runner(exe, ::appendLog, ::onWinWs2Exit)
+                winWs2 = runner
+                val error = runner.start(built.args)
+                _ui.update {
+                    it.copy(zapret2Busy = false, zapret2Running = runner.running,
+                        zapret2Error = error ?: if (runner.running) null else it.zapret2Error)
+                }
+            }
+        }
+    }
+
+    fun stopZapret2() = scope.launch(Dispatchers.IO) { zapret2Lock.withLock { stopZapret2Now() } }
+
+    /** true — процесса winws2 нет. */
+    private fun stopZapret2Now(): Boolean {
+        val dead = winWs2?.stop() ?: true
+        if (dead) winWs2 = null
+        _ui.update { it.copy(zapret2Running = false, zapret2Busy = false) }
+        return dead
+    }
+
+    /** Рабочий процесс завершился сам (не через stopZapret2): падение или его убили снаружи. */
+    private fun onWinWs2Exit(tail: String) {
+        winWs2 = null
+        _ui.update { it.copy(zapret2Running = false, zapret2Busy = false, zapret2Error = tail) }
+    }
+
+    /**
+     * TUN и PPTP забирают маршрут по умолчанию, а WinDivert игнорирует интерфейс у внедряемых пакетов — всё, что
+     * winws2 подправил бы, ушло бы в туннель. Поэтому перед таким сеансом zapret2 останавливается.
+     */
+    private suspend fun stopZapret2ForTunnel(sessionId: Int, what: String): Boolean {
+        if (winWs2 == null) return true
+        val stopped = zapret2Lock.withLock { stopZapret2Now() }
+        if (!stopped) {
+            failTeardown("winws2 (zapret2) не остановился", sessionId, title = "$what не запущен",
+                advice = "Завершите процесс winws2 в Диспетчере задач и повторите.")
+            return false
+        }
+        appendLog("Hydra: zapret2 остановлен — режим $what забирает маршрут по умолчанию, и перехваченные пакеты уходили бы в туннель")
+        toast("zapret2 остановлен: с режимом $what он не работает")
+        return true
+    }
+
+    /** Остаток прошлого запуска (winws2 идентифицируется по полному пути к файлу из пакета). */
+    private fun killStaleWinWs2() {
+        if (!isElevated) return
+        val exe = Platform.bundledWinWs2() ?: return
+        runCatching { WinWs2Runner.killStale(exe) }
+            .onSuccess { if (!it) appendLog("Hydra: процесс winws2 прошлого запуска ещё жив — перезапустите Hydra ещё раз") }
+            .onFailure { appendLog("Hydra: не удалось проверить остаток winws2: ${it.message}") }
+    }
+
     /** Синхронно: вызывается при выходе из приложения. true — owned-ресурсов больше нет и выход безопасен. */
     fun shutdown(): Boolean {
         userStopped = true
         session++
         // Прерываем ожидание готовности sidecar, если выход запрошен во время запуска.
         runner.abortStart()
+        val winWs2Stopped = runBlocking { zapret2Lock.withLock { stopZapret2Now() } }
         val stopped = runBlocking {
             // Тот же барьер, что у connect/disconnect: RAS или ядро не могут появиться уже после безопасного выхода.
             connLock.withLock {
@@ -1490,7 +1598,7 @@ class AppController internal constructor(
                 )
             }
         }
-        if (stopped.isComplete) {
+        if (stopped.isComplete && winWs2Stopped) {
             teardownFailed = false
             _ui.update { it.copy(telegramProxy = TelegramProxyState(), operationalSettings = null) }
             return true
@@ -1504,6 +1612,7 @@ class AppController internal constructor(
             appendLog("Hydra: выход — остаток прошлого запуска оставлен (${stopped.errorMessage})")
             return true
         }
+        if (!winWs2Stopped) return failTeardown("winws2 (zapret2) не остановился").let { false }
         failTeardown(stopped.errorMessage ?: "owned-ресурс ещё жив")
         return false
     }
@@ -1622,6 +1731,9 @@ class AppController internal constructor(
     // ------------------------------------------------------------------ обход DPI и маршрутизация (0.7.13)
     fun updateRoutes(block: (RouteConfig) -> RouteConfig) = updateRouting { it.copy(routes = block(it.routes)) }
     fun setDpi(block: (DpiSettings) -> DpiSettings) = updateRoutes { it.copy(dpi = block(it.dpi)) }
+
+    /** Настройки zapret2 (0.8.6); применяются при следующем запуске winws2. */
+    fun updateZapret2(block: (Zapret2Settings) -> Zapret2Settings) = updateSettings { it.copy(zapret2 = block(it.zapret2)) }
     /** Настройки подбора стратегии (0.7.15). */
     fun setProbe(block: (ru.gidravpn.hydra.data.dpi.DpiProbeSettings) -> ru.gidravpn.hydra.data.dpi.DpiProbeSettings) = setDpi { it.copy(probe = block(it.probe)) }
 

@@ -55,6 +55,8 @@ internal class LiteWindow(
         tab("Обход DPI", dpi.component, dpi)
         tab("Настройки", settings.component, settings)
         tab("Журнал", log, log)
+        // «zapret2» (0.8.6) — только там, где он входит в сборку (Windows 10+).
+        if (c.zapret2Available) { val zapret2 = Zapret2Panel(c, onRelaunchAdmin); tab("zapret2", zapret2.component, zapret2) }
         contentPane.add(tabs)
 
         // 820×560 влезает в экран 1024×600 (ТВ-приставки, нетбуки).

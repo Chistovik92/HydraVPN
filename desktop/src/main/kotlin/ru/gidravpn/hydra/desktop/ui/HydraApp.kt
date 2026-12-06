@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
@@ -119,11 +120,13 @@ private fun colorSchemeFor(theme: AppTheme) = theme.colors().let { c ->
     )
 }
 
-private enum class Tab(val title: String) { HOME("Главная"), SERVERS("Серверы"), SUBS("Подписки"), ROUTING("Маршруты"), ROUTERS("Роутеры"), MYSERVERS("Мои серверы"), SETTINGS("Настройки"), LOG("Журнал") }
+private enum class Tab(val title: String) { HOME("Главная"), SERVERS("Серверы"), SUBS("Подписки"), ROUTING("Маршруты"), ROUTERS("Роутеры"), MYSERVERS("Мои серверы"), SETTINGS("Настройки"), LOG("Журнал"), ZAPRET2("zapret2") }
 
 @Composable
 fun HydraApp(c: AppController, ui: UiState, onRelaunchAdmin: () -> Unit, startTab: Int = 0) {
     var tab by remember { mutableStateOf(Tab.entries[startTab]) }
+    // «zapret2» показывается только там, где он входит в сборку (Windows 10+); его индекс — последний, чтобы не сдвигать остальные.
+    val tabs = remember(c.zapret2Available) { Tab.entries.filter { it != Tab.ZAPRET2 || c.zapret2Available } }
     val theme = ui.data.settings.theme
     val colors = remember(theme) { colorSchemeFor(theme) }
     MaterialTheme(colorScheme = colors) {
@@ -131,7 +134,7 @@ fun HydraApp(c: AppController, ui: UiState, onRelaunchAdmin: () -> Unit, startTa
             Box(Modifier.fillMaxSize()) {
                 ZolaCrtGrid()
                 Row(Modifier.fillMaxSize()) {
-                    ZolaSidebar(tab) { tab = it }
+                    ZolaSidebar(tab, tabs) { tab = it }
                     Column(Modifier.fillMaxSize().padding(16.dp)) {
                         ZolaTopStatusBar(ui)
                         Spacer(Modifier.height(12.dp))
@@ -146,6 +149,7 @@ fun HydraApp(c: AppController, ui: UiState, onRelaunchAdmin: () -> Unit, startTa
                                 Tab.MYSERVERS -> MyServersScreen(c, ui)
                                 Tab.SETTINGS -> SettingsScreen(c, ui)
                                 Tab.LOG -> LogScreen(c, ui)
+                                Tab.ZAPRET2 -> Zapret2Screen(c, ui, onRelaunchAdmin)
                             }
                         }
                     }
@@ -220,7 +224,7 @@ private fun ZolaTopStatusBar(ui: UiState) {
 }
 
 @Composable
-private fun ZolaSidebar(selected: Tab, onSelect: (Tab) -> Unit) {
+private fun ZolaSidebar(selected: Tab, tabs: List<Tab>, onSelect: (Tab) -> Unit) {
     Column(
         Modifier.width(124.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surface)
             .border(1.dp, ZolaBorder).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 12.dp),
@@ -231,7 +235,7 @@ private fun ZolaSidebar(selected: Tab, onSelect: (Tab) -> Unit) {
             fontSize = 14.sp, lineHeight = 15.sp, textAlign = TextAlign.Center)
         Text("CAMP LEHIGH", color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Monospace, fontSize = 8.sp)
         HorizontalDivider(Modifier.padding(vertical = 5.dp), color = ZolaBorder)
-        Tab.entries.forEach { tab ->
+        tabs.forEach { tab ->
             val active = selected == tab
             val contentColor = if (active) Accent else MaterialTheme.colorScheme.onSurfaceVariant
             Column(
@@ -250,6 +254,7 @@ private fun ZolaSidebar(selected: Tab, onSelect: (Tab) -> Unit) {
                     Tab.MYSERVERS -> Icons.Default.Add
                     Tab.SETTINGS -> Icons.Default.Settings
                     Tab.LOG -> Icons.Default.Info
+                    Tab.ZAPRET2 -> Icons.Default.Lock
                 }, contentDescription = tab.title, tint = contentColor, modifier = Modifier.size(19.dp))
                 Spacer(Modifier.height(3.dp))
                 Text(tab.title, color = contentColor, fontSize = 10.sp, maxLines = 2,

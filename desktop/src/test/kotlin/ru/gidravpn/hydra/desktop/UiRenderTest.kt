@@ -50,6 +50,19 @@ class UiRenderTest {
             scene.close()
             assertTrue(png.size > 10_000, "экран $tab пустой")
         }
+        // «zapret2» (0.8.6): в тестах бинаря в пакете нет, вкладка скрыта — экран рисуем прямо, в двух состояниях.
+        for ((name, state) in listOf("stopped" to null, "running" to "zapret2")) {
+            c.updateZapret2 { it.copy(preset = if (state == null) ru.gidravpn.hydra.desktop.core.Zapret2Preset.CUSTOM else it.preset, custom = "--filter-tcp=443 --filter-l7=tls --payload=tls_client_hello --lua-desync=multisplit:pos=2,midsld") }
+            c.previewState { if (state == null) it.copy(zapret2Error = "winws2 не запустился. test") else it.copy(zapret2Running = true, zapret2Error = null) }
+            val scene = ImageComposeScene(980, 680, Density(1f)) {
+                val ui by c.ui.collectAsState()
+                androidx.compose.material3.MaterialTheme { ru.gidravpn.hydra.desktop.ui.Zapret2Screen(c, ui, onRelaunchAdmin = {}) }
+            }
+            val png = scene.render(1_000_000_000L).encodeToData(EncodedImageFormat.PNG)!!.bytes
+            File(out, "zapret2-$name.png").writeBytes(png)
+            scene.close()
+            assertTrue(png.size > 10_000, "экран zapret2-$name пустой")
+        }
         scope.cancel()
     }
 }

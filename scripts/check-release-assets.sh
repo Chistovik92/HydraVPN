@@ -34,6 +34,18 @@ assert_cores() {
     fi
   done
   [[ -d "$root/geo/geoip" ]] || fail "в готовом пакете нет $root/geo/geoip"
+  assert_zapret2 "$root" "$suffix" "$expected"
+}
+
+# zapret2 (0.8.6): winws2.exe ищет cygwin1.dll, WinDivert.dll и lua/ рядом с собой; входит только в Windows-пакеты.
+assert_zapret2() {
+  local root="$1" suffix="$2" expected="$3" f
+  [[ "$suffix" == .exe ]] || return 0
+  for f in winws2.exe cygwin1.dll WinDivert.dll lua/zapret-lib.lua lua/zapret-antidpi.lua LICENSE-zapret2.txt; do
+    [[ -f "$root/zapret2/$f" ]] || fail "в готовом пакете нет $root/zapret2/$f"
+  done
+  [[ -f "$root/zapret2/WinDivert64.sys" || -f "$root/zapret2/WinDivert32.sys" ]] || fail "в $root/zapret2 нет драйвера WinDivert"
+  assert_arch "$root/zapret2/winws2.exe" "$expected"
 }
 
 assert_classic_cores() {
@@ -43,6 +55,7 @@ assert_classic_cores() {
     [[ -f "$path" ]] || fail "в Classic-пакете нет $path"
     assert_arch "$path" "$expected"
   done
+  assert_zapret2 "$root" "$suffix" "$expected"
 }
 
 find_resources() {

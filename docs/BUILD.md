@@ -299,6 +299,14 @@ scripts/build-spoofdpi.sh     # → app/libs/spoofdpi/<abi>/libspoofdpi.so (Go +
   скрипт готовит сам (`third_party/spoofdpi`, `replace` в `ios/Bridge/go.mod`); модулю нужен Go 1.27.1 — так требует
   `go.mod` самого SpoofDPI. На Windows 7 (Classic) движка нет — там недоступны Go-клиенты.
 
+### 2.5д zapret2 на ПК (0.8.6, только Windows)
+
+Отдельная вкладка «zapret2» (`winws2`, bol-van/zapret2 v1.0.8, MIT). Ничего не собирается: задача `downloadZapret2` (`desktop/build.gradle.kts`)
+скачивает архив релиза (SHA-256 закреплён в `zapret2Sha`; апстрим, затем зеркало `deps` — `scripts/mirror-deps.sh`), проверяет хеш
+и раскладывает в `<os>-<arch>/zapret2/` бинари своей архитектуры (`binaries/windows-x86_64` или `windows-x86`), `lua/`, `files/fake/`
+и лицензию. Для macOS, Linux и Windows ARM64 задача ничего не делает (ARM64 в релизе нет). Classic берёт тот же архив в
+`Hydra/resources/zapret2/`. Состав пакета проверяют `scripts/package-desktop.sh`, `scripts/check-release-assets.sh` и `desktop.yml`.
+
 ### 2.6 Сборка приложения с ядрами (flavor `native`)
 
 ```bash

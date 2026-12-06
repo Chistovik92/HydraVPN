@@ -69,6 +69,7 @@ internal class DpiPanel(private val c: AppController) : Renderable {
     private val resModel = DefaultListModel<DpiProbe.Result>()
     private val resList = JList(resModel).apply { visibleRowCount = 3; selectionMode = ListSelectionModel.SINGLE_SELECTION }
     private val wizWarn = note("Движок обхода DPI не вошёл в эту сборку — подбор недоступен.", Warn)
+    private val zapret2Hint = note("Работает zapret2: он уже режет и подменяет пакеты, поэтому любая стратегия покажется рабочей. Остановите его на вкладке «zapret2» для честного результата.", Warn)
 
     // ---- обход DPI
     private val dpiOn = Check("Пускать трафик «напрямую» через обход DPI", quiet) { v -> c.setDpi { it.copy(enabled = v) } }
@@ -120,6 +121,7 @@ internal class DpiPanel(private val c: AppController) : Renderable {
         section("Подобрать обход за меня",
             note("Отметьте, что должно открываться. Hydra переберёт готовые стратегии выбранного движка на вашем подключении и покажет лучшие."),
             wizWarn,
+            zapret2Hint,
             row(*wizGroups.values.toTypedArray()),
             row(JLabel("Свой сайт:"), wizSite),
             row(wizFull),
@@ -286,6 +288,8 @@ internal class DpiPanel(private val c: AppController) : Renderable {
         val dpiOk = Platform.bundledDpi(r.routes.dpi.engine) != null
         wizWarn.text = "${r.routes.dpi.engine.label} не вошёл в эту сборку — подбор недоступен."
         wizWarn.isVisible = !dpiOk
+        // 0.8.6: winws2 правит пакеты всех программ — и проверки мастера; результат тогда ничего не говорит о стратегии.
+        zapret2Hint.isVisible = ui.zapret2Running
 
         dpiOn.set(r.routes.dpi.enabled, dpiOk)
         strategy.sync(r.routes.dpi.strategy)

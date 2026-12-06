@@ -103,6 +103,21 @@ object Platform {
     /** TrustTunnelClient v1.3.0 (`trusttunnel_client` в архиве → `trusttunnel` в пакете, Apache-2.0). */
     fun bundledTrustTunnel(): File? = bundled("trusttunnel", "HYDRA_TRUSTTUNNEL")
 
+    /**
+     * zapret2 (`winws2`, MIT, 0.8.6): перехват на уровне пакетов, лежит в `zapret2/` вместе со своими DLL, драйвером
+     * и `lua/`. В архиве релиза WinDivert 2.2.2 — на Windows 7/8.1 он не работает (там нужна 2.2.0), поэтому только
+     * Windows 10+. Бинари есть лишь для x64 и x86. Без переопределения через переменную: файл исполняется с правами администратора.
+     */
+    fun bundledWinWs2(): File? {
+        if (os != Os.WINDOWS) return null
+        val major = System.getProperty("os.version").orEmpty().split('.').mapNotNull { it.toIntOrNull() }.firstOrNull() ?: 10
+        if (major < 10) return null
+        val file = exe("winws2")
+        val core = resourcesDir?.let { File(it, "zapret2/$file") }?.takeIf { it.isFile } ?: return null
+        // Копировать его нельзя: cygwin1.dll и WinDivert.dll ищутся рядом с исполняемым файлом.
+        return core.takeIf { it.canExecute() || it.setExecutable(true) }
+    }
+
     /** Скачанные geo-базы (0.7.13): имеют приоритет над вшитыми из [geoDir]. */
     val geoStore: ru.gidravpn.hydra.data.geo.GeoStore by lazy { ru.gidravpn.hydra.data.geo.GeoStore(File(dataDir, "geo")) }
 

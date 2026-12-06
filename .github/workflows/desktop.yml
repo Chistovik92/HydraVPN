@@ -212,8 +212,8 @@ jobs:
             done
             echo "  $1: OK ($(du -h "$f" | cut -f1))"
           }
-          check windows-x86 zip 'Hydra/Hydra\.vbs' 'Hydra/jre/bin/javaw\.exe' 'Hydra/resources/sing-box\.exe' 'Hydra/resources/xray\.exe' 'Hydra/resources/olcrtc\.exe' 'Hydra/resources/openflux\.exe' 'Hydra/resources/ciadpi\.exe' 'Hydra/resources/spoofdpi\.exe' 'Hydra/lib/hydra-classic\.jar' 'Hydra/resources/geo/geoip/'
-          check windows-x64 zip 'Hydra/Hydra\.vbs' 'Hydra/jre/bin/javaw\.exe' 'Hydra/resources/sing-box\.exe' 'Hydra/resources/xray\.exe' 'Hydra/resources/olcrtc\.exe' 'Hydra/resources/openflux\.exe' 'Hydra/resources/ciadpi\.exe' 'Hydra/resources/spoofdpi\.exe' 'Hydra/lib/hydra-classic\.jar'
+          check windows-x86 zip 'Hydra/Hydra\.vbs' 'Hydra/jre/bin/javaw\.exe' 'Hydra/resources/sing-box\.exe' 'Hydra/resources/xray\.exe' 'Hydra/resources/olcrtc\.exe' 'Hydra/resources/openflux\.exe' 'Hydra/resources/ciadpi\.exe' 'Hydra/resources/spoofdpi\.exe' 'Hydra/resources/zapret2/winws2\.exe' 'Hydra/resources/zapret2/lua/zapret-lib\.lua' 'Hydra/lib/hydra-classic\.jar' 'Hydra/resources/geo/geoip/'
+          check windows-x64 zip 'Hydra/Hydra\.vbs' 'Hydra/jre/bin/javaw\.exe' 'Hydra/resources/sing-box\.exe' 'Hydra/resources/xray\.exe' 'Hydra/resources/olcrtc\.exe' 'Hydra/resources/openflux\.exe' 'Hydra/resources/ciadpi\.exe' 'Hydra/resources/spoofdpi\.exe' 'Hydra/resources/zapret2/winws2\.exe' 'Hydra/resources/zapret2/WinDivert64\.sys' 'Hydra/lib/hydra-classic\.jar'
           check linux-x86 tar.gz 'Hydra/hydra\.sh' 'Hydra/resources/sing-box$' 'Hydra/resources/xray$' 'Hydra/resources/olcrtc$' 'Hydra/resources/openflux$' 'Hydra/resources/ciadpi$' 'Hydra/resources/spoofdpi$' 'Hydra/lib/hydra-classic\.jar'
           check linux-armv7 tar.gz 'Hydra/hydra\.sh' 'Hydra/resources/sing-box$' 'Hydra/resources/xray$' 'Hydra/resources/olcrtc$' 'Hydra/resources/openflux$' 'Hydra/resources/ciadpi$' 'Hydra/resources/spoofdpi$' 'Hydra/lib/hydra-classic\.jar'
           bash scripts/check-release-assets.sh classic "$VERSION" "$D"
@@ -240,6 +240,8 @@ jobs:
           expect $B/linux-x86/Hydra/resources/spoofdpi 'ELF 32-bit.*Intel 80386'
           expect $B/windows-x86/Hydra/resources/spoofdpi.exe 'PE32 executable.*Intel 80386'
           expect $B/windows-x64/Hydra/resources/spoofdpi.exe 'PE32\+ executable'
+          expect $B/windows-x86/Hydra/resources/zapret2/winws2.exe 'PE32 executable.*Intel 80386'
+          expect $B/windows-x64/Hydra/resources/zapret2/winws2.exe 'PE32\+ executable.*x86-64'
           expect $B/linux-armv7/Hydra/resources/spoofdpi 'ELF 32-bit.*ARM'
           expect $B/windows-x86/Hydra/resources/olcrtc.exe 'PE32 executable.*Intel 80386'
           expect $B/windows-x86/Hydra/resources/openflux.exe 'PE32 executable.*Intel 80386'
