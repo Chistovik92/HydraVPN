@@ -116,7 +116,7 @@ public enum HydraCryptLink {
 
     /// Экранирование — как у Kotlin-версии: `"`, `\`, \n, \r, \t, контрольные символы как \u00xx;
     /// не-ASCII остаётся как есть (UTF-8-байты совпадают с Kotlin на валидных строках).
-    private static func jsonString(_ s: String) -> String {
+    static func jsonString(_ s: String) -> String {
         var sb = "\""
         for ch in s.unicodeScalars {
             if ch == "\"" { sb += "\\\"" }

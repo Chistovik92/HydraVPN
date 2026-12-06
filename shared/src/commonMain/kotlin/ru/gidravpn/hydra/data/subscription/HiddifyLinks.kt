@@ -240,7 +240,11 @@ object HiddifyLinks {
         val extra = readParams(Protocol.MASQUE, q)
         val keyLink = uri.userInfo.isNotBlank() && isAddress(uri.host)
         val key = q["privatekey"] ?: q["key"] ?: if (keyLink) uri.userInfo else null
-        val endpoint = q["endpoint"] ?: uri.host.takeIf { it.isNotBlank() && (keyLink || isAddress(it)) }
+        val endpoint = q["endpoint"] ?: run {
+            val h = uri.host.takeIf { it.isNotBlank() && (keyLink || isAddress(it)) } ?: return null
+            // вместе с портом ссылки: masque://<ключ>@162.159.198.2:8095 иначе терял порт (оставался 443)
+            if (uri.port > 0) "${linkHost(h)}:${uri.port}" else h
+        }
         if (key.isNullOrBlank() || endpoint.isNullOrBlank()) return null
         val e = UriParser("m://$endpoint")
         extra.put("ipv4", extra.optString("ipv4").substringBefore('/').ifBlank { "172.16.0.2" })

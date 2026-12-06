@@ -137,11 +137,14 @@ public enum ImportDetector {
         var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
         if text.isEmpty { return .empty }
-        // 0.8.4-rc1: зашифрованная hydra://crypt1/… — расшифровать; повреждённая — отдельная причина,
+        // 0. hydra://… — единый вход: crypt1 (подписка) или node1 (сервер). Повреждённая — отдельная причина,
         // а не общее «не распознано» (пользователь явно ожидал импорт).
-        if text.lowercased().hasPrefix(HydraCryptLink.prefix) {
-            if let d = HydraCryptLink.decode(text) { return .subscriptionURL(url: d.url, nameHint: d.name ?? nameFrom(d.url)) }
-            return .hydraLinkError
+        if text.lowercased().hasPrefix("hydra://") {
+            switch HydraLink.decode(text) {
+            case .subscription(let url, let name): return .subscriptionURL(url: url, nameHint: name ?? nameFrom(url))
+            case .server(let p): return .servers([p])
+            case nil: return .hydraLinkError
+            }
         }
         if let url = unwrapDeepLink(text) { return .subscriptionURL(url: url, nameHint: nameFrom(text)) }
         if (text.hasPrefix("http://") || text.hasPrefix("https://")) && !text.contains(where: \.isWhitespace) {

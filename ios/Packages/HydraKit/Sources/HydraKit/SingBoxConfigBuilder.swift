@@ -67,7 +67,7 @@ public enum SingBoxConfigBuilder {
         let proxy: [String: Any] = try o.socksBridgePort.map {
             ["type": "socks", "tag": "proxy", "server": "127.0.0.1", "server_port": $0]
         } ?? outbound(profile, o.routing.tlsFragment)
-        root["outbounds"] = [proxy, ["type": "direct", "tag": "direct"]]
+        root["outbounds"] = [proxy] + HiddifyLinks.companions(profile) + [["type": "direct", "tag": "direct"]]
 
         let netRules = o.routing.netActive ? o.routing.netRules : []
         let geoActive = o.routing.geoMode != .off && !o.geo.isEmpty
@@ -103,11 +103,51 @@ public enum SingBoxConfigBuilder {
         route["auto_detect_interface"] = true
         route["default_domain_resolver"] = "local"
         root["route"] = route
+        wireGuardToEndpoints(&root)
         return root
     }
 
+    /// WireGuard — эндпоинт sing-box 1.11+ (как `wireGuardToEndpoints` на Android/ПК, 0.8.2-b), а не устаревший outbound:
+    /// форк hiddify-sing-box его отвергает (`outbounds[proxy]: server: json: unknown field "server"`). Тег сохраняется —
+    /// правила, группы и цепочки ссылаются на него. Типы форка `warp`, `tunnel_client` — тоже эндпоинты (как есть).
+    static func wireGuardToEndpoints(_ root: inout [String: Any]) {
+        var outbounds = (root["outbounds"] as? [[String: Any]]) ?? []
+        var endpoints = (root["endpoints"] as? [[String: Any]]) ?? []
+        var i = 0
+        while i < outbounds.count {
+            let wg = outbounds[i]
+            let type = (wg["type"] as? String) ?? ""
+            func s(_ k: String) -> String { (wg[k] as? String) ?? ((wg[k] as? NSNumber)?.stringValue ?? "") }
+            if HiddifyLinks.endpointTypes.contains(type) && type != "wireguard" {
+                endpoints.append(wg); outbounds.remove(at: i); continue
+            }
+            guard type == "wireguard" else { i += 1; continue }
+            outbounds.remove(at: i)
+            var peer: [String: Any] = [
+                "address": s("server"), "port": (wg["server_port"] as? NSNumber)?.intValue ?? 0,
+                "public_key": s("peer_public_key"), "allowed_ips": ["0.0.0.0/0", "::/0"],
+            ]
+            if !s("pre_shared_key").isEmpty { peer["pre_shared_key"] = s("pre_shared_key") }
+            let keepalive = (wg["keepalive"] as? NSNumber)?.intValue ?? 0
+            if keepalive > 0 { peer["persistent_keepalive_interval"] = keepalive }
+            // sing-box требует префикс: "10.0.0.2" → "10.0.0.2/32", IPv6 → /128.
+            let local = ((wg["local_address"] as? [Any]) ?? []).map { ($0 as? String) ?? "" }.map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }.map { $0.contains("/") ? $0 : ($0.contains(":") ? "\($0)/128" : "\($0)/32") }
+            var endpoint: [String: Any] = [
+                "type": "wireguard", "tag": s("tag").isEmpty ? "proxy" : s("tag"),
+                "address": local.isEmpty ? ["172.19.0.2/32"] : local, "private_key": s("private_key"), "peers": [peer],
+            ]
+            if let mtu = (wg["mtu"] as? NSNumber)?.intValue { endpoint["mtu"] = mtu }
+            endpoints.append(endpoint)
+        }
+        root["outbounds"] = outbounds
+        if !endpoints.isEmpty { root["endpoints"] = endpoints }
+    }
+
     /// Outbound для правил «через другой сервер» и цепочек (0.7.13): протоколы sing-box с тегом `tag`. nil — не sing-box-протокол.
+    /// Эндпоинты и ShadowTLS (ему нужен второй outbound — см. `HiddifyLinks.companions`) узлами цепочки быть не могут.
     public static func nodeOutbound(_ p: ServerProfile, _ tag: String, fragment: TlsFragmentMode = .off) -> [String: Any]? {
+        if [.shadowtls, .warp, .tunnel].contains(p.serverProtocol ?? .sstp) { return nil }
         guard p.serverProtocol?.engine == .singBox, var o = try? outbound(p, fragment) else { return nil }
         o["tag"] = tag
         return o
@@ -134,28 +174,37 @@ public enum SingBoxConfigBuilder {
     }
 
     static func outbound(_ p: ServerProfile, _ fragment: TlsFragmentMode) throws -> [String: Any] {
-        var o: [String: Any] = ["tag": "proxy", "server": p.address, "server_port": p.port]
         let extra = p.extraObject
         func str(_ k: String) -> String? {
             if let s = extra[k] as? String { return s }
             if let n = extra[k] as? NSNumber { return n.stringValue }
             return nil
         }
-        switch p.serverProtocol {
+        let proto = p.serverProtocol
+        // 0.8.6: протоколы только форка hiddify-sing-box — HiddifyLinks (nil = обязательных данных нет)
+        if let proto, HiddifyLinks.forkOnly.contains(proto) {
+            var o = HiddifyLinks.outbound(p) ?? ["type": "direct"]
+            o["tag"] = "proxy"
+            return o
+        }
+        var o: [String: Any] = ["tag": "proxy", "server": p.address, "server_port": p.port]
+        switch proto {
         case .vless:
             o["type"] = "vless"; o["uuid"] = p.uuidOrPassword
             if !p.flow.isEmpty { o["flow"] = p.flow }
+            // 0.8.6 (форк): VLESS Encryption `mlkem768x25519plus.…`; `none` = обычный VLESS
+            if let enc = str("encryption"), !enc.trimmingCharacters(in: .whitespaces).isEmpty, enc != "none" { o["encryption"] = enc }
             o["tls"] = tls(p, extra, fragment)
-            if let t = transport(p) { o["transport"] = t }
+            if let t = transport(p, extra) { o["transport"] = t }
         case .vmess:
             o["type"] = "vmess"; o["uuid"] = p.uuidOrPassword; o["security"] = "auto"
             o["alter_id"] = Int(str("aid") ?? "0") ?? 0
             if p.security == "tls" { o["tls"] = tls(p, extra, fragment) }
-            if let t = transport(p) { o["transport"] = t }
+            if let t = transport(p, extra) { o["transport"] = t }
         case .trojan:
             o["type"] = "trojan"; o["password"] = p.uuidOrPassword
             o["tls"] = tls(p, extra, fragment)
-            if let t = transport(p) { o["transport"] = t }
+            if let t = transport(p, extra) { o["transport"] = t }
         case .shadowsocks:
             o["type"] = "shadowsocks"; o["method"] = str("method") ?? "aes-256-gcm"; o["password"] = p.uuidOrPassword
         case .hysteria2:
@@ -192,6 +241,8 @@ public enum SingBoxConfigBuilder {
         default:
             throw BuildError.unsupported(p.serverProtocol?.displayName ?? p.protocolId)
         }
+        // 0.8.6 (форк): мультиплексирование (rmux и др.), finalmask — только у VLESS/VMess/Trojan
+        if [.vless, .vmess, .trojan].contains(proto ?? .sstp) { HiddifyLinks.applyDialExtras(&o, extra) }
         return o
     }
 
@@ -212,12 +263,23 @@ public enum SingBoxConfigBuilder {
         return t
     }
 
-    static func transport(_ p: ServerProfile) -> [String: Any]? {
+    static func transport(_ p: ServerProfile, _ extra: [String: Any] = [:]) -> [String: Any]? {
+        // 0.8.6 (форк): xHTTP, mKCP, XDRIVE
+        if let t = HiddifyLinks.transportBlock(p, extra) { return t }
+        let wsHost = (extra["ws_host"] as? String) ?? ""
         switch p.transport {
-        case "ws": return ["type": "ws", "path": p.transportPath.isEmpty ? "/" : p.transportPath]
+        case "ws":
+            var t: [String: Any] = ["type": "ws", "path": p.transportPath.isEmpty ? "/" : p.transportPath]
+            // Host (параметр ссылки host=) — за CDN он отличается от SNI; без заголовка соединение уходит не на тот сайт.
+            if !wsHost.isEmpty { t["headers"] = ["Host": wsHost] }
+            return t
+        case "httpupgrade":
+            var t: [String: Any] = ["type": "httpupgrade", "path": p.transportPath.isEmpty ? "/" : p.transportPath]
+            if !wsHost.isEmpty { t["host"] = wsHost }
+            return t
         case "grpc": return ["type": "grpc", "service_name": p.transportPath]
         case "http": return ["type": "http", "path": p.transportPath.isEmpty ? "/" : p.transportPath]
-        default: return nil
+        default: return nil   // tcp — транспорт не указывается
         }
     }
 }

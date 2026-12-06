@@ -63,7 +63,7 @@ public enum ManualLink {
         f("insecure", "Не проверять сертификат", "Skip certificate check", .choice, def: "no", choices: ["no", "yes"], showIf: showIf)
     }
 
-    public static let supported = ["vless", "vmess", "trojan", "ss", "hysteria2", "tuic", "wireguard", "awg", "sstp", "l2tp", "pptp", "openflux", "olcrtc", "byedpi", "trusttunnel", "anytls", "snell", "ssh"]
+    public static let supported = ["vless", "vmess", "trojan", "ss", "hysteria2", "tuic", "wireguard", "awg", "sstp", "l2tp", "pptp", "openflux", "olcrtc", "byedpi", "trusttunnel", "anytls", "snell", "ssh", "mieru", "sudoku", "shadowtls"]
 
     public static func fields(_ id: String) -> [Field] {
         switch id {
@@ -110,6 +110,27 @@ public enum ManualLink {
                 f("password", "Пароль (если вход по паролю)", "Password (if password auth)", .secret),
                 f("private_key", "Приватный ключ (если вход по ключу; целиком)", "Private key (if key auth; whole key)", .multiline),
                 f("host_key", "Ключ хоста (SHA256:…; пусто — не проверять)", "Host key (SHA256:…; empty = no check)"),
+            ]
+        // 0.8.6: только форк hiddify-sing-box. Sudoku и ShadowTLS собираются сразу в hydra://node1/ (общей ссылки нет)
+        case "mieru":
+            return address(2000) + [
+                f("username", "Пользователь", "Username", required: true),
+                f("password", "Пароль", "Password", .secret, required: true),
+            ]
+        case "sudoku":
+            return address(2000) + [
+                f("key", "Ключ", "Key", .secret, required: true),
+                f("aead_method", "Шифр AEAD (пусто — как на сервере)", "AEAD method (empty = server default)", .choice,
+                  choices: ["", "aes-128-gcm", "aes-256-gcm", "chacha20-poly1305"]),
+            ]
+        case "shadowtls":
+            return address(443) + [
+                f("password", "Пароль ShadowTLS", "ShadowTLS password", .secret, required: true),
+                f("ss_password", "Пароль Shadowsocks (внутри)", "Inner Shadowsocks password", .secret, required: true),
+                f("method", "Шифр Shadowsocks", "Shadowsocks method", .choice, def: "aes-128-gcm",
+                  choices: ["aes-128-gcm", "aes-256-gcm", "chacha20-ietf-poly1305"]),
+                f("version", "Версия ShadowTLS", "ShadowTLS version", .choice, def: "3", choices: ["3", "2", "1"]),
+                sni(), fp(), insecure(),
             ]
         case "sstp", "l2tp", "pptp":
             var r = address(id == "sstp" ? 443 : id == "l2tp" ? 1701 : 1723) +
@@ -178,24 +199,18 @@ public enum ManualLink {
             .map { $0.label(en: en) }
     }
 
-    private static func enc(_ s: String) -> String {
-        var allowed = CharacterSet.alphanumerics; allowed.insert(charactersIn: "-._~")
-        return s.addingPercentEncoding(withAllowedCharacters: allowed) ?? s
-    }
-    private static func hostPart(_ h: String) -> String { h.contains(":") && !h.hasPrefix("[") ? "[\(h)]" : h }
-
     /// Ссылка или `.conf` из полей; nil — не хватает обязательного.
     public static func build(_ id: String, name: String, values: [String: String]) -> String? {
         var v = defaults(id)
         for (k, x) in values { v[k] = x.trimmingCharacters(in: .whitespacesAndNewlines) }
         guard missing(id, v).isEmpty else { return nil }
         let n = name.trimmingCharacters(in: .whitespaces)
-        let frag = n.isEmpty ? "" : "#" + enc(n)
+        let frag = n.isEmpty ? "" : "#" + LinkBuilder.enc(n)
         func s(_ k: String) -> String { v[k] ?? "" }
         func q(_ pairs: [(String, String?)]) -> String {
-            pairs.compactMap { p in p.1.flatMap { $0.isEmpty ? nil : "\(p.0)=\(enc($0))" } }.joined(separator: "&")
+            pairs.compactMap { p in p.1.flatMap { $0.isEmpty ? nil : "\(p.0)=\(LinkBuilder.enc($0))" } }.joined(separator: "&")
         }
-        let addr = "\(hostPart(s("address"))):\(s("port"))"
+        let addr = "\(LinkBuilder.host(s("address"))):\(s("port"))"
         let ins: String? = s("insecure") == "yes" ? "1" : nil
         let tr = s("type").isEmpty ? "tcp" : s("type")
         let pth: String? = tr == "tcp" ? nil : s("path")
@@ -204,7 +219,7 @@ public enum ManualLink {
         switch id {
         case "vless":
             let sec = s("security")
-            return "vless://\(enc(s("uuid")))@\(addr)?" + q([("type", tr), ("security", sec), ("sni", sec == "none" ? nil : s("sni")),
+            return "vless://\(LinkBuilder.enc(s("uuid")))@\(addr)?" + q([("type", tr), ("security", sec), ("sni", sec == "none" ? nil : s("sni")),
                 ("fp", sec == "none" ? nil : s("fp")), ("pbk", sec == "reality" ? s("pbk") : nil), ("sid", sec == "reality" ? s("sid") : nil),
                 ("flow", tr == "tcp" && sec != "none" ? s("flow") : nil), (pathKey, pth), ("host", hdr), ("allowInsecure", sec == "tls" ? ins : nil)]) + frag
         case "vmess":
@@ -214,7 +229,7 @@ public enum ManualLink {
             guard let data = try? JSONSerialization.data(withJSONObject: o, options: [.sortedKeys]) else { return nil }
             return "vmess://" + data.base64EncodedString()
         case "trojan":
-            return "trojan://\(enc(s("password")))@\(addr)?" + q([("security", "tls"), ("type", tr), ("sni", s("sni")), ("fp", s("fp")),
+            return "trojan://\(LinkBuilder.enc(s("password")))@\(addr)?" + q([("security", "tls"), ("type", tr), ("sni", s("sni")), ("fp", s("fp")),
                 (pathKey, pth), ("host", hdr), ("allowInsecure", ins)]) + frag
         case "ss":
             let b = Data("\(s("method")):\(s("password"))".utf8).base64EncodedString()
@@ -222,23 +237,37 @@ public enum ManualLink {
             return "ss://\(b)@\(addr)" + frag
         case "hysteria2":
             let obfs = s("obfs-password")
-            return "hysteria2://\(enc(s("password")))@\(addr)?" + q([("sni", s("sni")), ("obfs", obfs.isEmpty ? nil : "salamander"),
+            return "hysteria2://\(LinkBuilder.enc(s("password")))@\(addr)?" + q([("sni", s("sni")), ("obfs", obfs.isEmpty ? nil : "salamander"),
                 ("obfs-password", obfs), ("insecure", ins)]) + frag
         case "tuic":
-            return "tuic://\(enc(s("uuid"))):\(enc(s("password")))@\(addr)?" + q([("sni", s("sni")), ("congestion_control", s("congestion_control")),
+            return "tuic://\(LinkBuilder.enc(s("uuid"))):\(LinkBuilder.enc(s("password")))@\(addr)?" + q([("sni", s("sni")), ("congestion_control", s("congestion_control")),
                 ("alpn", "h3"), ("allow_insecure", ins)]) + frag
         case "anytls":
-            return "anytls://\(enc(s("password")))@\(addr)?" + q([("sni", s("sni")), ("fp", s("fp") == "chrome" ? nil : s("fp")), ("allowInsecure", ins)]) + frag
+            return "anytls://\(LinkBuilder.enc(s("password")))@\(addr)?" + q([("sni", s("sni")), ("fp", s("fp") == "chrome" ? nil : s("fp")), ("allowInsecure", ins)]) + frag
         case "snell":
             return "snell://\(addr)?" + q([("psk", s("psk")), ("version", s("version"))]) + frag
+        case "mieru":
+            return "mierus://\(LinkBuilder.enc(s("username"))):\(LinkBuilder.enc(s("password")))@\(addr)" + frag
+        case "sudoku", "shadowtls":
+            // HydraNodeLink из полей: у Sudoku и ShadowTLS другой ссылки нет
+            var extra: [String: Any] = [:]
+            if !s("aead_method").isEmpty { extra["aead_method"] = s("aead_method") }
+            if !s("ss_password").isEmpty { extra["ss_password"] = s("ss_password") }
+            if !s("method").isEmpty { extra["method"] = s("method") }
+            if let ver = Int(s("version")) { extra["version"] = ver }
+            if ins != nil { extra["insecure"] = true }
+            return HydraNodeLink.build(ServerProfile(
+                name: n.isEmpty ? s("address") : n, protocolId: id, address: s("address"), port: Int(s("port")) ?? 0,
+                uuidOrPassword: id == "sudoku" ? s("key") : s("password"), sni: s("sni"), fingerprint: s("fp"),
+                extra: LinkParser.json(extra)))
         case "ssh":
             let key = s("private_key")
             guard !key.isEmpty || !s("password").isEmpty else { return nil }
-            let userInfo = key.isEmpty ? "\(enc(s("user"))):\(enc(s("password")))" : enc(s("user"))
+            let userInfo = key.isEmpty ? "\(LinkBuilder.enc(s("user"))):\(LinkBuilder.enc(s("password")))" : LinkBuilder.enc(s("user"))
             return "ssh://\(userInfo)@\(addr)?" + q([("private_key", key), ("host_key", s("host_key"))]) + frag
         case "sstp", "l2tp", "pptp":
             let extra = q([("tunnel_secret", v["tunnel_secret"])])
-            return "\(id)://\(enc(s("user"))):\(enc(s("password")))@\(addr)" + (extra.isEmpty ? "" : "?" + extra) + frag
+            return "\(id)://\(LinkBuilder.enc(s("user"))):\(LinkBuilder.enc(s("password")))@\(addr)" + (extra.isEmpty ? "" : "?" + extra) + frag
         case "wireguard", "awg":
             if !s("conf").isEmpty { return s("conf") }
             var c = "[Interface]\nPrivateKey = \(s("privatekey"))\nAddress = \(s("ifaddress"))\n"
@@ -260,9 +289,9 @@ public enum ManualLink {
             return "olcrtc://\(s("provider"))?\(s("transport"))@\(s("room"))#\(s("key"))" + (n.isEmpty ? "" : "$" + n)
         case "byedpi":
             let strat = s("strategy").replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
-            return "byedpi://?s=\(enc(strat))" + (n.isEmpty ? "#" + enc("Обход DPI") : frag)
+            return "byedpi://?s=\(LinkBuilder.enc(strat))" + (n.isEmpty ? "#" + LinkBuilder.enc("Обход DPI") : frag)
         case "trusttunnel":
-            return "trusttunnel://\(enc(s("username"))):\(enc(s("password")))@\(addr)?" + q([
+            return "trusttunnel://\(LinkBuilder.enc(s("username"))):\(LinkBuilder.enc(s("password")))@\(addr)?" + q([
                 ("sni", s("sni")), ("hostname", s("sni")), ("upstream", s("upstream")),
                 ("tls_profile", s("tls_profile")), ("insecure", ins),
             ]) + frag

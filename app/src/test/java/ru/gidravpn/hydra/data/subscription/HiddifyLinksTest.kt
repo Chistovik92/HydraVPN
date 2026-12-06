@@ -119,6 +119,12 @@ class HiddifyLinksTest {
         val d = LinkParser.parseLine("masque://PK@?endpoint=162.159.198.60:443")!!
         assertEquals("PK", d.uuidOrPassword)
         assertEquals("162.159.198.60", d.address)
+        // ключ в userinfo, endpoint — хост ссылки вместе с портом
+        val k = LinkParser.parseLine("masque://PK@162.159.198.2:8095?address=172.16.0.2/32&transport=h3")!!
+        assertEquals("PK", k.uuidOrPassword)
+        assertEquals("162.159.198.2", k.address)
+        assertEquals(8095, k.port)
+        assertEquals("172.16.0.2", extra(k).getString("ipv4"))
     }
 
     // ------------------------------------------------------------ outbound (формы проверены ядром)

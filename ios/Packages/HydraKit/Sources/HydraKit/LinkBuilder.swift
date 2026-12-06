@@ -14,7 +14,8 @@ public enum LinkBuilder {
         let name = enc(p.name)
         switch proto {
         case .vless:
-            var q: [(String, String)] = [("encryption", "none"), ("type", p.transport), ("security", p.security)]
+            let enc0 = s("encryption").isEmpty ? "none" : s("encryption")
+            var q: [(String, String)] = [("encryption", enc0), ("type", p.transport), ("security", p.security)]
             if !p.flow.isEmpty { q.append(("flow", p.flow)) }
             if !p.sni.isEmpty { q.append(("sni", p.sni)) }
             if !p.alpn.isEmpty { q.append(("alpn", p.alpn)) }
@@ -22,14 +23,16 @@ public enum LinkBuilder {
             if let tp = transportPath(p) { q.append(tp) }
             if !s("reality_pbk").isEmpty { q.append(("pbk", s("reality_pbk"))) }
             if !s("reality_sid").isEmpty { q.append(("sid", s("reality_sid"))) }
-            return "vless://\(p.uuidOrPassword)@\(host(p.address)):\(p.port)?\(query(q))#\(name)"
+            forkParams(p, e, &q)
+            return "vless://\(p.uuidOrPassword)@\(host(p.address)):\(p.port)\(queryStr(q))#\(name)"
         case .trojan:
             var q: [(String, String)] = [("security", p.security)]
             if !p.sni.isEmpty { q.append(("sni", p.sni)) }
             q.append(("type", p.transport))
             if !p.alpn.isEmpty { q.append(("alpn", p.alpn)) }
             if let tp = transportPath(p) { q.append(tp) }
-            return "trojan://\(enc(p.uuidOrPassword))@\(host(p.address)):\(p.port)?\(query(q))#\(name)"
+            forkParams(p, e, &q)
+            return "trojan://\(enc(p.uuidOrPassword))@\(host(p.address)):\(p.port)\(queryStr(q))#\(name)"
         case .vmess:
             let o: [String: String] = [
                 "v": "2", "ps": p.name, "add": p.address, "port": String(p.port), "id": p.uuidOrPassword,
@@ -46,19 +49,19 @@ public enum LinkBuilder {
             if !p.sni.isEmpty { q.append(("sni", p.sni)) }
             if !s("obfs").isEmpty { q.append(("obfs", s("obfs"))) }
             if !s("obfs_password").isEmpty { q.append(("obfs-password", s("obfs_password"))) }
-            return "hysteria2://\(enc(p.uuidOrPassword))@\(host(p.address)):\(p.port)\(q.isEmpty ? "" : "?" + query(q))#\(name)"
+            return "hysteria2://\(enc(p.uuidOrPassword))@\(host(p.address)):\(p.port)\(queryStr(q))#\(name)"
         case .tuic:
             var q: [(String, String)] = []
             if !p.sni.isEmpty { q.append(("sni", p.sni)) }
             if !p.alpn.isEmpty { q.append(("alpn", p.alpn)) }
             if !s("congestion_control").isEmpty { q.append(("congestion_control", s("congestion_control"))) }
-            return "tuic://\(p.uuidOrPassword):\(enc(s("password")))@\(host(p.address)):\(p.port)\(q.isEmpty ? "" : "?" + query(q))#\(name)"
+            return "tuic://\(p.uuidOrPassword):\(enc(s("password")))@\(host(p.address)):\(p.port)\(queryStr(q))#\(name)"
         case .sstp, .l2tp:
             var q: [(String, String)] = []
             if !p.sni.isEmpty { q.append(("sni", p.sni)) }
             if let b = e["allow_insecure"] as? Bool { q.append(("allow_insecure", b ? "1" : "0")) }
             if !s("tunnel_secret").isEmpty { q.append(("tunnel_secret", s("tunnel_secret"))) }
-            return "\(proto.rawValue)://\(enc(s("username"))):\(enc(p.uuidOrPassword))@\(host(p.address)):\(p.port)\(q.isEmpty ? "" : "?" + query(q))#\(name)"
+            return "\(proto.rawValue)://\(enc(s("username"))):\(enc(p.uuidOrPassword))@\(host(p.address)):\(p.port)\(queryStr(q))#\(name)"
         case .wireguard, .amneziaWG:
             return "\(proto == .wireguard ? "wireguard" : "awg")://\(b64url(wireGuardConf(p)))#\(name)"
         case .openflux:
@@ -71,11 +74,11 @@ public enum LinkBuilder {
             if !p.alpn.isEmpty { q.append(("alpn", p.alpn)) }
             if e["insecure"] as? Bool == true { q.append(("insecure", "1")) }
             if !p.fingerprint.isEmpty && p.fingerprint != "chrome" { q.append(("fp", p.fingerprint)) }
-            return "anytls://\(enc(p.uuidOrPassword))@\(host(p.address)):\(p.port)\(q.isEmpty ? "" : "?" + query(q))#\(name)"
+            return "anytls://\(enc(p.uuidOrPassword))@\(host(p.address)):\(p.port)\(queryStr(q))#\(name)"
         case .snell:
             var q: [(String, String)] = [("psk", p.uuidOrPassword), ("version", s("version").isEmpty ? "4" : s("version"))]
             if !s("userkey").isEmpty { q.append(("userkey", s("userkey"))) }
-            return "snell://\(host(p.address)):\(p.port)?\(query(q))#\(name)"
+            return "snell://\(host(p.address)):\(p.port)\(queryStr(q))#\(name)"
         case .ssh:
             var q: [(String, String)] = []
             let key = s("private_key")
@@ -86,10 +89,17 @@ public enum LinkBuilder {
             if !s("host_key").isEmpty { q.append(("host_key", s("host_key"))) }
             let userInfo = key.isEmpty && !p.uuidOrPassword.isEmpty
                 ? "\(enc(s("username"))):\(enc(p.uuidOrPassword))" : enc(s("username"))
-            return "ssh://\(userInfo)@\(host(p.address)):\(p.port)\(q.isEmpty ? "" : "?" + query(q))#\(name)"
+            return "ssh://\(userInfo)@\(host(p.address)):\(p.port)\(queryStr(q))#\(name)"
         default:
-            return nil
+            // 0.8.6: форматы Hiddify (mierus://, psiphon://, …); без общей ссылки (Sudoku, Bond…) — hydra://node1/
+            guard HiddifyLinks.forkOnly.contains(proto) else { return nil }
+            return HiddifyLinks.toLink(p) ?? HydraNodeLink.build(p)
         }
+    }
+
+    /// Параметры, которые понимает только форк (xHTTP, XDRIVE, mKCP, finalmask, мультиплексирование).
+    private static func forkParams(_ p: ServerProfile, _ e: [String: Any], _ q: inout [(String, String)]) {
+        for (k, v) in HiddifyLinks.transportQuery(p, e) where !q.contains(where: { $0.0 == k }) { q.append((k, v)) }
     }
 
     /// OpenFlux → официальная ссылка `openflux://v1/…`; профиль, который ею не выразить (MAX, ключ короче 16 знаков), — nil.
@@ -150,7 +160,12 @@ public enum LinkBuilder {
         let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
         return s.addingPercentEncoding(withAllowedCharacters: allowed) ?? s
     }
-    static func query(_ q: [(String, String)]) -> String { q.map { "\($0.0)=\(enc($0.1))" }.joined(separator: "&") }
+    /// Query-строка из пар (пустые значения пропускаются): `?a=1&b=2`; для пустого списка — пустая строка.
+    /// Список пар, а не словарь: в ссылке mierus:// параметр `protocol=` повторяется.
+    static func queryStr(_ q: [(String, String)]) -> String {
+        let s = q.filter { !$0.1.trimmingCharacters(in: .whitespaces).isEmpty }.map { "\($0.0)=\(enc($0.1))" }.joined(separator: "&")
+        return s.isEmpty ? "" : "?" + s
+    }
     static func b64url(_ s: String) -> String {
         Data(s.utf8).base64EncodedString().replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")

@@ -30,6 +30,8 @@ public enum ServerProtocol: String, Codable, CaseIterable, Sendable {
     case byedpi
     // 0.8.6: протоколы из самого sing-box 1.14.7
     case anytls, ssh, snell
+    // 0.8.6: только форк hiddify-sing-box (см. HiddifyLinks / HydraNodeLink)
+    case mieru, shadowtls, soar, sudoku, bond, gooserelay, psiphon, dnstt, masterdns, masque, warp, call, tunnel
 
     public var displayName: String {
         switch self {
@@ -52,6 +54,19 @@ public enum ServerProtocol: String, Codable, CaseIterable, Sendable {
         case .anytls: "AnyTLS"
         case .ssh: "SSH"
         case .snell: "Snell"
+        case .mieru: "Mieru"
+        case .shadowtls: "ShadowTLS"
+        case .soar: "SOAR (DNS)"
+        case .sudoku: "Sudoku"
+        case .bond: "Bond (несколько серверов)"
+        case .gooserelay: "GooseRelay"
+        case .psiphon: "Psiphon"
+        case .dnstt: "DNSTT (DNS)"
+        case .masterdns: "MasterDNS (DNS)"
+        case .masque: "WARP over MASQUE"
+        case .warp: "Cloudflare WARP"
+        case .call: "Call tunnel"
+        case .tunnel: "Tunnel (обратный)"
         }
     }
 
@@ -65,6 +80,19 @@ public enum ServerProtocol: String, Codable, CaseIterable, Sendable {
         case .tuic: "TUIC"
         case .wireguard: "WG"
         case .amneziaWG: "AWG"
+        case .mieru: "MIE"
+        case .shadowtls: "STL"
+        case .soar: "SOA"
+        case .sudoku: "SUD"
+        case .bond: "BND"
+        case .gooserelay: "GSR"
+        case .psiphon: "PSI"
+        case .dnstt: "DNT"
+        case .masterdns: "MDN"
+        case .masque: "MSQ"
+        case .warp: "WARP"
+        case .call: "CALL"
+        case .tunnel: "TUN"
         case .openflux: "OFX"
         case .trusttunnel: "TT"
         case .byedpi: "DPI"
@@ -77,7 +105,9 @@ public enum ServerProtocol: String, Codable, CaseIterable, Sendable {
 
     public var engine: Engine {
         switch self {
-        case .vless, .vmess, .trojan, .shadowsocks, .hysteria2, .tuic, .wireguard, .anytls, .ssh, .snell: .singBox
+        case .vless, .vmess, .trojan, .shadowsocks, .hysteria2, .tuic, .wireguard, .anytls, .ssh, .snell,
+             .mieru, .shadowtls, .soar, .sudoku, .bond, .gooserelay, .psiphon, .dnstt, .masterdns, .masque, .warp,
+             .call, .tunnel: .singBox
         case .amneziaWG: .amneziaWG
         // SSTP/L2TP: PPP-стек перенесён (HydraKit/PPP), транспорт MS-SSTP ждёт исправления и проверки на
         // живом сервере — Android-реализация расходится со спецификацией (см. docs/ROADMAP.md, 0.6.25).
@@ -85,31 +115,6 @@ public enum ServerProtocol: String, Codable, CaseIterable, Sendable {
         case .olcrtc, .openflux, .trusttunnel: .socksBridge
         case .byedpi: .byeDpi
         case .pptp, .wdtt: .unavailable
-        }
-    }
-
-    public static func fromScheme(_ scheme: String) -> ServerProtocol? {
-        switch scheme.lowercased() {
-        case "sstp": .sstp
-        case "l2tp": .l2tp
-        case "pptp": .pptp
-        case "vless": .vless
-        case "vmess": .vmess
-        case "trojan": .trojan
-        case "ss", "shadowsocks": .shadowsocks
-        case "hysteria2", "hy2": .hysteria2
-        case "tuic": .tuic
-        case "wireguard", "wg": .wireguard
-        case "awg", "amnezia": .amneziaWG
-        case "wdtt": .wdtt
-        case "olcrtc": .olcrtc
-        case "openflux": .openflux
-        case "tt", "trusttunnel": .trusttunnel
-        case "byedpi": .byedpi
-        case "anytls": .anytls
-        case "ssh": .ssh
-        case "snell": .snell
-        default: nil
         }
     }
 }

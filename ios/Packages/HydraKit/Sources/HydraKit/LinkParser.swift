@@ -35,7 +35,11 @@ public enum LinkParser {
         case "openflux": return parseOpenFlux(link)
         case "tt", "trusttunnel": return TrustTunnelLink.parse(link)
         case "byedpi": return ByeDpiLink.parse(link)
+        // 0.8.6: сервер без общепринятой ссылки (Sudoku, Bond, Call, ShadowTLS…) — формат Hydra
+        case "hydra": return HydraNodeLink.parse(link)
         default:
+            // 0.8.6: форматы экосистемы Hiddify (только форк hiddify-sing-box) — HiddifyLinks
+            if HiddifyLinks.schemes[scheme] != nil { return HiddifyLinks.parse(link) }
             // вставленный целиком .conf: AWG-параметры → AmneziaWG, иначе WireGuard
             guard link.contains("[Interface]") else { return nil }
             let awg = link.range(of: #"(?im)^\s*(Jc|Jmin|Jmax|S1|S2|S3|S4|H[1-4]|I[1-5])\s*="#, options: .regularExpression) != nil
@@ -160,6 +164,9 @@ public enum LinkParser {
         var extra: [String: Any] = [:]
         if let v = u.query["pbk"] { extra["reality_pbk"] = v }
         if let v = u.query["sid"] { extra["reality_sid"] = v }
+        if let v = u.query["host"], !v.isEmpty { extra["ws_host"] = v }
+        if isInsecure(u.query) { extra["insecure"] = true }
+        HiddifyLinks.readTransportParams(u.queryPairs, &extra)   // 0.8.6: параметры, которые понимает только форк
         return ServerProfile(
             name: u.fragment ?? "VLESS \(u.host)", protocolId: ServerProtocol.vless.rawValue,
             address: u.host, port: u.port ?? 443, uuidOrPassword: urlDecode(u.userInfo),
@@ -172,12 +179,20 @@ public enum LinkParser {
     // trojan://password@host:port?sni=...&type=...#name
     private static func parseTrojan(_ link: String) -> ServerProfile? {
         guard let u = URLParts(link) else { return nil }
+        var extra: [String: Any] = [:]
+        if let v = u.query["host"], !v.isEmpty { extra["ws_host"] = v }
+        // Trojan + REALITY (0.8.2-a2, 3x-ui): без ключа REALITY конфиг не собирался («empty password»)
+        if let v = u.query["pbk"] { extra["reality_pbk"] = v }
+        if let v = u.query["sid"] { extra["reality_sid"] = v }
+        if isInsecure(u.query) { extra["insecure"] = true }
+        HiddifyLinks.readTransportParams(u.queryPairs, &extra)   // 0.8.6: параметры, которые понимает только форк
         return ServerProfile(
             name: u.fragment ?? "Trojan \(u.host)", protocolId: ServerProtocol.trojan.rawValue,
             address: u.host, port: u.port ?? 443, uuidOrPassword: urlDecode(u.userInfo),
             sni: u.query["sni"] ?? u.query["peer"] ?? "", transport: u.query["type"] ?? "tcp",
             transportPath: u.query["path"] ?? u.query["serviceName"] ?? "",
-            security: u.query["security"] ?? "tls", alpn: u.query["alpn"] ?? "")
+            security: u.query["security"] ?? "tls", alpn: u.query["alpn"] ?? "",
+            fingerprint: u.query["fp"] ?? "chrome", extra: json(extra))
     }
 
     // vmess://<base64 json>
@@ -321,10 +336,13 @@ public enum LinkParser {
 /// Разбор `scheme://userinfo@host:port?query#fragment` без URLComponents: те пропускают не
 /// все символы, которые панели кладут в userinfo и фрагмент (эмодзи-флаги, пробелы, `|`).
 struct URLParts {
+    let scheme: String
     let userInfo: String
     let host: String
     let port: Int?
     let query: [String: String]
+    /// Все пары query по порядку — параметр может повторяться (`protocol=…&protocol=…` у mierus://).
+    let queryPairs: [(String, String)]
     let fragment: String?
 
     /// userinfo до первого «:» (логин / uuid) и после (пароль).
@@ -334,7 +352,8 @@ struct URLParts {
         return LinkParser.urlDecode(String(userInfo[userInfo.index(after: c)...]))
     }
 
-    init?(_ link: String) {
+    /// `allowEmptyHost` — для ссылок без адреса сервера (`gooserelay://<key>@?script=…`).
+    init?(_ link: String, allowEmptyHost: Bool = false) {
         guard let schemeEnd = link.range(of: "://") else { return nil }
         var rest = String(link[schemeEnd.upperBound...])
         var fragment: String?
@@ -365,14 +384,18 @@ struct URLParts {
             port = Int(rest[rest.index(after: colon)...])
         }
         var query: [String: String] = [:]
-        for pair in queryString.split(separator: "&") {
-            let kv = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
-            let k = LinkParser.urlDecode(String(kv[0]))
-            let v = kv.count > 1 ? LinkParser.urlDecode(String(kv[1]).replacingOccurrences(of: "+", with: " ")) : ""
-            if !k.isEmpty && query[k] == nil { query[k] = v }
+        var pairs: [(String, String)] = []
+        for piece in queryString.split(separator: "&") {
+            let pair = piece.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            let k = LinkParser.urlDecode(String(pair[0]))
+            let v = pair.count > 1 ? LinkParser.urlDecode(String(pair[1]).replacingOccurrences(of: "+", with: " ")) : ""
+            if k.isEmpty { continue }
+            pairs.append((k, v))
+            if query[k] == nil { query[k] = v }   // как Uri.getQueryParameter: первое значение
         }
-        guard !host.isEmpty else { return nil }
+        guard !host.isEmpty || allowEmptyHost else { return nil }
+        self.scheme = link[..<schemeEnd.lowerBound].lowercased()
         self.userInfo = userInfo; self.host = host; self.port = (port ?? 0) > 0 ? port : nil
-        self.query = query; self.fragment = fragment
+        self.query = query; self.queryPairs = pairs; self.fragment = fragment
     }
 }

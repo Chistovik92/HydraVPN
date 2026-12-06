@@ -22,7 +22,8 @@
 
 | Android | iOS |
 |---|---|
-| sing-box: VLESS/REALITY, VMess, Trojan, SS, Hysteria2, TUIC, WireGuard | ✅ то же ядро и тот же конфиг |
+| sing-box: VLESS/REALITY, VMess, Trojan, SS, Hysteria2, TUIC, WireGuard | ✅ то же ядро и тот же конфиг (0.8.6: ядро — форк hiddify-sing-box; WireGuard — эндпоинт) |
+| Протоколы и транспорты форка (0.8.6): Mieru, Psiphon, GooseRelay, SOAR, DNSTT, MasterDNS, MASQUE, WARP, Sudoku, ShadowTLS, BOND, CALL, TUNNEL; xhttp, mKCP, XDRIVE | ✅ логика перенесена в `HydraKit` (`HiddifyLinks.swift`, `HydraNodeLink.swift`); тесты пакета и `sing-box check` собранных конфигов пройдены на Windows, на устройстве не запускалось |
 | Подписки: HWID, название/трафик/срок от панели, автообновление, синхронизация | ✅ (автообновление — BGAppRefreshTask) |
 | Импорт: буфер, ссылка, QR камерой/с фото, `.conf`, deep-link | ✅ + импорт из файла |
 | DNS, GeoIP по странам, фрагментация TLS, MTU, IPv6, профили маршрутизации | ✅ |
@@ -51,7 +52,7 @@
 Нужен Mac с Xcode 16+ (CI: `.github/workflows/ios.yml`, собирает без подписи на каждом push).
 
 ```bash
-# 1. Libbox.xcframework: sing-box 1.14.6 + olcRTC/OpenFlux одной Go-сборкой (фикс REALITY #4520 — в апстриме с 1.14.5)
+# 1. Libbox.xcframework: форк hiddify-sing-box (версия — в desktop/build.gradle.kts) + olcRTC/OpenFlux одной Go-сборкой
 mkdir -p ios/Frameworks
 bash ios/Bridge/build.sh "$PWD/ios/Frameworks"
 
@@ -80,6 +81,7 @@ Network Extension работает только с подписью разраб
 
 ## Статус
 
-Собирается в CI, тесты HydraKit проходят. **На iPhone не запускался ни разу** — у проекта
+Собирается в CI, тесты HydraKit проходят (пакет собирается и на Windows — Swift 6.4.3; см. `docs/versions/0.8.6.md`).
+**На iPhone не запускался ни разу** — у проекта
 пока нет аккаунта Apple Developer. Туннель написан по образцу официального клиента sing-box
 под ту же версию libbox, но живой трафик через него не проверен.

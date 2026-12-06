@@ -31,8 +31,9 @@
 
 ### Протоколы и транспорты форка hiddify-sing-box (0.8.6)
 
-Kotlin-часть (Android и ПК, кроме Classic для Windows 7; iOS — после зеркала на Swift). Список — `HiddifyLinks.FORK_ONLY`,
-разбор и сборка ссылок — `HiddifyLinks.kt`. Формы outbound сверены с `sing-box check` этого ядра.
+Kotlin-часть (Android и ПК, кроме Classic для Windows 7) и её зеркало на Swift (`HiddifyLinks.swift` в
+`ios/Packages/HydraKit`, iOS). Список — `HiddifyLinks.FORK_ONLY`, разбор и сборка ссылок — `HiddifyLinks.kt`.
+Формы outbound сверены с `sing-box check` этого ядра — для обеих реализаций.
 
 | Протокол | Ссылка | Ограничение ядра |
 |---|---|---|
