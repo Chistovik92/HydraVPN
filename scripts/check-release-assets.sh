@@ -34,6 +34,8 @@ assert_cores() {
     fi
   done
   [[ -d "$root/geo/geoip" ]] || fail "в готовом пакете нет $root/geo/geoip"
+  # 0.8.6: GPL-3.0 для клиента WDTT.
+  [[ -f "$root/LICENSE-wdtt" ]] || fail "в готовом пакете нет $root/LICENSE-wdtt"
   assert_zapret2 "$root" "$suffix" "$expected"
 }
 
@@ -41,7 +43,8 @@ assert_cores() {
 assert_zapret2() {
   local root="$1" suffix="$2" expected="$3" f
   [[ "$suffix" == .exe ]] || return 0
-  for f in winws2.exe cygwin1.dll WinDivert.dll lua/zapret-lib.lua lua/zapret-antidpi.lua LICENSE-zapret2.txt; do
+  for f in winws2.exe cygwin1.dll WinDivert.dll lua/zapret-lib.lua lua/zapret-antidpi.lua LICENSE-zapret2.txt \
+           NOTICE-WinDivert-Cygwin.txt LGPL-3.0.txt GPL-3.0.txt GPL-2.0.txt; do
     [[ -f "$root/zapret2/$f" ]] || fail "в готовом пакете нет $root/zapret2/$f"
   done
   [[ -f "$root/zapret2/WinDivert64.sys" || -f "$root/zapret2/WinDivert32.sys" ]] || fail "в $root/zapret2 нет драйвера WinDivert"
@@ -55,6 +58,7 @@ assert_classic_cores() {
     [[ -f "$path" ]] || fail "в Classic-пакете нет $path"
     assert_arch "$path" "$expected"
   done
+  [[ -f "$root/LICENSE-wdtt" ]] || fail "в Classic-пакете нет $root/LICENSE-wdtt"
   assert_zapret2 "$root" "$suffix" "$expected"
 }
 

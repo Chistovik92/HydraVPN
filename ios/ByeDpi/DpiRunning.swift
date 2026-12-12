@@ -1,3 +1,4 @@
+import Foundation
 import HydraKit
 
 /// Локальный SOCKS5-движок обхода DPI внутри процесса (0.8.6): подпроцессы iOS запрещает.

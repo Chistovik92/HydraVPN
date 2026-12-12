@@ -29,11 +29,17 @@ final class WdttRunner: @unchecked Sendable {
         let args: [String]
         do { args = try WdttArgs.build(profile: profile, socksPort: Self.port, cacheFile: cacheFile) }
         catch { throw RunnerError.failed("WDTT: \(error.localizedDescription)") }
-        // gomobile не переносит срез строк — аргументы уходят JSON-массивом. Ошибки пакета начинаются с «wdtt: ».
-        guard let text = String(data: try JSONEncoder().encode(args), encoding: .utf8) else {
+        // gomobile не переносит срез строк — аргументы уходят JSON-массивом; ошибка приходит через NSError (как у HydraolcStart).
+        // Ошибки пакета начинаются с «wdtt: ».
+        let data: Data
+        do { data = try JSONEncoder().encode(args) }
+        catch { throw RunnerError.failed("wdtt: не удалось передать аргументы клиенту") }
+        guard let text = String(data: data, encoding: .utf8) else {
             throw RunnerError.failed("wdtt: не удалось передать аргументы клиенту")
         }
-        try HydrawdttStart(text, Int(timeout * 1000))
+        var err: NSError?
+        _ = HydrawdttStart(text, Int(timeout * 1000), &err)
+        if let err { throw RunnerError.failed(err.localizedDescription) }
     }
 
     func stop() { HydrawdttStop() }

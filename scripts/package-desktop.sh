@@ -91,6 +91,8 @@ step "Проверка: ядра и geo-базы внутри пакета"
 [[ -f "$RES/$WDTT" ]] || err "в пакете нет клиента WDTT: $RES/$WDTT (на сборочной машине нужен go)"
 [[ -f "$RES/$TRUSTTUNNEL" ]] || err "в пакете нет обязательного клиента TrustTunnel: $RES/$TRUSTTUNNEL"
 [[ -f "$RES/LICENSE-trusttunnel" ]] || err "в пакете нет LICENSE-trusttunnel"
+# 0.8.6: GPL-3.0 для клиента WDTT (отдельный исполняемый файл с патчем Hydra).
+[[ -f "$RES/LICENSE-wdtt" ]] || err "в пакете нет LICENSE-wdtt"
 [[ -d "$RES/geo/geoip" ]] || err "в пакете нет geo-баз: $RES/geo/geoip"
 # 0.8.6: zapret2 (winws2 + cygwin1.dll + WinDivert + lua/) — только для Windows.
 case "$TARGET" in
@@ -98,6 +100,10 @@ case "$TARGET" in
     [[ -f "$RES/zapret2/winws2.exe" ]] || err "в пакете нет zapret2: $RES/zapret2/winws2.exe"
     [[ -f "$RES/zapret2/cygwin1.dll" && -f "$RES/zapret2/WinDivert.dll" ]] || err "в пакете нет cygwin1.dll / WinDivert.dll рядом с winws2.exe"
     [[ -f "$RES/zapret2/lua/zapret-lib.lua" && -f "$RES/zapret2/lua/zapret-antidpi.lua" ]] || err "в пакете нет lua/ для zapret2"
+    # Вместе с архивом идут LGPL-библиотеки WinDivert и Cygwin: тексты лицензий и предложение исходников обязательны.
+    for f in LICENSE-zapret2.txt NOTICE-WinDivert-Cygwin.txt LGPL-3.0.txt GPL-3.0.txt GPL-2.0.txt; do
+      [[ -f "$RES/zapret2/$f" ]] || err "в пакете нет лицензии zapret2/$f"
+    done
     ;;
 esac
 "$RES/$CORE" version | sed -n 1p

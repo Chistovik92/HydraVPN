@@ -450,12 +450,15 @@ val downloadWdtt by tasks.registering {
     outputs.dir(outDir)
     inputs.property("wdtt", wdttCommit)
     inputs.files(wdttPatch)
+    inputs.files(wdttLicenseFile)
     doLast {
         val goos = target.substringBefore('-').let { if (it == "macos") "darwin" else it }
         val goarch = target.substringAfter('-').let { if (it == "x64") "amd64" else if (it == "armv7") "arm" else it }
-        val dest = outDir.get().asFile.apply { mkdirs() }.resolve(exe)
+        val dir = outDir.get().asFile.apply { mkdirs() }
+        val dest = dir.resolve(exe)
         buildWdtt(goos, goarch, if (goarch == "arm") "5" else "", dest)
         dest.setExecutable(true, false)
+        copyWdttLicense(dir, exe)
     }
 }
 
@@ -468,6 +471,11 @@ val zapret2Version = "1.0.8"
 val zapret2Asset = "zapret2-v1.0.8.zip"
 val zapret2Sha = "f2b84934a72536ec0ab4fdf71881a7d596ba67aef3f241dc8c9bc6260e534dd2"
 val zapret2Binaries = mapOf("windows-x64" to "windows-x86_64", "windows-x86" to "windows-x86")
+// Тексты лицензий сторонних компонентов пакета ПК: в zapret2/ — рядом с winws2.exe, WinDivert и cygwin1.dll;
+// LICENSE-wdtt (GPL-3.0, клиент WDTT) — рядом с LICENSE-trusttunnel.
+val licenseDir = rootProject.file("desktop/packaging/licenses")
+val zapret2LicenseFiles = listOf("NOTICE-WinDivert-Cygwin.txt", "LGPL-3.0.txt", "GPL-3.0.txt", "GPL-2.0.txt")
+val wdttLicenseFile = File(licenseDir, "LICENSE-wdtt")
 
 /** Раскладка zapret2/<arch> из архива релиза: бинари своей архитектуры, lua/, files/fake/ и лицензия. */
 fun unpackZapret2(archive: File, target: String, dest: File) {
@@ -484,6 +492,10 @@ fun unpackZapret2(archive: File, target: String, dest: File) {
         into(dest)
     }
     copy { from(tree); include("${root}docs/LICENSE.txt"); eachFile { path = "LICENSE-zapret2.txt" }; into(dest) }
+    // Вместе с архивом распространяются LGPL-библиотеки WinDivert (LGPL-3.0 или GPL-2.0 на выбор) и Cygwin (LGPL-3.0):
+    // тексты лицензий и предложение исходников лежат рядом с бинарями (desktop/packaging/licenses).
+    copy { from(licenseDir); include(zapret2LicenseFiles); into(dest) }
+    check(zapret2LicenseFiles.all { File(dest, it).isFile }) { "не разложены лицензии zapret2 из $licenseDir" }
     File(dest, "winws2.exe").setExecutable(true, false)
     check(File(dest, "cygwin1.dll").isFile && File(dest, "lua/zapret-lib.lua").isFile && File(dest, "files/fake").isDirectory) {
         "в архиве $zapret2Asset нет ожидаемых файлов zapret2"
@@ -498,6 +510,7 @@ val downloadZapret2 by tasks.registering {
     val outDir = appResourcesDir.map { it.dir("$target/zapret2") }
     outputs.dir(outDir)
     inputs.property("zapret2", "$zapret2Version-$zapret2Sha")
+    inputs.files(licenseDir)
     doLast {
         val cache = coreCacheDir.get().asFile.apply { mkdirs() }
         val file = cache.resolve(zapret2Asset)
@@ -917,6 +930,15 @@ fun buildWdtt(goos: String, goarch: String, goarm: String, dest: File) =
     buildGoClient("wdtt-src", "https://github.com/SpaceNeuroX/proxy-turn-vk-android.git", wdttCommit, "./cmd/wdtt", goos, goarch, goarm, dest,
         patch = wdttPatch, workDir = "go_client", extraEnv = mapOf("GOFLAGS" to "-mod=mod"))
 
+/** LICENSE-wdtt (GPL-3.0: исходный текст клиента + патч Hydra) кладётся рядом с бинарями — для Desktop и Classic.
+ *  Без `go` клиент в пакет не входит — тогда и лицензия не нужна. */
+fun copyWdttLicense(dir: File, exe: String) {
+    if (!File(dir, exe).isFile) return
+    val dest = File(dir, "LICENSE-wdtt")
+    dest.writeBytes(wdttLicenseFile.readBytes())
+    check(dest.length() > 0) { "не записан $dest" }
+}
+
 /** Коммит OpenFlux — тот же, что у готовых бинарей (метка v0.17.1) и у Android/iOS-сборки. */
 val openFluxCommit = "f492a1a33b7581ad8f88118f97e0b866adda3cdc"
 fun buildOpenFlux(goos: String, goarch: String, goarm: String, dest: File) =
@@ -1020,7 +1042,7 @@ val classicDistTasks = classicTargets.map { t ->
         inputs.files(liteRuntime)
         inputs.files(tasks.named("liteJar").map { it.outputs.files })
         inputs.property("t", t.toString() + singBoxVersion + xrayVersion + trustTunnelVersion + olcRtcCommit + openFluxCommit + spoofDpiCommit + zapret2Version + zapret2Sha + wdttCommit)
-        inputs.files(spoofDpiPatch, wdttPatch)
+        inputs.files(spoofDpiPatch, wdttPatch, wdttLicenseFile)
         outputs.dir(root)
         doLast {
             check(t.trustTunnelSource || t.trustTunnel != null) {
@@ -1081,6 +1103,7 @@ val classicDistTasks = classicTargets.map { t ->
             t.olcRtc?.let { (goos, goarch, goarm) -> buildSpoofDpi(goos, goarch, goarm, File(res, "spoofdpi$exe")) }
             // WDTT (0.8.6) — туда же (чистый Go, патч Hydra); на Windows 7 клиент лежит в архиве, но не предлагается (Go 1.27).
             t.olcRtc?.let { (goos, goarch, goarm) -> buildWdtt(goos, goarch, goarm, File(res, "wdtt$exe")) }
+            copyWdttLicense(res, "wdtt$exe")
             // zapret2 (0.8.6) — только Windows: ресурсы/zapret2/ (winws2.exe ищет cygwin1.dll, WinDivert и lua/ рядом с собой).
             t.zapret2Arch?.let { arch ->
                 val (target) = zapret2Binaries.entries.first { it.value == arch }

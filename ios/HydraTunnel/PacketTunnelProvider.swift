@@ -360,14 +360,20 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     private func pumpWdttLogs() {
         let logs = WdttRunner.shared.logs
         let seen = logs.utf16.index(logs.utf16.startIndex, offsetBy: min(wdttLogSeen, logs.utf16.count))
-        var fresh = String(logs.utf16[seen...])
+        var fresh: String = String(decoding: logs.utf16[seen...], as: UTF16.self)
         if wdttLogSeen > 0, fresh.isEmpty || !fresh.hasPrefix("\n") {
             let tail = wdttLogTail
-            fresh = tail.isEmpty || !logs.contains(tail) ? logs : String(logs.range(of: tail, options: .backwards).map { logs[$0.upperBound...] } ?? "")
+            fresh = tail.isEmpty || !logs.contains(tail) ? logs : Self.textAfterLast(logs, tail)
         }
         for line in fresh.split(separator: "\n", omittingEmptySubsequences: true) { store.appendLog(String(line)) }
         wdttLogSeen = logs.utf16.count
         wdttLogTail = String(logs.suffix(64))
+    }
+
+    /// Текст после последнего вхождения `marker` (пусто, если его нет).
+    private static func textAfterLast(_ text: String, _ marker: String) -> String {
+        guard let r = text.range(of: marker, options: .backwards) else { return "" }
+        return String(text[r.upperBound...])
     }
 
     private func prepareForStart() -> UInt64 {
