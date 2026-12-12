@@ -16,6 +16,8 @@ on:
 jobs:
   verify-release-assets:
     runs-on: ubuntu-latest
+    # Релиз `deps` — зеркало сторонних сборок, в нём нет APK; проверка состава к нему не относится.
+    if: github.event_name == 'workflow_dispatch' || github.event.release.tag_name != 'deps'
     steps:
       - uses: actions/checkout@v4
         with:

@@ -1068,7 +1068,12 @@ val classicDistTasks = classicTargets.map { t ->
                 }
             }
             // 0.8.6: ядро — сборка форка из релиза `deps`; для Windows 7 — исходный sing-box с того же зеркала.
-            extract(fetch("$depsMirror/${t.singBoxAsset}", t.singBoxSha, t.singBoxAsset),
+            // Стандартные архивы sing-box (Windows 7) есть и у апстрима: он запасной источник на случай, если в зеркале
+            // файла нет (12.12.2026 зеркала не было, сборка Classic падала). Для сборок форка адрес апстрима не существует —
+            // он и не нужен, они есть только в зеркале.
+            val singBoxStockVersion = t.singBoxAsset.removePrefix("sing-box-").substringBefore("-linux-").substringBefore("-windows-")
+            extract(fetch("$depsMirror/${t.singBoxAsset}", t.singBoxSha, t.singBoxAsset,
+                "https://github.com/SagerNet/sing-box/releases/download/v$singBoxStockVersion/${t.singBoxAsset}"),
                 "sing-box$exe", "sing-box$exe", "LICENSE-sing-box")
             val xrayFile = fetch("https://github.com/XTLS/Xray-core/releases/download/v$xrayVersion/${t.xrayAsset}", t.xraySha, t.xrayAsset, "Xray-$xrayVersion-${t.xrayAsset.removePrefix("Xray-")}")
             extract(xrayFile, "xray$exe", "xray$exe", "LICENSE-xray")
