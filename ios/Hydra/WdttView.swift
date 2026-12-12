@@ -112,7 +112,7 @@ struct WdttView: View {
             Image(systemName: s.id == model.state.app.lastServerId ? "checkmark.circle.fill" : "circle")
                 .foregroundStyle(theme.accent)
             VStack(alignment: .leading) {
-                Text(s.displayName).foregroundStyle(.primary)
+                Text(s.name).foregroundStyle(.primary)
                 Text(s.address).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
