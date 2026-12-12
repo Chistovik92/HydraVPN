@@ -1,0 +1,47 @@
+diff --git a/dtlstransport.go b/dtlstransport.go
+index 14b78f0..370f3f4 100644
+--- a/dtlstransport.go
++++ b/dtlstransport.go
+@@ -13,6 +13,7 @@ import (
+ 	"crypto/x509"
+ 	"errors"
+ 	"fmt"
++	"io"
+ 	"strings"
+ 	"sync"
+ 	"sync/atomic"
+@@ -24,6 +25,8 @@ import (
+ 	"github.com/pion/logging"
+ 	"github.com/pion/rtcp"
+ 	"github.com/pion/srtp/v3"
++	packetiov4 "github.com/pion/transport/v4/packetio"
++	packetiov5 "github.com/pion/transport/v5/packetio"
+ 	"github.com/Psiphon-Labs/pion-webrtc/v4/internal/mux"
+ 	"github.com/Psiphon-Labs/pion-webrtc/v4/internal/util"
+ 	"github.com/Psiphon-Labs/pion-webrtc/v4/pkg/rtcerr"
+@@ -194,7 +197,7 @@ func (t *DTLSTransport) GetRemoteCertificate() []byte {
+ func (t *DTLSTransport) startSRTP() error {
+ 	srtpConfig := &srtp.Config{
+ 		Profile:       t.srtpProtectionProfile,
+-		BufferFactory: t.api.settingEngine.BufferFactory,
++		BufferFactory: bufferFactoryOnV5(t.api.settingEngine.BufferFactory),
+ 		LoggerFactory: t.api.settingEngine.LoggerFactory,
+ 	}
+ 	if t.api.settingEngine.replayProtection.SRTP != nil {
+@@ -715,3 +718,16 @@ func (t *DTLSTransport) streamsForSSRC(
+ 		rtcpInterceptor: rtcpInterceptor,
+ 	}, nil
+ }
++
++// bufferFactoryOnV5 adapts a buffer factory to pion/srtp built against
++// pion/transport/v5, while this copy stays on pion/transport/v4. The two
++// packetio.BufferPacketType values are the same enumeration.
++func bufferFactoryOnV5(factory func(packetType packetiov4.BufferPacketType, ssrc uint32) io.ReadWriteCloser) func(packetType packetiov5.BufferPacketType, ssrc uint32) io.ReadWriteCloser {
++	if factory == nil {
++		return nil
++	}
++
++	return func(packetType packetiov5.BufferPacketType, ssrc uint32) io.ReadWriteCloser {
++		return factory(packetiov4.BufferPacketType(packetType), ssrc)
++	}
++}

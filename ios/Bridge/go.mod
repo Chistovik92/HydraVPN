@@ -403,6 +403,8 @@ replace (
 	github.com/getlantern/soar => ./third_party/sing-box/replace/soar
 	github.com/kianmhz/GooseRelayVPN => github.com/hiddify/GooseRelayVPN v0.0.0-20260429125124-0e68c2a3ae4c
 	github.com/metacubex/utls => github.com/Leadaxe/utls-lx v1.8.8-0.20261011005638-ad69b191e2f8
+	github.com/Psiphon-Labs/pion-webrtc/v4 => ./third_party/pion-webrtc
+	github.com/kulikov0/headless-client => ./third_party/headless-client
 	github.com/net2share/vaydns => github.com/hiddify/vaydns v0.0.0-20260401180616-890dc987a6a9
 	github.com/sagernet/gvisor => ./third_party/sing-box/replace/gvisor
 	github.com/sagernet/quic-go => ./third_party/sing-box/replace/quic-go

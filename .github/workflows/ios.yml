@@ -42,7 +42,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ios/Frameworks/Libbox.xcframework
-          key: libbox-ios-${{ env.HIDDIFY_COMMIT }}-bridge-${{ hashFiles('ios/Bridge/go.sum', 'ios/Bridge/**/*.go', 'ios/Bridge/build.sh', 'ios/Bridge/go.mod', 'scripts/spoofdpi-hydra.patch') }}
+          key: libbox-ios-${{ env.HIDDIFY_COMMIT }}-bridge-${{ hashFiles('ios/Bridge/go.sum', 'ios/Bridge/**/*.go', 'ios/Bridge/build.sh', 'ios/Bridge/go.mod', 'scripts/spoofdpi-hydra.patch', 'scripts/ios-*-srtp-v5.patch') }}
       # 0.7.10: Go — по go.mod моста. 0.8.6: Go 1.27 — его требует форк hiddify-sing-box.
       - uses: actions/setup-go@v5
         with:
@@ -64,7 +64,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: ios/Frameworks/Libbox.xcframework
-          key: libbox-ios-${{ env.HIDDIFY_COMMIT }}-bridge-${{ hashFiles('ios/Bridge/go.sum', 'ios/Bridge/**/*.go', 'ios/Bridge/build.sh', 'ios/Bridge/go.mod', 'scripts/spoofdpi-hydra.patch') }}
+          key: libbox-ios-${{ env.HIDDIFY_COMMIT }}-bridge-${{ hashFiles('ios/Bridge/go.sum', 'ios/Bridge/**/*.go', 'ios/Bridge/build.sh', 'ios/Bridge/go.mod', 'scripts/spoofdpi-hydra.patch', 'scripts/ios-*-srtp-v5.patch') }}
       # TrustTunnel: pinned upstream C++/Objective-C++ client, in-process в Network Extension.
       - name: Restore VpnClientFramework.xcframework
         id: trusttunnel

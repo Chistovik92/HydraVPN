@@ -101,6 +101,32 @@ git -C third_party/wdtt -c advice.detachedHead=false checkout -q FETCH_HEAD
 git -C third_party/wdtt apply --whitespace=nowarn "$ROOT/scripts/wdtt-hydra.patch"
 echo "    wdtt: ${WDTT_COMMIT:0:7} + scripts/wdtt-hydra.patch"
 
+# Две копии pion/webrtc на transport/v4 — in-proxy Psiphon (Psiphon-Labs/pion-webrtc) и Call tunnel
+# (kulikov0/headless-client, тег `with_call`). В этом модуле pion/srtp собрана на transport/v5 (OpenFlux, WDTT),
+# и без правки обе копии не компилируются (srtp.Config.BufferFactory). Версии берутся из go.mod; если апстрим перейдёт
+# на transport/v5 сам, патч перестанет накладываться, и сборка остановится с ошибкой git apply.
+# Коммит версии из go.mod берётся через `go mod download -json`: модуль при этом сверяется с go.sum.
+pinned_commit() { # модуль → полный хеш коммита его версии из go.mod
+  local ver
+  ver="$(go list -m -f '{{.Version}}' "$1")"
+  [[ -n "$ver" ]] || { echo "ОШИБКА: $1 нет в go.mod" >&2; exit 1; }
+  go mod download -json "$1@$ver" | tr -d '\n' | sed -n 's/.*"Hash": *"\([0-9a-f]\{40\}\)".*/\1/p'
+}
+clone_patched() { # каталог, репозиторий, модуль из go.mod, патч
+  local commit
+  commit="$(pinned_commit "$3")"
+  [[ -n "$commit" ]] || { echo "ОШИБКА: не получен коммит версии $3" >&2; exit 1; }
+  rm -rf "third_party/$1"
+  git init -q "third_party/$1"
+  git -C "third_party/$1" remote add origin "$2"
+  git -C "third_party/$1" fetch -q --depth 1 origin "$commit"
+  git -C "third_party/$1" -c advice.detachedHead=false checkout -q FETCH_HEAD
+  git -C "third_party/$1" apply --whitespace=nowarn "$ROOT/scripts/$4"
+  echo "    $1: ${commit:0:7} + scripts/$4"
+}
+clone_patched pion-webrtc https://github.com/Psiphon-Labs/pion-webrtc.git github.com/Psiphon-Labs/pion-webrtc/v4 ios-pion-webrtc-srtp-v5.patch
+clone_patched headless-client https://github.com/kulikov0/headless-client.git github.com/kulikov0/headless-client ios-headless-client-srtp-v5.patch
+
 if [[ "${BRIDGE_PREPARE_ONLY:-0}" == "1" ]]; then echo "Исходники готовы: $PWD/third_party"; exit 0; fi
 
 # gomobile закреплён в go.mod моста.
