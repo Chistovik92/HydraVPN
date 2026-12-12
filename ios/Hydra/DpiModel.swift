@@ -50,9 +50,9 @@ final class DpiWizardModel: ObservableObject {
         let basePort = DpiSettings.probePort
         let timeout = TimeInterval(settings.timeoutSec)
         let runner = engine.runner
-        func probe(_ strategy: String, args: [String], port: Int, timeout: TimeInterval) async -> DpiProbeResult {
+        func probe(_ strategy: String, args: [String], port: Int, timeout: TimeInterval) async -> (result: DpiProbeResult, outcomes: [String: Outcome]) {
             do { try runner.start(args: args, port: port) }
-            catch { return DpiProbeResult(strategy: strategy, ok: 0, total: totalSites) }
+            catch { return (DpiProbeResult(strategy: strategy, ok: 0, total: totalSites), [:]) }
             defer { runner.stop() }
             var groups: [DpiProbeResult.Group] = []
             var outcomes: [String: Outcome] = [:]
@@ -61,14 +61,15 @@ final class DpiWizardModel: ObservableObject {
                 outcomes.merge(m.outcomes) { a, _ in a }
                 groups.append(.init(name: g.name, ok: m.ok, total: g.sites.count))
             }
-            return (DpiProbeResult(strategy: strategy, ok: groups.reduce(0) { $0 + $1.ok }, total: totalSites, groups: groups), outcomes)
+            let result = DpiProbeResult(strategy: strategy, ok: groups.reduce(0) { $0 + $1.ok }, total: totalSites, groups: groups)
+            return (result, outcomes)
         }
 
         // Прогрев: первое соединение в свежем процессе медленнее остальных и ложно «не открывается».
         let bare = DpiArgs.bare(port: basePort, engine: engine)
         let base = await probe("", args: bare, port: basePort, timeout: max(7, timeout))
-        baseline = base.0.result
-        let baselineOutcomes = base.0.outcomes
+        baseline = base.result
+        let baselineOutcomes = base.outcomes
 
         // Диагноз (0.8.6, логика blockcheck2): подмена DNS и HTTP-редирект — сразу после проверки «без обхода».
         var hijacked: Set<String> = []
@@ -81,7 +82,7 @@ final class DpiWizardModel: ObservableObject {
             }
         }
         dnsHijack = hijacked
-        let closed = sites.map { (name: $0.name, sites: $0.sites.filter { baselineOutcomes[$0] == .closed }.prefix(Self.ipCheckSites).map { $0 }) }
+        let closed = sites.map { (name: $0.name, sites: $0.sites.filter { baselineOutcomes[$0] == Outcome.closed }.prefix(Self.ipCheckSites).map { $0 }) }
         if closed.contains(where: { !$0.sites.isEmpty }), (try? runner.start(args: bare, port: basePort)) != nil {
             var redirected: Set<String> = []
             for g in closed where !g.sites.isEmpty {
@@ -93,7 +94,7 @@ final class DpiWizardModel: ObservableObject {
 
         // Ни один домен не разрешается — перебирать стратегии бессмысленно («no reason to continue»).
         let totalSitesNow = sites.reduce(0) { $0 + $1.sites.count }
-        if totalSitesNow > 0 && !baselineOutcomes.isEmpty && baselineOutcomes.values.allSatisfy({ $0 == .unresolved }) {
+        if totalSitesNow > 0 && !baselineOutcomes.isEmpty && baselineOutcomes.values.allSatisfy({ $0 == Outcome.unresolved }) {
             unresolved = Set(sites.map(\.name))
             running = false
             finished = true
@@ -104,7 +105,7 @@ final class DpiWizardModel: ObservableObject {
         for (i, s) in list.enumerated() {
             if Task.isCancelled { break }
             let port = basePort + 1 + (i % 20)
-            let r = await probe(s, args: DpiArgs.build(s, port: port, sni: sni, engine: engine), port: port, timeout: timeout).0
+            let r = await probe(s, args: DpiArgs.build(s, port: port, sni: sni, engine: engine), port: port, timeout: timeout).result
             all.append(r)
             done = i + 1
             // Все результаты: в окне их можно просмотреть целиком (0.7.20, как на Android с 0.7.15).
@@ -188,7 +189,6 @@ final class DpiWizardModel: ObservableObject {
               let p = NWEndpoint.Port(rawValue: UInt16(clamping: port)) else { return .closed }
         let cfg = URLSessionConfiguration.ephemeral
         cfg.timeoutIntervalForRequest = timeout
-        cfg.timeoutIntervalForResource = timeout
         cfg.proxyConfigurations = [ProxyConfiguration(socksv5Proxy: .hostPort(host: "127.0.0.1", port: p))]
         let session = URLSession(configuration: cfg)
         defer { session.invalidateAndCancel() }
@@ -246,7 +246,6 @@ final class DpiWizardModel: ObservableObject {
         guard let url = URL(string: "http://\(named):\(port)/"), let p = NWEndpoint.Port(rawValue: UInt16(clamping: port)) else { return false }
         let cfg = URLSessionConfiguration.ephemeral
         cfg.timeoutIntervalForRequest = timeout
-        cfg.timeoutIntervalResource = timeout
         cfg.proxyConfigurations = [ProxyConfiguration(socksv5Proxy: .hostPort(host: "127.0.0.1", port: p))]
         let session = URLSession(configuration: cfg, delegate: NoRedirect(), delegateQueue: nil)
         defer { session.invalidateAndCancel() }

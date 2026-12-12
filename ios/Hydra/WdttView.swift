@@ -20,65 +20,10 @@ struct WdttView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    Text(L("wdtt_connect_about")).font(.footnote).foregroundStyle(Color.hydraMuted)
-                    LabeledContent(L("info_server"), value: target?.name ?? "—")
-                    Button {
-                        if up { model.disconnect() } else { model.wdttToggle() }
-                    } label: {
-                        Text(up ? L("btn_disconnect") : L("btn_connect")).frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent).tint(theme.accent)
-                    .disabled(!up && target == nil)
-                    HStack {
-                        TextField(L("wdtt_add_hint"), text: $link)
-                            .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        Button(L("import_action")) {
-                            model.importText(link)
-                            link = ""
-                        }
-                        .disabled(link.trimmingCharacters(in: .whitespaces).isEmpty)
-                    }
-                } header: { Text(L("wdtt_connect_title")) }
-
-                Section(L("wdtt_status_title")) {
-                    Text("\(L("info_status")): \(statusText)").font(.subheadline.weight(.semibold))
-                    if lines.isEmpty {
-                        Text(L("wdtt_log_empty")).font(.footnote).foregroundStyle(.secondary)
-                    } else {
-                        ForEach(Array(lines.suffix(40).enumerated()), id: \.offset) { _, l in
-                            Text(l).font(.caption2.monospaced())
-                                .foregroundStyle(l.contains("Ошибка") || l.contains("ERROR") ? Color.hydraDanger : .primary)
-                        }
-                    }
-                }
-
-                Section {
-                    Text(L("wdtt_guest_about")).font(.footnote).foregroundStyle(Color.hydraMuted)
-                    LabeledContent(L("wdtt_guest_title"), value: L(guestSaved ? "wdtt_guest_saved" : "wdtt_guest_none"))
-                    Button(L("wdtt_guest_reset"), role: .destructive) {
-                        guestSaved = model.resetWdttGuest()
-                    }
-                    .disabled(!guestSaved || up)
-                }
-                Section(L("wdtt_servers_title")) {
-                    if wdtt.isEmpty { Text(L("wdtt_no_servers")).font(.footnote).foregroundStyle(.secondary) }
-                    ForEach(wdtt) { s in
-                        Button { model.select(s.id) } label: {
-                            HStack {
-                                Image(systemName: s.id == model.state.app.lastServerId ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(theme.accent)
-                                VStack(alignment: .leading) {
-                                    Text(s.displayName).foregroundStyle(.primary)
-                                    Text(s.address).font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                if model.measuring.contains(s.id) { ProgressView() }
-                                else { Button(L("sub_ping")) { model.ping(s) }.buttonStyle(.borderless) }
-                            }
-                        }
-                    }
-                }
+                connectSection
+                statusSection
+                guestSection
+                serversSection
             }
             .scrollContentBackground(.hidden)
             .background(theme.bg.ignoresSafeArea())
@@ -90,6 +35,89 @@ struct WdttView: View {
                 guestSaved = model.wdttGuestSaved()
             }
             .refreshable { lines = model.store.readLog() }
+        }
+    }
+
+    /// Подключение без профиля и импорт ссылки.
+    private var connectSection: some View {
+        Section {
+            Text(L("wdtt_connect_about")).font(.footnote).foregroundStyle(Color.hydraMuted)
+            LabeledContent(L("info_server"), value: target?.name ?? "—")
+            Button {
+                if up { model.disconnect() } else { model.wdttToggle() }
+            } label: {
+                Text(up ? L("btn_disconnect") : L("btn_connect")).frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent).tint(theme.accent)
+            .disabled(!up && target == nil)
+            HStack {
+                TextField(L("wdtt_add_hint"), text: $link)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                Button(L("import_action")) {
+                    model.importText(link)
+                    link = ""
+                }
+                .disabled(link.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        } header: { Text(L("wdtt_connect_title")) }
+    }
+
+    /// Статус и журнал туннеля.
+    private var statusSection: some View {
+        Section(L("wdtt_status_title")) {
+            Text(L("info_status") + ": " + statusText).font(.subheadline.weight(.semibold))
+            if lines.isEmpty {
+                Text(L("wdtt_log_empty")).font(.footnote).foregroundStyle(.secondary)
+            } else {
+                ForEach(Array(lines.suffix(40).enumerated()), id: \.offset) { _, l in
+                    logLine(l)
+                }
+            }
+        }
+    }
+
+    /// Одна строка журнала: ошибки — цветом опасности.
+    private func logLine(_ l: String) -> some View {
+        let bad = l.contains("Ошибка") || l.contains("ERROR")
+        return Text(l).font(.caption2.monospaced()).foregroundStyle(bad ? Color.hydraDanger : Color.primary)
+    }
+
+    /// Гостевой аккаунт VK Teams.
+    private var guestSection: some View {
+        Section {
+            Text(L("wdtt_guest_about")).font(.footnote).foregroundStyle(Color.hydraMuted)
+            LabeledContent(L("wdtt_guest_title"), value: L(guestSaved ? "wdtt_guest_saved" : "wdtt_guest_none"))
+            Button(L("wdtt_guest_reset"), role: .destructive) {
+                guestSaved = model.resetWdttGuest()
+            }
+            .disabled(!guestSaved || up)
+        }
+    }
+
+    /// Свои серверы WDTT.
+    private var serversSection: some View {
+        Section(L("wdtt_servers_title")) {
+            if wdtt.isEmpty { Text(L("wdtt_no_servers")).font(.footnote).foregroundStyle(.secondary) }
+            ForEach(wdtt) { s in serverRow(s) }
+        }
+    }
+
+    /// Строка сервера: выбор, имя и адрес, замер скорости.
+    private func serverRow(_ s: ServerProfile) -> some View {
+        Button { model.select(s.id) } label: { serverRowLabel(s) }
+    }
+
+    private func serverRowLabel(_ s: ServerProfile) -> some View {
+        HStack {
+            Image(systemName: s.id == model.state.app.lastServerId ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(theme.accent)
+            VStack(alignment: .leading) {
+                Text(s.displayName).foregroundStyle(.primary)
+                Text(s.address).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if model.measuring.contains(s.id) { ProgressView() }
+            else { Button(L("sub_ping")) { model.ping(s) }.buttonStyle(.borderless) }
         }
     }
 
