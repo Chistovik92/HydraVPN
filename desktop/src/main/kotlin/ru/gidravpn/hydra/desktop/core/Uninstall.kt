@@ -131,7 +131,10 @@ object Uninstall {
         debian: Boolean = File("/etc/debian_version").exists(),
         dnf: Boolean = listOf("/usr/bin/dnf", "/bin/dnf").any { File(it).exists() },
         zypper: Boolean = listOf("/usr/bin/zypper", "/bin/zypper").any { File(it).exists() },
-    ): String = when {
+    ): String = removeCommand(debian = debian, dnf = dnf, zypper = zypper)
+
+    /** Команда удаления по признакам системы (без обращения к диску — проверяется тестами на любой машине). */
+    internal fun removeCommand(debian: Boolean, dnf: Boolean, zypper: Boolean): String = when {
         debian -> "apt-get remove -y hydra-vpn"
         dnf -> "dnf remove -y hydra-vpn"
         zypper -> "zypper remove -y hydra-vpn"

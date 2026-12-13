@@ -61,11 +61,12 @@ class SnapFieldTest {
     }
 
     @Test fun linuxPackageCommandFollowsTheDistro() {
-        assertEquals("apt-get remove -y hydra-vpn", Uninstall.linuxRemoveCommand(debian = true))
-        assertEquals("dnf remove -y hydra-vpn", Uninstall.linuxRemoveCommand(dnf = true))
-        assertEquals("zypper remove -y hydra-vpn", Uninstall.linuxRemoveCommand(zypper = true))
+        // Признаки задаются явно: на машине теста (Ubuntu в CI) есть и dnf, и debian_version.
+        assertEquals("apt-get remove -y hydra-vpn", Uninstall.removeCommand(debian = true, dnf = true, zypper = true), "Debian важнее dnf")
+        assertEquals("dnf remove -y hydra-vpn", Uninstall.removeCommand(debian = false, dnf = true, zypper = true))
+        assertEquals("zypper remove -y hydra-vpn", Uninstall.removeCommand(debian = false, dnf = false, zypper = true))
         // ALT / Simply Linux: RPM, но менеджер пакетов - apt-rpm.
-        assertEquals("apt-get remove -y hydra-vpn", Uninstall.linuxRemoveCommand())
-        assertFalse(Uninstall.linuxRemoveCommand().startsWith("sudo"), "права даёт pkexec, а не sudo в команде")
+        assertEquals("apt-get remove -y hydra-vpn", Uninstall.removeCommand(debian = false, dnf = false, zypper = false))
+        assertFalse(Uninstall.removeCommand(debian = false, dnf = false, zypper = false).startsWith("sudo"), "права даёт pkexec, а не sudo в команде")
     }
 }

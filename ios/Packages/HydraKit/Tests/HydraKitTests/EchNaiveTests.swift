@@ -104,14 +104,14 @@ final class EchNaiveTests: XCTestCase {
         XCTAssertFalse(HiddifyLinks.hydraOnly.contains(.naive))
         XCTAssertEqual(ServerProtocol.naive.shortCode, "NAI")
         XCTAssertTrue(ManualLink.supported.contains("naive"))
-        let link = ManualLink.build("naive", "N", ["address": "203.0.113.1", "port": "443", "username": "user", "password": "p", "quic": "yes"])!
+        let link = ManualLink.build("naive", name: "N", values: ["address": "203.0.113.1", "port": "443", "username": "user", "password": "p", "quic": "yes"])!
         let p = LinkParser.parseLine(link)!
-        XCTAssertEqual(p.serverProtocol, .naive)
+        XCTAssertEqual(p.serverProtocol, ServerProtocol.naive)
         XCTAssertEqual(extra(p)["username"] as? String, "user")
         XCTAssertEqual(p.uuidOrPassword, "p")
         XCTAssertEqual(extra(p)["quic"] as? Bool, true)
         // ручная форма VLESS с ECH
-        let v = LinkParser.parseLine(ManualLink.build("vless", "N", ["address": "203.0.113.1", "port": "443", "uuid": u1, "security": "tls", "ech": echParam, "ech_query": "ech.example.com"])!)!
+        let v = LinkParser.parseLine(ManualLink.build("vless", name: "N", values: ["address": "203.0.113.1", "port": "443", "uuid": u1, "security": "tls", "ech": echParam, "ech_query": "ech.example.com"])!)!
         XCTAssertEqual(extra(v)["ech"] as? String, echValue)
         XCTAssertEqual(extra(v)["ech_query"] as? String, "ech.example.com")
     }
