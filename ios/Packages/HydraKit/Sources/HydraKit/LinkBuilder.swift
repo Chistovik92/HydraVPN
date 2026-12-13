@@ -32,6 +32,7 @@ public enum LinkBuilder {
             q.append(("type", p.transport))
             if !p.alpn.isEmpty { q.append(("alpn", p.alpn)) }
             if let tp = transportPath(p) { q.append(tp) }
+            q += HiddifyLinks.echQuery(e)   // 0.8.6: ECH
             forkParams(p, e, &q)
             return "trojan://\(enc(p.uuidOrPassword))@\(host(p.address)):\(p.port)\(queryStr(q))#\(name)"
         case .vmess:

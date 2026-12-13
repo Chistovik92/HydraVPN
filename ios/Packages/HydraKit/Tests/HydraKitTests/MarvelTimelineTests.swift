@@ -21,8 +21,9 @@ final class MarvelTimelineTests: XCTestCase {
         XCTAssertEqual(MarvelTimeline.hash("a"), 0xe40c292c)
     }
     func testTimelineIsStableAcrossImport() {
-        XCTAssertEqual(MarvelTimeline.earthOf(server(1, "node.example.com")),
-                       MarvelTimeline.earthOf(server(99, "NODE.example.com")))
+        // тот же логин/пароль у обоих профилей: ключ зависит от адреса, порта и учётных данных, но не от `id`
+        XCTAssertEqual(MarvelTimeline.earthOf(server(1, "node.example.com", uuid: "u-1")),
+                       MarvelTimeline.earthOf(server(99, "NODE.example.com", uuid: "u-1")))
     }
 
     func testDifferentServersGetDifferentTimelines() {
