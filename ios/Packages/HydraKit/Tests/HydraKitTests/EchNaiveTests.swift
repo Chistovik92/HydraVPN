@@ -53,7 +53,7 @@ final class EchNaiveTests: XCTestCase {
             let back = LinkParser.parseLine(out)!
             XCTAssertEqual(extra(back)["ech"] as? String, echValue, id)
             XCTAssertEqual(extra(back)["ech_query"] as? String, "ech.example.com", id)
-            assertJson(HiddifyLinks.jsonText(HiddifyLinks.outbound(p)!), HiddifyLinks.outbound(back)!)
+            assertJson(HiddifyLinks.jsonText(try XCTUnwrap(SingBoxConfigBuilder.nodeOutbound(p, "proxy"))), try XCTUnwrap(SingBoxConfigBuilder.nodeOutbound(back, "proxy")))
             // hydra://node1/ несёт extra целиком
             let node = HydraNodeLink.build(p)!
             XCTAssertEqual(extra(HydraNodeLink.parse(node)!)["ech"] as? String, echValue, id)
