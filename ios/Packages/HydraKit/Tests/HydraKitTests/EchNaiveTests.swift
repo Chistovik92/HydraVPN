@@ -41,7 +41,7 @@ final class EchNaiveTests: XCTestCase {
         XCTAssertNil(extra(h)["ech_query"])
     }
 
-    func testEchRoundTrip() {
+    func testEchRoundTrip() throws {
         let links = [("vless", "vless://\(u1)@127.0.0.1:443?security=tls&sni=example.com"), ("trojan", "trojan://pw@127.0.0.1:443"),
                      ("hysteria2", "hysteria2://pw@127.0.0.1:443"), ("tuic", "tuic://\(u1):pw@127.0.0.1:443"), ("anytls", "anytls://pw@127.0.0.1:443")]
         for (id, link) in links {
