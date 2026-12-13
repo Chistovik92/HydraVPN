@@ -64,6 +64,8 @@ fun HydraRoot(
     androidx.activity.compose.BackHandler(enabled = tab != Tab.MAIN) { tab = Tab.MAIN }
     val themeMode by vm.themeMode.collectAsState()
     val connectionState by vm.state.collectAsState()
+    // 0.8.6-a2: номер вселенной в строке состояния — у каждого сервера свой.
+    val selectedServer by vm.selectedServer.collectAsState()
 
     // Переход по кнопке «Серверы» из уведомления.
     LaunchedEffect(openServers) {
@@ -97,13 +99,13 @@ fun HydraRoot(
                     Row(Modifier.fillMaxSize()) {
                         NavRail(tab) { tab = it }
                         Column(Modifier.weight(1f)) {
-                            TopBrandBar(themeMode, connectionState)
+                            TopBrandBar(themeMode, connectionState, selectedServer)
                             Box(Modifier.weight(1f).navigationBarsPadding()) { content() }
                         }
                     }
                 } else {
                     Column(Modifier.fillMaxSize()) {
-                        TopBrandBar(themeMode, connectionState)
+                        TopBrandBar(themeMode, connectionState, selectedServer)
                         Box(Modifier.weight(1f)) { content() }
                         NavBar(tab) { tab = it }
                     }
@@ -160,7 +162,7 @@ private fun NavRail(current: Tab, onSelect: (Tab) -> Unit) {
 }
 
 @Composable
-private fun TopBrandBar(themeMode: ThemeMode, state: ConnectionState) {
+private fun TopBrandBar(themeMode: ThemeMode, state: ConnectionState, selectedServer: ru.gidravpn.hydra.data.model.ServerProfile?) {
     val mark = if (themeMode == ThemeMode.STEALTH) R.drawable.ic_hydra_stealth
     else R.drawable.ic_hydra_ambient
     val statusColor = when (state) {
@@ -198,7 +200,8 @@ private fun TopBrandBar(themeMode: ThemeMode, state: ConnectionState) {
                 .border(1.dp, AccentIndigo.copy(alpha = 0.45f), RoundedCornerShape(4.dp))
                 .padding(horizontal = 7.dp, vertical = 3.dp),
         ) {
-            Text("EARTH-616", color = AccentIndigo, fontSize = 9.sp,
+            // 0.8.6-a2: Earth-616 — только без выбранного сервера; иначе вселенная зависит от сервера.
+            Text(ru.gidravpn.hydra.data.model.MarvelTimeline.labelOf(selectedServer), color = AccentIndigo, fontSize = 9.sp,
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontWeight = FontWeight.Bold)
         }
     }

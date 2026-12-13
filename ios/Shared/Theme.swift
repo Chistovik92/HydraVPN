@@ -63,9 +63,9 @@ enum HydraTheme: String, CaseIterable, Identifiable {
     }
     var tickerName: String {
         switch self {
-        case .ambient: "TVA // EARTH-616"
+        case .ambient: "TVA // TIMELINE"
         case .stealth: "HYDRA // CRIMSON TIMELINE"
-        case .amoled: "WS // EARTH-616"
+        case .amoled: "WS // TIMELINE"
         }
     }
     var labelKey: String {

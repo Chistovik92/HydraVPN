@@ -94,6 +94,24 @@ data class RouteConfig(
 fun viaOf(p: ServerProfile): String? =
     runCatching { JSONObject(p.extra).optString("via") }.getOrNull()?.takeIf { it.isNotBlank() }
 
+/**
+ * Узлы цепочки профиля по порядку — от первого перехода до последнего (выходного). Пустой список — цепочки нет.
+ * Цикл обрывается на первом повторе, как в [RoutePlanFactory.build].
+ */
+fun chainOf(p: ServerProfile, lookup: (Long) -> ServerProfile?): List<ServerProfile> {
+    val out = ArrayList<ServerProfile>()
+    val seen = HashSet<Long>().apply { add(p.id) }
+    var via = viaOf(p)
+    while (via != null && out.size < 24) {
+        val target = RouteTarget.nodeId(via) ?: break
+        val node = lookup(target) ?: break
+        if (!seen.add(node.id)) break
+        out += node
+        via = viaOf(node)
+    }
+    return out
+}
+
 /** Записать цепочку в `extra` профиля (null/пусто — убрать). */
 fun withVia(p: ServerProfile, via: String?): ServerProfile {
     val o = runCatching { JSONObject(p.extra) }.getOrDefault(JSONObject())

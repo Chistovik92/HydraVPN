@@ -21,6 +21,8 @@ case "$PACKAGE" in
     # /opt/hydra-vpn/lib/Hydra.png). До 0.8.3-b их ставили в меню второй иконкой; убираем из payload.
     rm -f "$ROOT/opt/hydra-vpn/lib/hydra-vpn-Hydra.desktop" "$ROOT/opt/hydra-vpn/lib/Hydra.png"
     install -m 644 "$DESKTOP" "$ROOT/usr/share/applications/hydra-vpn.desktop"
+    # 0.8.6-a2: second entry - the uninstaller (same snap animation, then package removal).
+    install -m 644 desktop/packaging/linux/hydra-vpn-uninstall.desktop "$ROOT/usr/share/applications/hydra-vpn-uninstall.desktop"
     install -m 644 "$ICON" "$ROOT/usr/share/icons/hicolor/512x512/apps/hydra-vpn.png"
     sed -i -E 's/(^Depends:.*), xdg-utils/\1/; s/^Depends: xdg-utils, /Depends: /; /^Depends: xdg-utils$/d' "$CONTROL/control"
     sed -i '/^Installed-Size:/d' "$CONTROL/control"
@@ -56,6 +58,8 @@ EOF
     rm -f "$ROOT/opt/hydra-vpn/lib/hydra-vpn-Hydra.desktop" "$ROOT/opt/hydra-vpn/lib/Hydra.png"
     install -d -m 755 "$ROOT/usr/share/applications" "$ROOT/usr/share/icons/hicolor/512x512/apps"
     install -m 644 "$DESKTOP" "$ROOT/usr/share/applications/hydra-vpn.desktop"
+    # 0.8.6-a2: second entry - the uninstaller (same snap animation, then package removal).
+    install -m 644 desktop/packaging/linux/hydra-vpn-uninstall.desktop "$ROOT/usr/share/applications/hydra-vpn-uninstall.desktop"
     install -m 644 "$ICON" "$ROOT/usr/share/icons/hicolor/512x512/apps/hydra-vpn.png"
     VERSION="$(rpm -qp --qf '%{VERSION}' "$PACKAGE")"
     RELEASE="$(rpm -qp --qf '%{RELEASE}' "$PACKAGE")"

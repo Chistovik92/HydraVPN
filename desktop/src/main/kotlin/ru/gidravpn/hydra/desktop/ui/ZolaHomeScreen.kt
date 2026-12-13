@@ -341,13 +341,13 @@ private fun ZolaNodePanel(
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.weight(1f)) {
-                ZolaChoice("SYSTEM PROXY", settings.mode == ConnectionMode.PROXY, Accent, enabled = !ui.active, fillMaxWidth = true) {
-                    c.updateSettings { it.copy(mode = ConnectionMode.PROXY) }
+                ZolaChoice("SYSTEM PROXY", settings.mode == ConnectionMode.PROXY, Accent, fillMaxWidth = true) {
+                    c.setConnectionMode(ConnectionMode.PROXY)
                 }
             }
             Box(Modifier.weight(1f)) {
-                ZolaChoice("PROJECT INSIGHT · TUN", settings.mode == ConnectionMode.TUN, Accent, enabled = !ui.active, fillMaxWidth = true) {
-                    c.updateSettings { it.copy(mode = ConnectionMode.TUN) }
+                ZolaChoice("PROJECT INSIGHT · TUN", settings.mode == ConnectionMode.TUN, Accent, fillMaxWidth = true) {
+                    c.setConnectionMode(ConnectionMode.TUN)
                 }
             }
         }
@@ -368,10 +368,7 @@ private fun ZolaNodePanel(
             Text("Windows не разрешила создать TUN-адаптер без прав администратора.", color = Danger, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
             ChipRow {
                 Button(onClick = onRelaunchAdmin) { Text("Перезапустить от администратора") }
-                OutlinedButton(onClick = {
-                    c.updateSettings { it.copy(mode = ConnectionMode.PROXY) }
-                    c.connect()
-                }) { Text("Подключить как прокси") }
+                OutlinedButton(onClick = { c.setConnectionMode(ConnectionMode.PROXY) }) { Text("Подключить как прокси") }
             }
         }
     }
@@ -567,7 +564,7 @@ private fun zolaPhase(animate: Boolean): Float {
 }
 
 /** Windows сообщает об отключении анимаций через SPI_GETCLIENTAREAANIMATION; на остальных ОС API недоступно. */
-private fun desktopReducedMotion(): Boolean {
+internal fun desktopReducedMotion(): Boolean {
     System.getProperty("hydra.reduceMotion")?.toBooleanStrictOrNull()?.let { return it }
     if (Platform.os != Os.WINDOWS) return false
     return runCatching { WindowsMotion.animationsDisabled() }.getOrDefault(false)

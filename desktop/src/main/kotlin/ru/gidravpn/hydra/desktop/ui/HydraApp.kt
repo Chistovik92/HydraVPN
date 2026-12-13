@@ -168,7 +168,7 @@ fun HydraApp(c: AppController, ui: UiState, onRelaunchAdmin: () -> Unit, startTa
 }
 
 @Composable
-private fun ZolaCrtGrid() {
+internal fun ZolaCrtGrid() {
     Canvas(Modifier.fillMaxSize()) {
         val step = 36.dp.toPx()
         val lineColor = ZolaDim.copy(alpha = 0.055f)
@@ -214,7 +214,8 @@ private fun ZolaTopStatusBar(ui: UiState) {
             )
         }
         Text(
-            "TIMELINE: EARTH-616  ·  CORE: ${ui.selected?.protocol?.displayName?.substringBefore(" (") ?: "—"}",
+            // 0.8.6-a2: номер вселенной — у каждого сервера свой (устойчивый), без выбранного сервера — Earth-616.
+            "TIMELINE: ${ru.gidravpn.hydra.data.model.MarvelTimeline.labelOf(ui.selected)}  ·  CORE: ${ui.selected?.protocol?.displayName?.substringBefore(" (") ?: "—"}",
             color = MaterialTheme.colorScheme.secondary,
             fontFamily = FontFamily.Monospace,
             fontSize = 11.sp,

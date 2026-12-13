@@ -40,7 +40,7 @@ val ThemeMode.mobileIdentity: MobileThemeIdentity
             osName = "HYDRA // ZOLA-OS",
             projectName = "PROJECT INSIGHT // VPN CORE",
             relayName = "TESSERACT RELAY // TG WS",
-            tickerName = "TVA // EARTH-616",
+            tickerName = "TVA // TIMELINE",
         )
         ThemeMode.STEALTH -> MobileThemeIdentity(
             osName = "HYDRA // RED-SKULL-OS",
@@ -52,7 +52,7 @@ val ThemeMode.mobileIdentity: MobileThemeIdentity
             osName = "HYDRA // WINTER-OS",
             projectName = "PROJECT WINTER // VPN CORE",
             relayName = "TESSERACT RELAY // TG WS",
-            tickerName = "WS // EARTH-616",
+            tickerName = "WS // TIMELINE",
         )
         ThemeMode.MATERIAL_YOU -> MobileThemeIdentity(
             osName = "HYDRA // ADAPTIVE-OS",

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Удалить Hydra
+Name[en]=Uninstall Hydra
+Comment=Удалить Hydra VPN с этого компьютера
+Comment[en]=Remove Hydra VPN from this computer
+Exec=/opt/hydra-vpn/bin/Hydra --uninstall
+Icon=hydra-vpn
+Categories=Network;
+Terminal=false

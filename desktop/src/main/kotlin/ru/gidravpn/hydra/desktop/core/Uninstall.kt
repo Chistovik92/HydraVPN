@@ -1,0 +1,261 @@
+package ru.gidravpn.hydra.desktop.core
+
+import ru.gidravpn.hydra.desktop.Os
+import ru.gidravpn.hydra.desktop.Platform
+import java.io.File
+import java.util.concurrent.TimeUnit
+
+/**
+ * Удаление Hydra с компьютера — «Щелчок» (0.8.6-a2). Вызывается из самого приложения (Настройки → О программе →
+ * «Щелчок») и из ярлыка «Удалить Hydra» в меню приложений (`Hydra --uninstall`).
+ *
+ * Что именно удаляется, зависит от того, как Hydra попала на компьютер:
+ *  - Windows, установщик MSI/EXE — штатное удаление Windows (`msiexec /x`): Hydra не может удалить работающий файл
+ *    сама, поэтому запускает его и завершается;
+ *  - Windows, portable-сборка — вспомогательный сценарий PowerShell ждёт выхода Hydra и стирает каталог программы;
+ *  - Linux, DEB/RPM — пакетный менеджер (`pkexec`: apt-get / dnf / zypper); tar.gz и AppImage — каталог программы
+ *    (образ AppImage) после выхода;
+ *  - macOS — Hydra.app в Корзину через Finder (пароль администратора спросит сама система);
+ *  - запуск из каталога сборки (gradle) — удалять нечего, об этом и говорится.
+ * Данные пользователя (серверы, подписки, настройки) в [Platform.dataDir] не трогаются нигде.
+ */
+object Uninstall {
+    const val ARG = "--uninstall"
+
+    /** Каталог программы: `<установка>/runtime` — это `java.home` у пакета jpackage. */
+    fun appHome(): File? {
+        val home = File(System.getProperty("java.home") ?: "").takeIf { it.name == "runtime" }?.parentFile ?: return null
+        // Признак пакета jpackage, а не JDK разработчика: рядом лежит каталог app/ с программой.
+        return home.takeIf { File(it, "app").isDirectory }
+    }
+
+    sealed class Plan {
+        /** Короткое описание для окна. */
+        abstract val summary: String
+        /** true — удаление начинается только после выхода Hydra (свои работающие файлы не стереть). */
+        abstract val afterExit: Boolean
+
+        /** Выполняется, пока окно ещё открыто ([afterExit] == false). null — готово, иначе текст ошибки. */
+        open fun runNow(): String? = null
+
+        /** Запускается непосредственно перед завершением процесса ([afterExit] == true). null — запущено. */
+        open fun runAfterExit(): String? = null
+
+        object None : Plan() {
+            override val summary = "Эта Hydra запущена из каталога сборки — установленной программы здесь нет."
+            override val afterExit = false
+        }
+
+        internal class Immediate(override val summary: String, private val action: () -> String?) : Plan() {
+            override val afterExit = false
+            override fun runNow(): String? = action()
+        }
+
+        internal class Detached(override val summary: String, private val action: () -> String?) : Plan() {
+            override val afterExit = true
+            override fun runAfterExit(): String? = action()
+        }
+    }
+
+    fun plan(): Plan {
+        val home = appHome()
+        return when {
+            Platform.os == Os.WINDOWS -> windows(home)
+            Platform.os == Os.LINUX -> linux(home)
+            Platform.os == Os.MACOS -> macos(home)
+            else -> Plan.None
+        }
+    }
+
+    // ------------------------------------------------------------------ Windows
+
+    internal fun windows(home: File?): Plan {
+        home ?: return Plan.None
+        // Ошибка чтения реестра не означает «портативная сборка»: стирать каталог установленной программы нельзя.
+        val code = runCatching { windowsProductCode(home) }.getOrElse { return failed("Не удалось узнать, как установлена Hydra (реестр: ${it.message ?: it}). " +
+            "Удалите Hydra в «Параметры» → «Приложения».") }
+        return if (code != null) {
+            Plan.Detached("Установленная Hydra удаляется штатным средством Windows.") { startMsiExec(code) }
+        } else {
+            Plan.Detached("Каталог программы стирается после выхода Hydra.") { startDeleteAfterExitWindows(home) }
+        }
+    }
+
+    internal fun failed(text: String): Plan = Plan.Immediate(text) { text }
+
+    /** Код продукта Hydra в реестре: совпадение по каталогу установки, иначе по имени. */
+    internal fun windowsProductCode(home: File): String? = runCatching {
+        val script = "\$roots = @('HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', " +
+            "'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', " +
+            "'HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'); " +
+            "\$home_ = '${home.absolutePath.replace("'", "''").trimEnd('\\')}'; " +
+            "Get-ItemProperty \$roots -ErrorAction SilentlyContinue | Where-Object { " +
+            "(\$_.DisplayName -eq 'Hydra') -or (\$_.InstallLocation -and \$home_.StartsWith(\$_.InstallLocation.TrimEnd('\\'))) } | " +
+            "Select-Object -First 1 -ExpandProperty PSChildName"
+        val out = runProcessBounded(30, "powershell", "-NoProfile", "-NonInteractive", "-Command", script)
+        // Ненулевой код — реестр не прочитан; это не «программа не установлена».
+        check(out.exitCode == 0) { "код ${out.exitCode}" }
+        out.output.trim().lines().lastOrNull { it.isNotBlank() }?.trim()?.takeIf { it.isNotEmpty() }
+    }.getOrNull()
+
+    internal fun startMsiExec(productCode: String): String? = startDetached(listOf("cmd.exe", "/c", "start", "", "msiexec.exe", "/x", productCode, "/passive", "/norestart"))
+
+    /** PowerShell ждёт выхода процесса Hydra и стирает каталог: свои работающие exe и DLL Windows не отдаёт. */
+    internal fun startDeleteAfterExitWindows(home: File): String? {
+        val script = File(Platform.dataDir, "uninstall-after-exit.ps1")
+        script.writeText(
+            "\uFEFFparam([int]\$hydraPid, [string]\$dir)\n" +
+                "while (Get-Process -Id \$hydraPid -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 300 }\n" +
+                "Remove-Item -LiteralPath \$dir -Recurse -Force -ErrorAction SilentlyContinue\n"
+        )
+        val pid = ProcessHandle.current().pid().toString()
+        return startDetached(listOf("powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
+            "-File", script.absolutePath, "-hydraPid", pid, "-dir", home.absolutePath))
+    }
+
+    // ------------------------------------------------------------------ Linux
+
+    internal fun linux(home: File?): Plan {
+        val appImage = System.getenv("APPIMAGE")?.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.isFile }
+        // Пакет DEB/RPM: программа лежит в /opt/hydra-vpn (jpackage: /opt/hydra-vpn/lib/runtime).
+        return when {
+            home != null && home.absolutePath.replace('\\', '/').startsWith("/opt/hydra-vpn") ->
+                Plan.Immediate("Пакет hydra-vpn удаляется пакетным менеджером системы (система попросит пароль).") { removeLinuxPackage() }
+            appImage != null -> Plan.Detached("Образ Hydra.appimage стирается после выхода.") { deleteAfterExitPosix(appImage.absolutePath) }
+            home != null -> Plan.Detached("Каталог программы стирается после выхода Hydra.") { deleteAfterExitPosix(home.absolutePath) }
+            else -> Plan.None
+        }
+    }
+
+    internal fun linuxRemoveCommand(
+        debian: Boolean = File("/etc/debian_version").exists(),
+        dnf: Boolean = listOf("/usr/bin/dnf", "/bin/dnf").any { File(it).exists() },
+        zypper: Boolean = listOf("/usr/bin/zypper", "/bin/zypper").any { File(it).exists() },
+    ): String = when {
+        debian -> "apt-get remove -y hydra-vpn"
+        dnf -> "dnf remove -y hydra-vpn"
+        zypper -> "zypper remove -y hydra-vpn"
+        // ALT Linux / Simply Linux: пакеты RPM, менеджер — apt-get (apt-rpm).
+        else -> "apt-get remove -y hydra-vpn"
+    }
+
+    /** null — пакет удалён; иначе — что сделать вручную. */
+    internal fun removeLinuxPackage(): String? {
+        val command = linuxRemoveCommand()
+        val pkexec = listOf("/usr/bin/pkexec", "/bin/pkexec").firstOrNull { File(it).exists() }
+        if (pkexec == null) return "Не найдено pkexec. Удалите пакет вручную: sudo $command"
+        return runCatching {
+            val p = ProcessBuilder(pkexec, "sh", "-c", command).redirectErrorStream(true).start()
+            // Окно с паролем может ждать пользователя сколь угодно долго.
+            if (!p.waitFor(15, TimeUnit.MINUTES)) { p.destroyForcibly(); return@runCatching "Время ожидания истекло — удаление отменено." }
+            if (p.exitValue() != 0) "Пакетный менеджер завершился с кодом ${p.exitValue()}. Удалите вручную: sudo $command" else null
+        }.getOrElse { "Не удалось запустить удаление: ${it.message ?: it}. Вручную: sudo $command" }
+    }
+
+    /** `sh` ждёт выхода процесса Hydra, затем стирает путь; работает и после закрытия самого окна. */
+    internal fun deleteAfterExitPosix(path: String): String? {
+        val pid = ProcessHandle.current().pid().toString()
+        val quoted = "'" + path.replace("'", "'\\''") + "'"
+        val script = "while kill -0 $pid 2>/dev/null; do sleep 0.3; done; rm -rf -- $quoted"
+        return startDetached(listOf("sh", "-c", script))
+    }
+
+    // ------------------------------------------------------------------ macOS
+
+    internal fun macos(home: File?): Plan {
+        // <Hydra.app>/Contents/runtime → <Hydra.app>
+        val bundle = home?.parentFile?.takeIf { it.name.endsWith(".app") } ?: return Plan.None
+        return Plan.Immediate("Hydra.app перемещается в Корзину (пароль администратора спросит система).") { moveBundleToTrash(bundle) }
+    }
+
+    internal fun moveBundleToTrash(bundle: File): String? {
+        val p = ProcessBuilder("osascript", "-e", "tell application \"Finder\" to delete POSIX file \"${bundle.absolutePath}\"")
+            .redirectErrorStream(true).start()
+        if (!p.waitFor(10, TimeUnit.MINUTES)) { p.destroyForcibly(); return "Время ожидания истекло — удаление отменено." }
+        if (p.exitValue() == 0) return null
+        val text = p.inputStream.bufferedReader().use { it.readText() }.trim().take(200)
+        return if (File(bundle, "Contents/MacOS").isDirectory) "Finder не удалила Hydra.app: $text" else null
+    }
+
+    // ------------------------------------------------------ следы в учётной записи пользователя
+
+    /**
+     * Запуск удаления: автозапуск выключается, ярлыки пользователя (рабочий стол, локальное меню приложений)
+     * убираются сразу — они указывали бы на удалённую программу. null — чисто.
+     */
+    internal fun forget(): String? {
+        if (Autostart.available) runCatching { Autostart.set(false) }.onFailure { return "Не удалось выключить автозапуск: ${it.message ?: it}" }
+        return when (Platform.os) {
+            Os.WINDOWS -> runPs(
+                "\$sh = New-Object -ComObject WScript.Shell\n" +
+                    "\$exe = '${(Platform.processExecutable ?: Platform.selfExecutable ?: "?").replace("'", "''")}'\n" +
+                    "foreach (\$d in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {\n" +
+                    "  if (-not (Test-Path \$d)) { continue }\n" +
+                    "  Get-ChildItem -Path \$d -Filter *.lnk -Recurse -ErrorAction SilentlyContinue | ForEach-Object {\n" +
+                    "    \$l = \$sh.CreateShortcut(\$_.FullName)\n" +
+                    "    if (\$l.TargetPath -eq \$exe -or \$l.TargetPath -match '(?i)\\\\Hydra[^\\\\]*\\.exe\$') { Remove-Item -LiteralPath \$_.FullName -Force -ErrorAction SilentlyContinue }\n" +
+                    "  }\n" +
+                    "}\n"
+            )?.let { "Ярлыки не удалось убрать: $it" }
+            Os.LINUX -> {
+                val home = System.getProperty("user.home")
+                val dataHome = System.getenv("XDG_DATA_HOME")?.takeIf { it.isNotBlank() } ?: "$home/.local/share"
+                val files = listOf(File("$dataHome/applications/hydra-vpn.desktop"), File("$dataHome/applications/hydra-vpn-uninstall.desktop")) +
+                    listOf(File(home, "Desktop"), File(home, "Рабочий стол"), File(home, "桌面")).flatMap { d ->
+                        d.listFiles { f -> f.extension == "desktop" && f.name.startsWith("hydra", ignoreCase = true) }?.toList().orEmpty()
+                    }
+                val failed = files.filter { it.exists() && !runCatching { it.delete() }.getOrDefault(false) }
+                if (failed.isEmpty()) null else "Не удалось убрать: ${failed.joinToString(", ") { it.name }}"
+            }
+            else -> null
+        }
+    }
+
+    private fun runPs(script: String): String? = runCatching {
+        val f = File(Platform.dataDir, "uninstall-forget.ps1")
+        f.writeText("\uFEFF" + script)
+        val out = runProcessBounded(60, "powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", f.absolutePath)
+        if (out.exitCode == 0) null else out.output.trim().take(200).ifEmpty { "код ${out.exitCode}" }
+    }.getOrElse { it.message ?: it.toString() }.also { if (it != null) System.err.println("Hydra: uninstall: $it") }
+
+    /**
+     * Ярлык «Удалить Hydra» рядом с ярлыком Hydra (0.8.6-a2): Windows — `Удалить Hydra.lnk` в папке Hydra меню «Пуск»;
+     * Linux — `hydra-vpn-uninstall.desktop` в меню приложений пользователя, если его нет в системном каталоге.
+     * macOS — удаления из меню нет (Hydra.app перетаскивается в Корзину).
+     */
+    fun installLaunchers() {
+        val exe = Platform.selfExecutable ?: return
+        runCatching {
+            when (Platform.os) {
+                Os.WINDOWS -> runPs(
+                    "\$exe = '${exe.replace("'", "''")}'\n" +
+                        "\$dir = Join-Path ([Environment]::GetFolderPath('Programs')) 'Hydra'\n" +
+                        "if (-not (Test-Path \$dir)) { \$dir = [Environment]::GetFolderPath('Programs') }\n" +
+                        "\$lnk = Join-Path \$dir 'Удалить Hydra.lnk'\n" +
+                        "\$sh = New-Object -ComObject WScript.Shell\n" +
+                        "\$s = \$sh.CreateShortcut(\$lnk)\n" +
+                        "if (\$s.TargetPath -ne \$exe -or \$s.Arguments -ne '$ARG') { \$s.TargetPath = \$exe; \$s.Arguments = '$ARG'; \$s.IconLocation = \"\$exe,0\"; \$s.Save() }\n"
+                )
+                Os.LINUX -> if (!File("/usr/share/applications/hydra-vpn-uninstall.desktop").isFile) {
+                    val f = File(
+                        System.getenv("XDG_DATA_HOME")?.takeIf { it.isNotBlank() } ?: "${System.getProperty("user.home")}/.local/share",
+                        "applications/hydra-vpn-uninstall.desktop",
+                    )
+                    f.parentFile?.mkdirs()
+                    f.writeText(
+                        "[Desktop Entry]\nType=Application\nName=Удалить Hydra\nComment=Удалить Hydra VPN с этого компьютера\n" +
+                            "Exec=$exe $ARG\nIcon=hydra-vpn\nCategories=Network;\nTerminal=false\n"
+                    )
+                }
+                else -> Unit
+            }
+        }.onFailure { System.err.println("Hydra: uninstall launcher: ${it.message}") }
+    }
+
+    /** Дочерний процесс переживает Hydra: стандартные выводы закрыты, ошибки чтения вывода не мешают. */
+    private fun startDetached(command: List<String>): String? = runCatching {
+        val p = ProcessBuilder(command).redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        // Дать процессу подняться: если исполнитель не найден, ProcessBuilder бросит исключение выше.
+        if (p.waitFor(400, TimeUnit.MILLISECONDS) && p.exitValue() != 0) "Не удалось запустить удаление (код ${p.exitValue()})" else null
+    }.getOrElse { "Не удалось запустить удаление: ${it.message ?: it}" }.also { if (it != null) System.err.println("Hydra: uninstall: $it") }
+}

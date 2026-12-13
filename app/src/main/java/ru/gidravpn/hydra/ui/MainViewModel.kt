@@ -989,7 +989,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun measurePing(server: ServerProfile) = safeLaunch {
         _measuringIds.update { it + server.id }
         try {
-            val ms = pingLimit.withPermit { PingMeasurer.measure(server) }
+            val ms = pingLimit.withPermit { PingMeasurer.route(server) { id -> servers.value.firstOrNull { it.id == id } } }
             repo.save(server.copy(pingMs = ms))
         } finally {
             _measuringIds.update { it - server.id }

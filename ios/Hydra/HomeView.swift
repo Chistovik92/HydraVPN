@@ -60,7 +60,8 @@ private struct HomeContent: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Text("EARTH-616")
+                    // 0.8.6-a2: Earth-616 — только без выбранного сервера; иначе вселенная зависит от сервера.
+                    Text(MarvelTimeline.labelOf(model.selected))
                         .font(.caption2.monospaced().bold())
                         .foregroundStyle(theme.secondary)
                         .padding(.horizontal, 7)

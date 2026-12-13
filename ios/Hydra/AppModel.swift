@@ -218,8 +218,18 @@ final class AppModel: ObservableObject {
     private func measure(_ p: ServerProfile) async {
         guard !measuring.contains(p.id) else { return }
         measuring.insert(p.id)
-        let ms = await Ping.measure(host: p.address, port: p.port)
-        measuring.remove(p.id)
+        defer { measuring.remove(p.id) }
+        // Каскад (0.8.6-a2): раньше мерился только первый переход, и сервер показывал пинг при мёртвом выходном узле.
+        // Недоступный переход цепочки (в том числе последний) — «недоступно» целиком.
+        var ms = await Ping.measure(host: p.address, port: p.port)
+        var via = viaOf(p)
+        var visited = Set<Int64>()
+        while let target = via, let id = RouteTarget.nodeId(target), !visited.contains(id),
+              let node = state.servers.first(where: { $0.id == id }) {
+            visited.insert(id)
+            if await Ping.measure(host: node.address, port: node.port) < 0 { ms = -1 }
+            via = viaOf(node)
+        }
         mutate { s in if let i = s.servers.firstIndex(where: { $0.id == p.id }) { s.servers[i].pingMs = ms } }
     }
 

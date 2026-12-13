@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -16,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -60,7 +62,7 @@ internal fun SettingsScreen(c: AppController, ui: UiState) {
     val r = s.routing
     LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { Header("Настройки") {} }
-        if (ui.active || ui.blocked) item { Text("Изменения применятся при следующем подключении.", color = Warn, fontSize = 13.sp) }
+        if (ui.active || ui.blocked) item { Text("Режим подключения применяется сразу — с переподключением. Остальные изменения — при следующем подключении.", color = Warn, fontSize = 13.sp) }
 
         item {
             // 0.7.9: темы и иконки как в Android-приложении.
@@ -103,13 +105,13 @@ internal fun SettingsScreen(c: AppController, ui: UiState) {
             Section("Режим подключения") {
                 ModeOption(s.mode == ConnectionMode.PROXY, "Системный прокси",
                     "HTTP/SOCKS5 на ${displayProxyEndpoint(ui)}. Права администратора не нужны. Работает для браузеров и программ, " +
-                        "которые используют системный прокси.") { c.updateSettings { it.copy(mode = ConnectionMode.PROXY) } }
+                        "которые используют системный прокси.") { c.setConnectionMode(ConnectionMode.PROXY) }
                 ModeOption(s.mode == ConnectionMode.TUN, "TUN — весь трафик",
                     when (Platform.os) {
                         Os.WINDOWS -> "Виртуальный адаптер для всех программ. Нужен запуск Hydra от имени администратора."
                         Os.LINUX -> "Виртуальный адаптер для всех программ. При первом включении система один раз спросит пароль (права CAP_NET_ADMIN для ядра)."
                         Os.MACOS -> "Виртуальный адаптер для всех программ. При подключении и отключении macOS спросит пароль администратора."
-                    }) { c.updateSettings { it.copy(mode = ConnectionMode.TUN) } }
+                    }) { c.setConnectionMode(ConnectionMode.TUN) }
             }
         }
 
@@ -257,6 +259,18 @@ internal fun SettingsScreen(c: AppController, ui: UiState) {
                     OutlinedButton(onClick = { c.checkForUpdates(manual = true) }) { Text("Проверить сейчас") }
                     ui.update?.let { u -> UpdateBanner(c, ui, u) }
                 }
+                // «Щелчок» (0.8.6-a2): удаление Hydra прямо из приложения.
+                var snapAsk by remember { mutableStateOf(false) }
+                Spacer(Modifier.height(6.dp))
+                OutlinedButton(
+                    onClick = { snapAsk = true },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
+                ) { Text("Щелчок — удалить Hydra") }
+                if (snapAsk) SnapConfirmDialog(
+                    summary = runCatching { ru.gidravpn.hydra.desktop.core.Uninstall.plan().summary }.getOrNull(),
+                    onConfirm = { snapAsk = false; c.snapHandler?.invoke() },
+                    onDismiss = { snapAsk = false },
+                )
             }
         }
     }

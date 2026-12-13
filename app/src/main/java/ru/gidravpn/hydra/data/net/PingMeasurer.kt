@@ -36,6 +36,21 @@ object PingMeasurer {
         return if (p in UDP) measureUdpHost(server.address, server.port) else measure(server.address, server.port)
     }
 
+    /**
+     * Задержка профиля вместе с его цепочкой (0.8.6-a2). У каскада раньше мерился только первый переход — адрес самого
+     * профиля, — и сервер показывал пинг даже при неработающем выходном узле. Недоступный переход (в том числе
+     * последний) — «недоступно» целиком. Это проверка доступности каждого перехода, а не запрос через цепочку.
+     */
+    suspend fun route(server: ServerProfile, lookup: (Long) -> ServerProfile?): Int {
+        val chain = ru.gidravpn.hydra.data.routing.chainOf(server, lookup)
+        val own = measure(server)
+        if (chain.isEmpty()) return own
+        val hops = listOf(own) + chain.map { measure(it) }
+        if (hops.any { it == UNREACHABLE }) return UNREACHABLE
+        val measured = hops.filter { it > 0 }
+        return if (measured.isEmpty()) NOT_APPLICABLE else measured.sum()
+    }
+
     /** Возвращает мс до сервера, либо [UNREACHABLE] (-2) при таймауте/ошибке; -1 — «ещё не измеряли». */
     suspend fun measure(address: String, port: Int): Int = withContext(Dispatchers.IO) {
         runCatching { tcp(address, port, TIMEOUT_MS, refusedIsAlive = false) }.getOrNull() ?: UNREACHABLE

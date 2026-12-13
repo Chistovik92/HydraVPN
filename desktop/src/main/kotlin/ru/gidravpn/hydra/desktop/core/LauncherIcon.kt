@@ -21,6 +21,8 @@ object LauncherIcon {
     /** Применяет значок, если он отличается от уже применённого; ошибки не мешают работе. */
     fun apply(icon: AppIcon, theme: AppTheme) {
         val res = icon.resource(theme)
+        // Осиротевшие ярлыки убираются при каждом запуске, а не только при смене значка.
+        if (Platform.os == Os.LINUX) runCatching { removeStaleLinuxLaunchers(linuxDesktopFiles()) }
         // Dock macOS сбрасывается при каждом запуске — его ставим всегда; ярлыки и .desktop — только при смене.
         if (Platform.os != Os.MACOS && runCatching { marker.readText() }.getOrNull() == res) return
         val ok = runCatching {
@@ -69,15 +71,50 @@ object LauncherIcon {
 
     private fun linux(res: String, png: ByteArray) {
         val icon = File(Platform.dataDir, "icons").apply { mkdirs() }.resolve("hydra-" + res.substringAfterLast('/')).apply { writeBytes(png) }
-        val home = System.getProperty("user.home")
-        val target = File(System.getenv("XDG_DATA_HOME")?.takeIf { it.isNotBlank() } ?: "$home/.local/share", "applications").apply { mkdirs() }
-        val roots = listOf(File("/usr/share/applications"), File("/opt/hydra-vpn/lib"), File("/opt/hydra/lib"), File("/opt/Hydra/lib"))
-        roots.flatMap { r -> r.listFiles { f -> f.isFile && f.name.endsWith(".desktop") && f.name.contains("ydra") }?.toList().orEmpty() }.forEach { src ->
+        val target = linuxLocalApps().apply { mkdirs() }
+        // 0.8.6-a2: обрабатываются только имена этой сборки. Раньше брался любой `*ydra*.desktop` из всех корней:
+        // оставшийся от пакета до 0.8.3-b `/opt/hydra-vpn/lib/hydra-vpn-Hydra.desktop` переживал обновление и
+        // получал вторую копию в `~/.local/share/applications` — в меню приложений (Simply Linux) появлялись два Hydra.
+        val found = linuxDesktopFiles()
+        found.filter { it.name !in DESKTOP_NAMES }.forEach { stale ->
+            // Осиротевший файл: убирается, где хватает прав (системный каталог может быть доступен только на чтение).
+            runCatching { stale.delete() }
+            runCatching { File(target, stale.name).delete() }
+        }
+        found.filter { it.name in DESKTOP_NAMES }.forEach { src ->
             val text = src.readText()
             val out = if (Regex("(?m)^Icon=").containsMatchIn(text)) text.replace(Regex("(?m)^Icon=.*$"), "Icon=" + icon.absolutePath) else text + "\nIcon=${icon.absolutePath}\n"
             File(target, src.name).writeText(out)
         }
+        // Копии старых имён, оставшиеся от прежних запусков Hydra.
+        LEGACY_DESKTOP_NAMES.forEach { runCatching { File(target, it).delete() } }
     }
+
+    private fun linuxLocalApps(): File {
+        val home = System.getProperty("user.home")
+        return File(System.getenv("XDG_DATA_HOME")?.takeIf { it.isNotBlank() } ?: "$home/.local/share", "applications")
+    }
+
+    /**
+     * Все ярлыки Hydra в системных каталогах и в каталогах payload прежних пакетов. Узнавание — по содержимому
+     * (`/opt/hydra…` в Exec), а не только по имени: иначе под чистку попали бы ярлыки чужих программ со словом «Hydra».
+     */
+    private fun linuxDesktopFiles(): List<File> =
+        listOf(File("/usr/share/applications"), File("/usr/local/share/applications"), File("/opt/hydra-vpn/lib"), File("/opt/hydra/lib"), File("/opt/Hydra/lib"))
+            .flatMap { r -> r.listFiles { f -> f.isFile && f.name.endsWith(".desktop") && f.name.startsWith("hydra", ignoreCase = true) }?.toList().orEmpty() }
+            .filter { f -> runCatching { val t = f.readText(); t.contains("/opt/hydra") || t.contains("hydra-vpn") }.getOrDefault(false) }
+
+    /** Без прав записи в системный каталог остаётся хотя бы дубль в каталоге пользователя. */
+    private fun removeStaleLinuxLaunchers(all: List<File>) {
+        val target = linuxLocalApps()
+        (all.filter { it.name !in DESKTOP_NAMES }.map { it.name } + LEGACY_DESKTOP_NAMES).distinct().forEach { name ->
+            runCatching { File(target, name).delete() }
+        }
+    }
+
+    /** `.desktop` этой сборки: приложение и его деинсталлятор. */
+    private val DESKTOP_NAMES = setOf("hydra-vpn.desktop", "hydra-vpn-uninstall.desktop")
+    private val LEGACY_DESKTOP_NAMES = listOf("hydra-vpn-Hydra.desktop", "Hydra.desktop", "hydra-Hydra.desktop")
 
     private fun macos(png: ByteArray) {
         if (!java.awt.Taskbar.isTaskbarSupported()) return

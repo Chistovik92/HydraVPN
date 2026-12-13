@@ -24,15 +24,19 @@ check_desktop() {
   [[ -x "$launcher" ]] || fail "в $file нет исполняемого /opt/hydra-vpn/bin/Hydra"
   grep -Fx 'Exec=/opt/hydra-vpn/bin/Hydra' "$desktop" >/dev/null || fail "$file: неправильный Exec в ярлыке"
   grep -Fx 'Icon=hydra-vpn' "$desktop" >/dev/null || fail "$file: неправильный Icon в ярлыке"
+  grep -Fx 'Terminal=false' "$desktop" >/dev/null || fail "desktop: Terminal=false expected"
+  [[ -f "$root/usr/share/applications/hydra-vpn-uninstall.desktop" ]] || fail "missing uninstaller .desktop"
   grep -Fx 'Terminal=false' "$desktop" >/dev/null || fail "$file: ярлык запускается в терминале"
+  [[ -f "$root/usr/share/applications/hydra-vpn-uninstall.desktop" ]] || fail "missing uninstaller .desktop"
+  grep -Fx 'Exec=/opt/hydra-vpn/bin/Hydra --uninstall' "$root/usr/share/applications/hydra-vpn-uninstall.desktop" >/dev/null || fail "uninstaller .desktop: wrong Exec"
   for bin in sing-box xray openflux olcrtc ciadpi spoofdpi trusttunnel wdtt; do
     [[ -x "$root/opt/hydra-vpn/lib/app/resources/$bin" ]] || fail "$file: $bin отсутствует или не исполняем"
   done
   [[ -f "$root/opt/hydra-vpn/lib/app/resources/LICENSE-trusttunnel" ]] || fail "$file: нет LICENSE-trusttunnel"
   [[ -f "$root/opt/hydra-vpn/lib/app/resources/LICENSE-wdtt" ]] || fail "$file: нет LICENSE-wdtt"
-  # Ровно один системный ярлык: jpackage-пакеты 0.8.3-a и ранее оставляли второй hydra-vpn-Hydra.desktop.
+  # Ровно два системных ярлыка: приложение и его деинсталлятор; лишний - остаток старых пакетов (hydra-vpn-Hydra.desktop).
   local count; count="$(find "$root/usr/share/applications" -maxdepth 1 -type f -name '*.desktop' | wc -l)"
-  [[ "$count" -eq 1 ]] || fail "$file: в /usr/share/applications $count ярлыков, ожидался ровно один"
+  [[ "$count" -eq 2 ]] || fail "$file: в /usr/share/applications $count ярлыков, ожидалось два"
   [[ ! -f "$root/usr/share/applications/hydra-vpn-Hydra.desktop" ]] || fail "$file: остался ярлык hydra-vpn-Hydra.desktop от jpackage"
   [[ ! -e "$root/opt/hydra-vpn/lib/hydra-vpn-Hydra.desktop" ]] || fail "$file: в payload остался /opt/hydra-vpn/lib/hydra-vpn-Hydra.desktop"
   [[ ! -e "$root/opt/hydra-vpn/lib/Hydra.png" ]] || fail "$file: в payload остался /opt/hydra-vpn/lib/Hydra.png"

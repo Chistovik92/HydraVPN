@@ -127,6 +127,22 @@ object Ping {
         val t0 = System.nanoTime()
         return if (runCatching { ip.isReachable(2000) }.getOrDefault(false)) ((System.nanoTime() - t0) / 1_000_000).toInt().coerceAtLeast(1) else -2
     }
+
+    /**
+     * Задержка профиля вместе с его цепочкой (0.8.6-a2). Раньше у каскада мерился только первый переход — адрес самого
+     * профиля, — и сервер показывал пинг, даже когда выходной узел цепочки был мёртв. Теперь недоступный переход
+     * (в том числе последний, выходной) — «недоступно» целиком; без цепочки результат тот же, что у [profile].
+     * Это проверка доступности каждого перехода, а не запрос через цепочку: сквозная задержка после подключения —
+     * в [AppController.watchServerPing] через Clash API ядра.
+     */
+    fun route(p: ru.gidravpn.hydra.data.model.ServerProfile, lookup: (Long) -> ru.gidravpn.hydra.data.model.ServerProfile?): Int {
+        val own = profile(p)
+        val chain = ru.gidravpn.hydra.data.routing.chainOf(p, lookup)
+        if (chain.isEmpty()) return own
+        if (own == -2 || chain.any { profile(it) == -2 }) return -2
+        val hops = (listOf(own) + chain.map(::profile)).filter { it > 0 }
+        return if (hops.isEmpty()) -1 else hops.sum()
+    }
 }
 
 /** Запущенные программы — для выбора в «Раздельном туннелировании по приложениям». */
