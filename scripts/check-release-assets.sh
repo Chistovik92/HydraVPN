@@ -17,6 +17,24 @@ trap cleanup EXIT
 fail() { echo "::error::$*" >&2; exit 1; }
 need() { command -v "$1" >/dev/null 2>&1 || fail "для проверки $KIND нужен $1"; }
 
+# Распаковка zip в каталог. unzip есть не на каждом раннере: в Git для Windows его нет, и из образа
+# windows-2025-vs2026 (20261207.335) он тоже пропал (0.8.6-a, run 49084198302). Без unzip остаётся
+# запасной вариант для Windows — bsdtar из System32 (часть системы: Windows 10 1803+, Server 2019+);
+# GNU tar из Git Bash zip не читает. Это нативная программа — пути ей нужны в Windows-формате.
+extract_zip() { # <zip> <каталог>
+  local archive="$1" dest="$2" os bsdtar
+  if command -v unzip >/dev/null 2>&1; then
+    unzip -q "$archive" -d "$dest"
+    return
+  fi
+  os="$(uname -s)"
+  [[ "$os" == MINGW* || "$os" == MSYS* || "$os" == CYGWIN* ]] || fail "для проверки $KIND нужен unzip"
+  bsdtar="$(cygpath -u "${SYSTEMROOT:-${SystemRoot:-}}/System32/tar.exe" 2>/dev/null || true)"
+  [[ -n "$bsdtar" && -x "$bsdtar" ]] || fail "для проверки $KIND нужен unzip или tar.exe из System32"
+  mkdir -p "$dest"
+  "$bsdtar" -xf "$(cygpath -w "$archive")" -C "$(cygpath -w "$dest")"
+}
+
 assert_arch() {
   local file="$1" expected="$2" actual
   actual="$(file -b "$file")"
@@ -71,9 +89,9 @@ find_resources() {
 
 check_windows() {
   local base="$DIR/Hydra-desktop-$VERSION-windows-x64" resources
-  need unzip; need file; need msiexec; need cygpath
+  need file; need msiexec; need cygpath
   mkdir -p "$WORK/portable"
-  unzip -q "$base-portable.zip" -d "$WORK/portable"
+  extract_zip "$base-portable.zip" "$WORK/portable"
   assert_cores "$WORK/portable/Hydra/app/resources" .exe 'PE32\+ executable.*x86-64'
   "$WORK/portable/Hydra/app/resources/trusttunnel.exe" --version | grep -qi trusttunnel \
     || fail "portable TrustTunnel не запускается"
@@ -142,7 +160,7 @@ check_macos() {
 }
 
 check_classic() {
-  need unzip; need tar; need file
+  need tar; need file
   local target ext root expected suffix
   for target in windows-x86 windows-x64 linux-x86 linux-armv7; do
     case "$target" in
@@ -153,7 +171,7 @@ check_classic() {
     esac
     local archive="$DIR/Hydra-desktop-$VERSION-$target-classic.$ext"
     root="$WORK/$target"; mkdir -p "$root"
-    if [[ "$ext" == zip ]]; then unzip -q "$archive" -d "$root"; else tar -xzf "$archive" -C "$root"; fi
+    if [[ "$ext" == zip ]]; then extract_zip "$archive" "$root"; else tar -xzf "$archive" -C "$root"; fi
     assert_classic_cores "$root/Hydra/resources" "$suffix" "$expected"
   done
   echo "Classic Windows x86/x64 и Linux x86/armv7: все ядра и TrustTunnel — OK"
@@ -161,9 +179,9 @@ check_classic() {
 
 check_ios() {
   local ipa="$DIR/Hydra-ios-$VERSION-unsigned.ipa" tunnel appex framework dependency
-  need unzip; need file; need nm; need otool; need strings
+  need file; need nm; need otool; need strings
   mkdir -p "$WORK/ipa"
-  unzip -q "$ipa" -d "$WORK/ipa"
+  extract_zip "$ipa" "$WORK/ipa"
   appex="$WORK/ipa/Payload/Hydra.app/PlugIns/HydraTunnel.appex"
   tunnel="$appex/HydraTunnel"
   [[ -f "$tunnel" ]] || fail "в IPA нет HydraTunnel.appex/HydraTunnel"
