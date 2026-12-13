@@ -45,7 +45,8 @@ final class EchNaiveTests: XCTestCase {
         let links = [("vless", "vless://\(u1)@127.0.0.1:443?security=tls&sni=example.com"), ("trojan", "trojan://pw@127.0.0.1:443"),
                      ("hysteria2", "hysteria2://pw@127.0.0.1:443"), ("tuic", "tuic://\(u1):pw@127.0.0.1:443"), ("anytls", "anytls://pw@127.0.0.1:443")]
         for (id, link) in links {
-            let p = LinkParser.parseLine("\(link)?ech=\(echParam)&ech_query=ech.example.com#n")!
+            let sep = link.contains("?") ? "&" : "?"
+            let p = LinkParser.parseLine("\(link)\(sep)ech=\(echParam)&ech_query=ech.example.com#n")!
             XCTAssertEqual(p.protocolId, id)
             let out = LinkBuilder.link(p)!
             XCTAssertTrue(out.contains("ech=") && out.contains("ech_query=ech.example.com"), "нет ech в ссылке: \(out)")
