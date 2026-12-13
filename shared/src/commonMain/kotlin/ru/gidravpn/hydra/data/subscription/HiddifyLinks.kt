@@ -14,7 +14,9 @@ import ru.gidravpn.hydra.data.model.ServerProfile
  *
  * Для Sudoku, Bond, Call tunnel, обратного Tunnel и ShadowTLS общепринятой ссылки в исходниках Hiddify нет —
  * они переносятся общим форматом Hydra `hydra://node1/…` ([HydraNodeLink]); здесь для них только outbound.
+ * Naive — `naive+https://` и `https://user:pass@host:port/` (тег сборки `with_naive_outbound`).
  *
+ * Параметр `ech=` (и `ech_query=` / `echq=`) ссылок TLS-протоколов — Encrypted Client Hello (extra `ech`, `ech_query`);
  * В ссылках Hiddify имена параметров нечувствительны к регистру и к `_`/`-` (`public_key` = `publickey`).
  */
 object HiddifyLinks {
@@ -28,6 +30,7 @@ object HiddifyLinks {
         "masterdns" to Protocol.MASTERDNS,
         "masque" to Protocol.MASQUE,
         "warp" to Protocol.WARP,
+        "naive" to Protocol.NAIVE, "naive+https" to Protocol.NAIVE,
     )
 
     /** Протоколы без общепринятой ссылки: переносятся как `hydra://node1/…`. */
@@ -273,15 +276,42 @@ object HiddifyLinks {
             "mierus", "mieru" -> parseMieru(uri, q, tag)
             "gooserelay" -> parseGooserelay(uri, q, tag)
             "masque" -> parseMasque(uri, q, tag)
+            // Naive: `naive+https://` и обычное `https://user:pass@host:port/` (обычный `https://` без логина — не ссылка на сервер)
+            "naive", "naive+https", "https" -> parseNaive(uri, q, tag)
             else -> parseSimple(uri, q, tag)
         }
     }.getOrNull()
+
+    // naive+https://user:pass@host:port/?quic=1&sni=…#name | https://user:pass@host:port/#name — путь (padding) клиенты игнорируют
+    private fun parseNaive(uri: UriParser, q: Map<String, String>, tag: String?): ServerProfile? {
+        // userinfo уже percent-декодирован UriParser (с сохранением `+` в пароле)
+        val user = uri.userInfo.substringBefore(":")
+        val pass = uri.userInfo.substringAfter(":", "")
+        if (user.isBlank() || !uri.userInfo.contains(":") || uri.host.isBlank()) return null
+        val extra = JSONObject().apply {
+            put("username", user)
+            if (flag(q["quic"].orEmpty())) put("quic", true)
+            if (flag(q["insecure"].orEmpty())) put("insecure", true)
+        }
+        return ServerProfile(
+            name = tag ?: "Naive ${uri.host}", protocolId = Protocol.NAIVE.id, address = uri.host,
+            port = uri.port.takeIf { it > 0 } ?: 443, uuidOrPassword = pass, sni = q["sni"].orEmpty(), extra = extra.toString())
+    }
+
+    private fun naiveLink(p: ServerProfile, extra: JSONObject): String {
+        val q = ArrayList<Pair<String, String>>()
+        q += "sni" to p.sni
+        if (bool(extra, "insecure")) q += "insecure" to "1"
+        if (bool(extra, "quic")) q += "quic" to "1"
+        return "https://${enc(extra.optString("username"))}:${enc(p.uuidOrPassword)}@${linkHost(p.address)}:${p.port}/${queryStr(q)}#${enc(p.name)}"
+    }
 
     /** Профиль → ссылка Hiddify. null — у протокола нет ссылки Hiddify (см. [HYDRA_ONLY]). */
     fun toLink(p: ServerProfile): String? {
         val extra = runCatching { JSONObject(p.extra) }.getOrDefault(JSONObject())
         return when (p.protocol) {
             Protocol.MIERU -> mieruLink(p, extra)
+            Protocol.NAIVE -> naiveLink(p, extra)
             Protocol.GOOSERELAY -> gooserelayLink(p, extra)
             Protocol.MASQUE -> masqueLink(p, extra)
             in SCHEMES.values -> simpleLink(p, extra)
@@ -464,6 +494,13 @@ object HiddifyLinks {
                 val o = SingBoxConfigBuilder.nodeOutbound(it, "tunnel-out")?.also { o -> o.remove("tag") } ?: return null
                 JSONObject().put("type", "tunnel_client").put("uuid", p.uuidOrPassword).put("key", str("key")).put("outbound", o)
             }
+            // tls обязателен; ECH сюда не относится (у Naive своя HTTPS-сессия)
+            Protocol.NAIVE -> if (p.address.isBlank() || !hasKey()) null
+                else JSONObject().put("type", "naive").put("server", p.address).put("server_port", p.port)
+                    .put("username", extra.optString("username")).put("password", p.uuidOrPassword)
+                    .put("tls", JSONObject().put("enabled", true).put("server_name", p.sni.ifBlank { p.address })
+                        .putIfNotBlank("insecure", if (bool(extra, "insecure")) true else null))
+                    .apply { if (bool(extra, "quic")) put("quic", true) }
             Protocol.SHADOWTLS -> JSONObject().put("type", "shadowtls").put("server", p.address).put("server_port", p.port)
                 .put("version", int("version").takeIf { it > 0 } ?: 3).put("password", p.uuidOrPassword)
                 .put("detour", "shadowtls-in").put("tls", tlsBlock(p, bool(extra, "insecure", false)))
@@ -490,6 +527,40 @@ object HiddifyLinks {
         .put("server_name", p.sni.ifBlank { p.address })
         .put("utls", JSONObject().put("enabled", true).put("fingerprint", p.fingerprint.ifBlank { "chrome" }))
         .putIfNotBlank("insecure", insecure)
+        .also { applyEch(it, runCatching { JSONObject(p.extra) }.getOrDefault(JSONObject())) }
+
+    /**
+     * ECH (0.8.6): `tls.ech` из extra `ech` (конфиг в DNS-кодировке) и `ech_query` (query_server_name).
+     * Вместе с REALITY ядро отвергает конфиг — тогда остаётся REALITY. [enabled] = false — ECH не писать
+     * (ядро без этой опции отвергнет незнакомое поле).
+     */
+    fun applyEch(tls: JSONObject, extra: JSONObject, enabled: Boolean = true) {
+        if (!enabled || tls.has("reality")) return
+        val raw = extra.opt("ech")
+        val configs = (if (raw is JSONArray) (0 until raw.length()).map { raw.optString(it) } else listOf(raw?.toString().orEmpty()))
+            .map { it.trim() }.filter { it.isNotEmpty() }
+        if (configs.isEmpty()) return
+        val ech = JSONObject().put("enabled", true).put("config", JSONArray(configs))
+        ech.putIfNotBlank("query_server_name", extra.optString("ech_query").trim())
+        tls.put("ech", ech)
+    }
+
+    /** Параметры ссылки `ech=` / `ech_query=` (`echq=`) → extra; обратное к [echQuery]. */
+    fun readEchParams(q: Map<String, String>, extra: JSONObject) {
+        val n = norm(q)
+        n["ech"]?.takeIf { it.isNotBlank() }?.let { extra.put("ech", it) }
+        (n["echquery"] ?: n["echq"])?.takeIf { it.isNotBlank() }?.let { extra.put("ech_query", it) }
+    }
+
+    /** extra `ech`/`ech_query` → параметры ссылки (пусто — ECH не задан). */
+    fun echQuery(extra: JSONObject): List<Pair<String, String>> {
+        val ech = extra.optString("ech").trim()
+        if (ech.isBlank()) return emptyList()
+        val q = ArrayList<Pair<String, String>>()
+        q += "ech" to ech
+        extra.optString("ech_query").trim().takeIf { it.isNotEmpty() }?.let { q += "ech_query" to it }
+        return q
+    }
 
     /** Члены Bond из `extra.members`: JSON-массив `[{link, down, up, count}]`. */
     fun bondMembers(extra: JSONObject): List<JSONObject> = jsonObjects(extra.optString("members"))

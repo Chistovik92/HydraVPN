@@ -23,6 +23,7 @@ public enum LinkBuilder {
             if let tp = transportPath(p) { q.append(tp) }
             if !s("reality_pbk").isEmpty { q.append(("pbk", s("reality_pbk"))) }
             if !s("reality_sid").isEmpty { q.append(("sid", s("reality_sid"))) }
+            for (k, v) in HiddifyLinks.echQuery(e) where !q.contains(where: { $0.0 == k }) { q.append((k, v)) }
             forkParams(p, e, &q)
             return "vless://\(p.uuidOrPassword)@\(host(p.address)):\(p.port)\(queryStr(q))#\(name)"
         case .trojan:
@@ -49,12 +50,14 @@ public enum LinkBuilder {
             if !p.sni.isEmpty { q.append(("sni", p.sni)) }
             if !s("obfs").isEmpty { q.append(("obfs", s("obfs"))) }
             if !s("obfs_password").isEmpty { q.append(("obfs-password", s("obfs_password"))) }
+            q += HiddifyLinks.echQuery(e)
             return "hysteria2://\(enc(p.uuidOrPassword))@\(host(p.address)):\(p.port)\(queryStr(q))#\(name)"
         case .tuic:
             var q: [(String, String)] = []
             if !p.sni.isEmpty { q.append(("sni", p.sni)) }
             if !p.alpn.isEmpty { q.append(("alpn", p.alpn)) }
             if !s("congestion_control").isEmpty { q.append(("congestion_control", s("congestion_control"))) }
+            q += HiddifyLinks.echQuery(e)
             return "tuic://\(p.uuidOrPassword):\(enc(s("password")))@\(host(p.address)):\(p.port)\(queryStr(q))#\(name)"
         case .sstp, .l2tp:
             var q: [(String, String)] = []
@@ -77,6 +80,7 @@ public enum LinkBuilder {
             if !p.alpn.isEmpty { q.append(("alpn", p.alpn)) }
             if e["insecure"] as? Bool == true { q.append(("insecure", "1")) }
             if !p.fingerprint.isEmpty && p.fingerprint != "chrome" { q.append(("fp", p.fingerprint)) }
+            q += HiddifyLinks.echQuery(e)
             return "anytls://\(enc(p.uuidOrPassword))@\(host(p.address)):\(p.port)\(queryStr(q))#\(name)"
         case .snell:
             var q: [(String, String)] = [("psk", p.uuidOrPassword), ("version", s("version").isEmpty ? "4" : s("version"))]

@@ -23,6 +23,7 @@ class NodePanelsTest {
         val m = manager(listOf(
             srv("free"), srv("x3", panel(PanelKind.XUI3)), srv("pg", panel(PanelKind.PASARGUARD)), srv("rw", panel(PanelKind.REMNAWAVE)),
             srv("nexora", panel(PanelKind.NEXORA)), srv("sui", panel(PanelKind.SUI)), srv("xui", panel(PanelKind.XUI)),
+            srv("hiddify", panel(PanelKind.HIDDIFY)),
         ))
         assertEquals(listOf("x3", "pg", "rw", "nexora"), m.nodePanels("free").map { it.id })
     }

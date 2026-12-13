@@ -30,6 +30,9 @@ class ScriptPinsTest {
         assertEquals(3, RemnawavePanel.installSteps("203.0.113.5").first { it.id == "rw-fetch" }.command!!.split("sha256sum -c").size)
         val nexora = NexoraPanel.installSteps().first { it.id == "nexora-fetch" }.command!!
         assertTrue("sha256sum -c" in nexora && ScriptPins.sha256(NexoraPanel.REPO, NexoraPanel.TAG, "install.sh")!! in nexora)
+        val hiddify = HiddifyPanel.installSteps().first { it.id == "hiddify-fetch" }.command!!
+        assertTrue("sha256sum -c" in hiddify && ScriptPins.sha256(HiddifyPanel.REPO, HiddifyPanel.TAG, HiddifyPanel.FILE)!! in hiddify)
+        assertNotNull(ScriptPins.sha256(HiddifyPanel.REPO, HiddifyPanel.TAG, HiddifyPanel.FILE), "Hiddify-Manager ${HiddifyPanel.TAG}")
     }
 
     @Test fun pinsAreSha256HexOfRawFileNotGitBlobSha() {

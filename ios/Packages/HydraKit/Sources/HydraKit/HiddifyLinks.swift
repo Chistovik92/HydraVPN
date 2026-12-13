@@ -21,6 +21,7 @@ public enum HiddifyLinks {
         "masterdns": .masterdns,
         "masque": .masque,
         "warp": .warp,
+        "naive": .naive, "naive+https": .naive,
     ]
 
     /// Протоколы без общепринятой ссылки: переносятся как `hydra://node1/…`.
@@ -307,8 +308,32 @@ public enum HiddifyLinks {
         case "mierus", "mieru": return parseMieru(u, q, u.fragment)
         case "gooserelay": return parseGooserelay(u, q, u.fragment)
         case "masque": return parseMasque(u, q, u.fragment)
+        // Naive: `naive+https://` и обычный `https://user:pass@host:port/` (без логина и пароля `https://` — не ссылка на сервер)
+        case "naive", "naive+https", "https": return parseNaive(u, q, u.fragment)
         default: return parseSimple(u, q, u.fragment)
         }
+    }
+
+    // ============================================================================================ naive
+
+    // naive+https://user:pass@host:port/?quic=1&sni=…#name | https://user:pass@host:port/#name — путь (padding) клиенты игнорируют
+    private static func parseNaive(_ u: URLParts, _ q: [String: String], _ tag: String?) -> ServerProfile? {
+        let user = u.user
+        guard !user.trimmingCharacters(in: .whitespaces).isEmpty, u.userInfo.contains(":"), !u.host.isEmpty else { return nil }
+        var extra: [String: Any] = ["username": user]
+        if let v = q["quic"], flag(v) { extra["quic"] = true }
+        if let v = q["insecure"], flag(v) { extra["insecure"] = true }
+        return ServerProfile(
+            name: tag ?? "Naive \(u.host)", protocolId: ServerProtocol.naive.rawValue, address: u.host,
+            port: u.port ?? 443, uuidOrPassword: u.password, sni: q["sni"] ?? "", extra: LinkParser.json(extra))
+    }
+
+    private static func naiveLink(_ p: ServerProfile, _ e: [String: Any]) -> String? {
+        var q: [(String, String)] = [("sni", p.sni)]
+        if bool(e, "insecure") { q.append(("insecure", "1")) }
+        if bool(e, "quic") { q.append(("quic", "1")) }
+        return "https://\(enc(str(e, ["username"]))):\(enc(p.uuidOrPassword))@\(LinkBuilder.host(p.address)):\(p.port)/"
+            + "\(LinkBuilder.queryStr(q))#\(enc(p.name))"
     }
 
     /// Профиль → ссылка Hiddify. nil — у протокола нет ссылки Hiddify (см. [hydraOnly]).
@@ -316,6 +341,7 @@ public enum HiddifyLinks {
         let e = p.extraObject
         switch p.serverProtocol {
         case .mieru: return mieruLink(p, e)
+        case .naive: return naiveLink(p, e)
         case .gooserelay: return gooserelayLink(p, e)
         case .masque: return masqueLink(p, e)
         case .psiphon, .soar, .dnstt, .masterdns, .warp: return simpleLink(p, e)
@@ -564,6 +590,15 @@ public enum HiddifyLinks {
                   var o = SingBoxConfigBuilder.nodeOutbound(inner, "tunnel-out") else { return nil }
             o.removeValue(forKey: "tag")
             return ["type": "tunnel_client", "uuid": p.uuidOrPassword, "key": str(e, ["key"]), "outbound": o]
+        case .naive:
+            guard hasKey, !p.address.isEmpty else { return nil }
+            // tls обязателен; ECH сюда не относится (у Naive своя HTTPS-сессия)
+            var tls: [String: Any] = ["enabled": true, "server_name": p.sni.isEmpty ? p.address : p.sni]
+            if bool(e, "insecure") { tls["insecure"] = true }
+            var o: [String: Any] = ["type": "naive", "server": p.address, "server_port": p.port,
+                                    "username": str(e, ["username"]), "password": p.uuidOrPassword, "tls": tls]
+            if bool(e, "quic") { o["quic"] = true }
+            return o
         case .shadowtls:
             var tls: [String: Any] = ["enabled": true, "server_name": p.sni.isEmpty ? p.address : p.sni,
                                       "utls": ["enabled": true, "fingerprint": p.fingerprint.isEmpty ? "chrome" : p.fingerprint]]
@@ -575,6 +610,36 @@ public enum HiddifyLinks {
         default:
             return nil
         }
+    }
+
+    // ============================================================================================ ECH
+
+    /// ECH (0.8.6): `tls.ech` из extra `ech` (конфиг в DNS-кодировке) и `ech_query` (query_server_name).
+    /// Вместе с REALITY ядро отвергает конфиг — тогда остаётся REALITY.
+    public static func applyEch(_ tls: inout [String: Any], _ e: [String: Any]) {
+        if tls["reality"] != nil { return }
+        let config = str(e, ["ech"])
+        if config.isEmpty { return }
+        var ech: [String: Any] = ["enabled": true, "config": [config]]
+        put(&ech, "query_server_name", str(e, ["ech_query"]))
+        tls["ech"] = ech
+    }
+
+    /// Параметры ссылки `ech=` / `ech_query=` (`echq=`) → extra; обратное к [echQuery].
+    public static func readEchParams(_ raw: [(String, String)], _ extra: inout [String: Any]) {
+        let q = norm(raw)
+        if let v = q["ech"], !isBlank(v) { extra["ech"] = v }
+        if let v = q["echquery"] ?? q["echq"], !isBlank(v) { extra["ech_query"] = v }
+    }
+
+    /// extra `ech`/`ech_query` → параметры ссылки (пусто — ECH не задан).
+    public static func echQuery(_ e: [String: Any]) -> [(String, String)] {
+        let ech = str(e, ["ech"])
+        if ech.isEmpty { return [] }
+        var q: [(String, String)] = [("ech", ech)]
+        let name = str(e, ["ech_query"])
+        if !name.isEmpty { q.append(("ech_query", name)) }
+        return q
     }
 
     /// Дополнительный outbound, без которого основной не работает (ShadowTLS: внутренний Shadowsocks).

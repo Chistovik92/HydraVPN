@@ -32,6 +32,7 @@ enum class Protocol(
     // 0.8.6: только форк hiddify-sing-box (см. HiddifyLinks / HydraNodeLink)
     MIERU     ("mieru",  "Mieru",                    Engine.SINGBOX, shortCode = "MIE"),
     SHADOWTLS ("shadowtls", "ShadowTLS",             Engine.SINGBOX, shortCode = "STL"),
+    NAIVE     ("naive",  "Naive",                    Engine.SINGBOX, shortCode = "NAI"),
     SOAR      ("soar",   "SOAR (DNS)",               Engine.SINGBOX, shortCode = "SOA"),
     SUDOKU    ("sudoku", "Sudoku",                   Engine.SINGBOX, shortCode = "SUD"),
     BOND      ("bond",   "Bond (несколько серверов)", Engine.SINGBOX, shortCode = "BND"),

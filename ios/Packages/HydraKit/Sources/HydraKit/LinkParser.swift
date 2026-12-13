@@ -39,6 +39,8 @@ public enum LinkParser {
         case "wdtt": return WdttLink.parseLegacy(link)
         case "qwdtt": return WdttLink.parseQuery(link)
         case "hydra": return HydraNodeLink.parse(link)
+        // 0.8.6: Naive — обычный `https://user:pass@host:port/` (без логина и пароля это не ссылка на сервер → nil)
+        case "https": return HiddifyLinks.parse(link)
         default:
             if HiddifyLinks.schemes[scheme] != nil { return HiddifyLinks.parse(link) }
             // 0.8.6: `qwdtt:config?…` (псевдоним схемы без «//») и JSON профиля WDTT — сырой или в base64
@@ -169,6 +171,7 @@ public enum LinkParser {
         if let v = u.query["sid"] { extra["reality_sid"] = v }
         if let v = u.query["host"], !v.isEmpty { extra["ws_host"] = v }
         if isInsecure(u.query) { extra["insecure"] = true }
+        HiddifyLinks.readEchParams(u.queryPairs, &extra)   // 0.8.6: ECH
         HiddifyLinks.readTransportParams(u.queryPairs, &extra)   // 0.8.6: параметры, которые понимает только форк
         return ServerProfile(
             name: u.fragment ?? "VLESS \(u.host)", protocolId: ServerProtocol.vless.rawValue,
@@ -188,6 +191,7 @@ public enum LinkParser {
         if let v = u.query["pbk"] { extra["reality_pbk"] = v }
         if let v = u.query["sid"] { extra["reality_sid"] = v }
         if isInsecure(u.query) { extra["insecure"] = true }
+        HiddifyLinks.readEchParams(u.queryPairs, &extra)   // 0.8.6: ECH
         HiddifyLinks.readTransportParams(u.queryPairs, &extra)   // 0.8.6: параметры, которые понимает только форк
         return ServerProfile(
             name: u.fragment ?? "Trojan \(u.host)", protocolId: ServerProtocol.trojan.rawValue,
@@ -256,6 +260,7 @@ public enum LinkParser {
         var extra: [String: Any] = [:]
         if let v = u.query["obfs"] { extra["obfs"] = v }
         if let v = u.query["obfs-password"] { extra["obfs_password"] = v }
+        HiddifyLinks.readEchParams(u.queryPairs, &extra)   // 0.8.6: ECH
         return ServerProfile(
             name: u.fragment ?? "Hysteria2 \(u.host)", protocolId: ServerProtocol.hysteria2.rawValue,
             address: u.host, port: u.port ?? 443, uuidOrPassword: urlDecode(u.userInfo),
@@ -265,11 +270,13 @@ public enum LinkParser {
     // tuic://uuid:password@host:port?sni=...&congestion_control=bbr#name
     private static func parseTuic(_ link: String) -> ServerProfile? {
         guard let u = URLParts(link) else { return nil }
+        var tuicExtra: [String: Any] = ["password": u.password, "congestion_control": u.query["congestion_control"] ?? "bbr"]
+        HiddifyLinks.readEchParams(u.queryPairs, &tuicExtra)   // 0.8.6: ECH
         return ServerProfile(
             name: u.fragment ?? "TUIC \(u.host)", protocolId: ServerProtocol.tuic.rawValue,
             address: u.host, port: u.port ?? 443, uuidOrPassword: u.user,
             sni: u.query["sni"] ?? "", security: "tls", alpn: u.query["alpn"] ?? "h3",
-            extra: json(["password": u.password, "congestion_control": u.query["congestion_control"] ?? "bbr"]))
+            extra: json(tuicExtra))
     }
 
     // anytls://password@host:port?sni=...&insecure=1#name
@@ -277,6 +284,7 @@ public enum LinkParser {
         guard let u = URLParts(link) else { return nil }
         var extra: [String: Any] = [:]
         if isInsecure(u.query) { extra["insecure"] = true }
+        HiddifyLinks.readEchParams(u.queryPairs, &extra)   // 0.8.6: ECH
         return ServerProfile(
             name: u.fragment ?? "AnyTLS \(u.host)", protocolId: ServerProtocol.anytls.rawValue,
             address: u.host, port: u.port ?? 443, uuidOrPassword: urlDecode(u.userInfo),

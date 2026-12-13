@@ -28,6 +28,7 @@ object PanelBackups {
         PanelKind.PASARGUARD -> "pasarguard"
         PanelKind.REMNAWAVE -> "remnawave"
         PanelKind.NEXORA -> "nexora"
+        PanelKind.HIDDIFY -> "hiddify" // не используется: [supports] для Hiddify false
         else -> "x-ui"
     }
 
@@ -52,6 +53,7 @@ object PanelBackups {
             PanelKind.PASARGUARD -> pasarguardSteps(file)
             PanelKind.REMNAWAVE -> remnawaveSteps(file)
             PanelKind.NEXORA -> error("Восстановление NX Panel выполняется из копии каталога /var/opt/nx-panel")
+            PanelKind.HIDDIFY -> error("Копии Hiddify-Manager из Hydra не восстанавливаются: её API не проверен")
             else -> sqliteSteps(kind, file)
         }
     }

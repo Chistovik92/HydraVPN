@@ -6,7 +6,9 @@
 ПК берёт версию из Android). Внесены исправления по отзывам (очистка PPTP, пинг каскадов, смена режима в TUN, двойные
 ярлыки Linux), номер вселенной «TIMELINE» для каждого сервера (`shared/…/model/MarvelTimeline.kt`, копия на Swift в
 `HydraKit/MarvelTimeline.swift`) и «Щелчок» (`desktop/…/ui/SnapOverlay.kt`, `SnapHost.kt`, `core/Uninstall.kt`,
-запуск `Hydra --uninstall`; Linux-пакет получает второй `hydra-vpn-uninstall.desktop`). Состав — `CHANGELOG` `[0.8.6-a2]`.
+запуск `Hydra --uninstall`; Linux-пакет получает второй `hydra-vpn-uninstall.desktop`). Состав — `CHANGELOG` `[0.8.6-a2]`. Дополнительно (13.12.2026): панель Hiddify-Manager (`servers/HiddifyPanel.kt`, `PanelKind.HIDDIFY`,
+только Ubuntu 22+), ECH и Naive (`Protocol.NAIVE`, тег ядра `with_naive_outbound` в трёх скриптах сборки), профиль домена сервера
+(`model/DomainProfile.kt`). В `0.8.6-b`: Slipstream (`docs/versions/0.8.6-slipstream.md`), панель WDTT (`docs/versions/0.8.6-wdtt-panel.md`).
 Не проверено вживую: анимация и удаление на реальных установках, Sympli, сборка iOS. WDTT-панель по-прежнему ждёт ответов.
 План выпуска и список «не реализовано»: `docs/versions/0.8.6.md` (раздел «Не реализовано на 12.12.2026 (делится между альфами)»).
 Памятка выпуска 0.8.6-a (итог, как шёл выпуск, что проверено и что нет): `docs/MEMORY-0.8.6-a.md`.

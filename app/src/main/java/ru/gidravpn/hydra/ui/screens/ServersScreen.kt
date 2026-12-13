@@ -43,6 +43,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ru.gidravpn.hydra.data.model.DomainProfile
+import ru.gidravpn.hydra.data.model.DomainProfiles
 import ru.gidravpn.hydra.data.model.Protocol
 import ru.gidravpn.hydra.data.model.ServerProfile
 import ru.gidravpn.hydra.data.model.Subscription
@@ -493,6 +495,10 @@ private fun ServerRow(
             Spacer(Modifier.height(3.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 s.protocol?.let { ProtocolChip(it.shortCode) }
+                // Профиль домена сервера (CDN / Relay / Reality); прямой не подписывается, чтобы не шуметь.
+                if (s.protocol != null) DomainProfiles.of(s).takeIf { it != DomainProfile.DIRECT }?.let { profile ->
+                    Spacer(Modifier.width(6.dp)); ProtocolChip(profile.name)
+                }
                 Spacer(Modifier.width(8.dp))
                 if (engineOff) {
                     Text(stringResource(R.string.srv_engine_off), color = PingSlow, fontSize = 11.sp)

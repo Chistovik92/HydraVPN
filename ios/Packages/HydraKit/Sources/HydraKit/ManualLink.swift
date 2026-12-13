@@ -62,8 +62,16 @@ public enum ManualLink {
     private static func insecure(_ showIf: (String, Set<String>)? = nil) -> Field {
         f("insecure", "Не проверять сертификат", "Skip certificate check", .choice, def: "no", choices: ["no", "yes"], showIf: showIf)
     }
+    private static func ech(_ showIf: (String, Set<String>)? = nil) -> Field {
+        f("ech", "ECH — конфиг из DNS-записи HTTPS (пусто — нет)", "ECH — config from DNS HTTPS record (empty = none)",
+          hintRu: "С REALITY не сочетается: останется REALITY", hintEn: "Not combined with REALITY: REALITY wins", showIf: showIf)
+    }
+    private static func echQuery(_ showIf: (String, Set<String>)? = nil) -> Field {
+        f("ech_query", "ECH — имя, по которому запросить конфиг (пусто — не запрашивать)", "ECH — name to fetch the config (empty = don't query)", showIf: showIf)
+    }
+    private static let quic = f("quic", "QUIC вместо TCP+TLS", "QUIC instead of TCP+TLS", .choice, def: "no", choices: ["no", "yes"])
 
-    public static let supported = ["vless", "vmess", "trojan", "ss", "hysteria2", "tuic", "wireguard", "awg", "sstp", "l2tp", "pptp", "openflux", "olcrtc", "byedpi", "trusttunnel", "anytls", "snell", "ssh", "mieru", "sudoku", "shadowtls"]
+    public static let supported = ["vless", "vmess", "trojan", "ss", "hysteria2", "tuic", "wireguard", "awg", "sstp", "l2tp", "pptp", "openflux", "olcrtc", "byedpi", "trusttunnel", "anytls", "snell", "ssh", "mieru", "sudoku", "shadowtls", "naive"]
 
     public static func fields(_ id: String) -> [Field] {
         switch id {
@@ -76,6 +84,7 @@ public enum ManualLink {
                 f("sid", "Short ID Reality (sid)", "Reality short ID (sid)", showIf: ("security", ["reality"])),
                 f("flow", "Flow", "Flow", .choice, def: "xtls-rprx-vision", choices: ["xtls-rprx-vision", ""]),
                 fp(("security", ["tls", "reality"])), transport, path, host, insecure(("security", ["tls"])),
+                ech(("security", ["tls"])), echQuery(("security", ["tls"])),
             ]
         case "vmess":
             var t = transport; t.defaultValue = "ws"
@@ -85,7 +94,7 @@ public enum ManualLink {
                 sni(("security", ["tls"])), t, path, host,
             ]
         case "trojan":
-            return address(443) + [f("password", "Пароль", "Password", .secret, required: true), sni(), fp(), transport, path, host, insecure()]
+            return address(443) + [f("password", "Пароль", "Password", .secret, required: true), sni(), fp(), transport, path, host, insecure(), ech(), echQuery()]
         case "ss":
             return address(8388) + [
                 f("method", "Шифр", "Cipher", .choice, def: "aes-256-gcm", choices: ["aes-256-gcm", "aes-128-gcm", "chacha20-ietf-poly1305",
@@ -94,13 +103,17 @@ public enum ManualLink {
             ]
         case "hysteria2":
             return address(443) + [f("password", "Пароль", "Password", .secret, required: true), sni(),
-                                   f("obfs-password", "Пароль обфускации salamander (если задан)", "Salamander obfuscation password (if set)", .secret), insecure()]
+                                   f("obfs-password", "Пароль обфускации salamander (если задан)", "Salamander obfuscation password (if set)", .secret), insecure(), ech(), echQuery()]
         case "tuic":
             return address(443) + [f("uuid", "UUID", "UUID", required: true), f("password", "Пароль", "Password", .secret, required: true), sni(),
-                                   f("congestion_control", "Управление перегрузкой", "Congestion control", .choice, def: "bbr", choices: ["bbr", "cubic", "new_reno"]), insecure()]
+                                   f("congestion_control", "Управление перегрузкой", "Congestion control", .choice, def: "bbr", choices: ["bbr", "cubic", "new_reno"]), insecure(), ech(), echQuery()]
         // 0.8.6: протоколы из самого sing-box 1.14.7
         case "anytls":
-            return address(443) + [f("password", "Пароль", "Password", .secret, required: true), sni(), fp(), insecure()]
+            return address(443) + [f("password", "Пароль", "Password", .secret, required: true), sni(), fp(), insecure(), ech(), echQuery()]
+        // 0.8.6: Naive — только форк (тег with_naive_outbound)
+        case "naive":
+            return address(443) + [f("username", "Пользователь", "Username", required: true),
+                                   f("password", "Пароль", "Password", .secret, required: true), sni(), insecure(), quic]
         case "snell":
             return address(443) + [f("psk", "PSK (предварительный общий ключ)", "PSK (pre-shared key)", .secret, required: true),
                                     f("version", "Версия", "Version", .choice, def: "4", choices: ["4", "6"])]
@@ -221,7 +234,8 @@ public enum ManualLink {
             let sec = s("security")
             return "vless://\(LinkBuilder.enc(s("uuid")))@\(addr)?" + q([("type", tr), ("security", sec), ("sni", sec == "none" ? nil : s("sni")),
                 ("fp", sec == "none" ? nil : s("fp")), ("pbk", sec == "reality" ? s("pbk") : nil), ("sid", sec == "reality" ? s("sid") : nil),
-                ("flow", tr == "tcp" && sec != "none" ? s("flow") : nil), (pathKey, pth), ("host", hdr), ("allowInsecure", sec == "tls" ? ins : nil)]) + frag
+                ("flow", tr == "tcp" && sec != "none" ? s("flow") : nil), (pathKey, pth), ("host", hdr), ("allowInsecure", sec == "tls" ? ins : nil),
+                ("ech", sec == "tls" ? s("ech") : nil), ("ech_query", sec == "tls" ? s("ech_query") : nil)]) + frag
         case "vmess":
             let o: [String: Any] = ["v": "2", "ps": n.isEmpty ? "VMess \(s("address"))" : n, "add": s("address"), "port": s("port"), "id": s("uuid"),
                                     "aid": s("aid").isEmpty ? "0" : s("aid"), "net": tr, "type": "none", "host": s("host"), "path": pth ?? "",
@@ -230,7 +244,7 @@ public enum ManualLink {
             return "vmess://" + data.base64EncodedString()
         case "trojan":
             return "trojan://\(LinkBuilder.enc(s("password")))@\(addr)?" + q([("security", "tls"), ("type", tr), ("sni", s("sni")), ("fp", s("fp")),
-                (pathKey, pth), ("host", hdr), ("allowInsecure", ins)]) + frag
+                (pathKey, pth), ("host", hdr), ("allowInsecure", ins), ("ech", s("ech")), ("ech_query", s("ech_query"))]) + frag
         case "ss":
             let b = Data("\(s("method")):\(s("password"))".utf8).base64EncodedString()
                 .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
@@ -238,16 +252,20 @@ public enum ManualLink {
         case "hysteria2":
             let obfs = s("obfs-password")
             return "hysteria2://\(LinkBuilder.enc(s("password")))@\(addr)?" + q([("sni", s("sni")), ("obfs", obfs.isEmpty ? nil : "salamander"),
-                ("obfs-password", obfs), ("insecure", ins)]) + frag
+                ("obfs-password", obfs), ("insecure", ins), ("ech", s("ech")), ("ech_query", s("ech_query"))]) + frag
         case "tuic":
             return "tuic://\(LinkBuilder.enc(s("uuid"))):\(LinkBuilder.enc(s("password")))@\(addr)?" + q([("sni", s("sni")), ("congestion_control", s("congestion_control")),
-                ("alpn", "h3"), ("allow_insecure", ins)]) + frag
+                ("alpn", "h3"), ("allow_insecure", ins), ("ech", s("ech")), ("ech_query", s("ech_query"))]) + frag
         case "anytls":
-            return "anytls://\(LinkBuilder.enc(s("password")))@\(addr)?" + q([("sni", s("sni")), ("fp", s("fp") == "chrome" ? nil : s("fp")), ("allowInsecure", ins)]) + frag
+            return "anytls://\(LinkBuilder.enc(s("password")))@\(addr)?" + q([("sni", s("sni")), ("fp", s("fp") == "chrome" ? nil : s("fp")), ("allowInsecure", ins),
+                ("ech", s("ech")), ("ech_query", s("ech_query"))]) + frag
         case "snell":
             return "snell://\(addr)?" + q([("psk", s("psk")), ("version", s("version"))]) + frag
         case "mieru":
             return "mierus://\(LinkBuilder.enc(s("username"))):\(LinkBuilder.enc(s("password")))@\(addr)" + frag
+        // Naive: ссылка NaiveProxy (https://user:pass@host:port/), путь — заполнение, клиентами игнорируется
+        case "naive":
+            return "https://\(LinkBuilder.enc(s("username"))):\(LinkBuilder.enc(s("password")))@\(addr)/?" + q([("sni", s("sni")), ("insecure", ins), ("quic", s("quic") == "yes" ? "1" : nil)]) + frag
         case "sudoku", "shadowtls":
             // HydraNodeLink из полей: у Sudoku и ShadowTLS другой ссылки нет
             var extra: [String: Any] = [:]

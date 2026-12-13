@@ -32,6 +32,8 @@ object OtherPanelConnections {
         PanelKind.PASARGUARD -> PasarGuardPanel.TYPES
         PanelKind.REMNAWAVE -> RemnawavePanel.TYPES
         PanelKind.NEXORA -> emptyList() // стабильный API v1: пользователи и ноды, конструктор инбаундов не используется
+        // API не проверен: подключения Hiddify заводятся на сайте панели.
+        PanelKind.HIDDIFY -> emptyList()
     }
 
     // ------------------------------------------------------------------------------------------ s-ui (sing-box)

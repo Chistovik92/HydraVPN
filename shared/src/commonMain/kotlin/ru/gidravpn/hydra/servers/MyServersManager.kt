@@ -18,13 +18,13 @@ class ServerForm(
 
 /** Служба, которую можно поставить на свой сервер. */
 enum class ServerKind {
-    AMNEZIAWG, OPENFLUX, PANEL_3XUI, PANEL_SUI, PANEL_XUI, PANEL_PASARGUARD, PANEL_REMNAWAVE, PANEL_NEXORA;
+    AMNEZIAWG, OPENFLUX, PANEL_3XUI, PANEL_SUI, PANEL_XUI, PANEL_PASARGUARD, PANEL_REMNAWAVE, PANEL_NEXORA, PANEL_HIDDIFY;
 
     /** Вид панели для служб-панелей; null — не панель. */
-    val panel: PanelKind? get() = when (this) { PANEL_3XUI -> PanelKind.XUI3; PANEL_SUI -> PanelKind.SUI; PANEL_XUI -> PanelKind.XUI; PANEL_PASARGUARD -> PanelKind.PASARGUARD; PANEL_REMNAWAVE -> PanelKind.REMNAWAVE; PANEL_NEXORA -> PanelKind.NEXORA; else -> null }
+    val panel: PanelKind? get() = when (this) { PANEL_3XUI -> PanelKind.XUI3; PANEL_SUI -> PanelKind.SUI; PANEL_XUI -> PanelKind.XUI; PANEL_PASARGUARD -> PanelKind.PASARGUARD; PANEL_REMNAWAVE -> PanelKind.REMNAWAVE; PANEL_NEXORA -> PanelKind.NEXORA; PANEL_HIDDIFY -> PanelKind.HIDDIFY; else -> null }
 
     companion object {
-        fun ofPanel(k: PanelKind) = when (k) { PanelKind.XUI3 -> PANEL_3XUI; PanelKind.SUI -> PANEL_SUI; PanelKind.XUI -> PANEL_XUI; PanelKind.PASARGUARD -> PANEL_PASARGUARD; PanelKind.REMNAWAVE -> PANEL_REMNAWAVE; PanelKind.NEXORA -> PANEL_NEXORA }
+        fun ofPanel(k: PanelKind) = when (k) { PanelKind.XUI3 -> PANEL_3XUI; PanelKind.SUI -> PANEL_SUI; PanelKind.XUI -> PANEL_XUI; PanelKind.PASARGUARD -> PANEL_PASARGUARD; PanelKind.REMNAWAVE -> PANEL_REMNAWAVE; PanelKind.NEXORA -> PANEL_NEXORA; PanelKind.HIDDIFY -> PANEL_HIDDIFY }
     }
 }
 
@@ -341,6 +341,7 @@ class MyServersManager(
                 ServerKind.PANEL_PASARGUARD -> service.planPreviewPasarGuard()
                 ServerKind.PANEL_REMNAWAVE -> service.planPreviewRemnawave(srv.host)
                 ServerKind.PANEL_NEXORA -> service.planPreviewNexora()
+                ServerKind.PANEL_HIDDIFY -> service.planPreviewHiddify()
             }
             update(srv.copy(osName = pre.osName.ifBlank { srv.osName }, arch = pre.arch))
             _ui.update { it.copy(install = InstallUi(id, f, InstallStage.READY, pre, plan)) }
@@ -368,6 +369,7 @@ class MyServersManager(
                 ServerKind.PANEL_PASARGUARD -> service.deployPasarGuard(ssh, srv, inst, ::log)
                 ServerKind.PANEL_REMNAWAVE -> service.deployRemnawave(ssh, srv, inst, ::log)
                 ServerKind.PANEL_NEXORA -> service.deployNexora(ssh, srv, inst, ::log)
+                ServerKind.PANEL_HIDDIFY -> service.deployHiddify(ssh, srv, inst, ::log)
             }
             when (res) {
                 is DeployResult.Ok -> {
@@ -407,7 +409,7 @@ class MyServersManager(
             ServerKind.AMNEZIAWG -> service.restartAwg(inst)
             ServerKind.OPENFLUX -> service.restartOfx(srv, inst)
             ServerKind.PANEL_3XUI -> service.restartXui(inst)
-            ServerKind.PANEL_SUI, ServerKind.PANEL_XUI, ServerKind.PANEL_PASARGUARD, ServerKind.PANEL_REMNAWAVE, ServerKind.PANEL_NEXORA -> service.restartPanel(kind.panel!!, inst)
+            ServerKind.PANEL_SUI, ServerKind.PANEL_XUI, ServerKind.PANEL_PASARGUARD, ServerKind.PANEL_REMNAWAVE, ServerKind.PANEL_NEXORA, ServerKind.PANEL_HIDDIFY -> service.restartPanel(kind.panel!!, inst)
         }
         if (!ok) throw OpFailed(_ui.value.error ?: "Служба не перезапустилась")
         log("Служба перезапущена")

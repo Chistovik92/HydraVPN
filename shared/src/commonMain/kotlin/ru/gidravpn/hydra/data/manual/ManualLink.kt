@@ -58,9 +58,13 @@ object ManualLink {
     private val SNI = Field("sni", "SNI (имя сервера TLS)", "SNI (TLS server name)")
     private val FP = Field("fp", "Отпечаток TLS (uTLS)", "TLS fingerprint (uTLS)", Kind.CHOICE, default = "chrome", choices = listOf("chrome", "firefox", "safari", "ios", "edge", "random"))
     private val INSECURE = Field("insecure", "Не проверять сертификат", "Skip certificate check", Kind.CHOICE, default = "no", choices = listOf("no", "yes"))
+    private val ECH = Field("ech", "ECH — конфиг из DNS-записи HTTPS (пусто — нет)", "ECH — config from DNS HTTPS record (empty = none)",
+        hintRu = "С REALITY не сочетается: останется REALITY", hintEn = "Not combined with REALITY: REALITY wins")
+    private val ECH_QUERY = Field("ech_query", "ECH — имя, по которому запросить конфиг (пусто — не запрашивать)", "ECH — name to fetch the config (empty = don't query)")
+    private val QUIC = Field("quic", "QUIC вместо TCP+TLS", "QUIC instead of TCP+TLS", Kind.CHOICE, default = "no", choices = listOf("no", "yes"))
 
     /** Протоколы, для которых есть ручная форма (WDTT — только ссылкой своего бота). */
-    val SUPPORTED = listOf("vless", "vmess", "trojan", "ss", "hysteria2", "tuic", "wireguard", "awg", "sstp", "l2tp", "pptp", "openflux", "olcrtc", "byedpi", "trusttunnel", "anytls", "snell", "ssh", "mieru", "sudoku", "shadowtls")
+    val SUPPORTED = listOf("vless", "vmess", "trojan", "ss", "hysteria2", "tuic", "wireguard", "awg", "sstp", "l2tp", "pptp", "openflux", "olcrtc", "byedpi", "trusttunnel", "anytls", "snell", "ssh", "mieru", "sudoku", "shadowtls", "naive")
 
     fun fields(protocolId: String): List<Field> = when (protocolId) {
         "vless" -> address(443) + listOf(
@@ -73,6 +77,7 @@ object ManualLink {
             FP.copy(showIf = "security" to setOf("tls", "reality")),
             TRANSPORT, PATH, HOST,
             INSECURE.copy(showIf = "security" to setOf("tls")),
+            ECH.copy(showIf = "security" to setOf("tls")), ECH_QUERY.copy(showIf = "security" to setOf("tls")),
         )
         "vmess" -> address(443) + listOf(
             Field("uuid", "UUID", "UUID", required = true),
@@ -83,7 +88,7 @@ object ManualLink {
         )
         "trojan" -> address(443) + listOf(
             Field("password", "Пароль", "Password", Kind.SECRET, required = true),
-            SNI, FP, TRANSPORT, PATH, HOST, INSECURE,
+            SNI, FP, TRANSPORT, PATH, HOST, INSECURE, ECH, ECH_QUERY,
         )
         "ss" -> address(8388) + listOf(
             Field("method", "Шифр", "Cipher", Kind.CHOICE, default = "aes-256-gcm",
@@ -94,19 +99,19 @@ object ManualLink {
             Field("password", "Пароль", "Password", Kind.SECRET, required = true),
             SNI,
             Field("obfs-password", "Пароль обфускации salamander (если задан)", "Salamander obfuscation password (if set)", Kind.SECRET),
-            INSECURE,
+            INSECURE, ECH, ECH_QUERY,
         )
         "tuic" -> address(443) + listOf(
             Field("uuid", "UUID", "UUID", required = true),
             Field("password", "Пароль", "Password", Kind.SECRET, required = true),
             SNI,
             Field("congestion_control", "Управление перегрузкой", "Congestion control", Kind.CHOICE, default = "bbr", choices = listOf("bbr", "cubic", "new_reno")),
-            INSECURE,
+            INSECURE, ECH, ECH_QUERY,
         )
         // 0.8.6: протоколы из самого sing-box 1.14.7
         "anytls" -> address(443) + listOf(
             Field("password", "Пароль", "Password", Kind.SECRET, required = true),
-            SNI, FP, INSECURE,
+            SNI, FP, INSECURE, ECH, ECH_QUERY,
         )
         "snell" -> address(443) + listOf(
             Field("psk", "PSK (предварительный общий ключ)", "PSK (pre-shared key)", Kind.SECRET, required = true),
@@ -135,6 +140,12 @@ object ManualLink {
                 choices = listOf("aes-128-gcm", "aes-256-gcm", "chacha20-ietf-poly1305")),
             Field("version", "Версия ShadowTLS", "ShadowTLS version", Kind.CHOICE, default = "3", choices = listOf("3", "2", "1")),
             SNI, FP, INSECURE,
+        )
+        // 0.8.6: Naive — только форк (тег with_naive_outbound)
+        "naive" -> address(443) + listOf(
+            Field("username", "Пользователь", "Username", required = true),
+            Field("password", "Пароль", "Password", Kind.SECRET, required = true),
+            SNI, INSECURE, QUIC,
         )
         "sstp", "l2tp", "pptp" -> address(when (protocolId) { "sstp" -> 443; "l2tp" -> 1701; else -> 1723 }) + listOf(
             Field("user", "Пользователь", "User", required = true),
@@ -216,7 +227,8 @@ object ManualLink {
                 "vless://${enc(v["uuid"]!!)}@$addr?" + q("type" to tr, "security" to sec, "sni" to v["sni"].takeIf { sec != "none" },
                     "fp" to v["fp"].takeIf { sec != "none" }, "pbk" to v["pbk"].takeIf { sec == "reality" }, "sid" to v["sid"].takeIf { sec == "reality" },
                     "flow" to v["flow"].takeIf { tr == "tcp" && sec != "none" }, pathKey to path, "host" to v["host"].takeIf { tr != "tcp" && tr != "grpc" },
-                    "allowInsecure" to ins.takeIf { sec == "tls" }) + frag
+                    "allowInsecure" to ins.takeIf { sec == "tls" }, "ech" to v["ech"].takeIf { sec == "tls" },
+                    "ech_query" to v["ech_query"].takeIf { sec == "tls" && v["ech"].orEmpty().isNotBlank() }) + frag
             }
             "vmess" -> {
                 val j = JSONObject().put("v", "2").put("ps", n.ifEmpty { "VMess ${v["address"]}" }).put("add", v["address"]).put("port", v["port"])
@@ -225,16 +237,21 @@ object ManualLink {
                 "vmess://" + Base64.getEncoder().encodeToString(j.toString().toByteArray())
             }
             "trojan" -> "trojan://${enc(v["password"]!!)}@$addr?" + q("security" to "tls", "type" to tr, "sni" to v["sni"], "fp" to v["fp"],
-                pathKey to path, "host" to v["host"].takeIf { tr != "tcp" && tr != "grpc" }, "allowInsecure" to ins) + frag
+                pathKey to path, "host" to v["host"].takeIf { tr != "tcp" && tr != "grpc" }, "allowInsecure" to ins,
+                "ech" to v["ech"], "ech_query" to v["ech_query"].takeIf { v["ech"].orEmpty().isNotBlank() }) + frag
             "ss" -> "ss://" + Base64.getUrlEncoder().withoutPadding().encodeToString("${v["method"]}:${v["password"]}".toByteArray()) + "@$addr" + frag
             "hysteria2" -> "hysteria2://${enc(v["password"]!!)}@$addr?" + q("sni" to v["sni"],
-                "obfs" to (if (v["obfs-password"].isNullOrBlank()) null else "salamander"), "obfs-password" to v["obfs-password"], "insecure" to ins) + frag
+                "obfs" to (if (v["obfs-password"].isNullOrBlank()) null else "salamander"), "obfs-password" to v["obfs-password"], "insecure" to ins,
+                "ech" to v["ech"], "ech_query" to v["ech_query"].takeIf { v["ech"].orEmpty().isNotBlank() }) + frag
             "tuic" -> "tuic://${enc(v["uuid"]!!)}:${enc(v["password"]!!)}@$addr?" + q("sni" to v["sni"], "congestion_control" to v["congestion_control"],
-                "alpn" to "h3", "allow_insecure" to ins) + frag
+                "alpn" to "h3", "allow_insecure" to ins, "ech" to v["ech"], "ech_query" to v["ech_query"].takeIf { v["ech"].orEmpty().isNotBlank() }) + frag
             "anytls" -> "anytls://${enc(v["password"]!!)}@$addr?" + q("sni" to v["sni"], "fp" to v["fp"].takeIf { it != "chrome" },
-                "allowInsecure" to ins) + frag
+                "allowInsecure" to ins, "ech" to v["ech"], "ech_query" to v["ech_query"].takeIf { v["ech"].orEmpty().isNotBlank() }) + frag
             "snell" -> "snell://$addr?" + q("psk" to v["psk"], "version" to v["version"]) + frag
             "mieru" -> "mierus://${enc(v["username"]!!)}:${enc(v["password"]!!)}@$addr" + frag
+            // Naive: ссылка NaiveProxy (https://user:pass@host:port/), путь — заполнение, клиентами игнорируется
+            "naive" -> "https://${enc(v["username"]!!)}:${enc(v["password"]!!)}@$addr/?" +
+                q("sni" to v["sni"], "insecure" to ins, "quic" to if (v["quic"] == "yes") "1" else null) + frag
             // HydraNodeLink из полей: у Sudoku и ShadowTLS другой ссылки нет
             "sudoku", "shadowtls" -> HydraNodeLink.build(
                 ServerProfile(

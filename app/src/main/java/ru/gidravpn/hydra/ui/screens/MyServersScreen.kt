@@ -496,6 +496,7 @@ private fun PanelSection(srv: MyServer, st: ServerStatus?, m: MyServersManager, 
             if (st?.pgInstalled != true) MsChip(stringResource(R.string.ms_panel_install_other, "PasarGuard"), TextSecondary) { if (!busy) onInstall(ServerKind.PANEL_PASARGUARD) }
             if (st?.rwInstalled != true) MsChip(stringResource(R.string.ms_panel_install_other, "Remnawave"), TextSecondary) { if (!busy) onInstall(ServerKind.PANEL_REMNAWAVE) }
             if (st?.nexoraInstalled != true) MsChip(stringResource(R.string.ms_panel_install_other, "Nexora"), TextSecondary) { if (!busy) onInstall(ServerKind.PANEL_NEXORA) }
+            if (st?.hiddifyInstalled != true) MsChip(stringResource(R.string.ms_panel_install_other, "Hiddify"), TextSecondary) { if (!busy) onInstall(ServerKind.PANEL_HIDDIFY) }
             if (!srv.hasServices) MsChip(stringResource(R.string.ms_node_install), AccentCyan) { if (!busy) pickPanel = true }
         }
         if (pickPanel) {
@@ -564,7 +565,7 @@ private fun PanelBody(srv: MyServer, m: MyServersManager, s: MyServersUi, onAddU
     if (local) Text(stringResource(R.string.ms_panel_local), color = Success, fontSize = 11.sp)
     if (tunnel != null) Text(stringResource(R.string.ms_tunnel_open, tunnel), color = TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
     // PasarGuard слушает только 127.0.0.1 сервера: http:// идёт внутри SSH-туннеля
-    if (!XuiPanel.isHttps(p.baseUrl) && !p.kind.tunnelOnly) {
+    if (!XuiPanel.isHttps(p.baseUrl) && p.kind.hydraSiteAccess) {
         Text(stringResource(R.string.ms_panel_http), color = TextMuted, fontSize = 11.sp)
         // сертификат на IP ставится по SSH — только у панели на своём сервере (у подключённой по токену SSH нет); с rc2 — у всех трёх
         if (ssh) MsRow { MsChip(stringResource(R.string.ms_panel_https), AccentCyan) { if (!busy) m.enablePanelHttps(srv.id) } }
@@ -590,7 +591,7 @@ private fun PanelBody(srv: MyServer, m: MyServersManager, s: MyServersUi, onAddU
     }
     if (!ru.gidravpn.hydra.servers.OtherPanelUsers.supported(srv)) Text(stringResource(R.string.ms_panel_site_only), color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
     // «ничего наружу без согласия» (0.8.1-rc2): панель слушает только сам сервер, сайт — через защищённый туннель
-    if (ssh && !p.kind.tunnelOnly) {
+    if (ssh && p.kind.hydraSiteAccess) {
         val onConfirm = LocalConfirm.current
         MsRow {
             if (!p.local) MsChip(stringResource(R.string.ms_panel_close_ext), TextSecondary) {
@@ -830,6 +831,7 @@ private fun InstallForm(kind: ServerKind, busy: Boolean, onCancel: () -> Unit, o
         }
         if (kind == ServerKind.PANEL_REMNAWAVE) Text(stringResource(R.string.ms_panel_rw_hint), color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
         if (kind == ServerKind.PANEL_PASARGUARD) Text(stringResource(R.string.ms_panel_pg_hint), color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
+        if (kind == ServerKind.PANEL_HIDDIFY) Text(stringResource(R.string.ms_panel_hiddify_hint), color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
         Spacer(Modifier.height(6.dp))
         if (kind == ServerKind.PANEL_3XUI) {
             Text(stringResource(R.string.ms_xui_hint), color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
@@ -881,7 +883,7 @@ private fun InstallForm(kind: ServerKind, busy: Boolean, onCancel: () -> Unit, o
             ServerKind.AMNEZIAWG -> aport in 1024..65535
             ServerKind.OPENFLUX -> OfxNodeSpec.validChannel(channel)
             ServerKind.PANEL_3XUI -> (accessPort.toIntOrNull() ?: 0) in 1..65535 && (mask != XuiPanel.RealityMask.CUSTOM || XuiPanel.normalizeRealityDomain(customDomain) != null)
-            ServerKind.PANEL_SUI, ServerKind.PANEL_XUI, ServerKind.PANEL_PASARGUARD, ServerKind.PANEL_REMNAWAVE, ServerKind.PANEL_NEXORA -> true
+            ServerKind.PANEL_SUI, ServerKind.PANEL_XUI, ServerKind.PANEL_PASARGUARD, ServerKind.PANEL_REMNAWAVE, ServerKind.PANEL_NEXORA, ServerKind.PANEL_HIDDIFY -> true
         }
         Spacer(Modifier.height(8.dp))
         MsRow {

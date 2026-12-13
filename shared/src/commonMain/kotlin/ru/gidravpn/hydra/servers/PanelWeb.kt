@@ -66,6 +66,8 @@ object PanelWeb {
             // Remnawave: форма входа React; запасной путь — запрос входа (JWT страница кладёт сама — главное форма)
             PanelKind.REMNAWAVE -> Login(b + "api/auth/login", "username=${enc(p.username)}&password=${enc(p.password)}", b, p.username, p.password)
             PanelKind.NEXORA -> Login(b + "api/login", "username=${enc(p.username)}&password=${enc(p.password)}", b, p.username, p.password)
+            // Hiddify-Manager: вход на сайт — по секретному пути в адресе панели; запрос входа не проверен — Hydra только открывает сайт
+            PanelKind.HIDDIFY -> null
         }
     }
 

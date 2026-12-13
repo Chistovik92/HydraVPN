@@ -32,6 +32,7 @@ public enum ServerProtocol: String, Codable, CaseIterable, Sendable {
     case anytls, ssh, snell
     // 0.8.6: только форк hiddify-sing-box (см. HiddifyLinks / HydraNodeLink)
     case mieru, shadowtls, soar, sudoku, bond, gooserelay, psiphon, dnstt, masterdns, masque, warp, call, tunnel
+    case naive
 
     public var displayName: String {
         switch self {
@@ -67,6 +68,7 @@ public enum ServerProtocol: String, Codable, CaseIterable, Sendable {
         case .warp: "Cloudflare WARP"
         case .call: "Call tunnel"
         case .tunnel: "Tunnel (обратный)"
+        case .naive: "Naive"
         }
     }
 
@@ -93,6 +95,7 @@ public enum ServerProtocol: String, Codable, CaseIterable, Sendable {
         case .warp: "WARP"
         case .call: "CALL"
         case .tunnel: "TUN"
+        case .naive: "NAI"
         case .openflux: "OFX"
         case .trusttunnel: "TT"
         case .byedpi: "DPI"
@@ -107,7 +110,7 @@ public enum ServerProtocol: String, Codable, CaseIterable, Sendable {
         switch self {
         case .vless, .vmess, .trojan, .shadowsocks, .hysteria2, .tuic, .wireguard, .anytls, .ssh, .snell,
              .mieru, .shadowtls, .soar, .sudoku, .bond, .gooserelay, .psiphon, .dnstt, .masterdns, .masque, .warp,
-             .call, .tunnel: .singBox
+             .call, .tunnel, .naive: .singBox
         case .amneziaWG: .amneziaWG
         // SSTP/L2TP: PPP-стек перенесён (HydraKit/PPP), транспорт MS-SSTP ждёт исправления и проверки на
         // живом сервере — Android-реализация расходится со спецификацией (см. docs/ROADMAP.md, 0.6.25).

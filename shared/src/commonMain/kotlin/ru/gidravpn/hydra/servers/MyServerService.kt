@@ -43,13 +43,13 @@ class MyServerService(private val bundleFor: (arch: String) -> AwgBundle) {
 
         // панель, поставленная по SSH, исчезла с сервера — убираем; подключённую без SSH (panelOnly) не трогаем
         if (s.panel != null && !s.panelOnly) {
-            val present = when (s.panel.kind) { PanelKind.SUI -> st.suiInstalled; PanelKind.PASARGUARD -> st.pgInstalled; PanelKind.REMNAWAVE -> st.rwInstalled; PanelKind.NEXORA -> st.nexoraInstalled; else -> st.xuiInstalled }
+            val present = when (s.panel.kind) { PanelKind.SUI -> st.suiInstalled; PanelKind.PASARGUARD -> st.pgInstalled; PanelKind.REMNAWAVE -> st.rwInstalled; PanelKind.NEXORA -> st.nexoraInstalled; PanelKind.HIDDIFY -> st.hiddifyInstalled; else -> st.xuiInstalled }
             if (!present) r = r.copy(panel = null)
         }
         // копия записи панели на сервере (любой вид) — второе устройство берёт панель под управление
         if (r.panel == null && st.panelStateJson.trim().startsWith("{")) {
             runCatching { PanelInstance.fromJson(org.json.JSONObject(st.panelStateJson)) }.getOrNull()
-                ?.takeIf { when (it.kind) { PanelKind.SUI -> st.suiInstalled; PanelKind.PASARGUARD -> st.pgInstalled; PanelKind.REMNAWAVE -> st.rwInstalled; PanelKind.NEXORA -> st.nexoraInstalled; else -> st.xuiInstalled } }
+                ?.takeIf { when (it.kind) { PanelKind.SUI -> st.suiInstalled; PanelKind.PASARGUARD -> st.pgInstalled; PanelKind.REMNAWAVE -> st.rwInstalled; PanelKind.NEXORA -> st.nexoraInstalled; PanelKind.HIDDIFY -> st.hiddifyInstalled; else -> st.xuiInstalled } }
                 ?.let { r = r.copy(panel = it) }
         }
         // панель поставлена Hydra с другого устройства — берём под управление по её install-result.env
@@ -227,7 +227,7 @@ class MyServerService(private val bundleFor: (arch: String) -> AwgBundle) {
      * Панель не поднялась с сертификатом — пути к нему стираются, панель возвращается на HTTP.
      */
     fun enablePanelHttps(s: MyServer, pre: Preflight, openFirewall: Boolean, installer: Installer): MyServer? {
-        val panel = s.panel?.takeIf { !it.kind.tunnelOnly } ?: return null
+        val panel = s.panel?.takeIf { it.kind.hydraSiteAccess } ?: return null
         if (!issueAndApplyCert(s.host, panel, pre, openFirewall, installer)) return null
         val upd = panel.copy(baseUrl = XuiPanel.toHttps(panel.baseUrl))
         installer.run(OtherPanels.stateSteps(upd))
@@ -259,8 +259,8 @@ class MyServerService(private val bundleFor: (arch: String) -> AwgBundle) {
      * через SSH-туннель, а API 3x-ui вызывает `curl`-ом на сервере.
      */
     fun setPanelLocal(s: MyServer, local: Boolean, pre: Preflight, installer: Installer): MyServer? {
-        // PasarGuard и Remnawave в Hydra слушают только 127.0.0.1 — открыть извне нельзя
-        val panel = s.panel?.takeIf { !it.kind.tunnelOnly } ?: return null
+        // PasarGuard и Remnawave в Hydra слушают только 127.0.0.1 — открыть извне нельзя; слушателем Hiddify из Hydra не управляем
+        val panel = s.panel?.takeIf { it.kind.hydraSiteAccess } ?: return null
         if (!installer.run(OtherPanels.listenSteps(panel, local, pre.firewall))) return null
         val upd = panel.copy(local = local)
         installer.run(OtherPanels.stateSteps(upd))
@@ -434,9 +434,29 @@ class MyServerService(private val bundleFor: (arch: String) -> AwgBundle) {
         }
     }
 
+    fun planPreviewHiddify(): List<Step> = HiddifyPanel.installSteps()
+
+    /**
+     * Hiddify-Manager: официальный выпуск закреплённого тега + `install.sh --no-gui`. Логина и API-токена у Hydra нет — адрес
+     * сайта (с секретным путём) читается из `hiddify admin`; пользователям и подключениями управляют на сайте панели.
+     */
+    fun deployHiddify(ssh: SshSession, srv: MyServer, installer: Installer, onLog: (String) -> Unit = {}): DeployResult {
+        if (!installer.run(HiddifyPanel.installSteps())) return DeployResult.Failed("Установка остановлена")
+        val host = if (':' in srv.host) "[${srv.host}]" else srv.host
+        // адрес сайта (с секретным путём в нём) печатает `hiddify admin`; не прочёлся — в карточке останется адрес сервера
+        val site = runCatching { ssh.exec(HiddifyPanel.adminCommand()) }.getOrNull()?.out?.let { HiddifyPanel.adminUrl(it) }
+        site?.let { installer.addSecret(it) }
+        val panel = PanelInstance(PanelKind.HIDDIFY, site ?: "http://$host/", "", "", "", HiddifyPanel.TAG)
+        installer.run(OtherPanels.stateSteps(panel))
+        onLog(if (site != null) "Панель установлена; адрес сайта — на карточке сервера" else
+            "Панель установлена; адрес сайта и вход смотрите на сервере командой «hiddify admin»")
+        return DeployResult.Ok(srv.copy(panel = panel))
+    }
+
     /** Удалить панель любого вида с сервера; порт панели закрывается, если его открывала Hydra. */
     fun uninstallPanel(s: MyServer, installer: Installer): MyServer? {
         val panel = s.panel ?: return null
+        if (panel.kind == PanelKind.HIDDIFY) return if (installer.run(HiddifyPanel.uninstallSteps())) s.copy(panel = null) else null
         if (panel.kind == PanelKind.XUI3) return uninstallXui(s, installer)?.also { installer.run(listOf(Step("panel-state-rm", "Удалить копию данных панели", "rm -f ${OtherPanels.PANEL_STATE}"))) }
         if (panel.kind == PanelKind.PASARGUARD) return if (installer.run(listOf(ServerOps.backupPanelsStep(),
                 Step("panel-remove", "Удалить PasarGuard (панель и ноду) с сервера", PasarGuardPanel.uninstallCommand() + "; test ! -e ${PasarGuardPanel.DIR}", failHint = "Панель удалить не удалось"),
@@ -469,6 +489,8 @@ class MyServerService(private val bundleFor: (arch: String) -> AwgBundle) {
             accept = { it.out.trim().endsWith("200") }, failHint = "Панель не запустилась (cd ${RemnawavePanel.DIR} && docker compose logs)")))
         if (kind == PanelKind.NEXORA) return installer.run(listOf(Step("restart", "Перезапустить панель Nexora",
             "systemctl restart ${NexoraPanel.SERVICE} && systemctl is-active ${NexoraPanel.SERVICE}", failHint = "Панель не запустилась (journalctl -u ${NexoraPanel.SERVICE})")))
+        if (kind == PanelKind.HIDDIFY) return installer.run(listOf(Step("restart", "Перезапустить Hiddify-Manager", HiddifyPanel.restartCommand(),
+            accept = { it.out.trim().lines().lastOrNull() == "active" }, failHint = "Панель не запустилась (journalctl -u ${HiddifyPanel.SERVICE})")))
         val svc = OtherPanels.spec(kind)?.service ?: "x-ui"
         return installer.run(listOf(Step("restart", "Перезапустить панель", "systemctl restart $svc && systemctl is-active $svc", failHint = "Панель не запустилась (journalctl -u $svc)")))
     }

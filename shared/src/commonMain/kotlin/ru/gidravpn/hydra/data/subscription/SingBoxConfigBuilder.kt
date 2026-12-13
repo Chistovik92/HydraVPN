@@ -379,6 +379,8 @@ object SingBoxConfigBuilder {
                 .put("public_key", extra.optString("reality_pbk"))
                 .put("short_id", extra.optString("reality_sid")))
         }
+        // ECH (0.8.6): после REALITY — вместе с ней блок не пишется (ядро отвергает)
+        HiddifyLinks.applyEch(tls, extra)
         when (fragment) {
             TlsFragmentMode.OFF -> Unit
             TlsFragmentMode.RECORD -> tls.put("record_fragment", true)

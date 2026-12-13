@@ -459,6 +459,7 @@ private fun PanelSection(c: AppController, srv: MyServer, st: ServerStatus?, m: 
             if (st?.pgInstalled != true) OutlinedButton(onClick = { onInstall(ServerKind.PANEL_PASARGUARD) }, enabled = !busy) { Text("Установить PasarGuard") }
             if (st?.rwInstalled != true) OutlinedButton(onClick = { onInstall(ServerKind.PANEL_REMNAWAVE) }, enabled = !busy) { Text("Установить Remnawave") }
             if (st?.nexoraInstalled != true) OutlinedButton(onClick = { onInstall(ServerKind.PANEL_NEXORA) }, enabled = !busy) { Text("Установить Nexora") }
+            if (st?.hiddifyInstalled != true) OutlinedButton(onClick = { onInstall(ServerKind.PANEL_HIDDIFY) }, enabled = !busy) { Text("Установить Hiddify") }
             if (!srv.hasServices) OutlinedButton(onClick = { pickPanel = true }, enabled = !busy) { Text("Установить ноду") }
         }
         if (pickPanel) {
@@ -529,7 +530,7 @@ private fun PanelBody(c: AppController, srv: MyServer, m: MyServersManager, s: M
         fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
     if (tunnel != null) Text("Туннель открыт: $tunnel", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
     // PasarGuard слушает только 127.0.0.1 сервера: http:// идёт внутри SSH-туннеля — предупреждение не нужно
-    if (!XuiPanel.isHttps(p.baseUrl) && !p.kind.tunnelOnly) {
+    if (!XuiPanel.isHttps(p.baseUrl) && p.kind.hydraSiteAccess) {
         Text("Панель открывается по http:// — пароль на сайте идёт без шифрования, а провайдер может обрывать такие страницы. " +
             "Включите HTTPS (бесплатный сертификат Let's Encrypt на IP сервера) или входите при включённом VPN.",
             fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -554,7 +555,7 @@ private fun PanelBody(c: AppController, srv: MyServer, m: MyServersManager, s: M
         }, enabled = !(local && tunnel == null && busy)) { Text("В браузере") }
         if (p.password.isNotBlank()) OutlinedButton(onClick = { copySecret(p.password); c.toast("Пароль скопирован на 30 секунд") }) { Text("Скопировать пароль") }
         if (tunnel != null) OutlinedButton(onClick = { m.closePanelTunnel(srv.id) }) { Text("Закрыть туннель") }
-        if (ssh && !p.kind.tunnelOnly) OutlinedButton(onClick = { askLocal = !p.local }, enabled = !busy) { Text(if (p.local) "Открыть панель извне" else "Закрыть панель извне") }
+        if (ssh && p.kind.hydraSiteAccess) OutlinedButton(onClick = { askLocal = !p.local }, enabled = !busy) { Text(if (p.local) "Открыть панель извне" else "Закрыть панель извне") }
         // пользователи через API: 3x-ui (токен), с rc2 — s-ui и x-ui (по SSH); у остальных — на сайте панели
         if (ru.gidravpn.hydra.servers.OtherPanelUsers.supported(srv)) {
             OutlinedButton(onClick = { m.loadPanelClients(srv.id) }, enabled = !busy) { Text("Пользователи") }
@@ -809,6 +810,11 @@ private fun InstallForm(kind: ServerKind, busy: Boolean, onCancel: () -> Unit, o
                     "Панель будет видна только через защищённый туннель Hydra. Подключения (VLESS / Trojan + REALITY, VMess) — кнопкой «Создать подключение». Установка занимает 3–10 минут.",
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (kind == ServerKind.PANEL_HIDDIFY) {
+                Text("Hydra поставит Hiddify-Manager закреплённой версии официальным выпуском и выключит её автообновление. Нужен сервер с Ubuntu 22 или новее — " +
+                    "на другой системе установка не начнётся. Адрес сайта панели появится на карточке сервера; пользователей и подключения заведёте на сайте панели. Установка занимает несколько минут.",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             if (kind == ServerKind.PANEL_3XUI) {
                 Text("Hydra поставит последнюю версию 3x-ui официальным установщиком, придумает надёжный логин и пароль, создаст подключение " +
                     "VLESS + gRPC + Reality и первого пользователя, а в «Серверы» добавит его подписку — правки на сайте панели будут приходить сами.",
@@ -850,7 +856,7 @@ private fun InstallForm(kind: ServerKind, busy: Boolean, onCancel: () -> Unit, o
                 ServerKind.AMNEZIAWG -> aport in 1024..65535
                 ServerKind.OPENFLUX -> OfxNodeSpec.validChannel(channel)
                 ServerKind.PANEL_3XUI -> (accessPort.toIntOrNull() ?: 0) in 1..65535 && (mask != XuiPanel.RealityMask.CUSTOM || XuiPanel.normalizeRealityDomain(customDomain) != null)
-                ServerKind.PANEL_SUI, ServerKind.PANEL_XUI, ServerKind.PANEL_PASARGUARD, ServerKind.PANEL_REMNAWAVE, ServerKind.PANEL_NEXORA -> true
+                ServerKind.PANEL_SUI, ServerKind.PANEL_XUI, ServerKind.PANEL_PASARGUARD, ServerKind.PANEL_REMNAWAVE, ServerKind.PANEL_NEXORA, ServerKind.PANEL_HIDDIFY -> true
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(enabled = ok && !busy, onClick = { onNext(ServiceForm(kind, gen, aport, openFw, channel, yandex, mailru, accessPort = accessPort.toIntOrNull() ?: 443, sslIp = sslIp, mask = mask, transport = transport, customDomain = customDomain)) }) { Text("Проверить сервер и показать план") }

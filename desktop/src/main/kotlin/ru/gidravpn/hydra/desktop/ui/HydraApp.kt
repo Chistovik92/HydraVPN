@@ -81,6 +81,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ru.gidravpn.hydra.data.model.DomainProfile
+import ru.gidravpn.hydra.data.model.DomainProfiles
 import ru.gidravpn.hydra.data.model.ServerLocation
 import ru.gidravpn.hydra.data.model.ServerProfile
 import ru.gidravpn.hydra.desktop.AppController
@@ -332,6 +334,10 @@ private fun ServersScreen(c: AppController, ui: UiState, openMyServers: () -> Un
     }
 }
 
+/** Профиль домена сервера в строке списка: « · CDN», « · RELAY», « · REALITY»; прямой не подписывается. */
+internal fun domainTag(s: ServerProfile): String =
+    DomainProfiles.of(s).takeIf { it != DomainProfile.DIRECT }?.let { " · " + it.name } ?: ""
+
 @Composable
 private fun ServerRow(c: AppController, ui: UiState, s: ServerProfile, onDelete: () -> Unit) {
     val supported = DesktopConfig.isSupported(s, c.trustTunnelAvailable)
@@ -349,7 +355,7 @@ private fun ServerRow(c: AppController, ui: UiState, s: ServerProfile, onDelete:
             ServerNameRow(s) { Text(ServerLocation.bareName(s), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = if (supported) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant) }
             Text(
-                (s.protocol?.displayName ?: s.protocolId) + " · " + s.address + ":" + s.port + " · " +
+                (s.protocol?.displayName ?: s.protocolId) + domainTag(s) + " · " + s.address + ":" + s.port + " · " +
                     when {
                         !supported -> "на ПК недоступно"
                         else -> DesktopConfig.engineText(s, ui.data.settings, c.xrayAvailable, c.trustTunnelAvailable, ::engineLabel)

@@ -46,6 +46,10 @@ data class ServerStatus(
     val nexoraInstalled: Boolean = false,
     val nexoraByHydra: Boolean = false,
     val nexoraState: String = "",
+    /** Hiddify-Manager на сервере и метка «поставила Hydra» (0.8.6). */
+    val hiddifyInstalled: Boolean = false,
+    val hiddifyByHydra: Boolean = false,
+    val hiddifyState: String = "",
     /** Копия записи панели `/etc/hydra/panel.json`. */
     val panelStateJson: String = "",
     /** Ошибка проверки (сервер недоступен и т. п.); null — проверка прошла. */
@@ -112,6 +116,9 @@ object ServerOps {
         append("echo NEXORA=\$([ -x ${NexoraPanel.BIN} ] && echo 1 || echo 0); ")
         append("echo NEXORA_MARK=\$([ -f ${NexoraPanel.MARK} ] && echo 1 || echo 0); ")
         append("echo NEXORA_STATE=\$(systemctl is-active ${NexoraPanel.SERVICE} 2>/dev/null); ")
+        append("echo HIDDIFY=\$([ -e ${HiddifyPanel.HOME}/scripts/install.sh ] && echo 1 || echo 0); ")
+        append("echo HIDDIFY_MARK=\$([ -f ${HiddifyPanel.MARK} ] && echo 1 || echo 0); ")
+        append("echo HIDDIFY_STATE=\$(systemctl is-active ${HiddifyPanel.SERVICE} 2>/dev/null); ")
         append("echo '---AWGDUMP'; $AWG_ENV ${AwgInstallPlan.BIN_DIR}/awg show $iface dump 2>/dev/null; ")
         append("echo '---AWGSTATE'; cat $AWG_STATE 2>/dev/null; echo; ")
         append("echo '---AWGCONF'; cat ${AwgInstallPlan.CONF_DIR}/$iface.conf 2>/dev/null; ")
@@ -149,6 +156,7 @@ object ServerOps {
             suiInstalled = kv["SUI"] == "1", suiByHydra = kv["SUI_MARK"] == "1", xuiAlirezaByHydra = kv["XUIA_MARK"] == "1",
             pgInstalled = kv["PG"] == "1", pgByHydra = kv["PG_MARK"] == "1", rwInstalled = kv["RW"] == "1", rwByHydra = kv["RW_MARK"] == "1",
             nexoraInstalled = kv["NEXORA"] == "1", nexoraByHydra = kv["NEXORA_MARK"] == "1", nexoraState = kv["NEXORA_STATE"].orEmpty(),
+            hiddifyInstalled = kv["HIDDIFY"] == "1", hiddifyByHydra = kv["HIDDIFY_MARK"] == "1", hiddifyState = kv["HIDDIFY_STATE"].orEmpty(),
             panelStateJson = sections["PANELSTATE"].orEmpty().joinToString("\n").trim(),
         )
     }
@@ -245,6 +253,9 @@ object ServerOps {
             "if [ -f ${NexoraPanel.MARK} ]; then mkdir -p ${ServerOps.BACKUP_DIR} && chmod 700 ${ServerOps.BACKUP_DIR} && " +
                 "{ [ ! -d ${NexoraPanel.DATA} ] || cp -a ${NexoraPanel.DATA} ${ServerOps.BACKUP_DIR}/nexora-\$(date +%Y%m%d-%H%M%S); } && " +
                 "{ ${NexoraPanel.uninstallCommand()}; }; else echo 'Nexora: не ставилась Hydra'; fi; true"),
+        Step("wipe-hiddify", "Удалить Hiddify-Manager, если её ставила Hydra (службы, каталог, системные файлы)",
+            "if [ -f ${HiddifyPanel.MARK} ]; then if [ -e ${HiddifyPanel.HOME} ]; then { ${HiddifyPanel.uninstallCommand()}; } || exit 1; fi && " +
+                "rm -f ${HiddifyPanel.MARK}; echo 'Hiddify-Manager: удалена'; else echo 'Hiddify-Manager: не ставилась Hydra'; fi; true"),
         Step("wipe-panels", "Удалить панели s-ui, x-ui, PasarGuard и Remnawave, если их ставила Hydra",
             listOf(OtherPanels.SUI, OtherPanels.XUI).joinToString(" ") { s ->
                 "if [ -f ${s.mark} ]; then ${OtherPanels.uninstallCommand(s)}; echo '${s.kind.title}: удалена'; fi;"

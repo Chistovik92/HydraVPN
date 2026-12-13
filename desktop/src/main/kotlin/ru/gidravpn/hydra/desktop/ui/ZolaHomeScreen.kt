@@ -594,6 +594,6 @@ private fun protocolName(server: ServerProfile): String = when (server.protocol)
     Protocol.TRUSTTUNNEL -> "TrustTunnel"
     Protocol.HYSTERIA2 -> "Hysteria2"
     else -> server.protocol?.displayName?.substringBefore(" (") ?: server.protocolId.uppercase()
-}
+}.let { it + domainTag(server) }
 
 private fun speed(bytesPerSecond: Long): String = bytes(bytesPerSecond) + "/с"

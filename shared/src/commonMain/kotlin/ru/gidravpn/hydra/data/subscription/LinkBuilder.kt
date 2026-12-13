@@ -55,6 +55,7 @@ object LinkBuilder {
         transportPath(p)?.let { (k, v) -> q[k] = v }
         extra.optString("reality_pbk").takeIf { it.isNotEmpty() }?.let { q["pbk"] = it }
         extra.optString("reality_sid").takeIf { it.isNotEmpty() }?.let { q["sid"] = it }
+        HiddifyLinks.echQuery(extra).forEach { (k, v) -> if (k !in q) q[k] = v }
         forkParams(p, extra, q)
         return "vless://${p.uuidOrPassword}@${linkHost(p.address)}:${p.port}${queryStr(q)}#${enc(p.name)}"
     }
@@ -66,6 +67,7 @@ object LinkBuilder {
         q["type"] = p.transport
         if (p.alpn.isNotEmpty()) q["alpn"] = p.alpn
         transportPath(p)?.let { (k, v) -> q[k] = v }
+        HiddifyLinks.echQuery(extra).forEach { (k, v) -> if (k !in q) q[k] = v }
         forkParams(p, extra, q)
         return "trojan://${enc(p.uuidOrPassword)}@${linkHost(p.address)}:${p.port}${queryStr(q)}#${enc(p.name)}"
     }
@@ -105,6 +107,7 @@ object LinkBuilder {
     private fun hysteria2(p: ServerProfile, extra: JSONObject): String {
         val q = linkedMapOf<String, String>()
         if (p.sni.isNotEmpty()) q["sni"] = p.sni
+        HiddifyLinks.echQuery(extra).forEach { (k, v) -> q[k] = v }
         extra.optString("obfs").takeIf { it.isNotEmpty() }?.let { q["obfs"] = it }
         extra.optString("obfs_password").takeIf { it.isNotEmpty() }?.let { q["obfs-password"] = it }
         val qs = queryStr(q)
@@ -115,6 +118,7 @@ object LinkBuilder {
         val q = linkedMapOf<String, String>()
         if (p.sni.isNotEmpty()) q["sni"] = p.sni
         if (p.alpn.isNotEmpty()) q["alpn"] = p.alpn
+        HiddifyLinks.echQuery(extra).forEach { (k, v) -> q[k] = v }
         extra.optString("congestion_control").takeIf { it.isNotEmpty() }?.let { q["congestion_control"] = it }
         val qs = queryStr(q)
         val pass = extra.optString("password")
@@ -127,6 +131,7 @@ object LinkBuilder {
         if (p.sni.isNotEmpty()) q["sni"] = p.sni
         if (p.alpn.isNotEmpty()) q["alpn"] = p.alpn
         if (extra.optBoolean("insecure", false)) q["insecure"] = "1"
+        HiddifyLinks.echQuery(extra).forEach { (k, v) -> q[k] = v }
         extra.optString("fingerprint").takeIf { it.isNotEmpty() && it != "chrome" }?.let { q["fp"] = it }
         val qs = queryStr(q)
         return "anytls://${enc(p.uuidOrPassword)}@${linkHost(p.address)}:${p.port}$qs#${enc(p.name)}"

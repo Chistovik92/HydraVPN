@@ -169,6 +169,12 @@ object FriendlyText {
             t(en, "Панель будет доступна только через защищённый SSH-туннель Hydra", "The panel will only be available through Hydra's secure SSH tunnel"),
             t(en, "Пользователей, подписки и ноды можно добавить на карточке сервера", "Users, subscriptions and nodes can be added from the server card"),
         )
+        ServerKind.PANEL_HIDDIFY -> listOf(
+            t(en, "Проверим, что на сервере Ubuntu 22 или новее — иначе установка не начнётся", "Check that the server runs Ubuntu 22 or newer — otherwise installation does not start"),
+            fmt(t(en, "Скачаем официальный выпуск %s закреплённой версии и проверим его SHA-256", "Download the pinned official %s release and verify its SHA-256"), kind.panel!!.title),
+            t(en, "Установим панель (несколько минут) и выключим её автообновление, чтобы версия не менялась сама", "Install the panel (a few minutes) and turn off its auto-update so the version does not change by itself"),
+            t(en, "Адрес сайта панели покажем на карточке сервера; пользователей и подключения заведёте на сайте панели", "The panel website address is shown on the server card; you create users and connections on the panel website"),
+        )
         ServerKind.PANEL_PASARGUARD -> listOf(
             fmt(t(en, "Поставим Docker, если его нет, и официальные установщики %s закреплённой версии", "Install Docker if missing and the official %s installers of a pinned version"), kind.panel!!.title),
             t(en, "Установим панель и ноду (ядро Xray) на этом сервере", "Install the panel and a node (Xray core) on this server"),
@@ -189,5 +195,6 @@ object FriendlyText {
         ServerKind.PANEL_REMNAWAVE -> t(en, "Современная панель: пользователи, отряды, лимиты, подписки — на её сайте. Ставится в Docker.", "A modern panel: users, squads, limits, subscriptions on its website. Runs in Docker.")
         ServerKind.PANEL_PASARGUARD -> t(en, "Наследник Marzban: пользователи, группы, лимиты — на сайте панели. Ставится в Docker.", "Marzban's successor: users, groups, limits on the panel website. Runs in Docker.")
         ServerKind.PANEL_NEXORA -> t(en, "Современная панель со стабильным API: пользователи, подписки и установка нод.", "A modern panel with a stable API: users, subscriptions and node installation.")
+        ServerKind.PANEL_HIDDIFY -> t(en, "Панель со многими протоколами для телефона и компьютера. Ставится только на Ubuntu 22 или новее; управляется на своём сайте.", "A panel with many protocols for phones and computers. Installs only on Ubuntu 22 or newer; managed on its own website.")
     }
 }

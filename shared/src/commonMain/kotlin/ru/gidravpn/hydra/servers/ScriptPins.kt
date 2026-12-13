@@ -29,6 +29,8 @@ object ScriptPins {
         "PasarGuard/scripts@v0.1.11/pg-node.sh" to "abedef14e3d7988ebc126ce58b179c1ab4311fca34da21687eb7e4d1cb2ee1c0",
         "remnawave/backend@3.4.11/docker-compose-prod.yml" to "4f9ca29cbb19c389a1cd6c10e378259dd2ec6bab8e7e06b78851207c2395b8a5",
         "remnawave/backend@3.4.11/.env.sample" to "45be9ce2071db59a50321994607bcb22280425572d0b6c7fb68f8878cbcbb2b7",
+        // Hiddify-Manager (0.8.6): архив выпуска с github.com/…/releases/download — хеш из поля digest ассета, тоже SHA-256 файла.
+        "hiddify/Hiddify-Manager@v14.2.0/hiddify-manager.zip" to "31dccba1a6e086d470d1292a85507cdc531672d37b18ac6c756048216a0714fc",
     )
 
     fun sha256(repo: String, ref: String, file: String): String? = SHA256["$repo@$ref/$file"]

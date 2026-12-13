@@ -135,8 +135,8 @@ export PATH="$PATH:$(go env GOPATH)/bin"
 gomobile init
 
 # with_gvisor, with_quic, with_wireguard, with_utls, with_clash_api, with_dhcp, with_low_memory — как раньше;
-# with_awg, with_masque, with_kcp, with_sudoku, with_bond, with_call, with_xdrive — протоколы и группы Hiddify.
-TAGS="with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api,with_dhcp,with_low_memory,with_awg,with_masque,with_kcp,with_sudoku,with_bond,with_call,with_xdrive,badlinkname,tfogo_checklinkname0"
+# with_awg, with_masque, with_kcp, with_sudoku, with_bond, with_call, with_xdrive, with_naive_outbound — протоколы и группы Hiddify.
+TAGS="with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api,with_dhcp,with_low_memory,with_awg,with_masque,with_kcp,with_sudoku,with_bond,with_call,with_xdrive,with_naive_outbound,badlinkname,tfogo_checklinkname0"
 export GOFLAGS=-mod=mod
 gomobile bind -v -target ios -libname=box -trimpath -buildvcs=false \
   -ldflags "-X github.com/sagernet/sing-box/constant.Version=$SING_BOX_VERSION -s -w -checklinkname=0" \

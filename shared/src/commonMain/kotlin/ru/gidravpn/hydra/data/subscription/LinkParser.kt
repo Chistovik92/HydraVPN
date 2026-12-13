@@ -67,6 +67,8 @@ object LinkParser {
             "hydra" -> HydraNodeLink.parse(link)
             // 0.8.6: форматы экосистемы Hiddify (только форк hiddify-sing-box) — HiddifyLinks
             in HiddifyLinks.SCHEMES -> HiddifyLinks.parse(link)
+            // 0.8.6: Naive — обычный `https://user:pass@host:port/` (без логина и пароля это не ссылка на сервер → null)
+            "https" -> HiddifyLinks.parse(link)
             // 0.8.6: `qwdtt:config?…` (псевдоним схемы без «//») и JSON WDTT — сырой или в base64
             else -> if (link.startsWith("qwdtt:config", ignoreCase = true)) WdttLink.parseQuery(link)
             // вставленный целиком .conf (без схемы): AWG-параметры → AmneziaWG, иначе WireGuard
@@ -112,6 +114,7 @@ object LinkParser {
             q["sid"]?.let { put("reality_sid", it) }
             q["host"]?.takeIf { it.isNotBlank() }?.let { put("ws_host", it) }
             if (insecureFlag(q)) put("insecure", true)
+            HiddifyLinks.readEchParams(q, this)   // 0.8.6: ECH
             HiddifyLinks.readTransportParams(q, this)   // 0.8.6: параметры, которые понимает только форк
         }
         return ServerProfile(
@@ -152,6 +155,7 @@ object LinkParser {
                 q["pbk"]?.let { put("reality_pbk", it) }
                 q["sid"]?.let { put("reality_sid", it) }
                 if (insecureFlag(q)) put("insecure", true)
+                HiddifyLinks.readEchParams(q, this)   // 0.8.6: ECH
                 HiddifyLinks.readTransportParams(q, this)   // 0.8.6: параметры, которые понимает только форк
             }.toString(),
             fingerprint = q["fp"] ?: "chrome",
@@ -208,6 +212,7 @@ object LinkParser {
                 q["obfs"]?.let { put("obfs", it) }
                 q["obfs-password"]?.let { put("obfs_password", it) }
                 if (insecureFlag(q)) put("insecure", true)
+                HiddifyLinks.readEchParams(q, this)   // 0.8.6: ECH
             }.toString(),
         )
     }
@@ -232,6 +237,7 @@ object LinkParser {
                 put("password", pass)
                 put("congestion_control", q["congestion_control"] ?: "bbr")
                 if (insecureFlag(q)) put("insecure", true)
+                HiddifyLinks.readEchParams(q, this)   // 0.8.6: ECH
             }.toString(),
         )
     }
@@ -252,6 +258,7 @@ object LinkParser {
             fingerprint = q["fp"] ?: "chrome",
             extra = JSONObject().apply {
                 if (insecureFlag(q)) put("insecure", true)
+                HiddifyLinks.readEchParams(q, this)   // 0.8.6: ECH
             }.toString(),
         )
     }

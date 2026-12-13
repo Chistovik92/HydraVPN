@@ -255,6 +255,8 @@ public enum SingBoxConfigBuilder {
         if p.security == "reality", let pbk = extra["reality_pbk"] as? String {
             t["reality"] = ["enabled": true, "public_key": pbk, "short_id": (extra["reality_sid"] as? String) ?? ""]
         }
+        // ECH (0.8.6): после REALITY — вместе с ней блок не пишется (ядро отвергает)
+        HiddifyLinks.applyEch(&t, extra)
         switch fragment {
         case .off: break
         case .record: t["record_fragment"] = true

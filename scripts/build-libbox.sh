@@ -50,9 +50,10 @@ GOBIN="$(mktemp -d)" go install github.com/sagernet/gomobile/cmd/gomobile github
 export PATH="$GOBIN:$PATH"
 gomobile init
 # with_gvisor — туннель (stack gvisor), with_quic/with_utls/with_wireguard/with_clash_api — как раньше;
-# with_awg, with_masque, with_kcp, with_sudoku, with_bond, with_call, with_xdrive — протоколы и группы Hiddify.
+# with_awg, with_masque, with_kcp, with_sudoku, with_bond, with_call, with_xdrive — протоколы и группы Hiddify;
+# with_naive_outbound — исходящий Naive (0.8.6).
 # -checklinkname=0 и теги badlinkname,tfogo_checklinkname0 обязательны: иначе «invalid reference to os.checkPidfdOnce».
-TAGS="with_quic,with_wireguard,with_utls,with_clash_api,with_gvisor,with_awg,with_masque,with_kcp,with_sudoku,with_bond,with_call,with_xdrive,badlinkname,tfogo_checklinkname0"
+TAGS="with_quic,with_wireguard,with_utls,with_clash_api,with_gvisor,with_awg,with_masque,with_kcp,with_sudoku,with_bond,with_call,with_xdrive,with_naive_outbound,badlinkname,tfogo_checklinkname0"
 export GOFLAGS=-mod=mod
 gomobile bind -v -androidapi 24 -javapkg=io.nekohasekai -libname=box \
   -tags "$TAGS" -trimpath -buildvcs=false \

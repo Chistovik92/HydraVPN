@@ -222,4 +222,5 @@
     <string name="ms_panel_pg_hint">Hydra 将安装 Docker（如未安装）、PasarGuard 面板及其节点（使用固定版本的官方安装程序），并以强登录名和密码创建所有者。面板只能通过 Hydra 的安全隧道访问。连接（VLESS / Trojan + REALITY、VMess）可通过“创建连接”按钮创建。安装需要 3–10 分钟。</string>
     <string name="ms_panel_rw_hint">Hydra 将安装 Docker（如未安装）、固定版本的 Remnawave 面板（含数据库和缓存）、用于其网站的小型代理以及节点，并以强登录名和密码创建所有者。面板只能通过 Hydra 的安全隧道访问。连接（VLESS / Trojan + REALITY）可通过“创建连接”按钮创建。安装需要 3–10 分钟。</string>
     <string name="ms_fp_changed">⚠ 此服务器的指纹已更改。之前为：%1$s。仅当您重装了服务器或更换了其 SSH 密钥时才信任；否则连接可能被截获。</string>
+    <string name="ms_panel_hiddify_hint">Hydra 将通过官方发布包安装固定版本的 Hiddify-Manager，并关闭其自动更新。服务器必须运行 Ubuntu 22 或更新版本——在其他系统上不会开始安装。面板网站地址会显示在服务器卡片上；用户和连接在面板网站上创建。安装需要几分钟。</string>
 </resources>

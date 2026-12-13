@@ -35,7 +35,7 @@ git -C "$WORK" submodule update -q --init --depth 1
 echo "==> hiddify-sing-box ${HIDDIFY_COMMIT:0:7}, $(go version)"
 
 # Те же теги, что в Android и iOS (без with_gvisor: на ПК туннель — системный, stack system).
-TAGS="with_quic,with_wireguard,with_utls,with_clash_api,with_awg,with_masque,with_kcp,with_sudoku,with_bond,with_call,with_xdrive,badlinkname,tfogo_checklinkname0"
+TAGS="with_quic,with_wireguard,with_utls,with_clash_api,with_awg,with_masque,with_kcp,with_sudoku,with_bond,with_call,with_xdrive,with_naive_outbound,badlinkname,tfogo_checklinkname0"
 export CGO_ENABLED=0 GOFLAGS=-mod=mod
 LDF="-s -w -X github.com/sagernet/sing-box/constant.Version=$SING_BOX_VERSION"
 cd "$WORK"

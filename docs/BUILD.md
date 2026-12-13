@@ -40,7 +40,7 @@ scripts/build-libbox.sh            # → app/libs/libbox.aar и метки
 
 ```
 with_quic,with_wireguard,with_utls,with_clash_api,with_gvisor,
-with_awg,with_masque,with_kcp,with_sudoku,with_bond,with_call,with_xdrive,
+with_awg,with_masque,with_kcp,with_sudoku,with_bond,with_call,with_xdrive,with_naive_outbound,
 badlinkname,tfogo_checklinkname0
 ```
 
