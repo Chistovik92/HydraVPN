@@ -353,7 +353,7 @@ if [[ -z "$NOTES_FILE" ]]; then
 | Любой Linux | AppImage: \`chmod +x\` и запустить; tar.gz: \`Hydra/bin/Hydra\`. Системный прокси ставится в GNOME и KDE; для TUN система один раз спросит пароль (pkexec). |
 | Android | Установить APK; если не встал — другая архитектура, см. таблицу. Режим VPN система подтверждает сама. |
 
-**Протоколы на ПК:** VLESS (в т.ч. REALITY), VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard, TrustTunnel; подписки; olcRTC и OpenFlux — BETA. AmneziaWG, SSTP, L2TP и WDTT — пока только Android.
+**Протоколы на ПК:** VLESS (в т.ч. REALITY), VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard, TrustTunnel; новые — AnyTLS, SSH, Snell, WDTT и протоколы форка hiddify-sing-box (Mieru, Psiphon, WARP и др.), в работе пока не проверялись; подписки; olcRTC и OpenFlux — BETA. AmneziaWG, SSTP, L2TP — пока только Android. В Hydra Classic для Windows 7 ядро — исходный sing-box 1.14.7: новых протоколов там нет.
 EOF
 fi
 
