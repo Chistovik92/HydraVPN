@@ -49,7 +49,7 @@
 - Полный прогон: общие тесты, ПК (`compileKotlin`, `compileLiteKotlin`, `test`), Android, `swift test` для HydraKit — только в CI.
 - Ноды Hiddify: родитель — стенд Ubuntu, нода — контейнер `nodeb` (`172.29.99.250`). Вживую не проверено.
 - Обновить `CHANGELOG.md`, `docs/versions/0.8.6.md`, `docs/HANDOFF-0.8.6.md`, fastlane `98.txt`.
-- Релиз: тег `v0.8.6-b` стоит на `24ecf25`, его нужно перенести на финальный коммит (`scripts/release.sh --reissue-draft-tag`). Черновик релиза `v0.8.6-b` не удалять. Сборка — из Git Bash с `JAVA_HOME='C:/Users/Chist/.jdks/jdk-17.0.20+8'`.
+- Релиз (18.12.2026): тег `v0.8.6-b` перенесён на `357fe8c` (`scripts/release.sh --yes --no-wait --reissue-draft-tag`), 5 APK залиты в черновик `v0.8.6-b`. Прогон CI 50146869698: Linux (x64/arm64), macOS x64, Windows x64, Classic, `wdtt-server`, `awg-server` — успех; `desktop / macos-arm64` и `ios / hydrakit` отменены, не начавшись (журналов нет). Запущен повтор `gh run rerun 50146869698 --failed`. Итог повтора не зафиксирован (компьютер выключен). Проверить: `gh run view 50146869698`, затем `gh release view v0.8.6-b`; если задачи снова отменены — повторить rerun, если упали — читать журнал задачи. Черновик релиза `v0.8.6-b` не удалять.
 
 ## Стенд
 
