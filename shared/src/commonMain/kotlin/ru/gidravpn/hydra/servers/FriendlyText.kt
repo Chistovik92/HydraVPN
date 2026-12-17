@@ -169,6 +169,12 @@ object FriendlyText {
             t(en, "Панель будет доступна только через защищённый SSH-туннель Hydra", "The panel will only be available through Hydra's secure SSH tunnel"),
             t(en, "Пользователей, подписки и ноды можно добавить на карточке сервера", "Users, subscriptions and nodes can be added from the server card"),
         )
+        ServerKind.PANEL_WDTT -> listOf(
+            t(en, "Проверим, что на сервере Debian, Ubuntu, CentOS/RHEL или Arch с systemd — иначе установка не начнётся", "Check that the server runs Debian, Ubuntu, CentOS/RHEL or Arch with systemd — otherwise installation does not start"),
+            t(en, "Скачаем сервер WDTT из релиза Hydra и закреплённый установщик апстрима, сверим оба SHA-256", "Download the WDTT server from the Hydra release and the pinned upstream installer, and verify both SHA-256"),
+            t(en, "Установим сервер официальным установщиком и придумаем надёжный пароль подключения", "Install the server with the official installer and invent a strong connection password"),
+            t(en, "Добавим готовое подключение WDTT в «Серверы» — останется нажать «Подключить»; адрес админ-панели и токен покажем на карточке сервера", "Add a ready WDTT connection to “Servers” — you only need to tap “Connect”; the admin panel address and token are shown on the server card"),
+        )
         ServerKind.PANEL_HIDDIFY -> listOf(
             t(en, "Проверим, что на сервере Ubuntu 22 или новее — иначе установка не начнётся", "Check that the server runs Ubuntu 22 or newer — otherwise installation does not start"),
             fmt(t(en, "Скачаем официальный выпуск %s закреплённой версии и проверим его SHA-256", "Download the pinned official %s release and verify its SHA-256"), kind.panel!!.title),
@@ -196,5 +202,6 @@ object FriendlyText {
         ServerKind.PANEL_PASARGUARD -> t(en, "Наследник Marzban: пользователи, группы, лимиты — на сайте панели. Ставится в Docker.", "Marzban's successor: users, groups, limits on the panel website. Runs in Docker.")
         ServerKind.PANEL_NEXORA -> t(en, "Современная панель со стабильным API: пользователи, подписки и установка нод.", "A modern panel with a stable API: users, subscriptions and node installation.")
         ServerKind.PANEL_HIDDIFY -> t(en, "Панель со многими протоколами для телефона и компьютера. Ставится только на Ubuntu 22 или новее; управляется на своём сайте.", "A panel with many protocols for phones and computers. Installs only on Ubuntu 22 or newer; managed on its own website.")
+        ServerKind.PANEL_WDTT -> t(en, "Своя звезда WDTT для встроенного клиента qWDTT: готовое подключение появится в «Серверах» сразу после установки.", "Your own WDTT star for the built-in qWDTT client: a ready connection appears in “Servers” right after installation.")
     }
 }

@@ -45,6 +45,21 @@ jobs:
           name: hydra-awg-server
           path: dist/awg-release/*
 
+  wdtt-server:
+    # Сервер WDTT (wdtt-server) для «Моих серверов» (0.8.6-b): из коммита апстрима, что и встроенный клиент; linux amd64 / arm64.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+      - name: Сборка
+        run: bash scripts/build-wdtt-server.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hydra-wdtt-server
+          path: dist/wdtt-release/*
+
   ios:
     uses: ./.github/workflows/ios.yml
     secrets: inherit
@@ -98,7 +113,7 @@ jobs:
         run: bash scripts/check-release-assets.sh "${{ matrix.target }}" "$VERSION" assets
 
   publish:
-    needs: [ desktop, ios, awg-server, installer-nonadmin, verify-payloads ]
+    needs: [ desktop, ios, awg-server, wdtt-server, installer-nonadmin, verify-payloads ]
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -153,6 +168,8 @@ jobs:
             "Hydra-desktop-$VERSION-linux-x86-classic.tar.gz" "Hydra-desktop-$VERSION-linux-armv7-classic.tar.gz" \
             "Hydra-awg-server-$VERSION-amd64.zip" "Hydra-awg-server-$VERSION-arm64.zip" "Hydra-awg-server-$VERSION-armv7.zip" \
             "Hydra-awg-server-$VERSION-amd64.zip.sha256" "Hydra-awg-server-$VERSION-arm64.zip.sha256" "Hydra-awg-server-$VERSION-armv7.zip.sha256" \
+            "Hydra-wdtt-server-$VERSION-amd64.zip" "Hydra-wdtt-server-$VERSION-arm64.zip" \
+            "Hydra-wdtt-server-$VERSION-amd64.zip.sha256" "Hydra-wdtt-server-$VERSION-arm64.zip.sha256" \
             "Hydra-ios-$VERSION-unsigned.ipa"; do
             if ! grep -qxF "$f" <<<"$have"; then echo "::error::нет $f"; missing=1; fi
           done

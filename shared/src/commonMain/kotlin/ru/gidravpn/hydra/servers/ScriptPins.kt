@@ -31,6 +31,8 @@ object ScriptPins {
         "remnawave/backend@3.4.11/.env.sample" to "45be9ce2071db59a50321994607bcb22280425572d0b6c7fb68f8878cbcbb2b7",
         // Hiddify-Manager (0.8.6): архив выпуска с github.com/…/releases/download — хеш из поля digest ассета, тоже SHA-256 файла.
         "hiddify/Hiddify-Manager@v14.2.0/hiddify-manager.zip" to "31dccba1a6e086d470d1292a85507cdc531672d37b18ac6c756048216a0714fc",
+        // Сервер WDTT (0.8.6-b): сырой deploy.sh апстрима с закреплённого коммита (SpaceNeuroX/proxy-turn-vk-android, [WdttServerPanel.UPSTREAM_REF]).
+        "SpaceNeuroX/proxy-turn-vk-android@3c5ccb6ae0e80c04a81c5177e4e2d8eb0d4cc649/app/src/main/assets/deploy.sh" to "7543a6f6b5eed820aa2ace16ecd39d18bf65298f36af24446a6f5ace6fbb176e",
     )
 
     fun sha256(repo: String, ref: String, file: String): String? = SHA256["$repo@$ref/$file"]

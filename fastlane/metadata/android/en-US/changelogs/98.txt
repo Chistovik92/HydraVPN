@@ -1,0 +1,1 @@
+0.8.6-b — beta: WDTT server in “My servers” — your own star for the qWDTT client is installed on your server over SSH (Debian, Ubuntu, CentOS/RHEL, Arch); a ready connection appears in “Servers” right away, the admin panel address and token are shown on the server card. Installation is verified against the installer code, not yet on a live server.

@@ -9,8 +9,8 @@ options:
 
 settings:
   base:
-    MARKETING_VERSION: "0.8.6-a2"
-    CURRENT_PROJECT_VERSION: "97"
+    MARKETING_VERSION: "0.8.6-b"
+    CURRENT_PROJECT_VERSION: "98"
     SWIFT_VERSION: "5.10"
     DEVELOPMENT_TEAM: ""            # задать свой Team ID для подписи (docs в ios/README.md)
     ENABLE_BITCODE: NO

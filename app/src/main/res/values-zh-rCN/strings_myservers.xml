@@ -222,5 +222,9 @@
     <string name="ms_panel_pg_hint">Hydra 将安装 Docker（如未安装）、PasarGuard 面板及其节点（使用固定版本的官方安装程序），并以强登录名和密码创建所有者。面板只能通过 Hydra 的安全隧道访问。连接（VLESS / Trojan + REALITY、VMess）可通过“创建连接”按钮创建。安装需要 3–10 分钟。</string>
     <string name="ms_panel_rw_hint">Hydra 将安装 Docker（如未安装）、固定版本的 Remnawave 面板（含数据库和缓存）、用于其网站的小型代理以及节点，并以强登录名和密码创建所有者。面板只能通过 Hydra 的安全隧道访问。连接（VLESS / Trojan + REALITY）可通过“创建连接”按钮创建。安装需要 3–10 分钟。</string>
     <string name="ms_fp_changed">⚠ 此服务器的指纹已更改。之前为：%1$s。仅当您重装了服务器或更换了其 SSH 密钥时才信任；否则连接可能被截获。</string>
+    <string name="ms_wdtt_copy_token">复制管理面板令牌</string>
+    <string name="ms_wdtt_token_copied">令牌已复制，30 秒内有效</string>
+    <string name="ms_wdtt_pin">管理面板证书指纹：%1$s——浏览器会提示未知证书，请将指纹与此值核对。</string>
+    <string name="ms_panel_wdtt_hint">Hydra 从自己的发布下载 WDTT 服务器和固定的 qWDTT 安装脚本，校验两者的 SHA-256，并以强连接密码安装服务器。需要 root，系统为 Debian、Ubuntu、CentOS/RHEL 或 Arch 且带有 systemd。现成的 WDTT 连接会出现在“服务器”中；管理面板地址、令牌和证书指纹显示在服务器卡片上。需要一到两分钟。</string>
     <string name="ms_panel_hiddify_hint">Hydra 将通过官方发布包安装固定版本的 Hiddify-Manager，并关闭其自动更新。服务器必须运行 Ubuntu 22 或更新版本——在其他系统上不会开始安装。面板网站地址会显示在服务器卡片上；用户和连接在面板网站上创建。安装需要几分钟。</string>
 </resources>

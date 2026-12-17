@@ -34,6 +34,8 @@ object OtherPanelConnections {
         PanelKind.NEXORA -> emptyList() // стабильный API v1: пользователи и ноды, конструктор инбаундов не используется
         // API не проверен: подключения Hiddify заводятся на сайте панели.
         PanelKind.HIDDIFY -> emptyList()
+        // admin-API сервера WDTT Hydra не вызывает (нужны хэши звонков VK) — доступы заведут в панели qWDTT.
+        PanelKind.WDTT -> emptyList()
     }
 
     // ------------------------------------------------------------------------------------------ s-ui (sing-box)

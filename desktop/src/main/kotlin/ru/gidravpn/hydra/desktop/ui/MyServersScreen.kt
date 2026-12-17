@@ -460,6 +460,7 @@ private fun PanelSection(c: AppController, srv: MyServer, st: ServerStatus?, m: 
             if (st?.rwInstalled != true) OutlinedButton(onClick = { onInstall(ServerKind.PANEL_REMNAWAVE) }, enabled = !busy) { Text("Установить Remnawave") }
             if (st?.nexoraInstalled != true) OutlinedButton(onClick = { onInstall(ServerKind.PANEL_NEXORA) }, enabled = !busy) { Text("Установить Nexora") }
             if (st?.hiddifyInstalled != true) OutlinedButton(onClick = { onInstall(ServerKind.PANEL_HIDDIFY) }, enabled = !busy) { Text("Установить Hiddify") }
+            if (st?.wdttInstalled != true) OutlinedButton(onClick = { onInstall(ServerKind.PANEL_WDTT) }, enabled = !busy) { Text("Установить сервер WDTT") }
             if (!srv.hasServices) OutlinedButton(onClick = { pickPanel = true }, enabled = !busy) { Text("Установить ноду") }
         }
         if (pickPanel) {
@@ -529,6 +530,13 @@ private fun PanelBody(c: AppController, srv: MyServer, m: MyServersManager, s: M
         if (XuiPanel.isHttps(p.baseUrl)) " Браузер предупредит о сертификате: он выписан на IP сервера, а туннель открыт на 127.0.0.1 — это ожидаемо, соединение защищено SSH." else "",
         fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
     if (tunnel != null) Text("Туннель открыт: $tunnel", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+    if (p.kind == ru.gidravpn.hydra.servers.PanelKind.WDTT) {
+        // 0.8.6-b: вход в админ-панель сервера WDTT — по токену; сертификат самоподписанный, его отпечаток сверяют при предупреждении браузера
+        val (token, pin) = ru.gidravpn.hydra.servers.WdttServerPanel.adminAccess(p)
+        if (pin.isNotBlank()) Text("Отпечаток сертификата админ-панели: $pin — браузер предупредит о неизвестном сертификате, сверьте отпечаток с этим.",
+            fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+        if (token.isNotBlank()) OutlinedButton(onClick = { copySecret(token); c.toast("Токен админ-панели скопирован на 30 секунд") }) { Text("Скопировать токен админ-панели") }
+    }
     // PasarGuard слушает только 127.0.0.1 сервера: http:// идёт внутри SSH-туннеля — предупреждение не нужно
     if (!XuiPanel.isHttps(p.baseUrl) && p.kind.hydraSiteAccess) {
         Text("Панель открывается по http:// — пароль на сайте идёт без шифрования, а провайдер может обрывать такие страницы. " +
@@ -815,6 +823,12 @@ private fun InstallForm(kind: ServerKind, busy: Boolean, onCancel: () -> Unit, o
                     "на другой системе установка не начнётся. Адрес сайта панели появится на карточке сервера; пользователей и подключения заведёте на сайте панели. Установка занимает несколько минут.",
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (kind == ServerKind.PANEL_WDTT) {
+                Text("Hydra скачает сервер WDTT из своего релиза и закреплённый установщик qWDTT, сверит оба SHA-256 и установит сервер с надёжным паролем подключения. " +
+                    "Нужен root и Debian, Ubuntu, CentOS/RHEL или Arch с systemd. Готовое подключение WDTT появится в «Серверы»; адрес админ-панели, токен и отпечаток её сертификата — " +
+                    "на карточке сервера. Установка занимает одну-две минуты.",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             if (kind == ServerKind.PANEL_3XUI) {
                 Text("Hydra поставит последнюю версию 3x-ui официальным установщиком, придумает надёжный логин и пароль, создаст подключение " +
                     "VLESS + gRPC + Reality и первого пользователя, а в «Серверы» добавит его подписку — правки на сайте панели будут приходить сами.",
@@ -856,7 +870,7 @@ private fun InstallForm(kind: ServerKind, busy: Boolean, onCancel: () -> Unit, o
                 ServerKind.AMNEZIAWG -> aport in 1024..65535
                 ServerKind.OPENFLUX -> OfxNodeSpec.validChannel(channel)
                 ServerKind.PANEL_3XUI -> (accessPort.toIntOrNull() ?: 0) in 1..65535 && (mask != XuiPanel.RealityMask.CUSTOM || XuiPanel.normalizeRealityDomain(customDomain) != null)
-                ServerKind.PANEL_SUI, ServerKind.PANEL_XUI, ServerKind.PANEL_PASARGUARD, ServerKind.PANEL_REMNAWAVE, ServerKind.PANEL_NEXORA, ServerKind.PANEL_HIDDIFY -> true
+                ServerKind.PANEL_SUI, ServerKind.PANEL_XUI, ServerKind.PANEL_PASARGUARD, ServerKind.PANEL_REMNAWAVE, ServerKind.PANEL_NEXORA, ServerKind.PANEL_HIDDIFY, ServerKind.PANEL_WDTT -> true
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(enabled = ok && !busy, onClick = { onNext(ServiceForm(kind, gen, aport, openFw, channel, yandex, mailru, accessPort = accessPort.toIntOrNull() ?: 443, sslIp = sslIp, mask = mask, transport = transport, customDomain = customDomain)) }) { Text("Проверить сервер и показать план") }

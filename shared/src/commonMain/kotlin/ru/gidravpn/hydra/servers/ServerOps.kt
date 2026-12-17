@@ -50,6 +50,10 @@ data class ServerStatus(
     val hiddifyInstalled: Boolean = false,
     val hiddifyByHydra: Boolean = false,
     val hiddifyState: String = "",
+    /** Сервер WDTT (`wdtt-server`) и метка «поставила Hydra» (0.8.6-b). */
+    val wdttInstalled: Boolean = false,
+    val wdttByHydra: Boolean = false,
+    val wdttState: String = "",
     /** Копия записи панели `/etc/hydra/panel.json`. */
     val panelStateJson: String = "",
     /** Ошибка проверки (сервер недоступен и т. п.); null — проверка прошла. */
@@ -119,6 +123,9 @@ object ServerOps {
         append("echo HIDDIFY=\$([ -e ${HiddifyPanel.HOME}/scripts/install.sh ] && echo 1 || echo 0); ")
         append("echo HIDDIFY_MARK=\$([ -f ${HiddifyPanel.MARK} ] && echo 1 || echo 0); ")
         append("echo HIDDIFY_STATE=\$(systemctl is-active ${HiddifyPanel.SERVICE} 2>/dev/null); ")
+        append("echo WDTT=\$([ -x ${WdttServerPanel.BIN} ] && echo 1 || echo 0); ")
+        append("echo WDTT_MARK=\$([ -f ${WdttServerPanel.MARK} ] && echo 1 || echo 0); ")
+        append("echo WDTT_STATE=\$(systemctl is-active ${WdttServerPanel.SERVICE} 2>/dev/null); ")
         append("echo '---AWGDUMP'; $AWG_ENV ${AwgInstallPlan.BIN_DIR}/awg show $iface dump 2>/dev/null; ")
         append("echo '---AWGSTATE'; cat $AWG_STATE 2>/dev/null; echo; ")
         append("echo '---AWGCONF'; cat ${AwgInstallPlan.CONF_DIR}/$iface.conf 2>/dev/null; ")
@@ -157,6 +164,7 @@ object ServerOps {
             pgInstalled = kv["PG"] == "1", pgByHydra = kv["PG_MARK"] == "1", rwInstalled = kv["RW"] == "1", rwByHydra = kv["RW_MARK"] == "1",
             nexoraInstalled = kv["NEXORA"] == "1", nexoraByHydra = kv["NEXORA_MARK"] == "1", nexoraState = kv["NEXORA_STATE"].orEmpty(),
             hiddifyInstalled = kv["HIDDIFY"] == "1", hiddifyByHydra = kv["HIDDIFY_MARK"] == "1", hiddifyState = kv["HIDDIFY_STATE"].orEmpty(),
+            wdttInstalled = kv["WDTT"] == "1", wdttByHydra = kv["WDTT_MARK"] == "1", wdttState = kv["WDTT_STATE"].orEmpty(),
             panelStateJson = sections["PANELSTATE"].orEmpty().joinToString("\n").trim(),
         )
     }
@@ -256,6 +264,9 @@ object ServerOps {
         Step("wipe-hiddify", "Удалить Hiddify-Manager, если её ставила Hydra (службы, каталог, системные файлы)",
             "if [ -f ${HiddifyPanel.MARK} ]; then if [ -e ${HiddifyPanel.HOME} ]; then { ${HiddifyPanel.uninstallCommand()}; } || exit 1; fi && " +
                 "rm -f ${HiddifyPanel.MARK}; echo 'Hiddify-Manager: удалена'; else echo 'Hiddify-Manager: не ставилась Hydra'; fi; true"),
+        Step("wipe-wdtt", "Удалить сервер WDTT, если его ставила Hydra (служба, бинарник, правила NAT, настройки)",
+            "if [ -f ${WdttServerPanel.MARK} ]; then { ${WdttServerPanel.uninstallCommand()}; } || exit 1; " +
+                "echo 'Сервер WDTT: удалён'; else echo 'Сервер WDTT: не ставился Hydra'; fi; true"),
         Step("wipe-panels", "Удалить панели s-ui, x-ui, PasarGuard и Remnawave, если их ставила Hydra",
             listOf(OtherPanels.SUI, OtherPanels.XUI).joinToString(" ") { s ->
                 "if [ -f ${s.mark} ]; then ${OtherPanels.uninstallCommand(s)}; echo '${s.kind.title}: удалена'; fi;"
@@ -276,7 +287,7 @@ object ServerOps {
             "rm -rf $STATE_DIR /tmp/.hydra-* /root/.hydra-*; echo 'Hydra: следов не осталось'"),
         Step("wipe-check", "Проверить, что ничего не осталось",
             "! systemctl is-active --quiet ${AwgInstallPlan.SERVICE} && [ ! -e /etc/systemd/system/${AwgInstallPlan.SERVICE}.service ] && " +
-                "[ ! -e ${AwgInstallPlan.BIN_DIR}/amneziawg-go ] && [ ! -e /opt/openflux-node ] && [ ! -e $STATE_DIR ]",
+                "[ ! -e ${AwgInstallPlan.BIN_DIR}/amneziawg-go ] && [ ! -e /opt/openflux-node ] && [ ! -e $STATE_DIR ] && [ ! -e ${WdttServerPanel.BIN} ]",
             failHint = "Часть файлов удалить не удалось"),
     )
 }

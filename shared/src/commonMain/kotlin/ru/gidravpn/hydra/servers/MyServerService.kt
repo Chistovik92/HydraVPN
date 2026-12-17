@@ -43,13 +43,13 @@ class MyServerService(private val bundleFor: (arch: String) -> AwgBundle) {
 
         // панель, поставленная по SSH, исчезла с сервера — убираем; подключённую без SSH (panelOnly) не трогаем
         if (s.panel != null && !s.panelOnly) {
-            val present = when (s.panel.kind) { PanelKind.SUI -> st.suiInstalled; PanelKind.PASARGUARD -> st.pgInstalled; PanelKind.REMNAWAVE -> st.rwInstalled; PanelKind.NEXORA -> st.nexoraInstalled; PanelKind.HIDDIFY -> st.hiddifyInstalled; else -> st.xuiInstalled }
+            val present = when (s.panel.kind) { PanelKind.SUI -> st.suiInstalled; PanelKind.PASARGUARD -> st.pgInstalled; PanelKind.REMNAWAVE -> st.rwInstalled; PanelKind.NEXORA -> st.nexoraInstalled; PanelKind.HIDDIFY -> st.hiddifyInstalled; PanelKind.WDTT -> st.wdttInstalled; else -> st.xuiInstalled }
             if (!present) r = r.copy(panel = null)
         }
         // копия записи панели на сервере (любой вид) — второе устройство берёт панель под управление
         if (r.panel == null && st.panelStateJson.trim().startsWith("{")) {
             runCatching { PanelInstance.fromJson(org.json.JSONObject(st.panelStateJson)) }.getOrNull()
-                ?.takeIf { when (it.kind) { PanelKind.SUI -> st.suiInstalled; PanelKind.PASARGUARD -> st.pgInstalled; PanelKind.REMNAWAVE -> st.rwInstalled; PanelKind.NEXORA -> st.nexoraInstalled; PanelKind.HIDDIFY -> st.hiddifyInstalled; else -> st.xuiInstalled } }
+                ?.takeIf { when (it.kind) { PanelKind.SUI -> st.suiInstalled; PanelKind.PASARGUARD -> st.pgInstalled; PanelKind.REMNAWAVE -> st.rwInstalled; PanelKind.NEXORA -> st.nexoraInstalled; PanelKind.HIDDIFY -> st.hiddifyInstalled; PanelKind.WDTT -> st.wdttInstalled; else -> st.xuiInstalled } }
                 ?.let { r = r.copy(panel = it) }
         }
         // панель поставлена Hydra с другого устройства — берём под управление по её install-result.env
@@ -453,10 +453,37 @@ class MyServerService(private val bundleFor: (arch: String) -> AwgBundle) {
         return DeployResult.Ok(srv.copy(panel = panel))
     }
 
+    /** Сервер WDTT: план до запуска — с паролем-заглушкой (настоящий придумывается в момент установки). */
+    fun planPreviewWdtt(arch: String, firewall: String, sshPort: Int): List<Step> =
+        WdttServerPanel.installSteps(arch, sshPort, firewall, WdttServerPanel.PREVIEW_PASSWORD)
+
+    /**
+     * Сервер WDTT ([WdttServerPanel], 0.8.6-b): бинарник из релиза Hydra + закреплённый `deploy.sh` апстрима. Пароль владельца
+     * придумывает Hydra (он же — пароль подключения), токен админ-панели и отпечаток её сертификата читаются с сервера после
+     * установки. Готовая ссылка `qwdtt://config` уходит в «Серверы» — подключаться можно сразу.
+     */
+    fun deployWdtt(ssh: SshSession, srv: MyServer, installer: Installer, openFirewall: Boolean, pre: Preflight, onLog: (String) -> Unit = {}): DeployResult {
+        val password = WdttServerPanel.newPassword()
+        installer.addSecret(password)
+        if (!installer.run(WdttServerPanel.installSteps(pre.arch, srv.sshPort, if (openFirewall) pre.firewall else "", password)))
+            return DeployResult.Failed("Установка остановлена")
+        val host = if (':' in srv.host) "[${srv.host}]" else srv.host
+        // токен и отпечаток админ-панели; не прочитались — панель всё равно работает (вход по токену из /etc/wdtt/admin.token)
+        val admin = runCatching { ssh.exec(WdttServerPanel.adminCommand()) }.getOrNull()?.out?.let { WdttServerPanel.parseAdmin(it) }
+        admin?.let { installer.addSecret(it.first) }
+        val panel = PanelInstance(PanelKind.WDTT, WdttServerPanel.adminUrl(host), "", password,
+            admin?.let { "${it.first}|${it.second}" } ?: "", WdttServerPanel.ASSET_VERSION)
+        installer.run(OtherPanels.stateSteps(panel))
+        onLog(if (admin != null) "Сервер WDTT установлен; адрес админ-панели, токен и отпечаток сертификата — на карточке сервера"
+            else "Сервер WDTT установлен; токен админ-панели — на сервере в /etc/wdtt/admin.token")
+        return DeployResult.Ok(srv.copy(panel = panel), listOfNotNull(WdttServerPanel.clientLink(srv.name, srv.host, password)))
+    }
+
     /** Удалить панель любого вида с сервера; порт панели закрывается, если его открывала Hydra. */
     fun uninstallPanel(s: MyServer, installer: Installer): MyServer? {
         val panel = s.panel ?: return null
         if (panel.kind == PanelKind.HIDDIFY) return if (installer.run(HiddifyPanel.uninstallSteps())) s.copy(panel = null) else null
+        if (panel.kind == PanelKind.WDTT) return if (installer.run(WdttServerPanel.uninstallSteps())) s.copy(panel = null) else null
         if (panel.kind == PanelKind.XUI3) return uninstallXui(s, installer)?.also { installer.run(listOf(Step("panel-state-rm", "Удалить копию данных панели", "rm -f ${OtherPanels.PANEL_STATE}"))) }
         if (panel.kind == PanelKind.PASARGUARD) return if (installer.run(listOf(ServerOps.backupPanelsStep(),
                 Step("panel-remove", "Удалить PasarGuard (панель и ноду) с сервера", PasarGuardPanel.uninstallCommand() + "; test ! -e ${PasarGuardPanel.DIR}", failHint = "Панель удалить не удалось"),
@@ -491,6 +518,8 @@ class MyServerService(private val bundleFor: (arch: String) -> AwgBundle) {
             "systemctl restart ${NexoraPanel.SERVICE} && systemctl is-active ${NexoraPanel.SERVICE}", failHint = "Панель не запустилась (journalctl -u ${NexoraPanel.SERVICE})")))
         if (kind == PanelKind.HIDDIFY) return installer.run(listOf(Step("restart", "Перезапустить Hiddify-Manager", HiddifyPanel.restartCommand(),
             accept = { it.out.trim().lines().lastOrNull() == "active" }, failHint = "Панель не запустилась (journalctl -u ${HiddifyPanel.SERVICE})")))
+        if (kind == PanelKind.WDTT) return installer.run(listOf(Step("restart", "Перезапустить сервер WDTT", WdttServerPanel.restartCommand(),
+            accept = { it.out.trim().lines().lastOrNull() == "active" }, failHint = "Сервер WDTT не запустился (journalctl -u ${WdttServerPanel.SERVICE})")))
         val svc = OtherPanels.spec(kind)?.service ?: "x-ui"
         return installer.run(listOf(Step("restart", "Перезапустить панель", "systemctl restart $svc && systemctl is-active $svc", failHint = "Панель не запустилась (journalctl -u $svc)")))
     }

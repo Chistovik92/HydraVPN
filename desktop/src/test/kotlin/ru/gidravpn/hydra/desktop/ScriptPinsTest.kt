@@ -33,6 +33,9 @@ class ScriptPinsTest {
         val hiddify = HiddifyPanel.installSteps().first { it.id == "hiddify-fetch" }.command!!
         assertTrue("sha256sum -c" in hiddify && ScriptPins.sha256(HiddifyPanel.REPO, HiddifyPanel.TAG, HiddifyPanel.FILE)!! in hiddify)
         assertNotNull(ScriptPins.sha256(HiddifyPanel.REPO, HiddifyPanel.TAG, HiddifyPanel.FILE), "Hiddify-Manager ${HiddifyPanel.TAG}")
+        val wdtt = WdttServerPanel.installSteps("amd64", 22, "none", WdttServerPanel.PREVIEW_PASSWORD).first { it.id == "wdtt-script" }.command!!
+        assertTrue("sha256sum -c" in wdtt && ScriptPins.sha256(WdttServerPanel.REPO, WdttServerPanel.UPSTREAM_REF, WdttServerPanel.SCRIPT)!! in wdtt, wdtt)
+        assertNotNull(ScriptPins.sha256(WdttServerPanel.REPO, WdttServerPanel.UPSTREAM_REF, WdttServerPanel.SCRIPT), "deploy.sh WDTT")
     }
 
     @Test fun pinsAreSha256HexOfRawFileNotGitBlobSha() {

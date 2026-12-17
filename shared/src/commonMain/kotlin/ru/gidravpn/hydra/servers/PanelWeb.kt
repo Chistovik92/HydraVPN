@@ -68,6 +68,8 @@ object PanelWeb {
             PanelKind.NEXORA -> Login(b + "api/login", "username=${enc(p.username)}&password=${enc(p.password)}", b, p.username, p.password)
             // Hiddify-Manager: вход на сайт — по секретному пути в адресе панели; запрос входа не проверен — Hydra только открывает сайт
             PanelKind.HIDDIFY -> null
+            // Сервер WDTT: вход в админ-панель qWDTT — по токену в самой панели; запрос входа Hydra не делает
+            PanelKind.WDTT -> null
         }
     }
 

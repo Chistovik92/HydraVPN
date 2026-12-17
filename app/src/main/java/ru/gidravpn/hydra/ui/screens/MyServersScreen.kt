@@ -497,6 +497,7 @@ private fun PanelSection(srv: MyServer, st: ServerStatus?, m: MyServersManager, 
             if (st?.rwInstalled != true) MsChip(stringResource(R.string.ms_panel_install_other, "Remnawave"), TextSecondary) { if (!busy) onInstall(ServerKind.PANEL_REMNAWAVE) }
             if (st?.nexoraInstalled != true) MsChip(stringResource(R.string.ms_panel_install_other, "Nexora"), TextSecondary) { if (!busy) onInstall(ServerKind.PANEL_NEXORA) }
             if (st?.hiddifyInstalled != true) MsChip(stringResource(R.string.ms_panel_install_other, "Hiddify"), TextSecondary) { if (!busy) onInstall(ServerKind.PANEL_HIDDIFY) }
+            if (st?.wdttInstalled != true) MsChip(stringResource(R.string.ms_panel_install_other, "WDTT"), TextSecondary) { if (!busy) onInstall(ServerKind.PANEL_WDTT) }
             if (!srv.hasServices) MsChip(stringResource(R.string.ms_node_install), AccentCyan) { if (!busy) pickPanel = true }
         }
         if (pickPanel) {
@@ -564,6 +565,15 @@ private fun PanelBody(srv: MyServer, m: MyServersManager, s: MyServersUi, onAddU
     }
     if (local) Text(stringResource(R.string.ms_panel_local), color = Success, fontSize = 11.sp)
     if (tunnel != null) Text(stringResource(R.string.ms_tunnel_open, tunnel), color = TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+    if (p.kind == ru.gidravpn.hydra.servers.PanelKind.WDTT) {
+        // 0.8.6-b: вход в админ-панель сервера WDTT — по токену; сертификат самоподписанный, его отпечаток сверяют при предупреждении браузера
+        val (token, pin) = ru.gidravpn.hydra.servers.WdttServerPanel.adminAccess(p)
+        if (pin.isNotBlank()) Text(stringResource(R.string.ms_wdtt_pin, pin), color = TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+        val copiedMsg = stringResource(R.string.ms_wdtt_token_copied)
+        if (token.isNotBlank()) MsChip(stringResource(R.string.ms_wdtt_copy_token), TextSecondary) {
+            copySecret(clip, token); Toast.makeText(ctx, copiedMsg, Toast.LENGTH_SHORT).show()
+        }
+    }
     // PasarGuard слушает только 127.0.0.1 сервера: http:// идёт внутри SSH-туннеля
     if (!XuiPanel.isHttps(p.baseUrl) && p.kind.hydraSiteAccess) {
         Text(stringResource(R.string.ms_panel_http), color = TextMuted, fontSize = 11.sp)
@@ -832,6 +842,7 @@ private fun InstallForm(kind: ServerKind, busy: Boolean, onCancel: () -> Unit, o
         if (kind == ServerKind.PANEL_REMNAWAVE) Text(stringResource(R.string.ms_panel_rw_hint), color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
         if (kind == ServerKind.PANEL_PASARGUARD) Text(stringResource(R.string.ms_panel_pg_hint), color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
         if (kind == ServerKind.PANEL_HIDDIFY) Text(stringResource(R.string.ms_panel_hiddify_hint), color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
+        if (kind == ServerKind.PANEL_WDTT) Text(stringResource(R.string.ms_panel_wdtt_hint), color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
         Spacer(Modifier.height(6.dp))
         if (kind == ServerKind.PANEL_3XUI) {
             Text(stringResource(R.string.ms_xui_hint), color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
@@ -883,7 +894,7 @@ private fun InstallForm(kind: ServerKind, busy: Boolean, onCancel: () -> Unit, o
             ServerKind.AMNEZIAWG -> aport in 1024..65535
             ServerKind.OPENFLUX -> OfxNodeSpec.validChannel(channel)
             ServerKind.PANEL_3XUI -> (accessPort.toIntOrNull() ?: 0) in 1..65535 && (mask != XuiPanel.RealityMask.CUSTOM || XuiPanel.normalizeRealityDomain(customDomain) != null)
-            ServerKind.PANEL_SUI, ServerKind.PANEL_XUI, ServerKind.PANEL_PASARGUARD, ServerKind.PANEL_REMNAWAVE, ServerKind.PANEL_NEXORA, ServerKind.PANEL_HIDDIFY -> true
+            ServerKind.PANEL_SUI, ServerKind.PANEL_XUI, ServerKind.PANEL_PASARGUARD, ServerKind.PANEL_REMNAWAVE, ServerKind.PANEL_NEXORA, ServerKind.PANEL_HIDDIFY, ServerKind.PANEL_WDTT -> true
         }
         Spacer(Modifier.height(8.dp))
         MsRow {

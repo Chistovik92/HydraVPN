@@ -345,6 +345,27 @@ object FriendlyI18n {
             "Сучасна панель зі стабільним API: користувачі, підписки та встановлення нод.",
             "پنلی مدرن با API پایدار: کاربران، اشتراک‌ها و نصب نود.",
             "拥有稳定 API 的现代面板：用户、订阅和节点安装。"),
+        // ------------------------------------------------------------------------------------------------ Сервер WDTT (0.8.6-b)
+        "Check that the server runs Debian, Ubuntu, CentOS/RHEL or Arch with systemd — otherwise installation does not start" to arrayOf(
+            "Перевіримо, що на сервері Debian, Ubuntu, CentOS/RHEL або Arch із systemd — інакше встановлення не почнеться",
+            "بررسی می‌کنیم که سرور Debian، Ubuntu، CentOS/RHEL یا Arch با systemd داشته باشد — در غیر این صورت نصب آغاز نمی‌شود",
+            "检查服务器运行 Debian、Ubuntu、CentOS/RHEL 或 Arch 且带有 systemd——否则不会开始安装"),
+        "Download the WDTT server from the Hydra release and the pinned upstream installer, and verify both SHA-256" to arrayOf(
+            "Завантажимо сервер WDTT із релізу Hydra і закріплений установщик апстріму та перевіримо обидва SHA-256",
+            "سرور WDTT را از انتشار Hydra و نصب‌کننده ثابت upstream دانلود می‌کنیم و هر دو SHA-256 را بررسی می‌کنیم",
+            "从 Hydra 发布下载 WDTT 服务器和固定的上游安装脚本，并校验两者的 SHA-256"),
+        "Install the server with the official installer and invent a strong connection password" to arrayOf(
+            "Встановимо сервер офіційним установщиком і вигадаємо надійний пароль підключення",
+            "سرور را با نصب‌کننده رسمی نصب می‌کنیم و یک رمز اتصال قوی می‌سازیم",
+            "用官方安装脚本安装服务器，并生成一个强连接密码"),
+        "Add a ready WDTT connection to “Servers” — you only need to tap “Connect”; the admin panel address and token are shown on the server card" to arrayOf(
+            "Додамо готове підключення WDTT у «Сервери» — залишиться натиснути «Підключити»; адресу адмін-панелі та токен показано на картці сервера",
+            "یک اتصال آماده WDTT به «سرورها» اضافه می‌کنیم — فقط باید «اتصال» را بزنید؛ نشانی پنل مدیریت و توکن روی کارت سرور نمایش داده می‌شود",
+            "将现成的 WDTT 连接添加到“服务器”——只需点击“连接”；管理面板地址和令牌显示在服务器卡片上"),
+        "Your own WDTT star for the built-in qWDTT client: a ready connection appears in “Servers” right after installation." to arrayOf(
+            "Власна зірка WDTT для вбудованого клієнта qWDTT: готове підключення з'являється в «Серверах» одразу після встановлення.",
+            "ستاره WDTT خودتان برای کلاینت داخلی qWDTT: اتصال آماده بلافاصله پس از نصب در «سرورها» ظاهر می‌شود.",
+            "为内置 qWDTT 客户端准备的自有 WDTT 星标：安装完成后“服务器”中即出现现成连接。"),
         // ------------------------------------------------------------------------------------------------ Hiddify-Manager (0.8.6)
         "Check that the server runs Ubuntu 22 or newer — otherwise installation does not start" to arrayOf(
             "Перевіримо, що на сервері Ubuntu 22 або новіша — інакше встановлення не почнеться",

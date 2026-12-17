@@ -26,7 +26,9 @@ enum class PanelKind(val title: String, val repo: String) {
      * установщиком только на Ubuntu 22+ ([HiddifyPanel]). Сайт панели апстрим защищает секретным путём, а не петлёй; публичного
      * REST API для пользователей/нод не проверено — в Hydra только установка, статус, перезапуск, удаление.
      */
-    HIDDIFY("Hiddify-Manager", "hiddify/Hiddify-Manager");
+    HIDDIFY("Hiddify-Manager", "hiddify/Hiddify-Manager"),
+    /** Сервер WDTT для клиента qWDTT (0.8.6-b, [WdttServerPanel]): установка, статус, перезапуск, удаление; admin-API Hydra не вызывает. */
+    WDTT("Сервер WDTT", "SpaceNeuroX/proxy-turn-vk-android");
 
     /** Панель видна только с самого сервера: сайт — через туннель Hydra, без сертификата на IP и «открыть извне». */
     val tunnelOnly: Boolean get() = this == PASARGUARD || this == REMNAWAVE || this == NEXORA
@@ -36,7 +38,7 @@ enum class PanelKind(val title: String, val repo: String) {
      * «закрыть/открыть извне» ([OtherPanels.listenSteps]). У туннельных панелей сайта извне нет, а Hiddify защищает вход
      * секретным путём в адресе — как менять её слушателя и сертификат из Hydra, не проверено, поэтому кнопок нет.
      */
-    val hydraSiteAccess: Boolean get() = !tunnelOnly && this != HIDDIFY
+    val hydraSiteAccess: Boolean get() = !tunnelOnly && this != HIDDIFY && this != WDTT
 }
 
 /**
@@ -415,7 +417,7 @@ object XuiPanel {
                 OtherPanels.settingsCommand(kind, mapOf("subCertFile" to crt, "subKeyFile" to key))
             PanelKind.SUI -> OtherPanels.settingsCommand(kind, mapOf("webCertFile" to crt, "webKeyFile" to key, "subCertFile" to crt, "subKeyFile" to key))
             PanelKind.PASARGUARD, PanelKind.REMNAWAVE, PanelKind.NEXORA -> error("${kind.title} в Hydra — только через туннель, без сертификата на IP")
-            PanelKind.HIDDIFY -> error("Сертификат и адрес сайта ${kind.title} настраиваются в самой панели — из Hydra не меняются")
+            PanelKind.HIDDIFY, PanelKind.WDTT -> error("Сертификат и адрес сайта ${kind.title} настраиваются в самой панели — из Hydra не меняются")
         }
         add(Step("cert-panel", "Включить HTTPS у панели и подписки",
             "$cmd && systemctl restart $svc && sleep 2 && systemctl is-active $svc",
