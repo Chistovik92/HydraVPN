@@ -522,7 +522,7 @@ val downloadZapret2 by tasks.registering {
 }
 
 // ---- Slipstream (0.8.6): скрытый канал поверх DNS, клиент-подпроцесс (BETA) ------------------------------------
-// `slipstream-client` (github.com/EndPositive/slipstream, Apache-2.0) — готовый бинарь релиза v0.1.1 апстрима, SHA-256 закреплён.
+// `slipstream-client` (github.com/EndPositive/slipstream, Apache-2.0 + LGPL-3.0 SPCDNS, тексты в packaging/licenses/LICENSE-slipstream) — готовый бинарь релиза v0.1.1 апстрима, SHA-256 закреплён.
 // Апстрим публикует сборки только linux-x86_64 и linux-arm64 (ELF: нужны glibc и libcrypto.so.3), поэтому в пакетах для
 // Windows, macOS и Linux на другом процессоре файла нет — там Slipstream в приложении недоступен (Platform.bundledSlipstream).
 // Текст лицензии — LICENSE-slipstream рядом с бинарем (desktop/packaging/licenses).

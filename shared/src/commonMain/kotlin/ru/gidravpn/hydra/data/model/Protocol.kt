@@ -70,7 +70,8 @@ enum class Protocol(
  *  - [OPENFLUX] — исполняемый libopenflux.so, подпроцесс + SOCKS5 → sing-box — beta;
  *  - [BYEDPI] — исполняемый libciadpi.so (ByeDPI), подпроцесс + SOCKS5 → sing-box: обход DPI без сервера;
  *  - [TRUSTTUNNEL] — нативный trusttunnel_client (TrustTunnelClient, Apache-2.0), подпроцесс + SOCKS5 → sing-box;
- *  - [SLIPSTREAM] — исполняемый slipstream-client (Apache-2.0, только Linux x86_64/arm64), TCP-форвардер на петле →
+ *  - [SLIPSTREAM] — исполняемый slipstream-client (Apache-2.0 с LGPL-3.0-компонентом SPCDNS; тексты лицензий —
+ *    desktop/packaging/licenses/LICENSE-slipstream; только Linux x86_64/arm64), TCP-форвардер на петле →
  *    sing-box outbound socks — beta; на Android и iOS недоступен;
  *  - [UNAVAILABLE] — зарезервировано для протоколов, невозможных на платформе (сейчас не используется).
  */

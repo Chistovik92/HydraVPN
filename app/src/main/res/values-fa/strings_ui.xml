@@ -390,8 +390,9 @@
     <string name="ms_node_pick_hint">Hydra همه چیز لازم را روی سرور انتخاب‌شده نصب و آن را به پنل وصل می‌کند. پورت‌های نود فقط برای این سرور باز می‌شوند. ۲ تا ۵ دقیقه.</string>
     <string name="ms_node_install">نصب نود</string>
     <string name="ms_node_install_title">نود روی سرور «%1$s»</string>
-    <string name="ms_node_install_none">ابتدا پنل 3x-ui، PasarGuard یا Remnawave را روی سرور دیگری از «سرورهای من» نصب کنید — نود به آن وصل می‌شود.</string>
-    <string name="ms_node_install_hint">پنلی را که می‌خواهید این سرور به آن وصل شود انتخاب کنید. Hydra همه چیز لازم را نصب می‌کند؛ پورت‌های نود فقط برای سرور پنل باز می‌شوند. ۲ تا ۵ دقیقه.</string>
+    <string name="ms_node_install_none">ابتدا یک پنل با پشتیبانی از نود — 3x-ui، PasarGuard، Remnawave، Nexora یا Hiddify — روی سرور دیگری از «سرورهای من» نصب کنید: نود به آن وصل می‌شود. s-ui و x-ui نود ندارند.</string>
+    <string name="ms_node_install_hint">پنلی را که می‌خواهید این سرور به آن وصل شود انتخاب کنید. Hydra همه چیز لازم را نصب می‌کند و سرور را به پنل وصل می‌کند. پورت‌های نود فقط برای سرور پنل باز می‌شوند (Hiddify قواعد فایروال خود را نگه می‌دارد). ۲ تا ۱۰ دقیقه.</string>
+    <string name="ms_nodes_unsupported">%1$s نود ندارد — پنل روی یک سرور کار می‌کند. نود برای 3x-ui، PasarGuard، Remnawave، Nexora و Hiddify موجود است.</string>
     <string name="ms_backup_btn">بازیابی از نسخه پشتیبان</string>
     <string name="ms_backup_title">نسخه‌های پشتیبان پنل %1$s</string>
     <string name="ms_backup_loading">در حال جست‌وجوی نسخه‌های پشتیبان روی سرور…</string>

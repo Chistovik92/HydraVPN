@@ -36,11 +36,22 @@ object HiddifyPanel {
     private const val APT = "DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=120"
 
     /**
-     * Команда панели. Где установщик кладёт `hiddify-panel-cli`, не проверено, — binary ищется в каталоге менеджера,
-     * а не по угаданному пути.
+     * Команда панели. В выпуске $TAG `hiddify-panel-cli` — не бинарник, а функция оболочки в `scripts/common/utils.sh`
+     * (`python3 -m hiddifypanel …` от пользователя `hiddify-panel`); проверено вживую на Ubuntu 26.04.
+     * Аргументы передаются после слова `hiddify` (`"$@"` внутри `bash -c`).
      */
-    private const val CLI = "p=\$(find $HOME -maxdepth 4 -type f -name hiddify-panel-cli 2>/dev/null | head -n 1); " +
-        "[ -n \"\$p\" ] && export PATH=\"\$(dirname \"\$p\"):\$PATH\" && hiddify-panel-cli"
+    private const val CLI = "cd $HOME && bash -c 'source scripts/common/utils.sh >/dev/null 2>&1; hiddify-panel-cli \"\$@\"' hiddify"
+
+    /** Пакет панели на PyPI: установщик из архива выпуска его не ставит (это делает `hiddify_installer.sh` с GitHub), поэтому Hydra ставит его сама. */
+    internal const val PANEL_VERSION = "14.2.0"
+    internal const val PANEL_WHEEL = "hiddifypanel-$PANEL_VERSION-py3-none-any.whl"
+    internal const val PANEL_WHEEL_URL =
+        "https://files.pythonhosted.org/packages/99/97/cbe59d73bcd252da55f8f502562eda317808b3d7b12b7f7a69e70f170630/$PANEL_WHEEL"
+    internal const val PANEL_WHEEL_SHA256 = "d7a2965d10b01b089776a1b38f781ec3d197cf5ae745482741bbc2202c5eb05b"
+    private const val WHEEL_DIR = "/tmp/.hydra-hiddify"
+
+    /** Имя файла должно быть настоящим именем wheel: `uv` отвергает файл с другим именем. */
+    private const val WHEEL = "$WHEEL_DIR/$PANEL_WHEEL"
 
     fun releaseUrl(tag: String = TAG) = "https://github.com/$REPO/releases/download/$tag/$FILE"
 
@@ -127,7 +138,7 @@ object HiddifyPanel {
     fun parseJobState(out: String): ApiJob? = parseJob(out, start = false)
 
     private fun parseJob(out: String, start: Boolean): ApiJob? {
-        val j = runCatching { JSONObject(out.trim().substringAfter('{')) }.getOrNull() ?: return null
+        val j = runCatching { JSONObject(out.trim().let { it.substring(it.indexOf('{')) }) }.getOrNull() ?: return null
         when (j.optString("state")) {
             "running", "done" -> return ApiJob(j.getString("state"))
             "failed" -> return ApiJob("failed", failureText(j.optJSONObject("error")))
@@ -151,7 +162,7 @@ object HiddifyPanel {
 
     /** Номер ноды с именем [name] в ответе [nodeIdCommand]; 0 — такой ноды в списке нет. */
     fun nodeId(out: String, name: String): Int {
-        val a = runCatching { JSONObject(out.trim().substringAfter('{')).optJSONArray("nodes") }.getOrNull() ?: return 0
+        val a = runCatching { JSONObject(out.trim().let { it.substring(it.indexOf('{')) }).optJSONArray("nodes") }.getOrNull() ?: return 0
         return (0 until a.length()).map { a.optJSONObject(it) }.firstOrNull { it?.optString("name") == name }?.optInt("id")?.takeIf { it > 0 } ?: 0
     }
 
@@ -166,7 +177,9 @@ object HiddifyPanel {
 
     /** Файлы менеджера вне [HOME] (создаёт установщик); убираются после `uninstall.sh`. */
     private fun cleanupCommand() = "rm -rf $HOME /usr/bin/hiddify /etc/bash_completion.d/hiddify /etc/profile.d/hiddify.sh " +
-        "/etc/sudoers.d/hiddify /etc/sysctl.d/hiddify.conf /etc/cron.d/hiddify*; rm -f $MARK; true"
+        "/etc/sudoers.d/hiddify /etc/sysctl.d/hiddify.conf /etc/cron.d/hiddify*; " +
+        // служебный пользователь панели убирается после его процессов (иначе userdel отказывает: «currently used by process»)
+        "pkill -KILL -u hiddify-panel 2>/dev/null; sleep 1; userdel -r hiddify-panel 2>/dev/null; rm -rf /home/hiddify-panel; rm -f $MARK; true"
 
     fun installSteps(): List<Step> = listOf(
         Step("hiddify-os", "Проверить систему: Hiddify-Manager ставится только на Ubuntu 22 или новее, от имени root",
@@ -189,9 +202,22 @@ object HiddifyPanel {
         Step("hiddify-unpack", "Распаковать выпуск в $HOME",
             "mkdir -p $HOME && unzip -o -q $ZIP -d $HOME && rm -f $ZIP && test -f $HOME/scripts/install.sh",
             rollback = cleanupCommand(), failHint = "В архиве выпуска нет scripts/install.sh — распаковка не удалась"),
+        // Установщик архива рассчитывает, что пакет панели уже стоит в окружении менеджера (его ставит hiddify_installer.sh
+        // из официальной цепочки `bash <(curl https://i.hiddify.com/release)`). Без этого шага установка падает с
+        // «No module named hiddifypanel» — найдено вживую на Ubuntu 26.04.
+        Step("hiddify-wheel", "Загрузить пакет панели hiddifypanel $PANEL_VERSION и сверить SHA-256",
+            "mkdir -p $WHEEL_DIR && curl -fL -m 900 --retry 3 -o $WHEEL $PANEL_WHEEL_URL && " +
+                "[ \"\$(sha256sum $WHEEL | cut -d' ' -f1)\" = $PANEL_WHEEL_SHA256 ]",
+            rollback = "rm -rf $WHEEL_DIR", failHint = "Не удалось скачать пакет панели hiddifypanel $PANEL_VERSION с PyPI или его SHA-256 не совпал"),
+        Step("hiddify-venv", "Поставить пакет панели в окружение менеджера (uv, Python 3.13)",
+            "cd $HOME && bash -c 'source scripts/common/utils.sh && activate_python_venv && uv pip install $WHEEL && " +
+                "rm -rf $WHEEL_DIR && .venv313/bin/python3 -c \"import hiddifypanel\"'",
+            rollback = cleanupCommand(), failHint = "Не удалось поставить пакет панели в виртуальное окружение Hiddify-Manager"),
+        // Код возврата установщика не равен успеху: на сервере без Wireguard или домена он отвечает 1 при работающей панели,
+        // поэтому успех определяет следующий шаг по службе. Код 12 — «Another installation is running» — панель не ставит.
         Step("hiddify-install", "Установить Hiddify-Manager $TAG (несколько минут: панель и её службы)",
             "cd $HOME && bash scripts/install.sh --no-gui < /dev/null > $LOG 2>&1; rc=\$?; " +
-                "if [ \$rc -ne 0 ]; then tail -n 15 $LOG; fi; rm -f $LOG; exit \$rc",
+                "if [ \$rc -ne 0 ]; then tail -n 15 $LOG; fi; rm -f $LOG; true",
             rollback = uninstallCommand(), failHint = "Установка Hiddify-Manager не удалась"),
         Step("hiddify-active", "Проверить службу панели hiddify-panel", "systemctl is-active $SERVICE",
             rollback = uninstallCommand(), failHint = "Служба панели не запустилась (journalctl -u $SERVICE)"),
@@ -212,7 +238,7 @@ object HiddifyPanel {
      * `uninstall.sh` (штатное удаление, без purge), затем [cleanupCommand] снимает каталог и системные файлы менеджера.
      * Сбой `uninstall.sh` не маскируется: файлы остаются, удаление можно повторить.
      */
-    fun uninstallCommand(): String = "cd $HOME && bash scripts/uninstall.sh < /dev/null >/dev/null 2>&1 || exit \$?; ${cleanupCommand()}"
+    fun uninstallCommand(): String = "if [ -d $HOME ]; then cd $HOME && bash scripts/uninstall.sh < /dev/null >/dev/null 2>&1 || exit \$?; fi; ${cleanupCommand()}"
 
     /**
      * Копию на случай отката ([ServerOps.backupPanelsStep]) Hydra делает только для панелей с файлом базы (SQLite, PostgreSQL);

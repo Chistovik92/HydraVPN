@@ -31,17 +31,20 @@
 4. **Команды панели 14.2.0:** `add-domain, admin-links, admin-path, all-configs, backup, import-config, get-setting, set-setting, issue-certificates, reset-owner-password, set-admin-secret, …`. Команд для нод нет — только местный API. `set-setting --key auto_update --val False` проверена (код 0); `get-setting` не принимает `--key`. `backup` и `import-config` вживую ещё не прогонялись.
 5. `/usr/bin/hiddify` (обёртка): `install, apply, upgrade, start, stop, restart, status, uninstall, admin, reset-password`; ссылку админа даёт `hiddify admin`.
 
-Оба исправления (пункт 1 — шаг с пакетом, пункт 2 — префикс вызова) **ещё не внесены** в `HiddifyPanel.kt`.
+Оба исправления (пункт 1 — шаг с пакетом, пункт 2 — префикс вызова) внесены в `HiddifyPanel.kt` и проверены живым тестом (см. ниже).
 
 ### Живой тест WDTT-сервера — падает
 
 Первый прогон: установка проходит, служба `active`, токен админа читается, но проверка портов (`WdttServerLiveTest.kt:64`) не проходит — не слушается 56000 или 56002. Причина не разобрана; тест удаляет сервер в блоке `finally`.
 
+## Оба исправления установки Hiddify внесены и проверены вживую (18.12.2026)
+
+`HiddifyPanel.installSteps()`: шаги `hiddify-wheel` (пакет панели с PyPI, сверка SHA-256) и `hiddify-venv` (постановка в окружение менеджера) перед `hiddify-install`; установщик больше не считается ошибкой по коду возврата — успех определяет служба панели; `hiddify-panel-cli` вызывается как функция оболочки. Живой тест `HiddifyLiveTest.kt` (`HYDRA_HIDDIFY_LIVE=1`) проходит: 12 шагов, служба `active`, автообновление выключено, удаление чистое. При удалении убирается и служебный пользователь панели. Системные пакеты, которые ставит сам установщик Hiddify (MariaDB, Redis, Tor), остаются на сервере. Живой тест WDTT тоже проходит.
+
 ## Открытое
 
-- Отчёты исполнителей Slipstream и «ноды и копии Hiddify» не получены; их правки в дереве не завершены.
-- Внести исправления установки Hiddify (см. выше), покрыть живым тестом: установка, отключение автообновления, удаление.
-- Разобрать падение живого теста WDTT по портам.
+- Отчёты исполнителей Slipstream и «ноды и копии Hiddify» получены; их код в дереве и закоммичен. Ноды Hiddify и восстановление копий вживую не проверялись.
+- Нестабильный тест мастера обхода DPI (`DpiProbeIpBlockTest`, стратегия возвращается `ok=0` через раз); идёт разведка.
 - Полный прогон: общие тесты, ПК (`compileKotlin`, `compileLiteKotlin`, `test`), Android, `swift test` для HydraKit — только в CI.
 - Ноды Hiddify: родитель — стенд Ubuntu, нода — контейнер `nodeb` (`172.29.99.250`). Вживую не проверено.
 - Обновить `CHANGELOG.md`, `docs/versions/0.8.6.md`, `docs/HANDOFF-0.8.6.md`, fastlane `98.txt`.

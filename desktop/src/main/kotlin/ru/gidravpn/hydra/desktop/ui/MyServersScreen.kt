@@ -495,9 +495,11 @@ private fun PanelSection(c: AppController, srv: MyServer, st: ServerStatus?, m: 
                 title = { Text("Нода на сервере «${srv.name}»") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (panels.isEmpty()) Text("Сначала поставьте панель 3x-ui, PasarGuard или Remnawave на другом сервере из «Мои серверы» — нода подключается к ней.", fontSize = 13.sp)
+                        if (panels.isEmpty()) Text("Сначала поставьте панель с поддержкой нод — 3x-ui, PasarGuard, Remnawave, Nexora или Hiddify — на другом сервере из «Мои серверы»: нода подключается к ней. " +
+                            "s-ui и x-ui нод не имеют.", fontSize = 13.sp)
                         else {
-                            Text("Выберите панель, к которой подключить этот сервер. Hydra поставит на него всё нужное; порты ноды откроются только для сервера панели. Займёт 2–5 минут.", fontSize = 13.sp)
+                            Text("Выберите панель, к которой подключить этот сервер. Hydra поставит на него всё нужное и подключит его к панели. " +
+                                "Порты ноды откроются только для сервера панели (у Hiddify правила firewall ставит её собственный установщик). Займёт 2–10 минут.", fontSize = 13.sp)
                             panels.forEach { main ->
                                 OutlinedButton(onClick = { pickPanel = false; m.installNode(srv.id, main.id) }) { Text("${main.panel?.kind?.title} · ${main.name} (${main.host})") }
                             }
@@ -652,6 +654,9 @@ private fun PanelBody(c: AppController, srv: MyServer, m: MyServersManager, s: M
             dismissButton = { TextButton(onClick = { askLocal = null }) { Text("Отмена") } })
     }
     if (ssh && ru.gidravpn.hydra.servers.PanelNodes.supports(p.kind)) PanelNodesSection(srv, m, s)
+    // Панели без нод (s-ui, x-ui, WDTT): сказать прямо, чтобы кнопки «Добавить ноду» не искали
+    else if (ssh && p.local) Text("У ${p.kind.title} нод нет — панель работает на одном сервере. Ноды есть у 3x-ui, PasarGuard, Remnawave, Nexora и Hiddify.",
+        fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
     s.panelClients[srv.id]?.let { emails ->
         if (emails.isEmpty()) Text("Пользователей пока нет.", fontSize = 12.sp)
         emails.forEach { email ->
@@ -691,7 +696,7 @@ private fun PanelNodesSection(srv: MyServer, m: MyServersManager, s: MyServersUi
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (list.isEmpty()) Text("Нет свободного сервера: добавьте второй сервер в «Мои серверы» (кнопка «Добавить сервер») — на нём не должно быть служб Hydra.", fontSize = 13.sp)
                     else {
-                        Text("Hydra поставит на выбранный сервер всё нужное для ноды и подключит её к панели. Порты ноды откроются только для этого сервера. Займёт 2–5 минут.", fontSize = 13.sp)
+                        Text("Hydra поставит на выбранный сервер всё нужное для ноды и подключит её к панели. Порты ноды откроются только для этого сервера (у Hiddify правила firewall ставит её собственный установщик). Займёт 2–10 минут.", fontSize = 13.sp)
                         ru.gidravpn.hydra.servers.PanelNodes.planPreview(p.kind, srv.name).forEach { Text("• ${it.title}", fontSize = 12.sp) }
                         list.forEach { cand -> OutlinedButton(onClick = { pick = false; m.addPanelNode(srv.id, cand.id) }) { Text("${cand.name} (${cand.host})") } }
                     }

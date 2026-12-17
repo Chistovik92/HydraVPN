@@ -643,6 +643,8 @@ private fun PanelBody(srv: MyServer, m: MyServersManager, s: MyServersUi, onAddU
         }
     }
     if (ssh && ru.gidravpn.hydra.servers.PanelNodes.supports(p.kind)) PanelNodesSection(srv, m, s)
+    // Панели без нод (s-ui, x-ui, WDTT): сказать прямо, чтобы кнопку «Добавить ноду» не искали
+    else if (ssh && p.local) Text(stringResource(R.string.ms_nodes_unsupported, p.kind.title), color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
     s.panelClients[srv.id]?.let { emails ->
         if (emails.isEmpty()) Text(stringResource(R.string.ms_panel_no_users), color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
         emails.forEach { email ->

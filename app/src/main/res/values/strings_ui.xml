@@ -392,8 +392,9 @@
     <string name="ms_node_pick_hint">Hydra will install everything the node needs on the chosen server and connect it to the panel. Node ports open only for this server. 2–5 minutes.</string>
     <string name="ms_node_install">Install node</string>
     <string name="ms_node_install_title">Node on “%1$s”</string>
-    <string name="ms_node_install_none">First install 3x-ui, PasarGuard or Remnawave on another server from My servers — the node connects to it.</string>
-    <string name="ms_node_install_hint">Choose the panel to attach this server to. Hydra will install everything the node needs; node ports open only for the panel server. 2–5 minutes.</string>
+    <string name="ms_node_install_none">First install a panel that supports nodes — 3x-ui, PasarGuard, Remnawave, Nexora or Hiddify — on another server from My servers: the node connects to it. s-ui and x-ui have no nodes.</string>
+    <string name="ms_node_install_hint">Choose the panel to attach this server to. Hydra will install everything the node needs and connect it to the panel. Node ports open only for the panel server (Hiddify keeps its own firewall rules). 2–10 minutes.</string>
+    <string name="ms_nodes_unsupported">%1$s has no nodes — the panel runs on a single server. Nodes are available for 3x-ui, PasarGuard, Remnawave, Nexora and Hiddify.</string>
     <string name="ms_backup_btn">Restore from backup</string>
     <string name="ms_backup_title">Panel %1$s backups</string>
     <string name="ms_backup_loading">Looking for backups on the server…</string>

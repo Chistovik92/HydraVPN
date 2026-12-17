@@ -76,7 +76,8 @@ data class DpiProbeSettings(
                 customStrategiesOn = o.optBoolean("custom_strategies_on", false),
                 customStrategies = o.optString("custom_strategies", ""),
                 // Уровень скана: старое значение `full` (true / "full") — принудительный уровень.
-                scan = if (o.has("scan")) DpiScanLevel.fromId(o.optString("scan")) else DpiScanLevel.fromId(if (o.optBoolean("full", false)) "full" else null),
+                scan = if (o.has("scan")) DpiScanLevel.fromId(o.optString("scan"))
+                else DpiScanLevel.fromId(if (o.opt("full") == "full" || o.optBoolean("full", false)) "full" else null),
                 protocol = DpiProbe.Protocol.fromId(o.optString("protocol")),
                 cleanHost = normalizeCleanHost(o.optString("clean_host", "")),
             )

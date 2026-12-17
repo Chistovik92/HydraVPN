@@ -60,8 +60,8 @@ class WdttServerLiveTest {
                 assertEquals("active", ssh.exec("systemctl is-active ${WdttServerPanel.SERVICE}") { }.out.trim())
                 val admin = WdttServerPanel.parseAdmin(ssh.exec(WdttServerPanel.adminCommand()) { }.out)
                 assertNotNull(admin, "токен админа или отпечаток сертификата не прочитались")
-                val ports = ssh.exec("ss -lntu | awk '{print \$1, \$5}'") { }.out
-                for (p in listOf("56000", "56002")) assertTrue(ports.contains(":$p "), "порт $p не слушается:\n$ports")
+                val ports = ssh.exec("ss -lntuH") { }.out.lines()
+                for (p in listOf("56000", "56002")) assertTrue(ports.any { it.contains(":$p ") || it.endsWith(":$p") }, "порт $p не слушается:\n${ports.joinToString()}")
                 assertTrue(ssh.exec("test -e ${WdttServerPanel.MARK}") { }.ok, "метка установки не поставлена")
                 val link = WdttServerPanel.clientLink("stand", "127.0.0.1", password)!!
                 assertTrue(link.startsWith("qwdtt://"), link)

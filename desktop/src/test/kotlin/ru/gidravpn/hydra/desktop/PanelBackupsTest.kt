@@ -53,7 +53,8 @@ class PanelBackupsTest {
         val run = steps[2].command!!
         assertTrue(run.contains("hapi POST backup/restore/") && run.contains("hapi POST backup/restore/run/"), run)
         assertTrue(run.contains("settings:true,users:true,domains:true") && run.contains("token") && run.contains("http://localhost:9000/"), run)
-        assertFalse(run.contains("Hiddify-API-Key: ") && run.substringAfter("Hiddify-API-Key: ").substringBefore('"').isNotEmpty(), run)
+        assertFalse(Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}").containsMatchIn(run), run)   // ключ — только из current.json
+        assertTrue(run.contains("http://localhost:9000/"), run)
         // переустановка панели и проверка её службы; не ожила — прежнее состояние возвращается тем же способом
         val start = steps[3].command!!
         assertTrue(start.contains("hiddify-install.service") && start.contains("0-install.log") && start.contains("Finished!") && start.contains("systemctl is-active --quiet hiddify-panel"), start)

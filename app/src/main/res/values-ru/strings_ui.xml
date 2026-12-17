@@ -390,8 +390,9 @@
     <string name="ms_node_pick_hint">Hydra поставит на выбранный сервер всё нужное для ноды и подключит её к панели. Порты ноды откроются только для этого сервера. 2–5 минут.</string>
     <string name="ms_node_install">Установить ноду</string>
     <string name="ms_node_install_title">Нода на сервере «%1$s»</string>
-    <string name="ms_node_install_none">Сначала поставьте панель 3x-ui, PasarGuard или Remnawave на другом сервере из «Мои серверы» — нода подключается к ней.</string>
-    <string name="ms_node_install_hint">Выберите панель, к которой подключить этот сервер. Hydra поставит на него всё нужное; порты ноды откроются только для сервера панели. Займёт 2–5 минут.</string>
+    <string name="ms_node_install_none">Сначала поставьте панель с поддержкой нод — 3x-ui, PasarGuard, Remnawave, Nexora или Hiddify — на другом сервере из «Мои серверы»: нода подключается к ней. У s-ui и x-ui нод нет.</string>
+    <string name="ms_node_install_hint">Выберите панель, к которой подключить этот сервер. Hydra поставит на него всё нужное и подключит его к панели. Порты ноды откроются только для сервера панели (у Hiddify правила firewall ставит её собственный установщик). Займёт 2–10 минут.</string>
+    <string name="ms_nodes_unsupported">У %1$s нод нет — панель работает на одном сервере. Ноды есть у 3x-ui, PasarGuard, Remnawave, Nexora и Hiddify.</string>
     <string name="ms_backup_btn">Восстановить из копии</string>
     <string name="ms_backup_title">Копии базы панели %1$s</string>
     <string name="ms_backup_loading">Ищу копии на сервере…</string>

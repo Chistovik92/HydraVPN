@@ -161,7 +161,8 @@ class DpiProbeIpBlockTest {
 
     /** Фейковый движок на заданном порту: SOCKS5 без авторизации; с [relay] пересылает всё туда, иначе закрывает соединение («сайт закрыт»). */
     private class FakeEngine(port: Int, private val relay: Int? = null) : Closeable {
-        private val server = ServerSocket(port, 16, InetAddress.getByName("127.0.0.1"))
+        // reuseAddress: мастер запускает движки на одном порту подряд, прежний слушатель закрывается не мгновенно
+        private val server = ServerSocket().apply { reuseAddress = true; bind(java.net.InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 16) }
         @Volatile private var closed = false
         init {
             Thread {
@@ -205,11 +206,22 @@ class DpiProbeIpBlockTest {
     /** Свободный порт: занимаем и сразу отпускаем — движок мастера будет слушать его по очереди. */
     private fun freePort() = ServerSocket(0).use { it.localPort }
 
+    /** Фейковый движок с ожиданием освобождения порта (до 5 с): предыдущий экземпляр мог ещё не закрыться. */
+    private fun fakeEngine(port: Int, relay: Int?): FakeEngine {
+        val deadline = System.currentTimeMillis() + 5_000
+        while (true) {
+            try { return FakeEngine(port, relay) } catch (e: java.net.BindException) {
+                if (System.currentTimeMillis() > deadline) throw e
+                Thread.sleep(50)
+            }
+        }
+    }
+
     private suspend fun scan(port: Int, level: ru.gidravpn.hydra.data.dpi.DpiScanLevel, starts: MutableList<List<String>>,
         relay: Int? = null, site: String = "https://localhost/", clean: String = "127.0.0.1:1"): Pair<List<DpiProbe.Result>, List<DpiProbe.Diagnostics>> {
         val diags = mutableListOf<DpiProbe.Diagnostics>()
         val res = DpiProbe.run(listOf("-o 1", "-o 2"), mapOf("general" to listOf(site)), port, timeoutMs = 2_000, cleanHost = clean, level = level,
-            start = { args -> starts += args; FakeEngine(port, relay) }, onDiagnosed = { diags += it })
+            start = { args -> starts += args; fakeEngine(port, relay) }, onDiagnosed = { diags += it })
         return res to diags
     }
 
@@ -266,7 +278,7 @@ class DpiProbeIpBlockTest {
             TlsServer("TLSv1.2", "TLSv1.3").use { srv ->
                 val port = freePort()
                 // Первая стратегия открывает сайт, вторая — нет: движок запускается с ретрансляцией ровно один раз.
-                fun starts(n: MutableList<List<String>>) = { args: List<String> -> n += args; FakeEngine(port, if (n.count { it.size > 4 } == 1) srv.port else null) }
+                fun starts(n: MutableList<List<String>>) = { args: List<String> -> n += args; fakeEngine(port, if (n.count { it.size > 4 } == 1) srv.port else null) }
                 val standard = mutableListOf<List<String>>()
                 val diags = mutableListOf<DpiProbe.Diagnostics>()
                 val res = runBlocking {

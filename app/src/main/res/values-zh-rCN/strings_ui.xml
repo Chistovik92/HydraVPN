@@ -390,8 +390,9 @@
     <string name="ms_node_pick_hint">Hydra 会在所选服务器上安装节点所需的一切并连接到面板。节点端口只对本服务器开放。需要 2–5 分钟。</string>
     <string name="ms_node_install">安装节点</string>
     <string name="ms_node_install_title">服务器“%1$s”上的节点</string>
-    <string name="ms_node_install_none">请先在“我的服务器”中的另一台服务器上安装 3x-ui、PasarGuard 或 Remnawave——节点会连接到它。</string>
-    <string name="ms_node_install_hint">选择要连接此服务器的面板。Hydra 会安装节点所需的一切；节点端口只对面板服务器开放。需要 2–5 分钟。</string>
+    <string name="ms_node_install_none">请先在“我的服务器”中的另一台服务器上安装支持节点的面板——3x-ui、PasarGuard、Remnawave、Nexora 或 Hiddify：节点会连接到它。s-ui 和 x-ui 没有节点。</string>
+    <string name="ms_node_install_hint">选择要连接此服务器的面板。Hydra 会安装节点所需的一切并把服务器连接到面板。节点端口只对面板服务器开放（Hiddify 保留自己的防火墙规则）。需要 2–10 分钟。</string>
+    <string name="ms_nodes_unsupported">%1$s 没有节点——该面板在单台服务器上运行。3x-ui、PasarGuard、Remnawave、Nexora 和 Hiddify 支持节点。</string>
     <string name="ms_backup_btn">从备份恢复</string>
     <string name="ms_backup_title">面板 %1$s 的备份</string>
     <string name="ms_backup_loading">正在服务器上查找备份…</string>

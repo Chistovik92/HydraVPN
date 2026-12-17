@@ -6,7 +6,7 @@ import ru.gidravpn.hydra.data.model.Protocol
 import ru.gidravpn.hydra.data.model.ServerProfile
 
 /**
- * Slipstream (github.com/EndPositive/slipstream, Apache-2.0) — скрытый канал поверх DNS на QUIC multipath (0.8.6).
+ * Slipstream (github.com/EndPositive/slipstream, Apache-2.0; в бинарник входит SPCDNS под LGPL-3.0) — скрытый канал поверх DNS на QUIC multipath (0.8.6).
  * У апстрима своей ссылки нет, поэтому Hydra пользуется собственным форматом:
  *
  *   slipstream://<домен>@<резолвер>[:<порт>][?r=<резолвер>][&r=<резолвер>…]…[&cc=bbr|dcubic][&ka=<мс>][&socks=<порт>]#<имя>
