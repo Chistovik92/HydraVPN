@@ -37,13 +37,28 @@ data class NodeRole(val kind: PanelKind, val mainId: String, val mainName: Strin
 
 object PanelNodes {
     /** Панели, у которых Hydra умеет ставить ноды. s-ui и x-ui (alireza0) нод не имеют. */
-    fun supports(kind: PanelKind) = kind == PanelKind.XUI3 || kind == PanelKind.PASARGUARD || kind == PanelKind.REMNAWAVE || kind == PanelKind.NEXORA
+    fun supports(kind: PanelKind) = kind == PanelKind.XUI3 || kind == PanelKind.PASARGUARD || kind == PanelKind.REMNAWAVE ||
+        kind == PanelKind.NEXORA || kind == PanelKind.HIDDIFY
 
     val PG_NODE_MARK = "${ServerOps.STATE_DIR}/pg-node.installed"
     val RW_NODE_MARK = "${ServerOps.STATE_DIR}/remnanode.installed"
     const val PG_NODE_SH = "/root/.hydra-pg-node.sh"
     /** Порты ноды PasarGuard: gRPC и API (так их ставит `pg-node.sh`). */
     const val PG_NODE_PORTS = "62050,62051"
+
+    // ------------------------------------------------------------------------------------------------ Hiddify
+
+    /**
+     * Нода Hiddify-Manager — тот же выпуск, что и главная панель ([HiddifyPanel.installSteps]: сверка SHA-256, только Ubuntu 22+,
+     * откат при сбое), без метки панели: ставится [HiddifyPanel.NODE_MARK]. В отличие от остальных нод, в панели её
+     * регистрирует сама нода (`POST api/v2/child/register-parent/` на сервере ноды — вызовы в [MyServersManager.addPanelNode]);
+     * команд CLI для нод у апстрима нет (hiddifypanel/panel/cli.py, scripts/hiddify).
+     */
+    fun hiddifyNodeSteps(): List<Step> = HiddifyPanel.installSteps().filterNot { it.id == "hiddify-mark" } + Step(
+        "hn-mark", "Отметить, что ноду поставила Hydra", "mkdir -p ${ServerOps.STATE_DIR} && chmod 700 ${ServerOps.STATE_DIR} && touch ${HiddifyPanel.NODE_MARK}")
+
+    /** Сколько ждать задание регистрации на ноде: апстрим даёт самой регистрации до 600 с (`REGISTER_TIMEOUT`, hutils/node/child.py). */
+    const val HIDDIFY_REGISTER_TIMEOUT_S = 660
 
     /** Имя ноды в панели: «Hydra-<адрес>» — панели требуют уникальное имя. */
     fun nodeName(host: String) = "Hydra-" + host.removePrefix("[").removeSuffix("]").replace(Regex("[^A-Za-z0-9.-]"), "-").take(40)
@@ -147,6 +162,11 @@ object PanelNodes {
             Step("node-nexora", "Панель установит Nexora Node ${NexoraPanel.TAG} штатным заданием (mTLS, управление ${NexoraPanel.NODE_PORT}/tcp)"),
             Step("node-fw", "Открыть порт управления нодой только для главного сервера"),
             Step("node-conn", "Дождаться подключения ноды; существующие пользователи получат её через свои подписки"))
+        PanelKind.HIDDIFY -> listOf(
+            Step("node-hiddify", "Поставить на этот сервер Hiddify-Manager ${HiddifyPanel.TAG} — тот же выпуск, что у главной панели (несколько минут)"),
+            Step("node-cert", "Главная панель должна быть доступна по адресу HTTPS с доменом: нода подключается к ней только так"),
+            Step("node-add", "Нода зарегистрируется в панели «$mainName» и получит её пользователей и подключения"),
+            Step("node-fw", "Порты ноды откроет служба Firewall самого установщика Hiddify (scripts/install.sh) — Hydra файрвол сервера не меняет"))
         else -> emptyList()
     }
 }

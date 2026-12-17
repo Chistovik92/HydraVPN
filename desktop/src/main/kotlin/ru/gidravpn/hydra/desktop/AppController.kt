@@ -37,6 +37,8 @@ import ru.gidravpn.hydra.data.geo.GeoKind
 import ru.gidravpn.hydra.data.geo.GeoUpdater
 import ru.gidravpn.hydra.data.geo.JvmGeoHttp
 import ru.gidravpn.hydra.data.model.Engine
+import ru.gidravpn.hydra.data.model.DomainProfile
+import ru.gidravpn.hydra.data.model.DomainProfiles
 import ru.gidravpn.hydra.data.model.EngineToggles
 import ru.gidravpn.hydra.data.model.GeoRoutingMode
 import ru.gidravpn.hydra.data.routing.RouteKind
@@ -107,6 +109,16 @@ data class DpiProbeUi(
     val dnsHijack: Set<String> = emptySet(),
     /** Группы, где закрытый по HTTPS сайт по обычному HTTP отвечает редиректом на чужой домен — DPI подменяет ответ. */
     val httpRedirect: Set<String> = emptySet(),
+    /** 0.8.6 (blockcheck2): закрытый сайт открывается с чужим адресом — блокировка по IP, а не по имени (`check_dpi_ip_block`). */
+    val ipSubstituted: Set<String> = emptySet(),
+    /** 0.8.6: адреса отвечают, чистый домен до них доходит, а закрытый — нет даже с чужим адресом — блокировка по имени (SNI). */
+    val sniBlock: Set<String> = emptySet(),
+    /** 0.8.6: закрытый без обхода сайт открывается по принудительному TLS 1.2 / TLS 1.3. */
+    val tls12Opens: Set<String> = emptySet(), val tls13Opens: Set<String> = emptySet(),
+    /** 0.8.6: эталонный сайт не открывается без обхода — проверка подмены IP пропущена. */
+    val cleanUnavailable: Boolean = false,
+    /** 0.8.6: проверки, которых не умеет платформа. */
+    val unavailable: Set<DpiProbe.Protocol> = emptySet(),
     /** Движок, на котором найдены [results]: его получают «Использовать» и «Сохранить профилем», даже если движок в настройках уже сменили. */
     val engine: DpiEngine = DpiEngine.BYEDPI,
 )
@@ -291,6 +303,7 @@ internal fun verificationEngineName(kind: EngineToggles.Kind): String = when (ki
     EngineToggles.Kind.OLCRTC -> "olcRTC"
     EngineToggles.Kind.OPENFLUX -> "OpenFlux"
     EngineToggles.Kind.WDTT -> "WDTT"
+    EngineToggles.Kind.SLIPSTREAM -> "Slipstream"
     EngineToggles.Kind.TRUSTTUNNEL -> "TrustTunnel"
     EngineToggles.Kind.BYEDPI -> "ByeDPI"
 }
@@ -454,6 +467,8 @@ class AppController internal constructor(
 
     /** Клиент WDTT есть в паке (0.8.6). */
     val wdttAvailable: Boolean by lazy { Platform.bundledWdtt() != null }
+    /** Клиент Slipstream есть в паке (0.8.6): только сборки для Linux. */
+    val slipstreamAvailable: Boolean by lazy { Platform.bundledSlipstream() != null }
     val trustTunnelAvailable: Boolean by lazy { trustTunnelAvailability() }
 
     private val runner = coreFactory(
@@ -610,6 +625,11 @@ class AppController internal constructor(
             s.copy(servers = s.servers.filterNot { it.id == id },
                 settings = if (s.settings.selectedServerId == id) s.settings.copy(selectedServerId = null) else s.settings)
         }
+    }
+
+    /** Профиль домена сервера (0.8.6-b): ручной выбор; null — снова выводить автоматически. */
+    fun setDomainProfile(id: Long, profile: DomainProfile?) = mutate { s ->
+        s.copy(servers = s.servers.map { if (it.id == id) DomainProfiles.with(it, profile) else it })
     }
 
     /** Ссылка на сервер (vless://… и т.п.) для «Поделиться»; null — у протокола нет формата ссылки. */
@@ -822,8 +842,12 @@ class AppController internal constructor(
             val same = old.firstOrNull { it.id !in used && stableKey(it) == nKey }
             same?.let { used += it.id }
             n.copy(id = same?.id ?: next++, subscriptionId = id, pingMs = same?.pingMs ?: -1).let { fresh ->
+                // Ручной выбор профиля домена (0.8.6-b) живёт в профиле: обновление подписки его не стирает,
+                // если сама ссылка профиля не принесла.
+                val kept = same?.let { DomainProfiles.stored(it) }?.takeIf { DomainProfiles.stored(fresh) == null }
+                    ?.let { DomainProfiles.with(fresh, it) } ?: fresh
                 // «Пустить через …» (0.7.13) хранится в профиле — обновление подписки его не стирает.
-                same?.let { viaOf(it) }?.let { v -> withVia(fresh, v) } ?: fresh
+                same?.let { viaOf(it) }?.let { v -> withVia(kept, v) } ?: kept
             }
         }
         // Сервер, к которому сейчас подключены, не удаляем из-под туннеля.
@@ -932,6 +956,7 @@ class AppController internal constructor(
             EngineToggles.Kind.OLCRTC -> it.copy(olcRtcEnabled = enabled)
             EngineToggles.Kind.OPENFLUX -> it.copy(openFluxEnabled = enabled)
             EngineToggles.Kind.WDTT -> it.copy(wdttEnabled = enabled)
+            EngineToggles.Kind.SLIPSTREAM -> it.copy(slipstreamEnabled = enabled)
             EngineToggles.Kind.TRUSTTUNNEL, EngineToggles.Kind.BYEDPI -> it   // тумблера нет
             else -> it
         }
@@ -1149,6 +1174,7 @@ class AppController internal constructor(
                 engine == EngineToggles.Kind.OLCRTC -> olcRtcSidecar(profile, ports)
                 engine == EngineToggles.Kind.OPENFLUX -> openFluxSidecar(profile, ports)
                 engine == EngineToggles.Kind.WDTT -> wdttSidecar(profile, ports)
+                engine == EngineToggles.Kind.SLIPSTREAM -> slipstreamSidecar(profile, ports)
                 engine == EngineToggles.Kind.BYEDPI -> byeDpiSidecar(profile, ports)
                 else -> null
             }
@@ -1746,6 +1772,16 @@ class AppController internal constructor(
         return Sidecar("WDTT", exe, WdttArgs.build(profile, port, cache.absolutePath), port, readyTimeoutMs = 60_000)
     }
 
+    /**
+     * Клиент Slipstream (0.8.6): туннель через DNS, на конце — SOCKS5 сервера. Слушатель клиента апстрим открывает на всех
+     * интерфейсах и без пароля, поэтому sing-box ходит в петлевой переходник перед ним; переходник закрыт вместе с сеансом.
+     * Сервер недоступен — клиент выходит сам, поэтому готовность ждётся по ответу SOCKS5, а не по открытому порту.
+     */
+    private fun slipstreamSidecar(profile: ServerProfile, ports: DynamicPortAllocator): Sidecar {
+        val exe = Platform.bundledSlipstream() ?: error("Slipstream работает только в Hydra для Linux — выберите другой сервер")
+        return ru.gidravpn.hydra.desktop.core.slipstreamSidecar(profile, exe, ports.next(), ports.next()) { runner.attachInProcess(it) }.first
+    }
+
     // ----- 0.8.6: вкладка WDTT -----
 
     /** Сохранён ли гость VK Teams: клиент держит креды гостя в файле кэша ([WdttArgs.CACHE_FILE_NAME]) около 8 часов. */
@@ -1792,6 +1828,7 @@ class AppController internal constructor(
                 Engine.OPENFLUX -> openFluxSidecar(p, ports)
                 Engine.OLCRTC -> olcRtcSidecar(p, ports)
                 Engine.WDTT -> wdttSidecar(p, ports)
+                Engine.SLIPSTREAM -> slipstreamSidecar(p, ports)
                 else -> null
             } ?: return@runCatching null
             extras += sc
@@ -1957,9 +1994,10 @@ class AppController internal constructor(
 
     /**
      * Мастер подбора обхода: [groups] — что разблокировать (ключи [DpiStrategies.SITES]), [extraSite] — свой сайт,
-     * [full] — все стратегии (иначе первые [DpiProbe.QUICK]).
+     * [level] — уровень скана (blockcheck2 `SCANLEVEL`, 0.8.6): быстро — первые [DpiProbe.QUICK], стандартно — все готовые,
+     * принудительно — все со сканом TTL и без остановки на первой удаче; [protocol] — как обращаться к сайтам.
      */
-    fun probeDpi(extraSite: String, full: Boolean, groupsOverride: Set<String>? = null) {
+    fun probeDpi(extraSite: String, level: ru.gidravpn.hydra.data.dpi.DpiScanLevel, protocol: DpiProbe.Protocol, groupsOverride: Set<String>? = null) {
         if (probeJob?.isActive == true) return
         val dpi = _ui.value.data.settings.routing.routes.dpi
         val exe = Platform.bundledDpi(dpi.engine) ?: return toast("${dpi.engine.label} не входит в эту сборку Hydra")
@@ -1970,19 +2008,23 @@ class AppController internal constructor(
             extraSite.trim().takeIf { it.isNotEmpty() }?.let { sites["custom"] = listOf(it) }
             if (sites.isEmpty()) sites["general"] = DpiStrategies.SITES.getValue("general")
             val own = ps.strategyLines().takeIf { ps.customStrategiesOn && it.isNotEmpty() }
-            val list = own ?: if (full) DpiStrategies.full(dpi.engine) else DpiStrategies.presets(dpi.engine).take(DpiProbe.QUICK)
+            val list = own ?: DpiStrategies.list(dpi.engine, level)
             dpiProbe.value = DpiProbeUi(running = true, total = list.size, engine = dpi.engine)
             val port = DynamicPortAllocator(_ui.value.data.settings).next()
             try {
                 val res = DpiProbe.run(list, sites, port,
                     timeoutMs = ps.timeoutSec * 1000, concurrency = ps.parallel, requests = ps.requests, delayMs = ps.delaySec * 1000L, sni = dpi.fakeSni,
-                    engine = dpi.engine,
+                    engine = dpi.engine, level = level, protocol = protocol, cleanHost = ps.cleanHost,
                     start = { args -> startCiadpi(dpi.engine.label, exe, args, port) },
                     onBaseline = { b -> dpiProbe.update { it.copy(baseline = b) } },
                     // Копим все результаты, а не только тройку лучших: в окне их можно просмотреть целиком.
                     onResult = { i, n, r -> dpiProbe.update { it.copy(done = i, total = n, results = (it.results + r).sortedByDescending { x -> x.ratio }) } },
-                    // Диагноз (0.8.6, логика blockcheck2): DNS, HTTP-редирект, блокировка по IP, неразрешающиеся домены.
-                    onDiagnosed = { d -> dpiProbe.update { it.copy(ipBlocked = d.ipBlocked, unresolved = d.unresolved, dnsHijack = d.dnsHijack, httpRedirect = d.httpRedirect) } })
+                    // Диагноз (0.8.6, логика blockcheck2): DNS, HTTP-редирект, TLS 1.2/1.3, блокировка по IP, неразрешающиеся домены, подмена IP.
+                    onDiagnosed = { d -> dpiProbe.update { it.copy(
+                        ipBlocked = d.ipBlocked, unresolved = d.unresolved, dnsHijack = d.dnsHijack, httpRedirect = d.httpRedirect,
+                        ipSubstituted = d.ipSubstituted, sniBlock = d.sniBlock, tls12Opens = d.tls12Opens, tls13Opens = d.tls13Opens,
+                        cleanUnavailable = d.cleanUnavailable, unavailable = d.unavailable,
+                    ) } })
                 dpiProbe.update { it.copy(running = false, finished = true, results = res) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e

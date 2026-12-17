@@ -63,9 +63,14 @@ internal class DpiPanel(private val c: AppController) : Renderable {
         "telegram" to JCheckBox("Telegram", true), "general" to JCheckBox("Общие", false),
     )
     private val wizSite = Field(24, quiet)
-    private val wizFull = JCheckBox("Тщательно (все стратегии, дольше)")
+    /** Уровень скана (0.8.6, blockcheck2 `SCANLEVEL`): быстро / стандартно / принудительно. */
+    private val wizLevel = JComboBox(arrayOf("Быстро (первые стратегии, стоп на первой удаче)", "Стандартно (все готовые стратегии)", "Принудительно (всё подряд, даже если сайты открываются без обхода)"))
+    /** Как обращаться к сайтам (blockcheck2: отдельные проверки https tls 1.2 / tls 1.3 / http3). */
+    private val wizProto = JComboBox(DpiProbe.Protocol.entries.map { p -> protoTitle(p) + if (DpiProbe.supports(p)) "" else " — недоступно на этой платформе" }.toTypedArray())
     private val wizStatus = note("")
     private val wizBaseline = note("")
+    /** Диагноз мастера (blockcheck2): группы, где что-то не так. */
+    private val wizDiag = note("")
     private val resModel = DefaultListModel<DpiProbe.Result>()
     private val resList = JList(resModel).apply { visibleRowCount = 3; selectionMode = ListSelectionModel.SINGLE_SELECTION }
     private val wizWarn = note("Движок обхода DPI не вошёл в эту сборку — подбор недоступен.", Warn)
@@ -124,9 +129,10 @@ internal class DpiPanel(private val c: AppController) : Renderable {
             zapret2Hint,
             row(*wizGroups.values.toTypedArray()),
             row(JLabel("Свой сайт:"), wizSite),
-            row(wizFull),
+            row(JLabel("Глубина проверки:"), wizLevel),
+            row(JLabel("Как обращаться к сайтам:"), wizProto),
             row(button("Начать подбор") { startProbe() }, button("Остановить") { c.cancelProbe() }),
-            wizStatus, wizBaseline,
+            wizStatus, wizBaseline, wizDiag,
             JScrollPane(resList).apply { alignmentX = Component.LEFT_ALIGNMENT; preferredSize = Dimension(300, 70) },
             row(button("Использовать выбранный") { resList.selectedValue?.let { c.useDpiStrategy(it.strategy) } },
                 // Стратегия принадлежит движку, для которого её нашёл мастер.
@@ -202,6 +208,8 @@ internal class DpiPanel(private val c: AppController) : Renderable {
         geoSite.addActionListener { if (!quiet.on) c.setGeo { it.copy(siteSource = GeoSources.ALL[geoSite.selectedIndex].id) } }
         scopeLaunchProbeCollector()
         engineBox.addActionListener { if (!quiet.on) c.setDpi { it.copy(engine = ru.gidravpn.hydra.data.dpi.DpiEngine.entries[engineBox.selectedIndex], strategy = defaultStrategy(ru.gidravpn.hydra.data.dpi.DpiEngine.entries[engineBox.selectedIndex])) } }
+        wizLevel.addActionListener { if (!quiet.on) c.setProbe { it.copy(scan = ru.gidravpn.hydra.data.dpi.DpiScanLevel.entries.getOrElse(wizLevel.selectedIndex) { ru.gidravpn.hydra.data.dpi.DpiScanLevel.QUICK }) } }
+        wizProto.addActionListener { if (!quiet.on) c.setProbe { it.copy(protocol = DpiProbe.Protocol.entries.getOrElse(wizProto.selectedIndex) { DpiProbe.Protocol.AUTO }) } }
     }
 
     private fun scopeLaunchProbeCollector() {
@@ -213,9 +221,17 @@ internal class DpiPanel(private val c: AppController) : Renderable {
         wizStatus.text = when {
             st.error != null -> st.error
             st.running -> "Проверено ${st.done} из ${st.total}…"
-            st.finished -> if ((st.results.firstOrNull()?.ok ?: 0) == 0) "Ничего не помогло. Попробуйте «Тщательно» или другое подключение." else "Готово. Выберите вариант и нажмите «Использовать»."
+            st.finished -> when {
+                // Выбранного протокола платформа не умеет — честно, без поддельных результатов.
+                !st.unavailable.isEmpty() && st.results.isEmpty() && st.baseline == null -> "Проверка недоступна на этой платформе: клиент не умеет принудительно использовать этот протокол."
+                // Всё открывается без обхода (quick / standard стратегии не проверяют).
+                st.results.isEmpty() && (st.baseline?.percent ?: 0) >= 95 -> "Всё открывается без обхода — подбирать нечего."
+                (st.results.firstOrNull()?.ok ?: 0) == 0 -> "Ничего не помогло. Попробуйте «Стандартно», «Принудительно» или другое подключение."
+                else -> "Готово. Выберите вариант и нажмите «Использовать»."
+            }
             else -> ""
         }
+        wizDiag.text = diagnosis(st)
         wizBaseline.text = st.baseline?.let { b ->
             if (b.percent >= 95) "Без обхода уже открывается ${b.percent}% сайтов — скорее всего, обход вам не нужен." else "Без обхода открывается только ${b.percent}% сайтов."
         }.orEmpty()
@@ -224,7 +240,38 @@ internal class DpiPanel(private val c: AppController) : Renderable {
 
     private fun startProbe() {
         val picked = wizGroups.filter { it.value.isSelected }.keys
-        c.probeDpi(wizSite.text, wizFull.isSelected, picked)
+        c.probeDpi(wizSite.text, ru.gidravpn.hydra.data.dpi.DpiScanLevel.entries.getOrElse(wizLevel.selectedIndex) { ru.gidravpn.hydra.data.dpi.DpiScanLevel.QUICK },
+            DpiProbe.Protocol.entries.getOrElse(wizProto.selectedIndex) { DpiProbe.Protocol.AUTO }, picked)
+    }
+
+    private fun protoTitle(p: DpiProbe.Protocol): String = when (p) {
+        DpiProbe.Protocol.AUTO -> "Как обычно (TLS 1.2 или 1.3)"
+        DpiProbe.Protocol.TLS12 -> "Только TLS 1.2"
+        DpiProbe.Protocol.TLS13 -> "Только TLS 1.3"
+        DpiProbe.Protocol.HTTP3 -> "Только HTTP/3 (QUIC)"
+    }
+
+    /** Диагноз мастера одной строкой на каждую проблему (те же тексты, что в обычном окне Hydra). */
+    private fun diagnosis(st: DpiProbeUi): String {
+        if (!(st.finished || st.unresolved.isNotEmpty())) return ""
+        val lines = mutableListOf<String>()
+        val names = { s: Set<String> -> s.joinToString(", ") { groupLabel(it) } }
+        if (st.ipBlocked.isNotEmpty()) lines += "${names(st.ipBlocked)}: серверы не отвечают даже на уровне TCP — провайдер блокирует по IP. Обход DPI здесь не поможет, подключитесь через VPN-сервер."
+        if (st.dnsHijack.isNotEmpty()) lines += "${names(st.dnsHijack)}: DNS отдаёт только заглушки вместо адресов — провайдер подменяет DNS. Обход DPI это не исправит: выберите шифрованный «DNS (внутри туннеля)»."
+        if (st.httpRedirect.isNotEmpty()) lines += "${names(st.httpRedirect)}: по обычному HTTP провайдер отвечает редиректом на чужой сайт — DPI подменяет ответы, обход нужен."
+        if (st.unresolved.isNotEmpty()) lines += "${names(st.unresolved)}: домены не разрешаются в IP-адреса. Проверьте подключение и DNS."
+        // 0.8.6 (blockcheck2, check_dpi_ip_block): подмена IP; curl_test_https_tls12 / tls13 без обхода.
+        if (st.ipSubstituted.isNotEmpty()) lines += "${names(st.ipSubstituted)}: открывается, если соединяться с чужим адресом — провайдер блокирует по IP, а не по имени. Стратегии обхода DPI здесь не помогут, подключитесь через VPN-сервер."
+        if (st.sniBlock.isNotEmpty()) lines += "${names(st.sniBlock)}: адреса отвечают, но соединение режется по имени домена — именно для этого нужны стратегии обхода DPI."
+        if (st.tls12Opens.isNotEmpty()) lines += "${names(st.tls12Opens)}: без обхода сайт открывается по принудительному TLS 1.2, но не по TLS 1.3 — DPI режет соединения TLS 1.3."
+        if (st.tls13Opens.isNotEmpty()) lines += "${names(st.tls13Opens)}: без обхода сайт открывается по принудительному TLS 1.3, но не по TLS 1.2 — DPI режет соединения TLS 1.2."
+        if (st.cleanUnavailable) lines += "${uiNow?.data?.settings?.routing?.routes?.dpi?.probe?.cleanHost ?: DpiProbe.CLEAN_HOST} не открывается без обхода — проверка подмены IP пропущена."
+        return lines.joinToString("\n")
+    }
+
+    /** Название группы сайтов (как в чекбоксах мастера) либо её ключ. */
+    private fun groupLabel(g: String): String = when (g) {
+        "youtube" -> "YouTube"; "discord" -> "Discord"; "telegram" -> "Telegram"; "general" -> "Общие"; else -> g
     }
 
     private fun addRule() {
@@ -295,6 +342,8 @@ internal class DpiPanel(private val c: AppController) : Renderable {
         strategy.sync(r.routes.dpi.strategy)
         quiet.run {
             engineBox.selectedIndex = ru.gidravpn.hydra.data.dpi.DpiEngine.entries.indexOf(r.routes.dpi.engine)
+            wizLevel.selectedIndex = ru.gidravpn.hydra.data.dpi.DpiScanLevel.entries.indexOf(r.routes.dpi.probe.scan)
+            wizProto.selectedIndex = DpiProbe.Protocol.entries.indexOf(r.routes.dpi.probe.protocol)
             presets.removeAllItems(); currentPresets().forEach { s -> presets.addItem(s.take(90)) }
             presets.selectedItem = presets.itemCount.let { n -> if (r.routes.dpi.strategy in currentPresets()) r.routes.dpi.strategy.take(90) else null }
         }

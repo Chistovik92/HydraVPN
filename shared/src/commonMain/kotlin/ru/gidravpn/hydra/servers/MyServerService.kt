@@ -41,6 +41,13 @@ class MyServerService(private val bundleFor: (arch: String) -> AwgBundle) {
             }
         } else if (s.awg != null) r = r.copy(awg = null, clients = emptyList())
 
+        // сервер Slipstream (0.8.6): исчез с сервера — убираем; стоит, но записи нет — берём под управление по копии
+        if (st.slipstreamInstalled) {
+            val spec = s.slipstream ?: st.slipstreamStateJson.trim().takeIf { it.startsWith("{") }
+                ?.let { runCatching { SlipstreamServerSpec.fromJson(org.json.JSONObject(it)) }.getOrNull() }
+            if (spec != null) r = r.copy(slipstream = spec)
+        } else if (s.slipstream != null) r = r.copy(slipstream = null)
+
         // панель, поставленная по SSH, исчезла с сервера — убираем; подключённую без SSH (panelOnly) не трогаем
         if (s.panel != null && !s.panelOnly) {
             val present = when (s.panel.kind) { PanelKind.SUI -> st.suiInstalled; PanelKind.PASARGUARD -> st.pgInstalled; PanelKind.REMNAWAVE -> st.rwInstalled; PanelKind.NEXORA -> st.nexoraInstalled; PanelKind.HIDDIFY -> st.hiddifyInstalled; PanelKind.WDTT -> st.wdttInstalled; else -> st.xuiInstalled }
@@ -528,11 +535,34 @@ class MyServerService(private val bundleFor: (arch: String) -> AwgBundle) {
         Step("restart", "Перезапустить панель 3x-ui", "systemctl restart x-ui && systemctl is-active x-ui", failHint = "Панель не запустилась (journalctl -u x-ui)"),
     ))
 
+    // ---------------------------------------------------------------------------------------------------- Slipstream (0.8.6)
+
+    /** План до запуска; [IllegalArgumentException] — домен или порт не годятся (текст показывается пользователю). */
+    fun planPreviewSlipstream(arch: String, sshPort: Int, firewall: String, domain: String, socksPort: Int): List<Step> =
+        SlipstreamServerPanel.installSteps(arch, sshPort, firewall, SlipstreamServerSpec.create(domain, socksPort))
+
+    /** Сервер Slipstream: службы microsocks + slipstream, самоподписанный сертификат; готовая ссылка уходит в «Серверы». */
+    fun deploySlipstream(srv: MyServer, installer: Installer, openFirewall: Boolean, pre: Preflight, domain: String, socksPort: Int, onLog: (String) -> Unit = {}): DeployResult {
+        val spec = try { SlipstreamServerSpec.create(domain, socksPort) } catch (e: IllegalArgumentException) { return DeployResult.Failed(e.message ?: "Неверный домен") }
+        val steps = try { SlipstreamServerPanel.installSteps(pre.arch, srv.sshPort, if (openFirewall) pre.firewall else "", spec) }
+            catch (e: IllegalArgumentException) { return DeployResult.Failed(e.message ?: "Сервер Slipstream нельзя поставить") }
+        if (!installer.run(steps)) return DeployResult.Failed("Установка остановлена")
+        onLog("Сервер Slipstream установлен: домен ${spec.domain}; ссылка подключения добавлена в «Серверы» (только ПК на Linux)")
+        return DeployResult.Ok(srv.copy(slipstream = spec, arch = pre.arch, osName = pre.osName.ifBlank { srv.osName }),
+            listOfNotNull(SlipstreamServerPanel.clientLink(srv.name, srv.host, spec)))
+    }
+
+    fun restartSlipstream(installer: Installer): Boolean = installer.run(listOf(Step("restart", "Перезапустить сервер Slipstream", SlipstreamServerPanel.restartCommand(),
+        accept = { it.out.trim().lines().lastOrNull() == "active" }, failHint = "Сервер Slipstream не запустился (journalctl -u ${SlipstreamServerPanel.SERVICE})")))
+
+    fun uninstallSlipstream(s: MyServer, installer: Installer): MyServer? =
+        if (installer.run(SlipstreamServerPanel.uninstallSteps())) s.copy(slipstream = null) else null
+
     // ---------------------------------------------------------------------------------------------------- Сервер целиком
 
     /** Полная очистка сервера от всего, что ставила Hydra; запись остаётся (с ней можно снова что-то поставить). */
     fun wipe(s: MyServer, installer: Installer): MyServer? =
-        if (installer.run(ServerOps.wipeSteps())) s.copy(awg = null, ofx = null, panel = null, nodeOf = null, clients = emptyList()) else null
+        if (installer.run(ServerOps.wipeSteps())) s.copy(awg = null, ofx = null, panel = null, nodeOf = null, slipstream = null, clients = emptyList()) else null
 
     /** Перезагрузка сервера: команда уходит в фон, сеанс закрывается сам. */
     fun reboot(ssh: SshSession) { ssh.exec("nohup sh -c 'sleep 2; systemctl reboot' >/dev/null 2>&1 &") }

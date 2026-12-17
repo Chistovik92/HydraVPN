@@ -21,12 +21,46 @@ class PanelBackupsTest {
         assertEquals(listOf("x-ui-20261023-183005.db"), PanelBackups.parse(out, PanelKind.XUI3).map { it.file })
         assertEquals(listOf("pasarguard-20261025-183005.db"), PanelBackups.parse(out, PanelKind.PASARGUARD).map { it.file })
         assertEquals(listOf("remnawave-20261026-183005.sql"), PanelBackups.parse(out, PanelKind.REMNAWAVE).map { it.file })
-        for (kind in listOf(PanelKind.XUI3, PanelKind.XUI, PanelKind.SUI, PanelKind.PASARGUARD, PanelKind.REMNAWAVE)) assertTrue(PanelBackups.supports(kind))
-        // Hiddify-Manager: API не проверен — копии из Hydra не делаются и не восстанавливаются
-        assertFalse(PanelBackups.supports(PanelKind.HIDDIFY))
-        assertEquals(emptyList(), PanelBackups.parse("x-ui-20261023-183005.db\nhiddify-20261023-183005.db", PanelKind.HIDDIFY))
+        for (kind in listOf(PanelKind.XUI3, PanelKind.XUI, PanelKind.SUI, PanelKind.PASARGUARD, PanelKind.REMNAWAVE, PanelKind.HIDDIFY)) assertTrue(PanelBackups.supports(kind))
+        assertFalse(PanelBackups.supports(PanelKind.NEXORA) || PanelBackups.supports(PanelKind.WDTT))
         assertFailsWith<IllegalArgumentException> { PanelBackups.restoreSteps(PanelKind.HIDDIFY, "x-ui-20261023-183005.db") }
         assertFalse(PanelBackups.validFile("remnawave-../../etc.sql"))
+    }
+
+    @Test fun hiddifyBackupsAreThePanelsOwnJsonFiles() {
+        // копии делает сама панель: hiddify-panel-cli backup → ГГГГ_ММ_ДД__ЧЧ_ММ_СС.json в /opt/hiddify-manager/data/backup
+        val list = PanelBackups.hiddifyListCommand()
+        assertTrue(list.contains("ls -1 /opt/hiddify-manager/data/backup") && list.contains("hiddify-") && list.contains(".json"), list)
+        assertEquals(PanelBackups.hiddifyListCommand(), PanelBackups.listCommand(PanelKind.HIDDIFY))
+        assertEquals(PanelBackups.listCommand(), PanelBackups.listCommand(PanelKind.XUI3))
+        assertEquals(listOf("hiddify-20261024-183005.json", "hiddify-20261023-183005.json"),
+            PanelBackups.parse("hiddify-20261023-183005.json\nhiddify-20261024-183005.json\nhiddify-../../etc.json\nx-ui-20261023-183005.db\n", PanelKind.HIDDIFY).map { it.file })
+        assertEquals(emptyList(), PanelBackups.parse("hiddify-20261023-183005.json", PanelKind.XUI3))
+        assertEquals(emptyList(), PanelBackups.parse("2026_10_23__18_30_05.json", PanelKind.HIDDIFY))   // имя панели без перевода не подходит
+        assertEquals("2026_10_23__18_30_05.json", PanelBackups.hiddifyRawName("hiddify-20261023-183005.json"))
+        assertFailsWith<IllegalArgumentException> { PanelBackups.hiddifyRawName("hiddify-../../etc.json") }
+        assertEquals("24.10.2026 18:30:05", PanelBackups.parse("hiddify-20261024-183005.json", PanelKind.HIDDIFY).first().title)
+    }
+
+    @Test fun hiddifyRestoreUsesThePanelApiAndReturnsTheOldState() {
+        val steps = PanelBackups.restoreSteps(PanelKind.HIDDIFY, "hiddify-20261023-183005.json")
+        assertEquals(listOf("restore-check", "restore-safe", "restore-run", "restore-start"), steps.map { it.id })
+        val check = steps[0].command!!
+        assertTrue(check.contains("test -s /opt/hiddify-manager/data/backup/2026_10_23__18_30_05.json") && check.contains("has(\"admin_users\")"), check)
+        // копию текущего состояния делает сама панель — её штатный сценарий; в /root/hydra-backups — с правами 600
+        assertTrue(steps[1].command!!.contains("bash /opt/hiddify-manager/services/panel/backup.sh") && steps[1].command!!.contains("chmod 600 /root/hydra-backups/hiddify-before-restore.json"))
+        // восстановление — REST панели (admin/backup_api.py): подготовка с токеном, затем запуск; ключ API — из current.json в конфиг curl
+        val run = steps[2].command!!
+        assertTrue(run.contains("hapi POST backup/restore/") && run.contains("hapi POST backup/restore/run/"), run)
+        assertTrue(run.contains("settings:true,users:true,domains:true") && run.contains("token") && run.contains("http://localhost:9000/"), run)
+        assertFalse(run.contains("Hiddify-API-Key: ") && run.substringAfter("Hiddify-API-Key: ").substringBefore('"').isNotEmpty(), run)
+        // переустановка панели и проверка её службы; не ожила — прежнее состояние возвращается тем же способом
+        val start = steps[3].command!!
+        assertTrue(start.contains("hiddify-install.service") && start.contains("0-install.log") && start.contains("Finished!") && start.contains("systemctl is-active --quiet hiddify-panel"), start)
+        assertTrue(start.contains("restore-rolled-back") && start.contains("restore-manual") && start.contains("hiddify-before-restore.json"), start)
+        assertTrue(steps[3].accept(ru.gidravpn.hydra.servers.ExecResult(0, "restore-ok")))
+        assertFalse(steps[3].accept(ru.gidravpn.hydra.servers.ExecResult(1, "restore-rolled-back")))
+        assertTrue(steps[3].failHint.contains("hiddify-before-restore.json"))
     }
 
     @Test fun pasarguardRestoreChecksSqliteAndCanRollBack() {

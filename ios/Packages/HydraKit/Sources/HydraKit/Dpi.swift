@@ -247,6 +247,22 @@ public enum DpiProbe {
     /// Быстрый режим — первые стратегии списка, полный — все.
     public static let quick = 15
 
+    /// «Чистый» домен для проверки подмены IP (`UNBLOCKED_DOM`, `blockcheck.sh`:50) — как `DpiProbe.CLEAN_HOST` на Android.
+    public static let cleanHost = "iana.org"
+
+    /// Протоколы, по которым мастер на этой платформе умеет проверять стратегии (см. `DpiProbeProtocol.supported`).
+    /// На iOS это только `auto`: через SOCKS5 движка нельзя принудить версию TLS или HTTP/3.
+    public static let supported: Set<DpiProbeProtocol> = [.auto]
+
+    /// «Чистый» адрес: домен или IP без схемы, пути и пробелов; пустой — `cleanHost` (как `DpiProbeSettings.normalizeCleanHost`).
+    public static func normalizeCleanHost(_ s: String) -> String {
+        var v = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        for p in ["https://", "http://"] where v.hasPrefix(p) { v = String(v.dropFirst(p.count)) }
+        v = v.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
+        if v.count > 255 { v = String(v.prefix(255)) }
+        return (!v.isEmpty && v.allSatisfy { !$0.isWhitespace }) ? v : cleanHost
+    }
+
     /// Сайты по настройкам подбора (0.7.20): выбранные встроенные списки, свои списки и один свой сайт.
     public static func sites(settings: DpiProbeSettings, extra: String) -> [(name: String, sites: [String])] {
         var out = settings.selectedSites()

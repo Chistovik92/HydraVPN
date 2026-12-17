@@ -228,4 +228,18 @@
     <string name="ms_wdtt_pin">Отпечаток сертификата админ-панели: %1$s — браузер предупредит о неизвестном сертификате, сверьте отпечаток с этим.</string>
     <string name="ms_panel_wdtt_hint">Hydra скачает сервер WDTT из своего релиза и закреплённый установщик qWDTT, сверит оба SHA-256 и установит сервер с надёжным паролем подключения. Нужен root и Debian, Ubuntu, CentOS/RHEL или Arch с systemd. Готовое подключение WDTT появится в «Серверы»; адрес админ-панели, токен и отпечаток её сертификата — на карточке сервера. Установка занимает одну-две минуты.</string>
     <string name="ms_panel_hiddify_hint">Hydra поставит Hiddify-Manager закреплённой версии официальным выпуском и выключит её автообновление. Нужен сервер с Ubuntu 22 или новее — на другой системе установка не начнётся. Адрес сайта панели появится на карточке сервера; пользователей и подключения заведёте на сайте панели. Установка занимает несколько минут.</string>
+    <!-- 0.8.6: сервер Slipstream (подключение — только ПК на Linux) -->
+    <string name="ms_kind_slipstream">Сервер Slipstream</string>
+    <string name="ms_slipstream_none">Не установлен. Сервер туннеля через DNS; подключаться с компьютера на Linux.</string>
+    <string name="ms_slipstream_install">Установить сервер Slipstream</string>
+    <string name="ms_install_slipstream_title">Установка сервера Slipstream</string>
+    <string name="ms_slipstream_line">Домен «%1$s» · порт SOCKS5 %2$d · служба: %3$s</string>
+    <string name="ms_slipstream_remove">Удалить сервер</string>
+    <string name="ms_slipstream_link">Ссылка slipstream://</string>
+    <string name="ms_slipstream_remove_q">Удалить сервер Slipstream с «%1$s»?</string>
+    <string name="ms_slipstream_remove_msg">Службы, файлы программ, сертификат и настройки будут удалены. Подключения Slipstream к этому серверу перестанут работать.</string>
+    <string name="ms_slipstream_domain">Домен туннеля</string>
+    <string name="ms_slipstream_domain_hint">Перед подключением направьте NS-запись этого домена на сервер.</string>
+    <string name="ms_slipstream_socks_port">Порт SOCKS5 на сервере</string>
+    <string name="ms_panel_slipstream_hint">Hydra скачает сервер Slipstream и исходники microsocks с GitHub, сверит их SHA-256, соберёт прокси и выпустит собственный сертификат. Нужен root и Debian, Ubuntu, CentOS/RHEL или Arch с systemd. Готовое подключение Slipstream появится в «Серверах» — работает только в Hydra для Linux.</string>
 </resources>

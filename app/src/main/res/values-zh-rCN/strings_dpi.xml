@@ -94,7 +94,7 @@
     <string name="dpi_wiz_variant">方案 %1$d — 打开了 %2$d / %3$d（%4$d%%）</string>
     <string name="dpi_wiz_use">使用</string>
     <string name="dpi_wiz_save">保存为配置</string>
-    <string name="dpi_wiz_none">没有任何策略有效。请尝试“全面”或更换网络。</string>
+    <string name="dpi_wiz_none">没有任何策略有效。请尝试“标准”或“强制”，或更换网络。</string>
     <string name="dpi_wiz_done">完成。“使用”会为直连流量启用绕过；“保存为配置”会添加独立的绕过 DPI 配置。</string>
     <string name="dpi_wiz_vpn_on">VPN 已开启：检查会经过它。关闭后结果才准确。</string>
     <string name="dpi_profile_name">绕过 DPI</string>

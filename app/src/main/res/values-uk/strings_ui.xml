@@ -69,6 +69,16 @@
     <string name="servers_refresh_ping">Оновити пінг</string>
     <string name="servers_add">+ Додати сервер</string>
     <string name="servers_import">📥 Імпорт</string>
+    <string name="domain_profile_title">Профіль домену</string>
+    <string name="domain_profile_text">«%1$s». Профіль описує, як видано домен сервера; на маршрут трафіку він не впливає, але потрапляє в посилання під час обміну.</string>
+    <string name="domain_profile_auto">Автоматично (зараз: %1$s)</string>
+    <string name="domain_profile_direct">Прямий — домен вказує на сам сервер</string>
+    <string name="domain_profile_cdn">CDN — домен обслуговує Cloudflare або інша CDN</string>
+    <string name="domain_profile_relay">Ретранслятор — доступ через інший вузол Hydra</string>
+    <string name="domain_profile_reality">REALITY — свого домену немає, маскування під чужий SNI</string>
+    <string name="domain_profile_direct_short">Прямий</string>
+    <string name="domain_profile_relay_short">Ретранслятор</string>
+    <string name="domain_profile_close">Закрити</string>
     <string name="servers_delete_title">Видалити сервер?</string>
     <string name="servers_delete_msg">«%1$s» буде видалено без можливості відновлення.</string>
     <string name="servers_measuring">вимірювання…</string>

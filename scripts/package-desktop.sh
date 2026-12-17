@@ -93,6 +93,16 @@ step "Проверка: ядра и geo-базы внутри пакета"
 [[ -f "$RES/LICENSE-trusttunnel" ]] || err "в пакете нет LICENSE-trusttunnel"
 # 0.8.6: GPL-3.0 для клиента WDTT (отдельный исполняемый файл с патчем Hydra).
 [[ -f "$RES/LICENSE-wdtt" ]] || err "в пакете нет LICENSE-wdtt"
+# 0.8.6: Slipstream — готовый бинарь апстрима, входит только в пакеты для Linux x64/arm64 (Apache-2.0, LICENSE-slipstream).
+case "$TARGET" in
+  linux-x64|linux-arm64)
+    [[ -f "$RES/slipstream-client" ]] || err "в пакете нет клиента Slipstream: $RES/slipstream-client"
+    ;;
+esac
+if [[ -f "$RES/slipstream-client" ]]; then
+  [[ -x "$RES/slipstream-client" ]] || err "клиент Slipstream в пакете не исполняемый: $RES/slipstream-client"
+  [[ -f "$RES/LICENSE-slipstream" ]] || err "в пакете нет LICENSE-slipstream"
+fi
 [[ -d "$RES/geo/geoip" ]] || err "в пакете нет geo-баз: $RES/geo/geoip"
 # 0.8.6: zapret2 (winws2 + cygwin1.dll + WinDivert + lua/) — только для Windows.
 case "$TARGET" in

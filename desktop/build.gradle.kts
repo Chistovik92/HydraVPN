@@ -521,9 +521,45 @@ val downloadZapret2 by tasks.registering {
     }
 }
 
+// ---- Slipstream (0.8.6): скрытый канал поверх DNS, клиент-подпроцесс (BETA) ------------------------------------
+// `slipstream-client` (github.com/EndPositive/slipstream, Apache-2.0) — готовый бинарь релиза v0.1.1 апстрима, SHA-256 закреплён.
+// Апстрим публикует сборки только linux-x86_64 и linux-arm64 (ELF: нужны glibc и libcrypto.so.3), поэтому в пакетах для
+// Windows, macOS и Linux на другом процессоре файла нет — там Slipstream в приложении недоступен (Platform.bundledSlipstream).
+// Текст лицензии — LICENSE-slipstream рядом с бинарем (desktop/packaging/licenses).
+val slipstreamVersion = "v0.1.1"
+val slipstreamAssets = mapOf(
+    "linux-x64" to ("slipstream-client-v0.1.1-linux-x86_64" to "77e8b639e2429cf5f84e35898eb6f06bd43a81e0637eccdfbb28307b60cbcaa3"),
+    "linux-arm64" to ("slipstream-client-v0.1.1-linux-arm64" to "bdd74b6d619b82c5da56143b4708ab9aaf9769b8cbd435ec3eaf20c3efd197f5"),
+)
+val slipstreamLicenseFile = File(licenseDir, "LICENSE-slipstream")
+
+val downloadSlipstream by tasks.registering {
+    group = "hydra"
+    // На Windows, macOS и в Linux на другом процессоре клиента в пакете нет.
+    onlyIf { hostTarget() in slipstreamAssets }
+    val target = hostTarget()
+    val outDir = appResourcesDir.map { it.dir(target) }
+    outputs.dir(outDir)
+    inputs.property("slipstream", slipstreamAssets[target]?.second ?: "")
+    inputs.files(slipstreamLicenseFile)
+    doLast {
+        val (asset, sha) = slipstreamAssets.getValue(target)
+        val cache = coreCacheDir.get().asFile.apply { mkdirs() }
+        val file = cache.resolve(asset)
+        if (!file.exists() || sha256(file) != sha) {
+            fetchPinned(listOf("https://github.com/EndPositive/slipstream/releases/download/$slipstreamVersion/$asset", "$depsMirror/$asset"), file, sha)
+        }
+        val dir = outDir.get().asFile.apply { mkdirs() }
+        val dest = dir.resolve("slipstream-client")
+        file.copyTo(dest, overwrite = true)
+        dest.setExecutable(true, false)
+        slipstreamLicenseFile.copyTo(File(dir, "LICENSE-slipstream"), overwrite = true)
+    }
+}
+
 val hydraAppResources by tasks.registering {
     group = "hydra"
-    dependsOn(downloadSingBox, downloadXray, downloadOpenFlux, downloadTrustTunnel, downloadByeDpi, downloadSpoofDpi, downloadZapret2, downloadWdtt, buildOlcRtc, syncGeoAssets)
+    dependsOn(downloadSingBox, downloadXray, downloadOpenFlux, downloadTrustTunnel, downloadByeDpi, downloadSpoofDpi, downloadZapret2, downloadWdtt, downloadSlipstream, buildOlcRtc, syncGeoAssets)
 }
 
 // ---- Иконки: PNG/ICO/ICNS из одной 1024px-иконки iOS ---------------------------
@@ -710,7 +746,7 @@ tasks.matching { it.name == "prepareAppResources" }.configureEach {
     dependsOn(hydraAppResources)
     // Compose копирует ресурсы без бита исполнения — ядро в пакете было бы «Permission denied».
     (this as? AbstractCopyTask)?.eachFile {
-        if (name in setOf("sing-box", "xray", "openflux", "olcrtc", "ciadpi", "spoofdpi", "trusttunnel", "winws2.exe")) permissions { unix("rwxr-xr-x") }
+        if (name in setOf("sing-box", "xray", "openflux", "olcrtc", "ciadpi", "spoofdpi", "trusttunnel", "winws2.exe", "slipstream-client")) permissions { unix("rwxr-xr-x") }
     }
 }
 tasks.matching { it.name.startsWith("package") || it.name.startsWith("createDistributable") || it.name.startsWith("createReleaseDistributable") }
@@ -720,7 +756,7 @@ tasks.matching { it.name.startsWith("package") || it.name.startsWith("createDist
 // образе: из него же собираются DEB/RPM (--app-image) и DMG в scripts/package-desktop.sh.
 tasks.matching { it.name == "createDistributable" || it.name == "createReleaseDistributable" }.configureEach {
     doLast {
-        outputs.files.asFileTree.matching { include("**/resources/sing-box", "**/resources/xray", "**/resources/openflux", "**/resources/olcrtc", "**/resources/ciadpi", "**/resources/spoofdpi", "**/resources/trusttunnel", "**/resources/wdtt", "**/resources/zapret2/winws2.exe") }.forEach { it.setExecutable(true, false) }
+        outputs.files.asFileTree.matching { include("**/resources/sing-box", "**/resources/xray", "**/resources/openflux", "**/resources/olcrtc", "**/resources/ciadpi", "**/resources/spoofdpi", "**/resources/trusttunnel", "**/resources/wdtt", "**/resources/slipstream-client", "**/resources/zapret2/winws2.exe") }.forEach { it.setExecutable(true, false) }
     }
 }
 

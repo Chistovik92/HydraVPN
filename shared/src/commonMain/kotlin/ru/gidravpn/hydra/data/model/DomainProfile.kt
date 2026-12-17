@@ -59,6 +59,37 @@ object DomainProfiles {
         else -> null
     }
 
+    /** Параметр ссылки с профилем домена (`?dp=cdn`): Hydra добавляет его при экспорте и читает при импорте. */
+    const val LINK_PARAM = "dp"
+
+    /** Ручной выбор профиля из ссылки: параметр [LINK_PARAM] либо метка Hiddify в имени («Имя | CDN | …»). */
+    private val LINK_DP = Regex("""[?&]$LINK_PARAM=([a-zA-Z]+)""")
+
+    /** Профиль домена, записанный в ссылке, и имя без метки Hiddify. */
+    data class LinkDomain(val profile: DomainProfile?, val name: String?)
+
+    /**
+     * Профиль домена из ссылки (0.8.6-b): параметр `dp=` сильнее; иначе метка в имени, как её пишет Hiddify-Manager
+     * (`Сервер | CDN |`, `| RELAY |`, `| DIRECT |`, `| FAKE |`). null — в ссылке профиля нет, имя не меняется.
+     */
+    fun fromLink(link: String): LinkDomain {
+        val query = LINK_DP.find(link)?.groupValues?.get(1)?.let { DomainProfile.fromId(it) }
+        val fragment = runCatching { java.net.URLDecoder.decode(link.substringAfterLast('#', ""), "UTF-8") }.getOrDefault("").trim()
+        // имя «Сервер | CDN | CHAIN(x)» → профиль CDN, имя «Сервер | CHAIN(x)»; нескольких меток — последняя
+        val parts = fragment.split('|').map { it.trim() }.filter { it.isNotEmpty() }
+        val byTitle = parts.mapNotNull { fromHiddify(it.lowercase()) }.lastOrNull()
+        val clean = parts.filterNot { fromHiddify(it.lowercase()) != null }.joinToString(" | ")
+        return LinkDomain(query ?: byTitle, clean.takeIf { clean != fragment.trim() && clean.isNotEmpty() })
+    }
+
+    /** Дописать ручной выбор профиля в ссылку (`&dp=cdn`), если она уже несёт параметры и профиля в ней нет. */
+    fun decorate(p: ServerProfile, link: String?): String? {
+        val stored = stored(p) ?: return link
+        if (link == null || '?' !in link || LINK_DP.containsMatchIn(link)) return link
+        val at = link.indexOf('?')
+        return link.substring(0, at + 1) + "$LINK_PARAM=${stored.id}&" + link.substring(at + 1)
+    }
+
     /** Записать выбор профиля; null — убрать запись и снова выводить автоматически. */
     fun with(p: ServerProfile, profile: DomainProfile?): ServerProfile {
         val o = runCatching { JSONObject(p.extra) }.getOrDefault(JSONObject())

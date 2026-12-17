@@ -25,7 +25,7 @@ class NodePanelsTest {
             srv("nexora", panel(PanelKind.NEXORA)), srv("sui", panel(PanelKind.SUI)), srv("xui", panel(PanelKind.XUI)),
             srv("hiddify", panel(PanelKind.HIDDIFY)), srv("wdtt", panel(PanelKind.WDTT)),
         ))
-        assertEquals(listOf("x3", "pg", "rw", "nexora"), m.nodePanels("free").map { it.id })
+        assertEquals(listOf("x3", "pg", "rw", "nexora", "hiddify"), m.nodePanels("free").map { it.id })
     }
 
     @Test fun panelOnlyServerWithoutSshIsNotOffered() {

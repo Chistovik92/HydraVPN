@@ -2,9 +2,12 @@ package ru.gidravpn.hydra.data
 
 import ru.gidravpn.hydra.data.model.DomainProfile
 import ru.gidravpn.hydra.data.model.DomainProfiles
+import ru.gidravpn.hydra.data.model.Protocol
 import ru.gidravpn.hydra.data.model.ServerProfile
 import ru.gidravpn.hydra.data.routing.viaOf
 import ru.gidravpn.hydra.data.routing.withVia
+import ru.gidravpn.hydra.data.subscription.LinkBuilder
+import ru.gidravpn.hydra.data.subscription.LinkParser
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -69,6 +72,26 @@ class DomainProfileTest {
         assertEquals(DomainProfile.REALITY, DomainProfiles.fromHiddify("fake"))
         assertNull(DomainProfiles.fromHiddify("sub_link_only"))
         assertNull(DomainProfiles.fromHiddify(null))
+    }
+
+    @Test
+    fun linkCarriesTheChosenProfile() {
+        // экспорт: ручной выбор уходит параметром dp=; без записи ссылка не меняется
+        val chosen = DomainProfiles.with(server(address = "1.2.3.4"), DomainProfile.CDN)
+        val link = LinkBuilder.toLink(chosen)!!
+        assertTrue(link.contains("?dp=cdn&"), link)
+        assertEquals(DomainProfile.CDN, LinkParser.parseLine(link)!!.let { DomainProfiles.stored(it) }, "при импорте выбор возвращается")
+        assertTrue(!LinkBuilder.toLink(server(address = "edge.workers.dev"))!!.contains("dp="), "выведенный профиль в ссылку не пишется")
+        val vmess = LinkBuilder.toLink(DomainProfiles.with(server(address = "1.2.3.4").copy(protocolId = Protocol.VMESS.id), DomainProfile.CDN))!!
+        assertTrue(!vmess.contains("dp=cdn"), "vmess — base64-тело, параметр не дописывается")
+        // метка Hiddify в имени: «Сервер | CDN | CHAIN(x)»
+        val byTitle = LinkParser.parseLine("trojan://pw@1.2.3.4:443#Server%20%7C%20CDN%20%7C%20CHAIN%28x%29")!!
+        assertEquals(DomainProfile.CDN, DomainProfiles.stored(byTitle))
+        assertEquals("Server | CHAIN(x)", byTitle.name)
+        assertEquals(DomainProfile.REALITY, DomainProfiles.stored(LinkParser.parseLine("vless://u@1.2.3.4:443#N%20%7C%20FAKE")!!))
+        // параметр сильнее метки; неизвестное значение не записывается
+        assertEquals(DomainProfile.RELAY, DomainProfiles.stored(LinkParser.parseLine("vless://u@1.2.3.4:443?dp=relay#N%20%7C%20CDN")!!))
+        assertNull(DomainProfiles.stored(LinkParser.parseLine("vless://u@1.2.3.4:443?dp=zzz")!!))
     }
 
     @Test

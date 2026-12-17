@@ -54,6 +54,12 @@ data class ServerStatus(
     val wdttInstalled: Boolean = false,
     val wdttByHydra: Boolean = false,
     val wdttState: String = "",
+    /** Сервер Slipstream (`slipstream-server`, 0.8.6) и метка «поставила Hydra». */
+    val slipstreamInstalled: Boolean = false,
+    val slipstreamByHydra: Boolean = false,
+    val slipstreamState: String = "",
+    /** Копия записи сервера Slipstream `/etc/hydra/slipstream.json`. */
+    val slipstreamStateJson: String = "",
     /** Копия записи панели `/etc/hydra/panel.json`. */
     val panelStateJson: String = "",
     /** Ошибка проверки (сервер недоступен и т. п.); null — проверка прошла. */
@@ -126,12 +132,16 @@ object ServerOps {
         append("echo WDTT=\$([ -x ${WdttServerPanel.BIN} ] && echo 1 || echo 0); ")
         append("echo WDTT_MARK=\$([ -f ${WdttServerPanel.MARK} ] && echo 1 || echo 0); ")
         append("echo WDTT_STATE=\$(systemctl is-active ${WdttServerPanel.SERVICE} 2>/dev/null); ")
+        append("echo SLIPSTREAM=\$([ -f /etc/systemd/system/${SlipstreamServerPanel.SERVICE}.service ] && echo 1 || echo 0); ")
+        append("echo SLIPSTREAM_MARK=\$([ -f ${SlipstreamServerPanel.MARK} ] && echo 1 || echo 0); ")
+        append("echo SLIPSTREAM_STATE=\$(systemctl is-active ${SlipstreamServerPanel.SERVICE} 2>/dev/null); ")
         append("echo '---AWGDUMP'; $AWG_ENV ${AwgInstallPlan.BIN_DIR}/awg show $iface dump 2>/dev/null; ")
         append("echo '---AWGSTATE'; cat $AWG_STATE 2>/dev/null; echo; ")
         append("echo '---AWGCONF'; cat ${AwgInstallPlan.CONF_DIR}/$iface.conf 2>/dev/null; ")
         append("echo '---OFXSTATE'; for f in $STATE_DIR/ofx-*.json; do [ -f \"\$f\" ] && cat \"\$f\" && echo; done; ")
         append("echo '---PANELSTATE'; cat ${OtherPanels.PANEL_STATE} 2>/dev/null; echo; ")
         append("echo '---XUIRESULT'; [ -f $XUI_MARK ] && cat ${XuiPanel.RESULT} 2>/dev/null; ")
+        append("echo '---SLIPSTREAMSTATE'; cat ${SlipstreamServerPanel.STATE} 2>/dev/null; echo; ")
         append("echo '---END'")
     }
 
@@ -165,6 +175,8 @@ object ServerOps {
             nexoraInstalled = kv["NEXORA"] == "1", nexoraByHydra = kv["NEXORA_MARK"] == "1", nexoraState = kv["NEXORA_STATE"].orEmpty(),
             hiddifyInstalled = kv["HIDDIFY"] == "1", hiddifyByHydra = kv["HIDDIFY_MARK"] == "1", hiddifyState = kv["HIDDIFY_STATE"].orEmpty(),
             wdttInstalled = kv["WDTT"] == "1", wdttByHydra = kv["WDTT_MARK"] == "1", wdttState = kv["WDTT_STATE"].orEmpty(),
+            slipstreamInstalled = kv["SLIPSTREAM"] == "1", slipstreamByHydra = kv["SLIPSTREAM_MARK"] == "1", slipstreamState = kv["SLIPSTREAM_STATE"].orEmpty(),
+            slipstreamStateJson = sections["SLIPSTREAMSTATE"].orEmpty().joinToString("\n").trim(),
             panelStateJson = sections["PANELSTATE"].orEmpty().joinToString("\n").trim(),
         )
     }
@@ -267,6 +279,9 @@ object ServerOps {
         Step("wipe-wdtt", "Удалить сервер WDTT, если его ставила Hydra (служба, бинарник, правила NAT, настройки)",
             "if [ -f ${WdttServerPanel.MARK} ]; then { ${WdttServerPanel.uninstallCommand()}; } || exit 1; " +
                 "echo 'Сервер WDTT: удалён'; else echo 'Сервер WDTT: не ставился Hydra'; fi; true"),
+        Step("wipe-slipstream", "Удалить сервер Slipstream, если его ставила Hydra (службы, бинарники, сертификат, настройки)",
+            "if [ -f ${SlipstreamServerPanel.MARK} ]; then { ${SlipstreamServerPanel.uninstallCommand()}; } || exit 1; " +
+                "echo 'Сервер Slipstream: удалён'; else echo 'Сервер Slipstream: не ставился Hydra'; fi; true"),
         Step("wipe-panels", "Удалить панели s-ui, x-ui, PasarGuard и Remnawave, если их ставила Hydra",
             listOf(OtherPanels.SUI, OtherPanels.XUI).joinToString(" ") { s ->
                 "if [ -f ${s.mark} ]; then ${OtherPanels.uninstallCommand(s)}; echo '${s.kind.title}: удалена'; fi;"
@@ -287,7 +302,8 @@ object ServerOps {
             "rm -rf $STATE_DIR /tmp/.hydra-* /root/.hydra-*; echo 'Hydra: следов не осталось'"),
         Step("wipe-check", "Проверить, что ничего не осталось",
             "! systemctl is-active --quiet ${AwgInstallPlan.SERVICE} && [ ! -e /etc/systemd/system/${AwgInstallPlan.SERVICE}.service ] && " +
-                "[ ! -e ${AwgInstallPlan.BIN_DIR}/amneziawg-go ] && [ ! -e /opt/openflux-node ] && [ ! -e $STATE_DIR ] && [ ! -e ${WdttServerPanel.BIN} ]",
+                "[ ! -e ${AwgInstallPlan.BIN_DIR}/amneziawg-go ] && [ ! -e /opt/openflux-node ] && [ ! -e $STATE_DIR ] && [ ! -e ${WdttServerPanel.BIN} ] && " +
+                "[ ! -e ${SlipstreamServerPanel.BIN} ] && [ ! -e ${SlipstreamServerPanel.SOCKS_BIN} ]",
             failHint = "Часть файлов удалить не удалось"),
     )
 }

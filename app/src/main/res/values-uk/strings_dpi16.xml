@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Майстер підбору, 0.8.6: рівні сканування blockcheck2 (SCANLEVEL) і перевірки за протоколами -->
+    <string name="dpi_wiz_scan_quick">Швидко (перші стратегії, зупинка на першій вдалій)</string>
+    <string name="dpi_wiz_scan_standard">Стандартно (усі готові стратегії)</string>
+    <string name="dpi_wiz_scan_force">Примусово (все підряд, навіть якщо сайти відкриваються без обходу)</string>
+    <string name="dpi_wiz_protocol">Як звертатися до сайтів</string>
+    <string name="dpi_wiz_proto_auto">Як звичайно (TLS 1.2 або 1.3)</string>
+    <string name="dpi_wiz_proto_tls12">Лише TLS 1.2</string>
+    <string name="dpi_wiz_proto_tls13">Лише TLS 1.3</string>
+    <string name="dpi_wiz_proto_http3">Лише HTTP/3 (QUIC)</string>
+    <string name="dpi_wiz_proto_na">%1$s — недоступно на цій платформі</string>
+    <string name="dpi_wiz_unavailable">Перевірка «%1$s» недоступна на цій платформі: клієнт не вміє примусово використовувати цей протокол.</string>
+    <string name="dpi_wiz_tls12">%1$s: без обходу сайт відкривається за примусового TLS 1.2, але не за TLS 1.3 — DPI ріже з\'єднання TLS 1.3.</string>
+    <string name="dpi_wiz_tls13">%1$s: без обходу сайт відкривається за примусового TLS 1.3, але не за TLS 1.2 — DPI ріже з\'єднання TLS 1.2.</string>
+    <string name="dpi_wiz_ip_subst">%1$s: відкривається, якщо з\'єднуватися з чужою адресою — провайдер блокує за IP, а не за ім\'ям. Стратегії обходу DPI тут не допоможуть, підключіться через VPN-сервер.</string>
+    <string name="dpi_wiz_sni_block">%1$s: адреси відповідають, але з\'єднання ріжеся за ім\'ям домену — саме для цього потрібні стратегії обходу DPI.</string>
+    <string name="dpi_wiz_clean_unavailable">%1$s не відкривається без обходу — перевірку підміни IP пропущено.</string>
+    <string name="dpi_wiz_clean_host">Еталонний сайт для перевірки підміни IP</string>
+</resources>

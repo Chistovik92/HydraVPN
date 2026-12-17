@@ -111,6 +111,8 @@ object Ping {
      * -1 — мерить нечего (ByeDPI, olcRTC/OpenFlux без адреса).
      */
     fun profile(p: ru.gidravpn.hydra.data.model.ServerProfile): Int {
+        // Slipstream (0.8.6): адрес профиля — DNS-резолвер, туннель строит клиент; до подключения задержка не измеряется.
+        if (p.protocol?.engine == ru.gidravpn.hydra.data.model.Engine.SLIPSTREAM) return -1
         if (p.protocol?.engine == ru.gidravpn.hydra.data.model.Engine.BYEDPI || p.address.isBlank() || p.port !in 1..65535) return -1
         if (p.protocol !in UDP) return tcp(p.address, p.port)
         val ip = runCatching { java.net.InetAddress.getByName(p.address) }.getOrNull() ?: return -2

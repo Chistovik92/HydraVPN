@@ -27,6 +27,8 @@ internal object HotspotRuntime {
     fun supports(profile: ServerProfile, toggles: EngineToggles): Boolean = when (profile.protocol) {
         Protocol.SSTP, Protocol.L2TP, Protocol.PPTP, Protocol.AMNEZIAWG, null -> false
         Protocol.WIREGUARD -> toggles.engineFor(profile, true) != EngineToggles.Kind.AWG
+        // 0.8.6: Slipstream на Android не подключается — раздавать нечего
+        Protocol.SLIPSTREAM -> false
         else -> true
     }
 

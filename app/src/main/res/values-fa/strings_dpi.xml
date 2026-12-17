@@ -94,7 +94,7 @@
     <string name="dpi_wiz_variant">گزینه %1$d — %2$d از %3$d باز شد (%4$d%%)</string>
     <string name="dpi_wiz_use">استفاده</string>
     <string name="dpi_wiz_save">ذخیره به‌عنوان نمایه</string>
-    <string name="dpi_wiz_none">هیچ‌چیز کمک نکرد. «کامل» یا اتصال دیگری را امتحان کنید.</string>
+    <string name="dpi_wiz_none">هیچ‌چیز کمک نکرد. «استاندارد» یا «اجباری» یا اتصال دیگری را امتحان کنید.</string>
     <string name="dpi_wiz_done">تمام شد. «استفاده» دور زدن را برای ترافیک مستقیم روشن می‌کند؛ «ذخیره» یک نمایه جداگانه اضافه می‌کند.</string>
     <string name="dpi_wiz_vpn_on">VPN روشن است: بررسی از آن عبور می‌کند. برای نتیجه درست آن را خاموش کنید.</string>
     <string name="dpi_profile_name">دور زدن DPI</string>

@@ -40,10 +40,12 @@ object DesktopConfig {
     class UnsupportedProtocol(val profile: ServerProfile) :
         IllegalArgumentException("Протокол «${profile.protocol?.displayName ?: profile.protocolId}» на ПК пока не поддерживается")
 
-    /** На ПК работают протоколы sing-box/Xray, olcRTC, OpenFlux, ByeDPI и TrustTunnel (SOCKS-sidecar + sing-box). */
+    /** На ПК работают протоколы sing-box/Xray, olcRTC, OpenFlux, ByeDPI, TrustTunnel и WDTT (SOCKS-sidecar + sing-box);
+     *  Slipstream (0.8.6) — только когда клиент есть в паке (сборка для Linux). */
     fun isSupported(p: ServerProfile, trustTunnelAvailable: Boolean = Platform.bundledTrustTunnel() != null): Boolean =
         (p.protocol?.engine in SUPPORTED_ENGINES && (p.protocol != Protocol.TRUSTTUNNEL || trustTunnelAvailable)) ||
-            (p.protocol == Protocol.PPTP && WindowsPptp.available)
+            (p.protocol == Protocol.PPTP && WindowsPptp.available) ||
+            (p.protocol == Protocol.SLIPSTREAM && Platform.bundledSlipstream() != null)
 
     private val SUPPORTED_ENGINES = setOf(Engine.SINGBOX, Engine.OLCRTC, Engine.OPENFLUX, Engine.BYEDPI, Engine.TRUSTTUNNEL, Engine.WDTT)
 

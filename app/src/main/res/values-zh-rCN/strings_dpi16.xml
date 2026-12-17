@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 选路向导，0.8.6：blockcheck2 的扫描级别（SCANLEVEL）与按协议的检查 -->
+    <string name="dpi_wiz_scan_quick">快速（前几种策略，首个成功即停止）</string>
+    <string name="dpi_wiz_scan_standard">标准（全部现成策略）</string>
+    <string name="dpi_wiz_scan_force">强制（全部都试，即使网站无需绕过也能打开）</string>
+    <string name="dpi_wiz_protocol">如何请求网站</string>
+    <string name="dpi_wiz_proto_auto">默认（TLS 1.2 或 1.3）</string>
+    <string name="dpi_wiz_proto_tls12">仅 TLS 1.2</string>
+    <string name="dpi_wiz_proto_tls13">仅 TLS 1.3</string>
+    <string name="dpi_wiz_proto_http3">仅 HTTP/3（QUIC）</string>
+    <string name="dpi_wiz_proto_na">%1$s — 此平台不支持</string>
+    <string name="dpi_wiz_unavailable">此平台不支持“%1$s”检查：客户端无法强制使用该协议。</string>
+    <string name="dpi_wiz_tls12">%1$s：不绕过时，强制 TLS 1.2 可以打开，但 TLS 1.3 不行——DPI 切断的是 TLS 1.3 连接。</string>
+    <string name="dpi_wiz_tls13">%1$s：不绕过时，强制 TLS 1.3 可以打开，但 TLS 1.2 不行——DPI 切断的是 TLS 1.2 连接。</string>
+    <string name="dpi_wiz_ip_subst">%1$s：连接到其他地址时可以打开——运营商是按 IP 而不是按域名封锁的。DPI 绕过策略在这里无能为力，请通过 VPN 服务器连接。</string>
+    <string name="dpi_wiz_sni_block">%1$s：地址有响应，但连接因域名被切断——这正是 DPI 绕过策略的用武之地。</string>
+    <string name="dpi_wiz_clean_unavailable">%1$s 不绕过时无法打开——已跳过 IP 替换检查。</string>
+    <string name="dpi_wiz_clean_host">IP 替换检查的参考网站</string>
+</resources>

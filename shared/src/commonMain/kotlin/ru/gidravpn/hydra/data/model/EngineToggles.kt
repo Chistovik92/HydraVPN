@@ -17,8 +17,9 @@ data class EngineToggles(
     val openFlux: Boolean = true,
     val preferXray: Boolean = false,
     val wdtt: Boolean = true,
+    val slipstream: Boolean = true,
 ) {
-    enum class Kind { SINGBOX, XRAY, AWG, PPP, OLCRTC, OPENFLUX, TRUSTTUNNEL, BYEDPI, WDTT }
+    enum class Kind { SINGBOX, XRAY, AWG, PPP, OLCRTC, OPENFLUX, TRUSTTUNNEL, BYEDPI, WDTT, SLIPSTREAM }
 
     /** Кто обслужит протокол; null — ни одно подходящее ядро не включено (или протокол недоступен). */
     fun engineFor(protocol: Protocol?, xrayAvailable: Boolean): Kind? {
@@ -45,6 +46,8 @@ data class EngineToggles(
             // TrustTunnel выбирается напрямую по протоколу; sing-box остаётся лишь его SOCKS-мостом, отдельного тумблера нет.
             Engine.TRUSTTUNNEL -> Kind.TRUSTTUNNEL
             Engine.WDTT -> if (wdtt) Kind.WDTT else null
+            // Slipstream — отдельный тумблер (0.8.6): клиент есть только в сборке для ПК на Linux.
+            Engine.SLIPSTREAM -> if (slipstream) Kind.SLIPSTREAM else null
             Engine.UNAVAILABLE -> null
         }
     }

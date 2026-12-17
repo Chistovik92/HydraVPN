@@ -94,7 +94,7 @@
     <string name="dpi_wiz_variant">Вариант %1$d — открылось %2$d из %3$d (%4$d%%)</string>
     <string name="dpi_wiz_use">Использовать</string>
     <string name="dpi_wiz_save">Сохранить профилем</string>
-    <string name="dpi_wiz_none">Ничего не помогло. Попробуйте «Тщательно» или другое подключение.</string>
+    <string name="dpi_wiz_none">Ничего не помогло. Попробуйте «Стандартно», «Принудительно» или другое подключение.</string>
     <string name="dpi_wiz_done">Готово. «Использовать» включает обход для трафика напрямую; «Сохранить профилем» добавляет отдельный профиль «Обход DPI».</string>
     <string name="dpi_wiz_vpn_on">VPN включён: проверка пойдёт через него. Отключите его для честного результата.</string>
     <string name="dpi_profile_name">Обход DPI</string>

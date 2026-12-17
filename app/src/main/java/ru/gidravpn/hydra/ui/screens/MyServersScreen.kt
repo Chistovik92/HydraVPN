@@ -49,6 +49,7 @@ import ru.gidravpn.hydra.servers.ServerKind
 import ru.gidravpn.hydra.servers.ServerStatus
 import ru.gidravpn.hydra.servers.ServiceForm
 import ru.gidravpn.hydra.servers.SshTarget
+import ru.gidravpn.hydra.servers.SlipstreamServerSpec
 import ru.gidravpn.hydra.servers.Stage
 import ru.gidravpn.hydra.servers.XuiPanel
 import ru.gidravpn.hydra.ui.MainViewModel
@@ -371,6 +372,9 @@ private fun ServerCard(srv: MyServer, m: MyServersManager, s: MyServersUi, onAdd
         OfxSection(srv, st, m, busy, onConfirm) { installKind = ServerKind.OPENFLUX }
         Divider()
         PanelSection(srv, st, m, s, onAddUser, onConfirm) { k -> installKind = k }
+        Divider()
+        // 0.8.6: сервер Slipstream можно поставить и с телефона — подключаться к нему нужно с ПК на Linux
+        SlipstreamSection(srv, st, m, busy, onConfirm) { installKind = ServerKind.SLIPSTREAM }
         }
 
         val inst = s.install?.takeIf { it.serverId == srv.id }
@@ -471,6 +475,33 @@ private fun OfxSection(srv: MyServer, st: ServerStatus?, m: MyServersManager, bu
         MsChip(stringResource(R.string.ms_ofx_remove), Danger) {
             if (!busy) onConfirm(Confirm(ctx.getString(R.string.ms_ofx_remove_q, srv.name), ctx.getString(R.string.ms_ofx_remove_msg, ofx.channel), ctx.getString(R.string.ms_delete)) {
                 m.uninstallService(srv.id, ServerKind.OPENFLUX)
+            })
+        }
+    }
+}
+
+/** Сервер Slipstream (0.8.6): установка с вводом домена, состояние, перезапуск, удаление. */
+@Composable
+private fun SlipstreamSection(srv: MyServer, st: ServerStatus?, m: MyServersManager, busy: Boolean, onConfirm: (Confirm) -> Unit, onInstall: () -> Unit) {
+    val ctx = LocalContext.current
+    val slip = srv.slipstream
+    Text(stringResource(R.string.ms_kind_slipstream), color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+    if (slip == null) {
+        Text(stringResource(R.string.ms_slipstream_none), color = TextMuted, fontSize = 12.sp)
+        Spacer(Modifier.height(6.dp))
+        MsChip(stringResource(R.string.ms_slipstream_install), AccentViolet) { if (!busy) onInstall() }
+        return
+    }
+    val state = st?.takeIf { it.error == null && it.slipstreamInstalled }?.slipstreamState?.ifBlank { "inactive" }
+    Text(stringResource(R.string.ms_slipstream_line, slip.domain, slip.socksPort, state ?: "—"),
+        color = if (state == "active") Success else TextMuted, fontSize = 12.sp)
+    Spacer(Modifier.height(6.dp))
+    MsRow {
+        MsChip(stringResource(R.string.ms_slipstream_link), AccentViolet) { m.slipstreamLink(srv.id)?.let { m.showConf(srv.name, it) } }
+        MsChip(stringResource(R.string.ms_restart), TextSecondary) { if (!busy) m.restartService(srv.id, ServerKind.SLIPSTREAM) }
+        MsChip(stringResource(R.string.ms_slipstream_remove), Danger) {
+            if (!busy) onConfirm(Confirm(ctx.getString(R.string.ms_slipstream_remove_q, srv.name), ctx.getString(R.string.ms_slipstream_remove_msg), ctx.getString(R.string.ms_delete)) {
+                m.uninstallService(srv.id, ServerKind.SLIPSTREAM)
             })
         }
     }
@@ -826,10 +857,13 @@ private fun InstallForm(kind: ServerKind, busy: Boolean, onCancel: () -> Unit, o
     var mask by remember { mutableStateOf(XuiPanel.RealityMask.VK) }
     var customDomain by remember { mutableStateOf("") }
     var transport by remember { mutableStateOf(XuiPanel.Transport.GRPC) }
+    var slipDomain by remember { mutableStateOf("") }
+    var slipSocks by remember { mutableStateOf(SlipstreamServerSpec.DEFAULT_SOCKS_PORT.toString()) }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, Border, RoundedCornerShape(14.dp)).padding(12.dp)) {
         Text(when (kind) {
                 ServerKind.AMNEZIAWG -> stringResource(R.string.ms_install_awg_title)
                 ServerKind.OPENFLUX -> stringResource(R.string.ms_install_ofx_title)
+                ServerKind.SLIPSTREAM -> stringResource(R.string.ms_install_slipstream_title)
                 else -> stringResource(R.string.ms_install_panel_title, kind.panel!!.title)
             }, color = TextPrimary, fontWeight = FontWeight.SemiBold)
         if (kind == ServerKind.PANEL_SUI || kind == ServerKind.PANEL_XUI) {
@@ -843,6 +877,7 @@ private fun InstallForm(kind: ServerKind, busy: Boolean, onCancel: () -> Unit, o
         if (kind == ServerKind.PANEL_PASARGUARD) Text(stringResource(R.string.ms_panel_pg_hint), color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
         if (kind == ServerKind.PANEL_HIDDIFY) Text(stringResource(R.string.ms_panel_hiddify_hint), color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
         if (kind == ServerKind.PANEL_WDTT) Text(stringResource(R.string.ms_panel_wdtt_hint), color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
+        if (kind == ServerKind.SLIPSTREAM) Text(stringResource(R.string.ms_panel_slipstream_hint), color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
         Spacer(Modifier.height(6.dp))
         if (kind == ServerKind.PANEL_3XUI) {
             Text(stringResource(R.string.ms_xui_hint), color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
@@ -884,6 +919,11 @@ private fun InstallForm(kind: ServerKind, busy: Boolean, onCancel: () -> Unit, o
             MsField(stringResource(R.string.ms_ofx_yandex), yandex) { yandex = it.trim() }
             Spacer(Modifier.height(8.dp))
             MsField(stringResource(R.string.ms_ofx_mailru), mailru) { mailru = it.trim() }
+        } else if (kind == ServerKind.SLIPSTREAM) {
+            MsField(stringResource(R.string.ms_slipstream_domain), slipDomain, hint = "tunnel.example.com") { slipDomain = it.trim() }
+            Text(stringResource(R.string.ms_slipstream_domain_hint), color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 4.dp))
+            Spacer(Modifier.height(8.dp))
+            MsField(stringResource(R.string.ms_slipstream_socks_port), slipSocks) { slipSocks = it.filter(Char::isDigit).take(5) }
         }
         Row(Modifier.clickableNoRipple { openFw = !openFw }.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.material3.Checkbox(openFw, { openFw = it })
@@ -895,10 +935,13 @@ private fun InstallForm(kind: ServerKind, busy: Boolean, onCancel: () -> Unit, o
             ServerKind.OPENFLUX -> OfxNodeSpec.validChannel(channel)
             ServerKind.PANEL_3XUI -> (accessPort.toIntOrNull() ?: 0) in 1..65535 && (mask != XuiPanel.RealityMask.CUSTOM || XuiPanel.normalizeRealityDomain(customDomain) != null)
             ServerKind.PANEL_SUI, ServerKind.PANEL_XUI, ServerKind.PANEL_PASARGUARD, ServerKind.PANEL_REMNAWAVE, ServerKind.PANEL_NEXORA, ServerKind.PANEL_HIDDIFY, ServerKind.PANEL_WDTT -> true
+            // 0.8.6: Slipstream — та же проверка, что и в плане установки (домен + порт SOCKS5)
+            ServerKind.SLIPSTREAM -> runCatching { SlipstreamServerSpec.create(slipDomain, slipSocks.toIntOrNull() ?: 0) }.isSuccess
         }
         Spacer(Modifier.height(8.dp))
         MsRow {
-            if (ok && !busy) MsChip(stringResource(R.string.ms_check_plan), AccentCyan) { onNext(ServiceForm(kind, gen, aport, openFw, channel, yandex, mailru, accessPort = accessPort.toIntOrNull() ?: 443, sslIp = sslIp, mask = mask, transport = transport, customDomain = customDomain)) }
+            if (ok && !busy) MsChip(stringResource(R.string.ms_check_plan), AccentCyan) { onNext(ServiceForm(kind, gen, aport, openFw, channel, yandex, mailru, accessPort = accessPort.toIntOrNull() ?: 443, sslIp = sslIp, mask = mask, transport = transport, customDomain = customDomain,
+                slipstreamDomain = slipDomain, slipstreamSocksPort = slipSocks.toIntOrNull() ?: SlipstreamServerSpec.DEFAULT_SOCKS_PORT)) }
             MsChip(stringResource(R.string.ms_cancel), TextSecondary) { onCancel() }
         }
     }
@@ -912,6 +955,7 @@ private fun InstallPanel(i: InstallUi, s: MyServersUi, m: MyServersManager, onCl
         Text(when (i.form.kind) {
                 ServerKind.AMNEZIAWG -> stringResource(R.string.ms_installing_awg, i.form.generation.label)
                 ServerKind.OPENFLUX -> stringResource(R.string.ms_installing_ofx, i.form.channel)
+                ServerKind.SLIPSTREAM -> stringResource(R.string.ms_install_slipstream_title)
                 else -> stringResource(R.string.ms_install_panel_title, i.form.kind.panel!!.title)
             },
             color = TextPrimary, fontWeight = FontWeight.SemiBold)

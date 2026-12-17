@@ -175,6 +175,14 @@ object FriendlyText {
             t(en, "Установим сервер официальным установщиком и придумаем надёжный пароль подключения", "Install the server with the official installer and invent a strong connection password"),
             t(en, "Добавим готовое подключение WDTT в «Серверы» — останется нажать «Подключить»; адрес админ-панели и токен покажем на карточке сервера", "Add a ready WDTT connection to “Servers” — you only need to tap “Connect”; the admin panel address and token are shown on the server card"),
         )
+        ServerKind.SLIPSTREAM -> listOfNotNull(
+            t(en, "Проверим, что на сервере Debian, Ubuntu, CentOS/RHEL или Arch с systemd — иначе установка не начнётся", "Check that the server runs Debian, Ubuntu, CentOS/RHEL or Arch with systemd — otherwise installation does not start"),
+            t(en, "Скачаем сервер Slipstream и исходники маленького прокси с GitHub и сверим их SHA-256", "Download the Slipstream server and the small proxy sources from GitHub and verify their SHA-256"),
+            t(en, "Соберём прокси и выпустим для сервера собственный сертификат", "Build the proxy and issue the server its own certificate"),
+            t(en, "Запустим сервер: он принимает соединения через DNS для вашего домена", "Start the server: it receives connections over DNS for your domain"),
+            if (openFirewall) t(en, "Откроем нужный порт в защите сервера", "Open the needed port in the server firewall") else null,
+            t(en, "Добавим готовое подключение Slipstream в «Серверы» — им можно пользоваться на компьютере с Linux", "Add a ready Slipstream connection to “Servers” — it works on a Linux computer"),
+        )
         ServerKind.PANEL_HIDDIFY -> listOf(
             t(en, "Проверим, что на сервере Ubuntu 22 или новее — иначе установка не начнётся", "Check that the server runs Ubuntu 22 or newer — otherwise installation does not start"),
             fmt(t(en, "Скачаем официальный выпуск %s закреплённой версии и проверим его SHA-256", "Download the pinned official %s release and verify its SHA-256"), kind.panel!!.title),
@@ -203,5 +211,6 @@ object FriendlyText {
         ServerKind.PANEL_NEXORA -> t(en, "Современная панель со стабильным API: пользователи, подписки и установка нод.", "A modern panel with a stable API: users, subscriptions and node installation.")
         ServerKind.PANEL_HIDDIFY -> t(en, "Панель со многими протоколами для телефона и компьютера. Ставится только на Ubuntu 22 или новее; управляется на своём сайте.", "A panel with many protocols for phones and computers. Installs only on Ubuntu 22 or newer; managed on its own website.")
         ServerKind.PANEL_WDTT -> t(en, "Своя звезда WDTT для встроенного клиента qWDTT: готовое подключение появится в «Серверах» сразу после установки.", "Your own WDTT star for the built-in qWDTT client: a ready connection appears in “Servers” right after installation.")
+        ServerKind.SLIPSTREAM -> t(en, "Свой сервер Slipstream: туннель выглядит как обычные запросы DNS. Подключаться можно с компьютера на Linux — для этого домен нужно заранее направить на сервер.", "Your own Slipstream server: the tunnel looks like ordinary DNS requests. Connect from a Linux computer — point the domain at the server first.")
     }
 }

@@ -20,20 +20,34 @@ final class DpiWizardModel: ObservableObject {
     @Published var unresolved: Set<String> = []
     @Published var dnsHijack: Set<String> = []
     @Published var httpRedirect: Set<String> = []
+    // 0.8.6 (blockcheck2, порт `DpiProbe.Diagnostics` с Android): подмена IP, принудительные TLS 1.2 / 1.3, недоступные проверки.
+    /// `check_dpi_ip_block`: закрытый сайт открывается с чужим адресом — блокировка по IP, а не по имени.
+    @Published var ipSubstituted: Set<String> = []
+    /// `check_dpi_ip_block`: адреса отвечают, чистый домен до них доходит, а закрытый — нет даже с чужим адресом — блокировка по имени (SNI).
+    @Published var sniBlock: Set<String> = []
+    /// Закрытый без обхода сайт открывается по принудительному TLS 1.2 (`curl_test_https_tls12`) / TLS 1.3 (`…_tls13`).
+    @Published var tls12Opens: Set<String> = []
+    @Published var tls13Opens: Set<String> = []
+    /// «Чистый» домен не открывается — проверка подмены IP пропущена («skipping this test»).
+    @Published var cleanUnavailable = false
+    /// Проверки, которых iOS не умеет («tests disabled» у blockcheck2).
+    @Published var unavailable: Set<DpiProbeProtocol> = []
 
     private var task: Task<Void, Never>?
     /// Движок, чьи стратегии перебирает запуск: он же записывается в настройки и профиль («Использовать», «Сохранить»).
     private(set) var engine: DpiEngine = .byedpi
 
-    func start(settings: DpiProbeSettings, sni: String, extra: String, full: Bool, engine: DpiEngine) {
+    /// Уровень скана и протокол обращений берутся из настроек подбора (`scan`, `protocol`), как на Android.
+    func start(settings: DpiProbeSettings, sni: String, extra: String, engine: DpiEngine) {
         guard !running else { return }
         let sites = DpiProbe.sites(settings: settings, extra: extra)
         // Свои стратегии (если включены и не пусты) заменяют встроенный список движка.
         let own = settings.strategyLines()
-        let list = (settings.customStrategiesOn && !own.isEmpty) ? own : (full ? DpiStrategies.full(for: engine) : Array(DpiStrategies.presets(for: engine).prefix(DpiProbe.quick)))
+        let list = (settings.customStrategiesOn && !own.isEmpty) ? own : DpiStrategies.list(for: engine, level: settings.scan)
         self.engine = engine
         running = true; finished = false; error = nil; baseline = nil; results = []; done = 0; total = list.count
         ipBlocked = []; unresolved = []; dnsHijack = []; httpRedirect = []
+        ipSubstituted = []; sniBlock = []; tls12Opens = []; tls13Opens = []; cleanUnavailable = false; unavailable = []
         task = Task { [weak self] in
             await self?.run(list, sites, settings, sni, engine)
         }
@@ -92,6 +106,30 @@ final class DpiWizardModel: ObservableObject {
             httpRedirect = redirected
         }
 
+        // curl_test_https_tls12 / curl_test_https_tls13 без обхода («working without bypass», blockcheck.sh:735-752): версии TLS принудительно,
+        // напрямую — через SOCKS5 движка версию не выбрать, а эта проверка у blockcheck2 идёт без прокси. Сайты — параллельно.
+        let tlsChecks = closed.flatMap { g in g.sites.map { (name: g.name, site: $0) } }
+        var t12: Set<String> = [], t13: Set<String> = []
+        if !tlsChecks.isEmpty {
+            await withTaskGroup(of: (String, Bool, Bool)?.self) { tg in
+                for c in tlsChecks {
+                    tg.addTask {
+                        guard let h = Self.host(c.site), let dport = Self.port(c.site), !(await Self.resolve(h)).isEmpty else { return nil }
+                        let v12 = await Self.tlsDirect(host: h, port: dport, version: .TLSv12, timeout: timeout)
+                        let v13 = await Self.tlsDirect(host: h, port: dport, version: .TLSv13, timeout: timeout)
+                        return (c.name, v12, v13)
+                    }
+                }
+                for await r in tg {
+                    guard let r else { continue }
+                    if r.1 { t12.insert(r.0) }
+                    if r.2 { t13.insert(r.0) }
+                }
+            }
+        }
+        tls12Opens = t12
+        tls13Opens = t13
+
         // Ни один домен не разрешается — перебирать стратегии бессмысленно («no reason to continue»).
         let totalSitesNow = sites.reduce(0) { $0 + $1.sites.count }
         if totalSitesNow > 0 && !baselineOutcomes.isEmpty && baselineOutcomes.values.allSatisfy({ $0 == Outcome.unresolved }) {
@@ -101,17 +139,31 @@ final class DpiWizardModel: ObservableObject {
             return
         }
 
+        // Выбранного протокола iOS не умеет («installed curl version does not support … tests disabled», blockcheck.sh:1979-2018) —
+        // честно показываем это, а не выдумываем результаты.
+        if settings.`protocol` != .auto {
+            unavailable = Set(DpiProbeProtocol.allCases.filter { !DpiProbe.supported.contains($0) })
+            running = false
+            finished = true
+            return
+        }
+
         var all: [DpiProbeResult] = []
-        for (i, s) in list.enumerated() {
-            if Task.isCancelled { break }
-            let port = basePort + 1 + (i % 20)
-            let r = await probe(s, args: DpiArgs.build(s, port: port, sni: sni, engine: engine), port: port, timeout: timeout).result
-            all.append(r)
-            done = i + 1
-            // Все результаты: в окне их можно просмотреть целиком (0.7.20, как на Android с 0.7.15).
-            results = all.sorted { $0.ratio > $1.ratio }
-            if r.total > 0 && r.ok == r.total { break }   // нашлась стратегия, открывающая всё
-            if settings.delaySec > 0, i + 1 < list.count { try? await Task.sleep(nanoseconds: UInt64(settings.delaySec) * 1_000_000_000) }
+        // check_domain_prolog (blockcheck.sh:1752-1754): «working without bypass» — стратегии не проверяются, кроме уровня force.
+        let allOpen = base.result.total > 0 && base.result.ok == base.result.total
+        if settings.scan == .force || !allOpen {
+            for (i, s) in list.enumerated() {
+                if Task.isCancelled { break }
+                let port = basePort + 1 + (i % 20)
+                let r = await probe(s, args: DpiArgs.build(s, port: port, sni: sni, engine: engine), port: port, timeout: timeout).result
+                all.append(r)
+                done = i + 1
+                // Все результаты: в окне их можно просмотреть целиком (0.7.20, как на Android с 0.7.15).
+                results = all.sorted { $0.ratio > $1.ratio }
+                // Нашлась стратегия, открывающая всё — стоп, кроме уровня force (`[ "$SCANLEVEL" = force ] || return 0`, blockcheck.sh:1322).
+                if r.total > 0 && r.ok == r.total && settings.scan != .force { break }
+                if settings.delaySec > 0, i + 1 < list.count { try? await Task.sleep(nanoseconds: UInt64(settings.delaySec) * 1_000_000_000) }
+            }
         }
 
         // Группы, где не открылся ни один сайт: по каждому адресу домена — TCP (как netcat в blockcheck2).
@@ -136,6 +188,11 @@ final class DpiWizardModel: ObservableObject {
         }
         ipBlocked = blocked
         unresolved = unres
+        // check_dpi_ip_block (blockcheck.sh:1697-1727): подмена IP — прямые соединения, без движка.
+        let subst = await Self.ipSubstitution(closed, cleanHost: settings.cleanHost, timeout: timeout)
+        ipSubstituted = subst.substituted
+        sniBlock = subst.sniBlock
+        cleanUnavailable = subst.skipped
         running = false
         finished = !Task.isCancelled
     }
@@ -319,6 +376,89 @@ final class DpiWizardModel: ObservableObject {
             DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: timer)
             conn.start(queue: .global())
         }
+    }
+
+    // MARK: - диагностика 0.8.6 (порт `DpiProbe` с Android: tlsHandshake / ipSubstitution)
+
+    /// Сколько адресов закрытого домена проверяем в подмене IP (у blockcheck2 — все; как `DpiProbe.SUBSTITUTION_IPS`).
+    nonisolated static let substitutionIps = 4
+
+    nonisolated static func isIpLiteral(_ host: String) -> Bool { host.contains(":") || host.allSatisfy { $0.isNumber || $0 == "." } }
+
+    /// Рукопожатие TLS напрямую, без движка (`curl` без прокси в blockcheck2). [version] — принудительная версия протокола
+    /// (`--tlsv1.2 --tls-max 1.2`, blockcheck.sh:735-752 → `sec_protocol_options_set_min/max_tls_version_tls_method`), nil — по договорённости.
+    /// При [connectIp] соединение идёт к этому адресу, а имя сайта (SNI) остаётся [host] — `curl_with_subst_ip`, `--connect-to` (649-664).
+    /// «Открыто» — рукопожатие завершено (состояние `ready`); таймаут, сброс или отказ — закрыто.
+    nonisolated static func tlsDirect(host: String, port: Int, version: sec_protocol_version_t?, connectIp: String? = nil, timeout: TimeInterval) async -> Bool {
+        guard let p = NWEndpoint.Port(rawValue: UInt16(clamping: port)) else { return false }
+        let tcp = NWProtocolTCP.Options()
+        tcp.connectionTimeout = Int(max(1, timeout.rounded(.up)))
+        let tls = NWProtocolTLS.Options()
+        if let version {
+            sec_protocol_options_set_min_tls_version_tls_method(tls.securityProtocolOptions, version)
+            sec_protocol_options_set_max_tls_version_tls_method(tls.securityProtocolOptions, version)
+        }
+        if connectIp != nil && !isIpLiteral(host) { sec_protocol_options_set_tls_server_name(tls.securityProtocolOptions, host) }
+        tcp.applicationProtocols.insert(tls, at: 0)
+        let conn = NWConnection(host: NWEndpoint.Host(connectIp ?? host), port: p, using: NWParameters(tls: tls, tcp: tcp))
+        return await withCheckedContinuation { cont in
+            let once = ResumeOnce()
+            conn.stateUpdateHandler = { st in
+                switch st {
+                case .ready: once.run { cont.resume(returning: true) }; conn.cancel()
+                case .failed, .cancelled: once.run { cont.resume(returning: false) }
+                default: break
+                }
+            }
+            let timer = DispatchWorkItem { once.run { cont.resume(returning: false) }; conn.cancel() }
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: timer)
+            conn.start(queue: .global())
+        }
+    }
+
+    /// `check_dpi_ip_block` (blockcheck.sh:1697-1727, «IP block tests (requires manual interpretation)») для сайтов, закрытых без обхода:
+    ///  - «testing $blocked_dom on $unblocked_ip» (1716-1717) — закрытый домен (SNI) на адресе чистого. Открывается — блокировка не по имени,
+    ///    а по IP или через DNS: стратегии, меняющие ClientHello, не помогут → `substituted`;
+    ///  - «testing $UNBLOCKED_DOM on $blocked_ip» (1719-1723) — чистый домен на адресах закрытого. Если закрытый режется и на чужом адресе,
+    ///    а чистый до этих адресов доходит — DPI блокирует по имени (SNI) → `sniBlock`.
+    /// Первое условие blockcheck2 («testing $UNBLOCKED_DOM on it's original ip», 1708-1714) не выполнено — `skipped`
+    /// («$UNBLOCKED_DOM is not available. skipping this test.», 1725).
+    nonisolated static func ipSubstitution(_ closed: [(name: String, sites: [String])], cleanHost: String, timeout: TimeInterval) async
+        -> (substituted: Set<String>, sniBlock: Set<String>, skipped: Bool) {
+        let none: Set<String> = []
+        let sites = closed.filter { !$0.sites.isEmpty }
+        guard !sites.isEmpty else { return (none, none, false) }
+        // Первое условие blockcheck2 — «testing $UNBLOCKED_DOM on it's original ip» (1708-1714); иначе «$UNBLOCKED_DOM is not available. skipping this test.» (1725).
+        guard let cleanName = Self.host(cleanHost), let cleanPort = Self.port(cleanHost) else { return (none, none, true) }
+        let cleanIps = await Self.resolve(cleanName)
+        guard let clean = cleanIps.first,
+              await Self.tlsDirect(host: cleanName, port: cleanPort, version: nil, connectIp: clean.text, timeout: timeout) else {
+            return (none, none, true)
+        }
+        var substituted: Set<String> = [], sni: Set<String> = []
+        await withTaskGroup(of: (String, [(Bool, Bool)]).self) { tg in
+            for g in sites {
+                tg.addTask {
+                    var states: [(Bool, Bool)] = []
+                    for s in g.sites {
+                        guard let h = Self.host(s), let dport = Self.port(s) else { continue }
+                        let onClean = await Self.tlsDirect(host: h, port: dport, version: nil, connectIp: clean.text, timeout: timeout)
+                        let ips = await Self.resolve(h)
+                        var reaches = false
+                        for ip in ips.prefix(Self.substitutionIps) where !reaches {
+                            reaches = await Self.tlsDirect(host: cleanName, port: cleanPort, version: nil, connectIp: ip.text, timeout: timeout)
+                        }
+                        states.append((onClean, reaches))
+                    }
+                    return (g.name, states)
+                }
+            }
+            for await (name, states) in tg {
+                if states.contains(where: { $0.0 }) { substituted.insert(name) }
+                if !states.isEmpty && !states.contains(where: { $0.0 }) && states.contains(where: { $0.1 }) { sni.insert(name) }
+            }
+        }
+        return (substituted, sni, false)
     }
 }
 

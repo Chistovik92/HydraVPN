@@ -29,11 +29,13 @@ check_desktop() {
   grep -Fx 'Terminal=false' "$desktop" >/dev/null || fail "$file: ярлык запускается в терминале"
   [[ -f "$root/usr/share/applications/hydra-vpn-uninstall.desktop" ]] || fail "missing uninstaller .desktop"
   grep -Fx 'Exec=/opt/hydra-vpn/bin/Hydra --uninstall' "$root/usr/share/applications/hydra-vpn-uninstall.desktop" >/dev/null || fail "uninstaller .desktop: wrong Exec"
-  for bin in sing-box xray openflux olcrtc ciadpi spoofdpi trusttunnel wdtt; do
+  for bin in sing-box xray openflux olcrtc ciadpi spoofdpi trusttunnel wdtt slipstream-client; do
     [[ -x "$root/opt/hydra-vpn/lib/app/resources/$bin" ]] || fail "$file: $bin отсутствует или не исполняем"
   done
   [[ -f "$root/opt/hydra-vpn/lib/app/resources/LICENSE-trusttunnel" ]] || fail "$file: нет LICENSE-trusttunnel"
   [[ -f "$root/opt/hydra-vpn/lib/app/resources/LICENSE-wdtt" ]] || fail "$file: нет LICENSE-wdtt"
+  # 0.8.6: Apache-2.0 для клиента Slipstream (есть только в Linux-пакетах x64/arm64).
+  [[ -f "$root/opt/hydra-vpn/lib/app/resources/LICENSE-slipstream" ]] || fail "$file: нет LICENSE-slipstream"
   # Ровно два системных ярлыка: приложение и его деинсталлятор; лишний - остаток старых пакетов (hydra-vpn-Hydra.desktop).
   local count; count="$(find "$root/usr/share/applications" -maxdepth 1 -type f -name '*.desktop' | wc -l)"
   [[ "$count" -eq 2 ]] || fail "$file: в /usr/share/applications $count ярлыков, ожидалось два"

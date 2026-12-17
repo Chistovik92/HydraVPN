@@ -227,4 +227,18 @@
     <string name="ms_wdtt_pin">管理面板证书指纹：%1$s——浏览器会提示未知证书，请将指纹与此值核对。</string>
     <string name="ms_panel_wdtt_hint">Hydra 从自己的发布下载 WDTT 服务器和固定的 qWDTT 安装脚本，校验两者的 SHA-256，并以强连接密码安装服务器。需要 root，系统为 Debian、Ubuntu、CentOS/RHEL 或 Arch 且带有 systemd。现成的 WDTT 连接会出现在“服务器”中；管理面板地址、令牌和证书指纹显示在服务器卡片上。需要一到两分钟。</string>
     <string name="ms_panel_hiddify_hint">Hydra 将通过官方发布包安装固定版本的 Hiddify-Manager，并关闭其自动更新。服务器必须运行 Ubuntu 22 或更新版本——在其他系统上不会开始安装。面板网站地址会显示在服务器卡片上；用户和连接在面板网站上创建。安装需要几分钟。</string>
+    <!-- 0.8.6: сервер Slipstream (подключение — только ПК на Linux) -->
+    <string name="ms_kind_slipstream">Slipstream 服务器</string>
+    <string name="ms_slipstream_none">未安装。通过 DNS 的隧道服务器；请从 Linux 电脑连接。</string>
+    <string name="ms_slipstream_install">安装 Slipstream 服务器</string>
+    <string name="ms_install_slipstream_title">正在安装 Slipstream 服务器</string>
+    <string name="ms_slipstream_line">域名“%1$s” · SOCKS5 端口 %2$d · 服务：%3$s</string>
+    <string name="ms_slipstream_remove">移除服务器</string>
+    <string name="ms_slipstream_link">slipstream:// 链接</string>
+    <string name="ms_slipstream_remove_q">从“%1$s”移除 Slipstream 服务器？</string>
+    <string name="ms_slipstream_remove_msg">服务、程序文件、证书和设置将被移除。指向此服务器的 Slipstream 连接将失效。</string>
+    <string name="ms_slipstream_domain">隧道域名</string>
+    <string name="ms_slipstream_domain_hint">连接前请先将该域名的 NS 记录指向服务器。</string>
+    <string name="ms_slipstream_socks_port">服务器上的 SOCKS5 端口</string>
+    <string name="ms_panel_slipstream_hint">Hydra 会从 GitHub 下载 Slipstream 服务器和 microsocks 源码，校验其 SHA-256，编译代理并签发自签名证书。需要 root 权限，系统为 Debian、Ubuntu、CentOS/RHEL 或 Arch 且带有 systemd。“服务器”中会出现现成的 Slipstream 连接——仅在 Linux 版 Hydra 中可用。</string>
 </resources>

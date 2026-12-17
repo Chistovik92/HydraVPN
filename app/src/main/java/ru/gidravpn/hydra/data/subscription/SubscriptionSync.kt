@@ -1,5 +1,6 @@
 package ru.gidravpn.hydra.data.subscription
 
+import ru.gidravpn.hydra.data.model.DomainProfiles
 import ru.gidravpn.hydra.data.model.ServerProfile
 import ru.gidravpn.hydra.data.routing.viaOf
 import ru.gidravpn.hydra.data.routing.withVia
@@ -43,6 +44,8 @@ object SubscriptionSync {
                 var next = fresh.copy(id = old.id, subscriptionId = subId, pingMs = old.pingMs, flag = old.flag, sortIndex = i + 1)
                 // «Пустить через …» (0.7.13) хранится в профиле — обновление подписки его не стирает.
                 viaOf(old)?.let { next = withVia(next, it) }
+                // Ручной выбор профиля домена (0.8.6-b) тоже живёт в профиле — ссылка без `dp=` его не перебивает.
+                DomainProfiles.stored(old)?.takeIf { DomainProfiles.stored(next) == null }?.let { next = DomainProfiles.with(next, it) }
                 if (next != old) update += next
             }
         }

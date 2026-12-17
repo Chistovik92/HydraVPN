@@ -109,6 +109,16 @@ public enum DpiStrategies {
     /// Все стратегии движка (режим «Тщательно»).
     public static func full(for engine: DpiEngine) -> [String] { engine == .spoofdpi ? spoofFull : full }
 
+    /// Стратегии уровня скана `level` — порт `SCANLEVEL` из blockcheck2 (как `DpiStrategies.list` на Android, 0.8.6):
+    /// быстро — первые `DpiProbe.quick` готовых, стандартно — все готовые, принудительно — все вместе со сканом (`full(for:)`).
+    public static func list(for engine: DpiEngine, level: DpiScanLevel) -> [String] {
+        switch level {
+        case .quick: return Array(presets(for: engine).prefix(DpiProbe.quick))
+        case .standard: return presets(for: engine)
+        case .force: return full(for: engine)
+        }
+    }
+
     /// Стратегия по умолчанию движка: ею заменяется пустая или битая стратегия, при смене движка в интерфейсе.
     public static func defaultFor(_ engine: DpiEngine) -> String { engine == .spoofdpi ? spoofDefault : defaultStrategy }
 
@@ -126,4 +136,45 @@ public enum DpiStrategies {
 
     /// Порядок встроенных списков в интерфейсе (как в ByeByeDPI - по алфавиту).
     public static let groupOrder = ["cloudflare", "discord", "general", "googlevideo", "social", "telegram", "turkiye", "youtube"]
+}
+
+/// Уровень скана мастера подбора — порт `DpiScanLevel` с Android (blockcheck2 `SCANLEVEL`, `blockcheck.sh`:2043-2053, 0.8.6):
+///  - `quick` — «scan as fast as possible to reveal any working strategy»: первые готовые стратегии, стоп на первой удаче;
+///  - `standard` — «do investigation what works on your DPI»: все готовые стратегии, стоп на первой удаче;
+///  - `force` — «scan maximum despite of result»: все стратегии, без остановки и даже если сайты открываются без обхода.
+/// Старое значение `full` (переключатель «Тщательно») читается как `force`.
+public enum DpiScanLevel: String, Codable, Hashable, Sendable, CaseIterable {
+    case quick, standard, force
+
+    /// Значение из настроек; отсутствующее и неизвестное — `quick` (как раньше: режим «быстро»).
+    public static func fromId(_ id: String?) -> DpiScanLevel {
+        switch id?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "standard": return .standard
+        case "force", "full": return .force
+        default: return .quick
+        }
+    }
+}
+
+/// Протокол, которым мастер обращается к сайтам (blockcheck2 запускает подбор отдельно для каждой проверки: `check_domain_http_tcp
+/// curl_test_https_tls12`, `…_tls13`, `check_domain_http_udp curl_test_http3`, `blockcheck.sh`:1825-1844) — порт `DpiProbe.Protocol` на Android.
+/// В Swift нельзя назвать тип `Protocol` (занято стандартной библиотекой), поэтому с префиксом.
+public enum DpiProbeProtocol: String, Codable, Hashable, Sendable, CaseIterable {
+    /// Как договариваются клиент и сервер (то же, что было до переноса blockcheck2).
+    case auto
+    /// `curl_test_https_tls12` (735-743): `--tlsv1.2 --tls-max 1.2`.
+    case tls12
+    /// `curl_test_https_tls13` (744-752): `--tlsv1.3 --tls-max 1.3`.
+    case tls13
+    /// `curl_test_http3` (754-761): `--http3-only` — «force QUIC only mode without tcp».
+    case http3
+
+    /// Значение из настроек; отсутствующее и неизвестное — `auto`.
+    public static func fromId(_ id: String?) -> DpiProbeProtocol { DpiProbeProtocol(rawValue: id ?? "") ?? .auto }
+
+    /// Умеет ли iOS проверять стратегии по этому протоколу. Запросы мастера идут через SOCKS5 движка (`URLSession` с прокси),
+    /// а `URLSession` не позволяет принудительно выбрать версию TLS или только HTTP/3 (QUIC) — поэтому всё, кроме `auto`,
+    /// недоступно: у blockcheck2 то же с curl без поддержки («installed curl version does not support TLS 1.3. tests disabled», 2001).
+    /// Для диагноза без обхода версии TLS 1.2 / 1.3 проверяются напрямую, без движка (см. `tlsDirect` в модели мастера приложения).
+    public static var supported: Set<DpiProbeProtocol> { DpiProbe.supported }
 }

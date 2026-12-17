@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Мастер подбора, 0.8.6: уровни скана blockcheck2 (SCANLEVEL) и проверки по протоколам -->
+    <string name="dpi_wiz_scan_quick">Quick (first strategies, stop at the first success)</string>
+    <string name="dpi_wiz_scan_standard">Standard (all ready-made strategies)</string>
+    <string name="dpi_wiz_scan_force">Force (everything, even if the sites already open without a bypass)</string>
+    <string name="dpi_wiz_protocol">How to request the sites</string>
+    <string name="dpi_wiz_proto_auto">As usual (TLS 1.2 or 1.3)</string>
+    <string name="dpi_wiz_proto_tls12">TLS 1.2 only</string>
+    <string name="dpi_wiz_proto_tls13">TLS 1.3 only</string>
+    <string name="dpi_wiz_proto_http3">HTTP/3 (QUIC) only</string>
+    <string name="dpi_wiz_proto_na">%1$s — not available on this platform</string>
+    <string name="dpi_wiz_unavailable">The «%1$s» check is not available on this platform: its client cannot force this protocol.</string>
+    <string name="dpi_wiz_tls12">%1$s: without a bypass the site opens over forced TLS 1.2 but not over TLS 1.3 — the DPI cuts TLS 1.3 connections.</string>
+    <string name="dpi_wiz_tls13">%1$s: without a bypass the site opens over forced TLS 1.3 but not over TLS 1.2 — the DPI cuts TLS 1.2 connections.</string>
+    <string name="dpi_wiz_ip_subst">%1$s: opens when connecting to a foreign address — your provider blocks by IP, not by name. DPI bypass strategies will not help here; connect through a VPN server.</string>
+    <string name="dpi_wiz_sni_block">%1$s: the addresses answer, but the connection is cut by domain name — this is exactly what DPI bypass strategies are for.</string>
+    <string name="dpi_wiz_clean_unavailable">%1$s does not open without a bypass — the IP substitution check was skipped.</string>
+    <string name="dpi_wiz_clean_host">Reference site for the IP substitution check</string>
+</resources>

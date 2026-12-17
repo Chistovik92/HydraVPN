@@ -69,6 +69,16 @@
     <string name="servers_refresh_ping">刷新延迟</string>
     <string name="servers_add">+ 添加服务器</string>
     <string name="servers_import">📥 导入</string>
+    <string name="domain_profile_title">域名配置</string>
+    <string name="domain_profile_text">“%1$s”。该配置描述服务器域名是如何设置的；它不改变流量路由，但共享服务器时会写入链接。</string>
+    <string name="domain_profile_auto">自动（当前：%1$s）</string>
+    <string name="domain_profile_direct">直连 — 域名直接指向服务器</string>
+    <string name="domain_profile_cdn">CDN — 域名由 Cloudflare 或其他 CDN 提供</string>
+    <string name="domain_profile_relay">中继 — 通过另一个 Hydra 节点访问</string>
+    <string name="domain_profile_reality">REALITY — 没有自己的域名，伪装成他人的 SNI</string>
+    <string name="domain_profile_direct_short">直连</string>
+    <string name="domain_profile_relay_short">中继</string>
+    <string name="domain_profile_close">关闭</string>
     <string name="servers_delete_title">删除服务器？</string>
     <string name="servers_delete_msg">“%1$s”将被删除且无法恢复。</string>
     <string name="servers_measuring">测量中…</string>

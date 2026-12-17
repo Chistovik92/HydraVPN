@@ -5,6 +5,16 @@ import Foundation
 public enum LinkBuilder {
     public static func link(_ p: ServerProfile) -> String? {
         guard let proto = p.serverProtocol else { return nil }
+        return decorateDomain(p, proto, build(p, proto))
+    }
+
+    /// 0.8.6-b: ручной выбор профиля домена уходит в ссылку параметром `dp=` (кроме ссылок без параметров: base64-тело).
+    private static func decorateDomain(_ p: ServerProfile, _ proto: ServerProtocol, _ link: String?) -> String? {
+        if proto == .vmess || proto == .wireguard || proto == .amneziaWG { return link }
+        return DomainProfiles.decorate(p, link)
+    }
+
+    private static func build(_ p: ServerProfile, _ proto: ServerProtocol) -> String? {
         let e = p.extraObject
         func s(_ k: String) -> String {
             if let v = e[k] as? String { return v }

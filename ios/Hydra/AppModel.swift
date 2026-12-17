@@ -145,6 +145,14 @@ final class AppModel: ObservableObject {
 
     func deleteServer(_ p: ServerProfile) { mutate { $0.servers.removeAll { $0.id == p.id } } }
 
+    /// Профиль домена сервера (0.8.6-b): ручной выбор; nil — снова выводить автоматически.
+    func setDomainProfile(_ p: ServerProfile, _ profile: DomainProfile?) {
+        mutate { s in
+            guard let i = s.servers.firstIndex(where: { $0.id == p.id }) else { return }
+            s.servers[i] = DomainProfiles.with(s.servers[i], profile)
+        }
+    }
+
     // MARK: - подписки
 
     func addSubscription(name: String, url: String) {

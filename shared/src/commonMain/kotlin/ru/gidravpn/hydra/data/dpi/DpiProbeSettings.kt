@@ -6,14 +6,17 @@ import org.json.JSONObject
 /** Свой список доменов для проверки (как «Добавить список» в ByeByeDPI). */
 data class CustomSiteList(val name: String, val domains: List<String>)
 
-/**
- * Настройки подбора стратегии (0.7.15) — те же, что в ByeByeDPI, но с пояснениями:
- *  - [delaySec] — пауза между проверками стратегий (больше — стабильнее на слабой сети);
- *  - [requests] — сколько раз спрашивать каждый домен; сайт считается открытым, если ответило большинство попыток;
- *  - [parallel] — сколько запросов идёт одновременно (больше — быстрее, но менее стабильно);
- *  - [timeoutSec] — сколько ждать ответа домена;
- *  - [groups] — какие встроенные списки доменов проверять (ключи [DpiStrategies.SITES]); [custom] — свои списки;
- *  - [customStrategiesOn] + [customStrategies] — проверять не встроенные 60 стратегий, а свой список (по одной в строке).
+    /**
+     * Настройки подбора стратегии (0.7.15) — те же, что в ByeByeDPI, но с пояснениями:
+     *  - [delaySec] — пауза между проверками стратегий (больше — стабильнее на слабой сети);
+     *  - [requests] — сколько раз спрашивать каждый домен; сайт считается открытым, если ответило большинство попыток;
+     *  - [parallel] — сколько запросов идёт одновременно (больше — быстрее, но менее стабильно);
+     *  - [timeoutSec] — сколько ждать ответа домена;
+     *  - [groups] — какие встроенные списки доменов проверять (ключи [DpiStrategies.SITES]); [custom] — свои списки;
+     *  - [customStrategiesOn] + [customStrategies] — проверять не встроенные 60 стратегий, а свой список (по одной в строке);
+     *  - [scan] — уровень скана: быстро / стандартно / принудительно ([DpiScanLevel], blockcheck2 `SCANLEVEL`);
+     *  - [protocol] — протокол обращений к сайтам: авто, TLS 1.2, TLS 1.3 или HTTP/3 ([DpiProbe.Protocol]);
+     *  - [cleanHost] — «чистый» домен или адрес для проверки подмены IP (blockcheck2 `UNBLOCKED_DOM`).
  */
 data class DpiProbeSettings(
     val delaySec: Int = 1,
@@ -24,6 +27,9 @@ data class DpiProbeSettings(
     val custom: List<CustomSiteList> = emptyList(),
     val customStrategiesOn: Boolean = false,
     val customStrategies: String = "",
+    val scan: DpiScanLevel = DpiScanLevel.QUICK,
+    val protocol: DpiProbe.Protocol = DpiProbe.Protocol.AUTO,
+    val cleanHost: String = DpiProbe.CLEAN_HOST,
 ) {
     /** Выбранные списки: название → домены (порядок как в [DpiStrategies.GROUP_ORDER], потом свои). */
     fun selectedSites(): Map<String, List<String>> {
@@ -41,8 +47,15 @@ data class DpiProbeSettings(
         .put("groups", JSONArray(groups.toList()))
         .put("custom", JSONArray().apply { custom.forEach { put(JSONObject().put("name", it.name).put("domains", JSONArray(it.domains))) } })
         .put("custom_strategies_on", customStrategiesOn).put("custom_strategies", customStrategies)
+        .put("scan", scan.id).put("protocol", protocol.id).put("clean_host", cleanHost)
 
     companion object {
+        /** «Чистый» адрес: домен или IP без схемы, пути и пробелов; пустой — [DpiProbe.CLEAN_HOST]. */
+        fun normalizeCleanHost(s: String): String {
+            val v = s.trim().removePrefix("https://").removePrefix("http://").substringBefore('/').take(255)
+            return v.takeIf { it.isNotEmpty() && it.none { c -> c.isWhitespace() } } ?: DpiProbe.CLEAN_HOST
+        }
+
         fun fromJson(o: JSONObject?): DpiProbeSettings {
             if (o == null) return DpiProbeSettings()
             val d = DpiProbeSettings()
@@ -62,6 +75,10 @@ data class DpiProbeSettings(
                 },
                 customStrategiesOn = o.optBoolean("custom_strategies_on", false),
                 customStrategies = o.optString("custom_strategies", ""),
+                // Уровень скана: старое значение `full` (true / "full") — принудительный уровень.
+                scan = if (o.has("scan")) DpiScanLevel.fromId(o.optString("scan")) else DpiScanLevel.fromId(if (o.optBoolean("full", false)) "full" else null),
+                protocol = DpiProbe.Protocol.fromId(o.optString("protocol")),
+                cleanHost = normalizeCleanHost(o.optString("clean_host", "")),
             )
         }
     }

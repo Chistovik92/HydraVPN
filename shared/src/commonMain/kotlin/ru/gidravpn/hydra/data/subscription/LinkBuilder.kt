@@ -1,6 +1,7 @@
 package ru.gidravpn.hydra.data.subscription
 
 import org.json.JSONObject
+import ru.gidravpn.hydra.data.model.DomainProfiles
 import ru.gidravpn.hydra.data.model.Protocol
 import ru.gidravpn.hydra.data.model.ServerProfile
 import java.util.Base64
@@ -37,11 +38,18 @@ object LinkBuilder {
             Protocol.BYEDPI -> ByeDpiLink.build(p)
             // 0.8.6: WDTT — основная ссылка upstream qwdtt://config (только VK Teams, без hashes); без адреса — hydra://node1/
             Protocol.WDTT -> WdttLink.build(p) ?: HydraNodeLink.build(p)
+            // 0.8.6: Slipstream — формат Hydra `slipstream://домен@резолвер[:порт]?…` (у апстрима своей ссылки нет)
+            Protocol.SLIPSTREAM -> SlipstreamLink.build(p)
             // 0.8.6: форматы Hiddify (mierus://, psiphon://, …); без общей ссылки (Sudoku, Bond…) — hydra://node1/
             in HiddifyLinks.FORK_ONLY -> HiddifyLinks.toLink(p) ?: HydraNodeLink.build(p)
             else -> null
-        }
+        }?.let { decorateDomain(p, it) }
     }
+
+    /** 0.8.6-b: ручной выбор профиля домена уходит в ссылку параметром `dp=` (кроме ссылок без параметров: base64-тело). */
+    private fun decorateDomain(p: ServerProfile, link: String): String? =
+        if (p.protocol == Protocol.VMESS || p.protocol == Protocol.WIREGUARD || p.protocol == Protocol.AMNEZIAWG) link
+        else DomainProfiles.decorate(p, link)
 
     private fun vless(p: ServerProfile, extra: JSONObject): String {
         val q = linkedMapOf<String, String>()

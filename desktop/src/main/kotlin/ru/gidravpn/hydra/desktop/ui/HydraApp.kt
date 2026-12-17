@@ -39,6 +39,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Place
@@ -277,7 +278,9 @@ private fun ServersScreen(c: AppController, ui: UiState, openMyServers: () -> Un
     var sortByPing by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf<ServerProfile?>(null) }
     var manual by remember { mutableStateOf(false) }
+    var editDomain by remember { mutableStateOf<ServerProfile?>(null) }
     if (manual) ManualAddDialog(c) { manual = false }
+    editDomain?.let { s -> DomainProfileDialog(s, { c.setDomainProfile(s.id, it); editDomain = null }) { editDomain = null } }
     confirmDelete?.let { s ->
         ConfirmDelete("Удалить сервер?", "«${s.name}» будет удалён из списка.", { c.deleteServer(s.id) }) { confirmDelete = null }
     }
@@ -328,7 +331,7 @@ private fun ServersScreen(c: AppController, ui: UiState, openMyServers: () -> Un
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
                 }
                 val ordered = if (sortByPing) list.sortedBy { if (it.pingMs >= 0) it.pingMs else Int.MAX_VALUE } else list
-                items(ordered, key = { it.id }) { s -> ServerRow(c, ui, s) { confirmDelete = s } }
+                items(ordered, key = { it.id }) { s -> ServerRow(c, ui, s, { confirmDelete = s }, { editDomain = s }) }
             }
         }
     }
@@ -339,7 +342,7 @@ internal fun domainTag(s: ServerProfile): String =
     DomainProfiles.of(s).takeIf { it != DomainProfile.DIRECT }?.let { " · " + it.name } ?: ""
 
 @Composable
-private fun ServerRow(c: AppController, ui: UiState, s: ServerProfile, onDelete: () -> Unit) {
+private fun ServerRow(c: AppController, ui: UiState, s: ServerProfile, onDelete: () -> Unit, onEditDomain: () -> Unit) {
     val supported = DesktopConfig.isSupported(s, c.trustTunnelAvailable)
     val engine = DesktopConfig.engineFor(s, ui.data.settings, c.xrayAvailable, c.trustTunnelAvailable)
     val selected = ui.data.settings.selectedServerId == s.id
@@ -384,10 +387,52 @@ private fun ServerRow(c: AppController, ui: UiState, s: ServerProfile, onDelete:
         }) {
             Icon(Icons.Default.Share, "Поделиться", tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        // 0.8.6-b: профиль домена сервера (прямой / CDN / ретранслятор / REALITY) — ручной выбор сильнее вывода
+        IconButton(onClick = onEditDomain) { Icon(Icons.Default.Edit, "Профиль домена", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         IconButton(onClick = onDelete, enabled = !(ui.active && ui.connectedId == s.id)) {
             Icon(Icons.Default.Delete, "Удалить", tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
+
+/** Выбор профиля домена сервера (0.8.6-b): «Автоматически» возвращает вывод по адресу и параметрам подключения. */
+@Composable
+private fun DomainProfileDialog(s: ServerProfile, onPick: (DomainProfile?) -> Unit, onDismiss: () -> Unit) {
+    val stored = DomainProfiles.stored(s)
+    val auto = DomainProfiles.infer(s)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Профиль домена") },
+        text = {
+            Column {
+                Text("«${s.name}». Профиль описывает, как выдан домен сервера; на маршрут трафика он не влияет, но уходит в ссылку при обмене.",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+                val options: List<Pair<String, DomainProfile?>> = listOf(
+                    "Автоматически (сейчас: ${DomainProfiles.of(s).let(::domainProfileLabel)})" to null,
+                    domainProfileLabel(DomainProfile.DIRECT) to DomainProfile.DIRECT,
+                    domainProfileLabel(DomainProfile.CDN) to DomainProfile.CDN,
+                    domainProfileLabel(DomainProfile.RELAY) to DomainProfile.RELAY,
+                    domainProfileLabel(DomainProfile.REALITY) to DomainProfile.REALITY,
+                )
+                options.forEach { (label, value) ->
+                    Row(Modifier.fillMaxWidth().clickable { onPick(value) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = stored == value, onClick = { onPick(value) })
+                        Text(label, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Закрыть") } },
+    )
+}
+
+private fun domainProfileLabel(p: DomainProfile): String = when (p) {
+    DomainProfile.DIRECT -> "Прямой — домен указывает на сам сервер"
+    DomainProfile.CDN -> "CDN — домен обслуживает Cloudflare или другая CDN"
+    DomainProfile.RELAY -> "Ретранслятор — доступ через другой узел Hydra"
+    DomainProfile.REALITY -> "REALITY — своего домена нет, маскировка под чужой SNI"
 }
 
 @Composable
@@ -559,6 +604,7 @@ internal fun engineLabel(kind: ru.gidravpn.hydra.data.model.EngineToggles.Kind?)
     ru.gidravpn.hydra.data.model.EngineToggles.Kind.OLCRTC -> "olcRTC (BETA)"
     ru.gidravpn.hydra.data.model.EngineToggles.Kind.OPENFLUX -> "OpenFlux (BETA)"
     ru.gidravpn.hydra.data.model.EngineToggles.Kind.WDTT -> "WDTT (BETA)"
+    ru.gidravpn.hydra.data.model.EngineToggles.Kind.SLIPSTREAM -> "Slipstream (BETA)"
     ru.gidravpn.hydra.data.model.EngineToggles.Kind.TRUSTTUNNEL -> "TrustTunnel"
     null -> "ядро выключено"
     else -> kind.name

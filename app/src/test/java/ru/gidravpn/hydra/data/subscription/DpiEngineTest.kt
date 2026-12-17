@@ -154,4 +154,20 @@ class DpiEngineTest {
         assertEquals(10883, DpiSettings.PROBE_PORT)
         assertTrue(DpiProbe.QUICK > 0)
     }
+
+    @Test
+    fun `scan level picks strategies like blockcheck2 and survives settings`() {
+        // blockcheck.sh:2043-2053: quick — первые стратегии, standard — все готовые, force — все подряд.
+        for (e in DpiEngine.entries) {
+            assertEquals(DpiStrategies.presets(e).take(DpiProbe.QUICK), DpiStrategies.list(e, ru.gidravpn.hydra.data.dpi.DpiScanLevel.QUICK))
+            assertEquals(DpiStrategies.presets(e), DpiStrategies.list(e, ru.gidravpn.hydra.data.dpi.DpiScanLevel.STANDARD))
+            assertEquals(DpiStrategies.full(e), DpiStrategies.list(e, ru.gidravpn.hydra.data.dpi.DpiScanLevel.FORCE))
+        }
+        val ps = ru.gidravpn.hydra.data.dpi.DpiProbeSettings(scan = ru.gidravpn.hydra.data.dpi.DpiScanLevel.FORCE, protocol = DpiProbe.Protocol.TLS13, cleanHost = "example.org")
+        val back = RouteConfig.fromJson(RouteConfig(dpi = DpiSettings(probe = ps)).toJson()).dpi.probe
+        assertEquals(ps, back)
+        // Старый переключатель «Тщательно» → force; всё отсутствующее — как раньше (быстро, обычный HTTPS).
+        assertEquals(ru.gidravpn.hydra.data.dpi.DpiScanLevel.FORCE, ru.gidravpn.hydra.data.dpi.DpiProbeSettings.fromJson(JSONObject("""{"full":true}""")).scan)
+        assertEquals(ru.gidravpn.hydra.data.dpi.DpiProbeSettings(), ru.gidravpn.hydra.data.dpi.DpiProbeSettings.fromJson(JSONObject()))
+    }
 }

@@ -83,7 +83,7 @@ class DpiProbeIpBlockTest {
             val verdicts = mutableListOf<Set<String>>()
             val all = mutableListOf<DpiProbe.Diagnostics>()
             val results = runBlocking {
-                DpiProbe.run(listOf("-o 2 -d 2"), groups, fake.port, timeoutMs = 300,
+                DpiProbe.run(listOf("-o 2 -d 2"), groups, fake.port, timeoutMs = 300, cleanHost = "127.0.0.1",
                     start = { java.io.Closeable { } }, onIpBlocked = { verdicts += it }, onDiagnosed = { all += it })
             }
             assertEquals(listOf(setOf("telegram")), verdicts)
@@ -117,5 +117,239 @@ class DpiProbeIpBlockTest {
 
     @Test fun `redirect check is false when the proxy answers no http`() {
         FakeCiadpi().use { fake -> assertFalse(DpiProbe.httpRedirect("https://127.0.0.1:${fake.port}/", fake.port, 300)) }
+    }
+
+    // ---- 0.8.6: уровни скана, принудительные TLS и подмена IP (blockcheck.sh:1322, 1752-1754, 735-752, 1697-1727)
+
+    /** Локальный TLS-сервер с самоподписанным сертификатом: принимает рукопожатия только выбранных [versions]; [refuseSni] — имя, с которым не отвечает. */
+    private class TlsServer(vararg versions: String, private val refuseSni: String? = null) : Closeable {
+        private val server: javax.net.ssl.SSLServerSocket
+        init {
+            val ks = java.security.KeyStore.getInstance("PKCS12").apply {
+                load(java.util.Base64.getDecoder().decode(LOCALHOST_P12_BASE64).inputStream(), "hydra-test".toCharArray())
+            }
+            val pw = "hydra-test".toCharArray()
+            val kmf = javax.net.ssl.KeyManagerFactory.getInstance(javax.net.ssl.KeyManagerFactory.getDefaultAlgorithm()).apply { init(ks, pw) }
+            val ctx = javax.net.ssl.SSLContext.getInstance("TLS").apply { init(kmf.keyManagers, null, null) }
+            server = ctx.serverSocketFactory.createServerSocket(0, 16, InetAddress.getByName("127.0.0.1")) as javax.net.ssl.SSLServerSocket
+            server.enabledProtocols = versions
+            if (refuseSni != null) {
+                val params = server.sslParameters
+                params.setSNIMatchers(listOf(object : javax.net.ssl.SNIMatcher(0) {           // 0 = host_name
+                    override fun matches(serverName: javax.net.ssl.SNIServerName) = String(serverName.encoded) != refuseSni
+                }))
+                server.setSSLParameters(params)
+            }
+            Thread {
+                while (!server.isClosed) {
+                    val s = try { server.accept() } catch (_: Exception) { break }
+                    Thread {
+                        runCatching {
+                            s.soTimeout = 5_000
+                            // Первый ответ запускает рукопожатие; с unacceptable SNI сервер рвёт соединение до ответа.
+                            val out = s.getOutputStream()
+                            out.write("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray()); out.flush()
+                        }
+                        runCatching { s.close() }
+                    }.apply { isDaemon = true; start() }
+                }
+            }.apply { isDaemon = true; start() }
+        }
+        val port get() = server.localPort
+        override fun close() { runCatching { server.close() } }
+    }
+
+    /** Фейковый движок на заданном порту: SOCKS5 без авторизации; с [relay] пересылает всё туда, иначе закрывает соединение («сайт закрыт»). */
+    private class FakeEngine(port: Int, private val relay: Int? = null) : Closeable {
+        private val server = ServerSocket(port, 16, InetAddress.getByName("127.0.0.1"))
+        @Volatile private var closed = false
+        init {
+            Thread {
+                while (!closed) {
+                    val s = try { server.accept() } catch (_: Exception) { break }
+                    Thread {
+                        try {
+                            s.soTimeout = 15_000
+                            val inp = s.getInputStream()
+                            val out = s.getOutputStream()
+                            if (inp.read() != 5) return@Thread
+                            inp.readNBytes(inp.read())
+                            out.write(byteArrayOf(5, 0)); out.flush()
+                            if (inp.read() != 5) return@Thread
+                            inp.read(); inp.read()
+                            when (inp.read()) { 1 -> inp.readNBytes(4); 3 -> inp.readNBytes(inp.read()); else -> inp.readNBytes(16) }
+                            inp.readNBytes(2)
+                            out.write(byteArrayOf(5, 0, 0, 1, 0, 0, 0, 0, 0, 0)); out.flush()
+                            if (relay != null) {
+                                val up = java.net.Socket("127.0.0.1", relay)
+                                Thread { runCatching { inp.copyTo(up.getOutputStream()) }; runCatching { up.close() } }.apply { isDaemon = true; start() }
+                                runCatching { up.getInputStream().copyTo(out) }
+                            }
+                        } catch (_: Exception) {
+                        } finally { runCatching { s.close() } }
+                    }.apply { isDaemon = true; start() }
+                }
+            }.apply { isDaemon = true; start() }
+        }
+        override fun close() { closed = true; runCatching { server.close() } }
+    }
+
+    private fun trustAll(): javax.net.ssl.SSLSocketFactory = javax.net.ssl.SSLContext.getInstance("TLS").apply {
+        init(null, arrayOf(object : javax.net.ssl.X509TrustManager {
+            override fun checkClientTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {}
+            override fun checkServerTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {}
+            override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = arrayOf()
+        }), null)
+    }.socketFactory
+
+    /** Свободный порт: занимаем и сразу отпускаем — движок мастера будет слушать его по очереди. */
+    private fun freePort() = ServerSocket(0).use { it.localPort }
+
+    private suspend fun scan(port: Int, level: ru.gidravpn.hydra.data.dpi.DpiScanLevel, starts: MutableList<List<String>>,
+        relay: Int? = null, site: String = "https://localhost/", clean: String = "127.0.0.1:1"): Pair<List<DpiProbe.Result>, List<DpiProbe.Diagnostics>> {
+        val diags = mutableListOf<DpiProbe.Diagnostics>()
+        val res = DpiProbe.run(listOf("-o 1", "-o 2"), mapOf("general" to listOf(site)), port, timeoutMs = 2_000, cleanHost = clean, level = level,
+            start = { args -> starts += args; FakeEngine(port, relay) }, onDiagnosed = { diags += it })
+        return res to diags
+    }
+
+    @Test fun `tls version is forced in the diagnostic handshake`() {
+        // curl_test_https_tls12 / _tls13: `--tlsv1.2 --tls-max 1.2` — рукопожатие только этой версии.
+        val ip = InetAddress.getByName("127.0.0.1")
+        TlsServer("TLSv1.2").use { srv ->
+            assertEquals(DpiProbe.Verdict.OPEN, DpiProbe.tlsHandshake("localhost", srv.port, connectIp = ip, version = "TLSv1.2", timeoutMs = 5_000))
+            assertEquals(DpiProbe.Verdict.CLOSED, DpiProbe.tlsHandshake("localhost", srv.port, connectIp = ip, version = "TLSv1.3", timeoutMs = 5_000))
+        }
+        if (DpiProbe.supports(DpiProbe.Protocol.TLS13)) TlsServer("TLSv1.3").use { srv ->
+            assertEquals(DpiProbe.Verdict.OPEN, DpiProbe.tlsHandshake("localhost", srv.port, connectIp = ip, version = "TLSv1.3", timeoutMs = 5_000))
+            assertEquals(DpiProbe.Verdict.CLOSED, DpiProbe.tlsHandshake("localhost", srv.port, connectIp = ip, version = "TLSv1.2", timeoutMs = 5_000))
+        }
+        // Адрес соединения подменяется, имя (SNI) остаётся: сервер, не принимающий это имя, рвёт рукопожатие.
+        TlsServer("TLSv1.2", refuseSni = "localhost").use { srv ->
+            assertEquals(DpiProbe.Verdict.CLOSED, DpiProbe.tlsHandshake("localhost", srv.port, connectIp = ip, timeoutMs = 5_000))
+            assertEquals(DpiProbe.Verdict.OPEN, DpiProbe.tlsHandshake("127.0.0.1", srv.port, connectIp = ip, timeoutMs = 5_000))
+        }
+    }
+
+    @Test fun `quick and standard skip strategies when everything opens, force does not`() {
+        // check_domain_prolog (1752-1754): «working without bypass» → `[ "$SCANLEVEL" = force ] || return 1`.
+        val oldFactory = javax.net.ssl.HttpsURLConnection.getDefaultSSLSocketFactory()
+        val oldVerifier = javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier()
+        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(trustAll())
+        javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier { _, _ -> true }
+        try {
+            TlsServer("TLSv1.2", "TLSv1.3").use { srv ->
+                val port = freePort()
+                val quick = mutableListOf<List<String>>()
+                val standard = mutableListOf<List<String>>()
+                val force = mutableListOf<List<String>>()
+                assertTrue(runBlocking { scan(port, ru.gidravpn.hydra.data.dpi.DpiScanLevel.QUICK, quick, relay = srv.port) }.first.isEmpty())
+                assertTrue(runBlocking { scan(port, ru.gidravpn.hydra.data.dpi.DpiScanLevel.STANDARD, standard, relay = srv.port) }.first.isEmpty())
+                assertEquals(1, quick.size); assertEquals(1, standard.size)                        // только проверка «без обхода»
+                val forced = runBlocking { scan(port, ru.gidravpn.hydra.data.dpi.DpiScanLevel.FORCE, force, relay = srv.port) }.first
+                assertEquals(3, force.size)                                                          // без обхода + обе стратегии
+                assertEquals(listOf(1, 1), forced.map { it.ok })
+            }
+        } finally {
+            javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(oldFactory)
+            javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier(oldVerifier)
+        }
+    }
+
+    @Test fun `standard stops at the first strategy that opens everything, force scans on`() {
+        // 1322: `[ "$SCANLEVEL" = force ] || return 0` — только force не останавливается на первой удачной стратегии.
+        val oldFactory = javax.net.ssl.HttpsURLConnection.getDefaultSSLSocketFactory()
+        val oldVerifier = javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier()
+        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(trustAll())
+        javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier { _, _ -> true }
+        try {
+            TlsServer("TLSv1.2", "TLSv1.3").use { srv ->
+                val port = freePort()
+                // Первая стратегия открывает сайт, вторая — нет: движок запускается с ретрансляцией ровно один раз.
+                fun starts(n: MutableList<List<String>>) = { args: List<String> -> n += args; FakeEngine(port, if (n.count { it.size > 4 } == 1) srv.port else null) }
+                val standard = mutableListOf<List<String>>()
+                val diags = mutableListOf<DpiProbe.Diagnostics>()
+                val res = runBlocking {
+                    DpiProbe.run(listOf("-o 1", "-o 2"), mapOf("general" to listOf("https://localhost/")), port, timeoutMs = 2_000, cleanHost = "127.0.0.1:1",
+                        level = ru.gidravpn.hydra.data.dpi.DpiScanLevel.STANDARD, start = starts(standard), onDiagnosed = { diags += it })
+                }
+                assertEquals(listOf("-o 1"), res.map { it.strategy })                              // вторая не проверялась
+                assertEquals(1, res.single().ok)
+                assertEquals(listOf("-o 1"), standard.filter { it.size > 4 }.map { it.drop(4).joinToString(" ") })
+            }
+        } finally {
+            javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(oldFactory)
+            javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier(oldVerifier)
+        }
+    }
+
+    @Test fun `ip substitution tells a block by name from a block by address`() {
+        // check_dpi_ip_block (1697-1727): «testing $blocked_dom on $unblocked_ip» и «testing $UNBLOCKED_DOM on $blocked_ip».
+        val oldFactory = javax.net.ssl.HttpsURLConnection.getDefaultSSLSocketFactory()
+        val oldVerifier = javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier()
+        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(trustAll())
+        javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier { _, _ -> true }
+        try {
+            val port = freePort()
+            // Сайт закрыт без обхода, но его имя открывается с «чистого» адреса — блокировка по IP, а не по имени.
+            TlsServer("TLSv1.2").use { srv ->
+                val starts = mutableListOf<List<String>>()
+                val (res, diags) = runBlocking { scan(port, ru.gidravpn.hydra.data.dpi.DpiScanLevel.QUICK, starts, site = "https://localhost:${srv.port}/", clean = "127.0.0.1:${srv.port}") }
+                assertTrue(res.all { it.ok == 0 })
+                assertEquals(setOf("general"), diags.last().ipSubstituted)
+                assertEquals(emptySet<String>(), diags.last().sniBlock)
+                assertFalse(diags.last().cleanUnavailable)
+                assertEquals(emptySet<String>(), diags.last().ipBlocked)                             // адреса отвечают — не блокировка по IP
+            }
+            // Имя режется и на чужом адресе, а чужое имя до того же адреса доходит — DPI блокирует по имени (SNI).
+            TlsServer("TLSv1.2", refuseSni = "localhost").use { srv ->
+                val starts = mutableListOf<List<String>>()
+                val (_, diags) = runBlocking { scan(port, ru.gidravpn.hydra.data.dpi.DpiScanLevel.QUICK, starts, site = "https://localhost:${srv.port}/", clean = "127.0.0.1:${srv.port}") }
+                assertEquals(emptySet<String>(), diags.last().ipSubstituted)
+                assertEquals(setOf("general"), diags.last().sniBlock)
+                assertFalse(diags.last().cleanUnavailable)
+            }
+            // «$UNBLOCKED_DOM is not available. skipping this test.» (1725): чистый адрес не отвечает.
+            TlsServer("TLSv1.2").use { srv ->
+                val starts = mutableListOf<List<String>>()
+                val (_, diags) = runBlocking { scan(port, ru.gidravpn.hydra.data.dpi.DpiScanLevel.QUICK, starts, site = "https://localhost:${srv.port}/", clean = "127.0.0.1:1") }
+                assertTrue(diags.last().cleanUnavailable)
+                assertEquals(emptySet<String>(), diags.last().ipSubstituted)
+                assertEquals(emptySet<String>(), diags.last().sniBlock)
+            }
+        } finally {
+            javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(oldFactory)
+            javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier(oldVerifier)
+        }
+    }
+
+    @Test fun `tls 12 and 13 results are reported for sites closed without bypass`() {
+        // curl_test_https_tls12 / _tls13 без обхода: сайт, закрытый по обычному HTTPS (здесь — самоподписанный сертификат
+        // не проходит проверку у обычного клиента), открывается рукопожатием с принудительной версией TLS (диагностика не проверяет сертификат).
+        val port = freePort()
+        TlsServer("TLSv1.2").use { srv ->
+            val starts = mutableListOf<List<String>>()
+            val (_, diags) = runBlocking { scan(port, ru.gidravpn.hydra.data.dpi.DpiScanLevel.QUICK, starts, relay = srv.port, site = "https://localhost:${srv.port}/") }
+            assertEquals(setOf("general"), diags.last().tls12Opens)
+            assertEquals(emptySet<String>(), diags.last().tls13Opens)
+        }
+        if (DpiProbe.supports(DpiProbe.Protocol.TLS13)) TlsServer("TLSv1.3").use { srv ->
+            val starts = mutableListOf<List<String>>()
+            val (_, diags) = runBlocking { scan(port, ru.gidravpn.hydra.data.dpi.DpiScanLevel.QUICK, starts, relay = srv.port, site = "https://localhost:${srv.port}/") }
+            assertEquals(emptySet<String>(), diags.last().tls12Opens)
+            assertEquals(setOf("general"), diags.last().tls13Opens)
+        }
+    }
+
+    @Test fun `unsupported protocol yields no made-up results`() {
+        // «installed curl version does not support http3 QUIC. tests disabled.» (2016): движок даже не запускается.
+        if (DpiProbe.supports(DpiProbe.Protocol.HTTP3)) return
+        val starts = mutableListOf<List<String>>()
+        val diags = mutableListOf<DpiProbe.Diagnostics>()
+        val res = runBlocking { DpiProbe.run(listOf("-o 2"), mapOf("general" to listOf("https://127.0.0.1:1/")), 1080, timeoutMs = 300, cleanHost = "127.0.0.1",
+            protocol = DpiProbe.Protocol.HTTP3, start = { args -> starts += args; java.io.Closeable { } }, onDiagnosed = { diags += it }) }
+        assertTrue(res.isEmpty())
+        assertEquals(0, starts.size)
+        assertEquals(setOf(DpiProbe.Protocol.HTTP3), diags.single().unavailable)
     }
 }

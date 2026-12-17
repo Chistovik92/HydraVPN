@@ -18,7 +18,9 @@ class ServerForm(
 
 /** Служба, которую можно поставить на свой сервер. */
 enum class ServerKind {
-    AMNEZIAWG, OPENFLUX, PANEL_3XUI, PANEL_SUI, PANEL_XUI, PANEL_PASARGUARD, PANEL_REMNAWAVE, PANEL_NEXORA, PANEL_HIDDIFY, PANEL_WDTT;
+    AMNEZIAWG, OPENFLUX, PANEL_3XUI, PANEL_SUI, PANEL_XUI, PANEL_PASARGUARD, PANEL_REMNAWAVE, PANEL_NEXORA, PANEL_HIDDIFY, PANEL_WDTT,
+    /** Сервер Slipstream (0.8.6): не панель — ставится [SlipstreamServerPanel], домен вводит пользователь. */
+    SLIPSTREAM;
 
     /** Вид панели для служб-панелей; null — не панель. */
     val panel: PanelKind? get() = when (this) { PANEL_3XUI -> PanelKind.XUI3; PANEL_SUI -> PanelKind.SUI; PANEL_XUI -> PanelKind.XUI; PANEL_PASARGUARD -> PanelKind.PASARGUARD; PANEL_REMNAWAVE -> PanelKind.REMNAWAVE; PANEL_NEXORA -> PanelKind.NEXORA; PANEL_HIDDIFY -> PanelKind.HIDDIFY; PANEL_WDTT -> PanelKind.WDTT; else -> null }
@@ -50,6 +52,9 @@ class ServiceForm(
     val transport: XuiPanel.Transport = XuiPanel.Transport.GRPC,
     /** Домен маскировки REALITY, когда [mask] = CUSTOM. */
     val customDomain: String = "",
+    /** Сервер Slipstream (0.8.6): домен туннеля и порт SOCKS5 на сервере ([SlipstreamServerSpec.create]). */
+    val slipstreamDomain: String = "",
+    val slipstreamSocksPort: Int = SlipstreamServerSpec.DEFAULT_SOCKS_PORT,
 )
 
 /** Мастер добавления сервера. */
@@ -343,6 +348,7 @@ class MyServersManager(
                 ServerKind.PANEL_NEXORA -> service.planPreviewNexora()
                 ServerKind.PANEL_HIDDIFY -> service.planPreviewHiddify()
                 ServerKind.PANEL_WDTT -> service.planPreviewWdtt(pre.arch, pre.firewall, srv.sshPort)
+                ServerKind.SLIPSTREAM -> service.planPreviewSlipstream(pre.arch, srv.sshPort, if (f.openFirewall) pre.firewall else "", f.slipstreamDomain, f.slipstreamSocksPort)
             }
             update(srv.copy(osName = pre.osName.ifBlank { srv.osName }, arch = pre.arch))
             _ui.update { it.copy(install = InstallUi(id, f, InstallStage.READY, pre, plan)) }
@@ -356,6 +362,7 @@ class MyServersManager(
         val title = when (i.form.kind) {
             ServerKind.AMNEZIAWG -> "Устанавливаю AmneziaWG…"
             ServerKind.OPENFLUX -> "Устанавливаю узел OpenFlux…"
+            ServerKind.SLIPSTREAM -> "Устанавливаю сервер Slipstream…"
             else -> "Устанавливаю панель ${i.form.kind.panel!!.title}…"
         }
         op(i.serverId, title) { srv, ssh, inst ->
@@ -372,6 +379,7 @@ class MyServersManager(
                 ServerKind.PANEL_NEXORA -> service.deployNexora(ssh, srv, inst, ::log)
                 ServerKind.PANEL_HIDDIFY -> service.deployHiddify(ssh, srv, inst, ::log)
                 ServerKind.PANEL_WDTT -> service.deployWdtt(ssh, srv, inst, f.openFirewall, pre, ::log)
+                ServerKind.SLIPSTREAM -> service.deploySlipstream(srv, inst, f.openFirewall, pre, f.slipstreamDomain, f.slipstreamSocksPort, ::log)
             }
             when (res) {
                 is DeployResult.Ok -> {
@@ -412,6 +420,7 @@ class MyServersManager(
             ServerKind.OPENFLUX -> service.restartOfx(srv, inst)
             ServerKind.PANEL_3XUI -> service.restartXui(inst)
             ServerKind.PANEL_SUI, ServerKind.PANEL_XUI, ServerKind.PANEL_PASARGUARD, ServerKind.PANEL_REMNAWAVE, ServerKind.PANEL_NEXORA, ServerKind.PANEL_HIDDIFY, ServerKind.PANEL_WDTT -> service.restartPanel(kind.panel!!, inst)
+            ServerKind.SLIPSTREAM -> service.restartSlipstream(inst)
         }
         if (!ok) throw OpFailed(_ui.value.error ?: "Служба не перезапустилась")
         log("Служба перезапущена")
@@ -489,6 +498,7 @@ class MyServersManager(
         val upd = when (kind) {
             ServerKind.AMNEZIAWG -> service.uninstallAwg(srv, inst)
             ServerKind.OPENFLUX -> service.uninstallOfx(srv, inst)
+            ServerKind.SLIPSTREAM -> service.uninstallSlipstream(srv, inst)
             else -> service.uninstallPanel(srv, inst)
         }
         update(upd ?: throw OpFailed(_ui.value.error ?: "Не удалось удалить службу"))
@@ -968,6 +978,7 @@ class MyServersManager(
                             ports.forEach { openAll(it) }
                             PanelNode(nodeSrv.id, nodeSrv.name, nodeSrv.host, uuid, ports) to retryLinks { linksToHost(api.userLinks(), nodeSrv.host) }
                         }
+                        PanelKind.HIDDIFY -> addHiddifyNode(sshA, nodeSrv, sshB, instB, name)
                         else -> throw OpFailed("У панели ${kind.title} нет нод")
                     }
                 } catch (e: XuiApiException) { throw OpFailed("Панель: ${e.message}") }
@@ -1035,6 +1046,45 @@ class MyServersManager(
         return PanelNode(nodeSrv.id, nodeSrv.name, nodeSrv.host, id.toString(), listOf("$port/tcp", "$access/tcp")) to links
     }
 
+    /**
+     * Hiddify-Manager (0.8.6): на сервере ноды — тот же выпуск, что у главной панели ([PanelNodes.hiddifyNodeSteps]), затем нода
+     * сама регистрируется в главной панели (`POST api/v2/child/register-parent/` на ноде, hutils/node/child.py): ей нужны адрес
+     * главной панели по HTTPS с доменом и её ключ API — оба читаются с главной панели, в журнал не попадают. Команд CLI у
+     * апстрима для нод нет, файрвол настраивает сам установщик. Ссылки в «Серверы» не добавляются: подключения Hydra в этой
+     * панели не создаются ([OtherPanelConnections]).
+     */
+    private fun addHiddifyNode(sshA: SshSession, nodeSrv: MyServer, sshB: SshSession, instB: Installer, name: String): Pair<PanelNode, List<String>> {
+        val info = HiddifyPanel.parseParentInfo(sshA.exec(HiddifyPanel.parentInfoCommand()).out)
+            ?: throw OpFailed("У главной панели Hiddify нет адреса HTTPS с доменом, а нода подключается к ней только по такому адресу. " +
+                "Добавьте домен в панели и повторите — сервер ноды не тронут")
+        val (parent, key) = info
+        instB.addSecret(key); instB.addSecret(parent)
+        if (!instB.run(PanelNodes.hiddifyNodeSteps())) throw OpFailed(_ui.value.error ?: "Hiddify-Manager на сервере ноды не установился")
+        try {
+            // адрес главной панели и её ключ уходят на ноду файлом (0600): в команде их нет
+            if (!instB.run(listOf(Step("hn-body", "Передать ноде адрес главной панели для регистрации",
+                    upload = Step.Upload(HiddifyPanel.NODE_BODY, HiddifyPanel.registerBody(parent, name, key), 384))))) throw OpFailed("Не удалось передать ноде адрес главной панели")
+            val start = HiddifyPanel.parseJobStart(sshB.exec(HiddifyPanel.nodeRegisterCommand()).out) ?: throw OpFailed("Нода не приняла регистрацию (панель на ней не ответила)")
+            var job = start
+            var waited = 0
+            while (job.state == "running" && job.id.isNotBlank() && waited < PanelNodes.HIDDIFY_REGISTER_TIMEOUT_S) {
+                Thread.sleep(5000); waited += 5
+                job = HiddifyPanel.parseJobState(sshB.exec(HiddifyPanel.nodeJobCommand(job.id)).out) ?: throw OpFailed("Нода не ответила о состоянии регистрации")
+            }
+            when {
+                job.failed -> throw OpFailed("Нода не зарегистрировалась в панели (${job.message}). " +
+                    "Главной панели и ноде нужны домены с действующими сертификатами (порт 80/tcp открыт извне), нода должна быть доступна с главной панели")
+                job.state == "running" -> throw OpFailed("Нода не завершила регистрацию за ${PanelNodes.HIDDIFY_REGISTER_TIMEOUT_S / 60} минут")
+            }
+        } catch (e: Exception) {
+            instB.run(listOf(Step("hn-undo", "Убрать ноду Hiddify, не подключившуюся к панели", HiddifyPanel.nodeUninstallCommand())))
+            throw e
+        }
+        val id = runCatching { HiddifyPanel.nodeId(sshA.exec(HiddifyPanel.nodeIdCommand()).out, name) }.getOrDefault(0)
+        log("Нода подключена к панели")
+        return PanelNode(nodeSrv.id, nodeSrv.name, nodeSrv.host, id.toString()) to emptyList()
+    }
+
     /** Убрать ноду (0.8.2-a4): из главной панели — нода и её подключения/хосты; с сервера ноды — всё, что ставила для неё Hydra. */
     fun removePanelNode(mainId: String, nodeServerId: String) {
         val main = find(mainId)?.takeIf { it.panel != null } ?: return
@@ -1062,6 +1112,7 @@ class MyServersManager(
                     }
                     PanelKind.PASARGUARD -> PasarGuardApi(sshA, p.username, p.password).removeNode(node.remoteId.toIntOrNull() ?: 0, node.host)
                     PanelKind.REMNAWAVE -> RemnawaveApi(sshA, p.username, p.password).removeNode(node.remoteId, node.host)
+                    PanelKind.HIDDIFY -> node.remoteId.toIntOrNull()?.takeIf { it > 0 }?.let { id -> runCatching { sshA.exec(HiddifyPanel.nodeRemoveCommand(id)) } }
                     PanelKind.NEXORA -> {
                         val u = java.net.URL(p.baseUrl)
                         val api = NexoraApi(SshXuiTransport(sshA, "${u.protocol}://127.0.0.1:${u.port}${u.path}", p.token, u.host.removePrefix("[").removeSuffix("]")))
@@ -1089,6 +1140,8 @@ class MyServersManager(
                             "rm -f ${ServerOps.XUI_MARK}; fi; test ! -e /usr/local/x-ui", failHint = "3x-ui ноды удалить не удалось")
                         PanelKind.PASARGUARD -> Step("node-rm", "Удалить ноду PasarGuard с сервера", PanelNodes.pgNodeUninstallCommand())
                         PanelKind.REMNAWAVE -> Step("node-rm", "Удалить ноду Remnawave с сервера", PanelNodes.rwNodeUninstallCommand())
+                        PanelKind.HIDDIFY -> Step("node-rm", "Удалить Hiddify-Manager ноды с сервера", "${HiddifyPanel.nodeUninstallCommand()}; test ! -e ${HiddifyPanel.HOME}",
+                            failHint = "Hiddify-Manager удалить не удалось — повторите или очистите сервер")
                         PanelKind.NEXORA -> Step("node-rm", "Проверить удаление Nexora Node; убрать аварийные остатки", NexoraPanel.nodeUninstallCommand())
                         else -> Step("node-rm", "Удалить ноду с сервера", "true")
                     }, Step("node-fw-close", "Закрыть порты ноды, если их открывала Hydra", "$close; true")))
@@ -1244,7 +1297,7 @@ class MyServersManager(
     fun loadBackups(id: String) {
         val kind = find(id)?.panel?.kind?.takeIf { PanelBackups.supports(it) } ?: return
         op(id, "Ищу копии базы панели…", quiet = true) { s, ssh, _ ->
-            val list = PanelBackups.parse(ssh.exec(PanelBackups.listCommand()).out, kind)
+            val list = PanelBackups.parse(ssh.exec(PanelBackups.listCommand(kind)).out, kind)
             _ui.update { it.copy(backups = it.backups + (s.id to list)) }
         }
     }
@@ -1261,7 +1314,13 @@ class MyServersManager(
             val steps = PanelBackups.restoreSteps(kind, file)
             if (!inst.run(steps)) throw OpFailed(_ui.value.error ?: "Восстановить базу не удалось")
             closePanelTunnel(id)
-            log("Готово: панель запущена с базой из копии $file. Предыдущая база сохранена как ${ServerOps.BACKUP_DIR}/${PanelBackups.key(kind)}-before-restore.${if (kind == PanelKind.REMNAWAVE) "sql" else "db"}")
+            if (kind == PanelKind.HIDDIFY) {
+                // вместе с настройками восстанавливается и секретный путь сайта — адрес в записи обновляется
+                runCatching { ssh.exec(HiddifyPanel.adminCommand()) }.getOrNull()?.out?.let { HiddifyPanel.adminUrl(it) }?.let { site ->
+                    inst.addSecret(site); update(s.copy(panel = s.panel?.copy(baseUrl = site)))
+                }
+                log("Готово: панель запущена с данными из копии $file. Предыдущее состояние панели сохранено как ${ServerOps.BACKUP_DIR}/hiddify-before-restore.json")
+            } else log("Готово: панель запущена с базой из копии $file. Предыдущая база сохранена как ${ServerOps.BACKUP_DIR}/${PanelBackups.key(kind)}-before-restore.${if (kind == PanelKind.REMNAWAVE) "sql" else "db"}")
             _ui.update { it.copy(panelClients = it.panelClients - s.id) }
         }
     }
@@ -1282,6 +1341,9 @@ class MyServersManager(
     }
 
     fun ofxLink(id: String): String? = find(id)?.let { s -> s.ofx?.shareLink(s.name) }
+
+    /** Ссылка `slipstream://` на свой сервер (0.8.6): работает только в Hydra для Linux. */
+    fun slipstreamLink(id: String): String? = find(id)?.let { s -> s.slipstream?.let { SlipstreamServerPanel.clientLink(s.name, s.host, it) } }
 
     fun showConf(name: String, conf: String) = _ui.update { it.copy(shown = name to conf) }
     fun hideShown() = _ui.update { it.copy(shown = null) }

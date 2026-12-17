@@ -119,6 +119,11 @@ fun ServersScreen(vm: MainViewModel, onSelected: () -> Unit, onMyServers: () -> 
     val standalone = visible(bySub[null].orEmpty())
     val effectiveSelected = selectedId ?: servers.firstOrNull()?.id
     val xrayBuilt = ru.gidravpn.hydra.BuildConfig.XRAY_AVAILABLE
+    // 0.8.6-b: диалог профиля домена (прямой / CDN / ретранслятор / REALITY) для выбранного сервера
+    var domainServer by remember { mutableStateOf<ServerProfile?>(null) }
+    domainServer?.let { target ->
+        DomainProfileDialog(target, onDismiss = { domainServer = null }) { domainServer = null; vm.setDomainProfile(target, it) }
+    }
 
     val serverRow: @Composable (ServerProfile) -> Unit = { s ->
         ServerRow(
@@ -134,6 +139,7 @@ fun ServersScreen(vm: MainViewModel, onSelected: () -> Unit, onMyServers: () -> 
                 else android.widget.Toast.makeText(ctx, shareNoLink, android.widget.Toast.LENGTH_SHORT).show()
             },
             onDelete = { vm.delete(s) },
+            onDomainProfile = { domainServer = s },
         )
     }
 
@@ -452,7 +458,7 @@ private fun ActionChip(icon: ImageVector, label: String, enabled: Boolean = true
 @Composable
 private fun ServerRow(
     s: ServerProfile, selected: Boolean, measuring: Boolean, engineOff: Boolean,
-    onClick: () -> Unit, onMeasure: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit,
+    onClick: () -> Unit, onMeasure: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit, onDomainProfile: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -528,12 +534,57 @@ private fun ServerRow(
                     leadingIcon = { Icon(Icons.Filled.NetworkCheck, null) }, onClick = { menu = false; onMeasure() })
                 DropdownMenuItem(text = { Text(stringResource(R.string.share_action)) },
                     leadingIcon = { Icon(Icons.Filled.Share, null) }, onClick = { menu = false; onShare() })
+                DropdownMenuItem(text = { Text(stringResource(R.string.domain_profile_title)) },
+                    leadingIcon = { Icon(Icons.Filled.Edit, null) }, onClick = { menu = false; onDomainProfile() })
                 DropdownMenuItem(text = { Text(stringResource(R.string.action_delete), color = PingSlow) },
                     leadingIcon = { Icon(Icons.Filled.DeleteOutline, null, tint = PingSlow) },
                     onClick = { menu = false; confirmDelete = true })
             }
         }
     }
+}
+
+/** Выбор профиля домена сервера (0.8.6-b): «Автоматически» возвращает вывод по адресу и параметрам подключения. */
+@Composable
+private fun DomainProfileDialog(s: ServerProfile, onDismiss: () -> Unit, onPick: (DomainProfile?) -> Unit) {
+    val stored = DomainProfiles.stored(s)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Surface,
+        title = { Text(stringResource(R.string.domain_profile_title), color = TextPrimary) },
+        text = {
+            Column {
+                Text(stringResource(R.string.domain_profile_text, s.name), color = TextMuted, fontSize = 12.sp)
+                Spacer(Modifier.height(8.dp))
+                val options: List<Pair<String, DomainProfile?>> = listOf(
+                    stringResource(R.string.domain_profile_auto, domainProfileName(DomainProfiles.of(s))) to null,
+                    stringResource(R.string.domain_profile_direct) to DomainProfile.DIRECT,
+                    stringResource(R.string.domain_profile_cdn) to DomainProfile.CDN,
+                    stringResource(R.string.domain_profile_relay) to DomainProfile.RELAY,
+                    stringResource(R.string.domain_profile_reality) to DomainProfile.REALITY,
+                )
+                options.forEach { (label, value) ->
+                    Row(
+                        Modifier.fillMaxWidth().clickableNoRipple { onPick(value) }.padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = stored == value, onClick = { onPick(value) })
+                        Text(label, color = TextPrimary, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.domain_profile_close), color = TextMuted) } },
+    )
+}
+
+@Composable
+private fun domainProfileName(p: DomainProfile): String = when (p) {
+    DomainProfile.DIRECT -> stringResource(R.string.domain_profile_direct_short)
+    DomainProfile.CDN -> "CDN"
+    DomainProfile.RELAY -> stringResource(R.string.domain_profile_relay_short)
+    DomainProfile.REALITY -> "REALITY"
 }
 
 // Пороги как в макетах: быстрый — изумруд, средний — янтарь, медленный — оранжевый.

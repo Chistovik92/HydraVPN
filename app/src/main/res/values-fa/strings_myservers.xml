@@ -227,4 +227,18 @@
     <string name="ms_wdtt_pin">اثر انگشت گواهی پنل مدیریت: %1$s — مرورگر درباره گواهی ناشناخته هشدار می‌دهد؛ اثر انگشت را با این مقدار مقایسه کنید.</string>
     <string name="ms_panel_wdtt_hint">Hydra سرور WDTT را از انتشار خود و نصب‌کننده ثابت qWDTT دانلود می‌کند، هر دو SHA-256 را بررسی می‌کند و سرور را با یک رمز اتصال قوی نصب می‌کند. به root و یکی از سیستم‌های Debian، Ubuntu، CentOS/RHEL یا Arch با systemd نیاز است. یک اتصال آماده WDTT در «سرورها» ظاهر می‌شود؛ نشانی پنل مدیریت، توکن و اثر انگشت گواهی آن روی کارت سرور نمایش داده می‌شود. یکی دو دقیقه طول می‌کشد.</string>
     <string name="ms_panel_hiddify_hint">Hydra نسخهٔ ثابت Hiddify-Manager را از انتشار رسمی نصب می‌کند و به‌روزرسانی خودکار آن را خاموش می‌کند. سرور باید Ubuntu 22 یا جدیدتر داشته باشد — روی سیستم دیگر نصب آغاز نمی‌شود. نشانی وب‌سایت پنل روی کارت سرور نشان داده می‌شود؛ کاربران و اتصال‌ها را در وب‌سایت پنل می‌سازید. نصب چند دقیقه طول می‌کشد.</string>
+    <!-- 0.8.6: сервер Slipstream (подключение — только ПК на Linux) -->
+    <string name="ms_kind_slipstream">سرور Slipstream</string>
+    <string name="ms_slipstream_none">نصب نشده است. سرور تونل از طریق DNS؛ از رایانه با Linux متصل شوید.</string>
+    <string name="ms_slipstream_install">نصب سرور Slipstream</string>
+    <string name="ms_install_slipstream_title">در حال نصب سرور Slipstream</string>
+    <string name="ms_slipstream_line">دامنه «%1$s» · پورت SOCKS5 %2$d · سرویس: %3$s</string>
+    <string name="ms_slipstream_remove">حذف سرور</string>
+    <string name="ms_slipstream_link">لینک slipstream://</string>
+    <string name="ms_slipstream_remove_q">سرور Slipstream از «%1$s» حذف شود؟</string>
+    <string name="ms_slipstream_remove_msg">سرویس‌ها، فایل‌های برنامه، گواهی و تنظیمات حذف می‌شوند. اتصال‌های Slipstream به این سرور کار نمی‌کنند.</string>
+    <string name="ms_slipstream_domain">دامنه تونل</string>
+    <string name="ms_slipstream_domain_hint">پیش از اتصال، رکورد NS این دامنه را به سمت سرور ببرید.</string>
+    <string name="ms_slipstream_socks_port">پورت SOCKS5 روی سرور</string>
+    <string name="ms_panel_slipstream_hint">Hydra سرور Slipstream و کد منبع microsocks را از GitHub دانلود می‌کند، SHA-256 آن‌ها را بررسی می‌کند، پروکسی را می‌سازد و یک گواهی اختصاصی صادر می‌کند. دسترسی root لازم است، روی Debian، Ubuntu، CentOS/RHEL یا Arch با systemd. یک اتصال آماده Slipstream در «سرورها» ظاهر می‌شود — فقط در Hydra برای Linux کار می‌کند.</string>
 </resources>

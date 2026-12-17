@@ -32,6 +32,8 @@ object PingMeasurer {
 
     suspend fun measure(server: ServerProfile): Int {
         val p = server.protocol
+        // 0.8.6: Slipstream работает только на ПК (Linux) — пинг до DNS-порта ничего не скажет
+        if (p == Protocol.SLIPSTREAM) return NOT_APPLICABLE
         if (p?.engine == Engine.BYEDPI || server.address.isBlank() || server.port !in 1..65535) return NOT_APPLICABLE
         return if (p in UDP) measureUdpHost(server.address, server.port) else measure(server.address, server.port)
     }

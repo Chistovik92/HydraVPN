@@ -41,6 +41,8 @@ class EngineRepository(private val context: Context) {
             olcRtc = p[KEY_OLCRTC] != false,
             openFlux = p[KEY_OPENFLUX] != false,
             wdtt = p[KEY_WDTT] != false,
+            // Slipstream на Android всегда выключен: клиента нет (тумблера и ключа в хранилище тоже нет)
+            slipstream = false,
             preferXray = p[KEY_PREFER_XRAY] == true,
         )
     }
@@ -54,6 +56,8 @@ class EngineRepository(private val context: Context) {
             EngineToggles.Kind.OLCRTC -> KEY_OLCRTC
             EngineToggles.Kind.OPENFLUX -> KEY_OPENFLUX
             EngineToggles.Kind.WDTT -> KEY_WDTT
+            // 0.8.6: тумблера нет — Slipstream существует только в сборке для ПК (Linux)
+            EngineToggles.Kind.SLIPSTREAM,
             EngineToggles.Kind.TRUSTTUNNEL,
             EngineToggles.Kind.BYEDPI -> return  // тумблера нет
         }

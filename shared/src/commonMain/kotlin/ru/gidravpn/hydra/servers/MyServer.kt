@@ -35,13 +35,15 @@ data class MyServer(
     val arch: String = "",
     /** Сервер работает нодой чужой панели из «Моих серверов» (0.8.2-a4). */
     val nodeOf: NodeRole? = null,
+    /** Сервер Slipstream (0.8.6): домен туннеля и порт SOCKS5 на этом сервере ([SlipstreamServerPanel]). */
+    val slipstream: SlipstreamServerSpec? = null,
     /**
      * Поля записи, которых эта версия не знает (0.8.0-rc4 / 0.8.1-b): сохраняются как есть, чтобы переход между версиями
      * (например, 0.8.1 → 0.8.0) не стирал данные более новой — так в rc4 потерялось поле `panel` записей из 0.8.1-a.
      */
     val unknown: String = "{}",
 ) {
-    val hasServices get() = awg != null || ofx != null || panel != null || nodeOf != null
+    val hasServices get() = awg != null || ofx != null || panel != null || nodeOf != null || slipstream != null
     /** Панель, подключённая без SSH: ни проверки, ни установки служб, ни очистки — только API панели. */
     val panelOnly get() = fingerprint.isBlank() && panel != null
     /** Запись без отпечатка и без панели — её не к чему подключать (так выглядит панель 0.8.1-a, пересохранённая 0.8.0-rc4). */
@@ -55,6 +57,7 @@ data class MyServer(
             ofx?.let { o.put("ofx", it.toJson()) }
             panel?.let { o.put("panel", it.toJson()) }
             nodeOf?.let { o.put("nodeOf", it.toJson()) }
+            slipstream?.let { o.put("slipstream", it.toJson()) }
             o.put("clients", clientsToJson(clients))
         }
 
@@ -67,10 +70,11 @@ data class MyServer(
             clientsFromJson(o.optJSONArray("clients")),
             o.optLong("createdAt"), o.optString("osName"), o.optString("arch"),
             o.optJSONObject("nodeOf")?.let { runCatching { NodeRole.fromJson(it) }.getOrNull() },
+            o.optJSONObject("slipstream")?.let { SlipstreamServerSpec.fromJson(it) },
             JSONObject().also { u -> o.keys().forEach { k -> if (k !in KNOWN) u.put(k, o.get(k)) } }.toString(),
         )
 
-        private val KNOWN = setOf("id", "name", "host", "sshPort", "sshUser", "fingerprint", "awg", "ofx", "panel", "clients", "createdAt", "osName", "arch", "nodeOf")
+        private val KNOWN = setOf("id", "name", "host", "sshPort", "sshUser", "fingerprint", "awg", "ofx", "panel", "clients", "createdAt", "osName", "arch", "nodeOf", "slipstream")
 
         fun clientsToJson(l: List<AwgClient>) = JSONArray(l.map {
             JSONObject().put("name", it.name).put("priv", it.privateKey).put("pub", it.publicKey)

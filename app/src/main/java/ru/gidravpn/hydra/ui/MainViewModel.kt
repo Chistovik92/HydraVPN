@@ -10,6 +10,8 @@ import ru.gidravpn.hydra.data.model.Engine
 import ru.gidravpn.hydra.data.model.GeoRoutingMode
 import ru.gidravpn.hydra.data.model.NetworkRule
 import ru.gidravpn.hydra.data.model.Protocol
+import ru.gidravpn.hydra.data.model.DomainProfile
+import ru.gidravpn.hydra.data.model.DomainProfiles
 import ru.gidravpn.hydra.data.model.ServerProfile
 import ru.gidravpn.hydra.data.subscription.WdttArgs
 import java.io.File
@@ -401,6 +403,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val dnsHijack: Set<String> = emptySet(),
         /** Группы, где закрытый по HTTPS сайт по обычному HTTP отвечает редиректом на чужой домен — DPI подменяет ответ. */
         val httpRedirect: Set<String> = emptySet(),
+        /** 0.8.6 (blockcheck2): закрытый сайт открывается с чужим адресом — блокировка по IP, а не по имени (`check_dpi_ip_block`). */
+        val ipSubstituted: Set<String> = emptySet(),
+        /** 0.8.6: адреса отвечают, чистый домен до них доходит, а закрытый — нет даже с чужим адресом — блокировка по имени (SNI). */
+        val sniBlock: Set<String> = emptySet(),
+        /** 0.8.6: закрытый без обхода сайт открывается по принудительному TLS 1.2 / TLS 1.3. */
+        val tls12Opens: Set<String> = emptySet(), val tls13Opens: Set<String> = emptySet(),
+        /** 0.8.6: эталонный сайт не открывается без обхода — проверка подмены IP пропущена. */
+        val cleanUnavailable: Boolean = false,
+        /** 0.8.6: проверки, которых не умеет платформа. */
+        val unavailable: Set<DpiProbe.Protocol> = emptySet(),
         /** Движок, на котором найдены [results]: его получают «Использовать» и «Сохранить профилем», даже если движок в настройках уже сменили. */
         val engine: DpiEngine = DpiEngine.BYEDPI,
     )
@@ -410,9 +422,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Мастер подбора обхода: [groups] — что разблокировать (ключи [DpiStrategies.SITES]), [extraSite] — свой сайт,
-     * [full] — все стратегии (иначе первые [DpiProbe.QUICK]). Лучшие результаты копятся в [dpiProbe].
+     * [level] — уровень скана (blockcheck2 `SCANLEVEL`, 0.8.6): быстро — первые [DpiProbe.QUICK], стандартно — все готовые,
+     * принудительно — все со сканом TTL и без остановки на первой удаче; [protocol] — как обращаться к сайтам.
+     * Лучшие результаты копятся в [dpiProbe].
      */
-    fun probeDpi(extraSite: String, full: Boolean) {
+    fun probeDpi(extraSite: String, level: ru.gidravpn.hydra.data.dpi.DpiScanLevel, protocol: DpiProbe.Protocol) {
         if (probeJob?.isActive == true) return
         probeJob = safeLaunch {
             val ctx = getApplication<Application>()
@@ -423,21 +437,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             extraSite.trim().takeIf { it.isNotEmpty() }?.let { sites["custom"] = listOf(it) }
             if (sites.isEmpty()) sites["general"] = DpiStrategies.SITES.getValue("general")
             val own = ps.strategyLines().takeIf { ps.customStrategiesOn && it.isNotEmpty() }
-            val list = own ?: if (full) DpiStrategies.full(dpi.engine) else DpiStrategies.presets(dpi.engine).take(DpiProbe.QUICK)
+            val list = own ?: DpiStrategies.list(dpi.engine, level)
             _probe.value = DpiProbeUi(running = true, total = list.size, engine = dpi.engine)
             val port = DpiSettings.PROBE_PORT
             try {
                 val res = DpiProbe.run(list, sites, port,
                     timeoutMs = ps.timeoutSec * 1000, concurrency = ps.parallel, requests = ps.requests, delayMs = ps.delaySec * 1000L, sni = dpi.fakeSni,
-                    engine = dpi.engine,
+                    engine = dpi.engine, level = level, protocol = protocol, cleanHost = ps.cleanHost,
                     start = { args -> ru.gidravpn.hydra.vpn.core.SocksProcess(ctx, dpi.engine.label, ByeDpiSidecar.binary(dpi.engine), args, port).also { it.start() } },
                     onBaseline = { b -> _probe.value = _probe.value.copy(baseline = b) },
                     onResult = { i, n, r ->
                         // Копим все результаты (не только тройку лучших): в окне их можно просмотреть целиком и выбрать любой.
                         _probe.value = _probe.value.copy(done = i, total = n, results = (_probe.value.results + r).sortedByDescending { it.ratio })
                     },
-                    // Диагноз (0.8.6, логика blockcheck2): DNS, HTTP-редирект, блокировка по IP, неразрешающиеся домены.
-                    onDiagnosed = { d -> _probe.value = _probe.value.copy(ipBlocked = d.ipBlocked, unresolved = d.unresolved, dnsHijack = d.dnsHijack, httpRedirect = d.httpRedirect) })
+                    // Диагноз (0.8.6, логика blockcheck2): DNS, HTTP-редирект, TLS 1.2/1.3, блокировка по IP, неразрешающиеся домены, подмена IP.
+                    onDiagnosed = { d -> _probe.value = _probe.value.copy(
+                        ipBlocked = d.ipBlocked, unresolved = d.unresolved, dnsHijack = d.dnsHijack, httpRedirect = d.httpRedirect,
+                        ipSubstituted = d.ipSubstituted, sniBlock = d.sniBlock, tls12Opens = d.tls12Opens, tls13Opens = d.tls13Opens,
+                        cleanUnavailable = d.cleanUnavailable, unavailable = d.unavailable,
+                    ) })
                 _probe.value = _probe.value.copy(running = false, finished = true, results = res)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -739,6 +757,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun delete(server: ServerProfile) = safeLaunch { repo.delete(server) }
+
+    /** Профиль домена сервера (0.8.6-b): ручной выбор; null — снова выводить автоматически. */
+    fun setDomainProfile(server: ServerProfile, profile: DomainProfile?) = safeLaunch { repo.save(DomainProfiles.with(server, profile)) }
 
     // ----- 0.6.21: подписки — обновление, пинг, автообновление, свёртка, удаление -----
 

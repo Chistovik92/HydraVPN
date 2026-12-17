@@ -366,6 +366,27 @@ object FriendlyI18n {
             "Власна зірка WDTT для вбудованого клієнта qWDTT: готове підключення з'являється в «Серверах» одразу після встановлення.",
             "ستاره WDTT خودتان برای کلاینت داخلی qWDTT: اتصال آماده بلافاصله پس از نصب در «سرورها» ظاهر می‌شود.",
             "为内置 qWDTT 客户端准备的自有 WDTT 星标：安装完成后“服务器”中即出现现成连接。"),
+        // ------------------------------------------------------------------------------------------------ Сервер Slipstream (0.8.6)
+        "Download the Slipstream server and the small proxy sources from GitHub and verify their SHA-256" to arrayOf(
+            "Завантажимо сервер Slipstream і вихідний код маленького проксі з GitHub і перевіримо їхній SHA-256",
+            "سرور Slipstream و کد منبع پروکسی کوچک را از GitHub دانلود می‌کنیم و SHA-256 آن‌ها را بررسی می‌کنیم",
+            "从 GitHub 下载 Slipstream 服务器和小型代理的源码，并校验它们的 SHA-256"),
+        "Build the proxy and issue the server its own certificate" to arrayOf(
+            "Зберемо проксі та випустимо для сервера власний сертифікат",
+            "پروکسی را می‌سازیم و برای سرور یک گواهی اختصاصی صادر می‌کنیم",
+            "编译代理并为服务器签发自己的证书"),
+        "Start the server: it receives connections over DNS for your domain" to arrayOf(
+            "Запустимо сервер: він приймає з'єднання через DNS для вашого домену",
+            "سرور را اجرا می‌کنیم: اتصال‌ها را از طریق DNS برای دامنه شما دریافت می‌کند",
+            "启动服务器：它通过 DNS 为您的域名接收连接"),
+        "Add a ready Slipstream connection to “Servers” — it works on a Linux computer" to arrayOf(
+            "Додамо готове підключення Slipstream у «Сервери» — ним можна користуватися на комп'ютері з Linux",
+            "یک اتصال آماده Slipstream به «سرورها» اضافه می‌کنیم — روی رایانه با Linux کار می‌کند",
+            "将现成的 Slipstream 连接添加到“服务器”——可在 Linux 电脑上使用"),
+        "Your own Slipstream server: the tunnel looks like ordinary DNS requests. Connect from a Linux computer — point the domain at the server first." to arrayOf(
+            "Власний сервер Slipstream: тунель виглядає як звичайні запити DNS. Підключатися можна з комп'ютера з Linux — для цього домен потрібно заздалегідь направити на сервер.",
+            "سرور Slipstream خودتان: تونل شبیه درخواست‌های عادی DNS به نظر می‌رسد. از رایانه با Linux متصل شوید — ابتدا دامنه را به سمت سرور ببرید.",
+            "自己的 Slipstream 服务器：隧道看起来像普通的 DNS 请求。可从 Linux 电脑连接——需先将域名指向服务器。"),
         // ------------------------------------------------------------------------------------------------ Hiddify-Manager (0.8.6)
         "Check that the server runs Ubuntu 22 or newer — otherwise installation does not start" to arrayOf(
             "Перевіримо, що на сервері Ubuntu 22 або новіша — інакше встановлення не почнеться",

@@ -57,6 +57,15 @@ assert_cores() {
   assert_zapret2 "$root" "$suffix" "$expected"
 }
 
+# slipstream-client (0.8.6): готовый бинарь релиза апстрима (Apache-2.0). Обязателен только в Linux-пакетах
+# (x86_64/arm64 — единственные сборки апстрима); проверяется в check_linux.
+assert_slipstream() {
+  local root="$1" expected="$2"
+  [[ -x "$root/slipstream-client" ]] || fail "$root/slipstream-client не исполняемый"
+  assert_arch "$root/slipstream-client" "$expected"
+  [[ -f "$root/LICENSE-slipstream" ]] || fail "в пакете нет $root/LICENSE-slipstream (клиент Slipstream без текста лицензии)"
+}
+
 # zapret2 (0.8.6): winws2.exe ищет cygwin1.dll, WinDivert.dll и lua/ рядом с собой; входит только в Windows-пакеты.
 assert_zapret2() {
   local root="$1" suffix="$2" expected="$3" f
@@ -128,18 +137,20 @@ check_linux() {
   local base="$DIR/Hydra-desktop-$VERSION-linux-$arch"
   need dpkg-deb; need rpm2cpio; need cpio; need file
   mkdir -p "$WORK/deb" "$WORK/rpm" "$WORK/tar" "$WORK/appimage"
+  # 0.8.6: в Linux-пакетах клиент Slipstream обязателен.
+  cores() { assert_cores "$1" "" "$expected"; assert_slipstream "$1" "$expected"; }
   dpkg-deb -x "$base.deb" "$WORK/deb"
-  assert_cores "$WORK/deb/opt/hydra-vpn/lib/app/resources" "" "$expected"
+  cores "$WORK/deb/opt/hydra-vpn/lib/app/resources"
   (cd "$WORK/rpm" && rpm2cpio "$base.rpm" | cpio -idm --quiet)
-  assert_cores "$WORK/rpm/opt/hydra-vpn/lib/app/resources" "" "$expected"
+  cores "$WORK/rpm/opt/hydra-vpn/lib/app/resources"
   tar -xzf "$base.tar.gz" -C "$WORK/tar"
-  assert_cores "$WORK/tar/Hydra/lib/app/resources" "" "$expected"
+  cores "$WORK/tar/Hydra/lib/app/resources"
   chmod +x "$base.AppImage"
   (cd "$WORK/appimage" && "$base.AppImage" --appimage-extract >/dev/null)
   root="$WORK/appimage/squashfs-root/Hydra/lib/app/resources"
-  assert_cores "$root" "" "$expected"
+  cores "$root"
   "$root/trusttunnel" --version | grep -qi trusttunnel || fail "AppImage TrustTunnel не запускается"
-  echo "Linux $arch DEB/RPM/tar.gz/AppImage: все ядра и TrustTunnel — OK"
+  echo "Linux $arch DEB/RPM/tar.gz/AppImage: все ядра, TrustTunnel и клиент Slipstream — OK"
 }
 
 check_macos() {
@@ -154,6 +165,8 @@ check_macos() {
   [[ -n "$app" ]] || fail "в $dmg нет Hydra.app"
   resources="$app/Contents/app/resources"
   assert_cores "$resources" "" "$expected"
+  # 0.8.6: сборок Slipstream для macOS нет — клиента в пакете быть не должно.
+  [[ ! -e "$resources/slipstream-client" ]] || fail "в macOS-пакете оказался slipstream-client (для macOS его не собирают)"
   "$resources/trusttunnel" --version | grep -qi trusttunnel || fail "macOS TrustTunnel не запускается"
   hdiutil detach "$MOUNT" >/dev/null; MOUNT=""
   echo "macOS $arch DMG: все ядра и TrustTunnel — OK"

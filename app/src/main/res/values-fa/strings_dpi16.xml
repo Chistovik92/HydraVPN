@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- جادوگر انتخاب، 0.8.6: سطوح اسکن blockcheck2 (SCANLEVEL) و بررسی‌ها بر اساس پروتکل -->
+    <string name="dpi_wiz_scan_quick">سریع (نخستین راهبردها، توقف با اولین موفقیت)</string>
+    <string name="dpi_wiz_scan_standard">استاندارد (همه راهبردهای آماده)</string>
+    <string name="dpi_wiz_scan_force">اجباری (همه‌چیز، حتی اگر سایت‌ها بدون دور زدن باز شوند)</string>
+    <string name="dpi_wiz_protocol">نحوه درخواست سایت‌ها</string>
+    <string name="dpi_wiz_proto_auto">مثل همیشه (TLS 1.2 یا 1.3)</string>
+    <string name="dpi_wiz_proto_tls12">فقط TLS 1.2</string>
+    <string name="dpi_wiz_proto_tls13">فقط TLS 1.3</string>
+    <string name="dpi_wiz_proto_http3">فقط HTTP/3 (QUIC)</string>
+    <string name="dpi_wiz_proto_na">%1$s — در این پلتفرم در دسترس نیست</string>
+    <string name="dpi_wiz_unavailable">بررسی «%1$s» در این پلتفرم در دسترس نیست: کلاینت نمی‌تواند این پروتکل را اجباری کند.</string>
+    <string name="dpi_wiz_tls12">%1$s: بدون دور زدن، سایت با TLS 1.2 اجباری باز می‌شود اما با TLS 1.3 نه — DPI اتصال‌های TLS 1.3 را قطع می‌کند.</string>
+    <string name="dpi_wiz_tls13">%1$s: بدون دور زدن، سایت با TLS 1.3 اجباری باز می‌شود اما با TLS 1.2 نه — DPI اتصال‌های TLS 1.2 را قطع می‌کند.</string>
+    <string name="dpi_wiz_ip_subst">%1$s: وقتی به یک آدرس دیگر وصل شوید باز می‌شود — ارائه‌دهنده بر اساس IP مسدود می‌کند، نه نام دامنه. راهبردهای دور زدن DPI اینجا کمکی نمی‌کنند؛ از طریق سرور VPN وصل شوید.</string>
+    <string name="dpi_wiz_sni_block">%1$s: آدرس‌ها پاسخ می‌دهند اما اتصال به دلیل نام دامنه قطع می‌شود — راهبردهای دور زدن DPI دقیقاً برای همین‌اند.</string>
+    <string name="dpi_wiz_clean_unavailable">%1$s بدون دور زدن باز نمی‌شود — بررسی جایگزینی IP انجام نشد.</string>
+    <string name="dpi_wiz_clean_host">سایت مرجع برای بررسی جایگزینی IP</string>
+</resources>

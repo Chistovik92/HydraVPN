@@ -14,7 +14,7 @@ struct DpiRoutesView: View {
     @State private var listName = ""
     @State private var listDomains = ""
     @State private var extraSite = ""
-    @State private var full = false
+    @State private var cleanHost = ""
     @State private var strategy = ""
     @State private var showPresets = false
 
@@ -59,7 +59,7 @@ struct DpiRoutesView: View {
             }
         }
         .navigationTitle(L("set_dpi"))
-        .onAppear { strategy = cfg.dpi.strategy }
+        .onAppear { strategy = cfg.dpi.strategy; cleanHost = cfg.dpi.probe.cleanHost }
     }
 
     // MARK: - изменение настроек
@@ -150,22 +150,33 @@ struct DpiRoutesView: View {
                 }))
             }
             TextField(L("dpi_wiz_site"), text: $extraSite).textInputAutocapitalization(.never).autocorrectionDisabled()
-            Picker("", selection: $full) {
-                Text(L("dpi_wiz_quick")).tag(false)
-                Text(L("dpi_wiz_full")).tag(true)
-            }.pickerStyle(.segmented)
+            // Уровень скана (0.8.6, blockcheck2 SCANLEVEL): быстро / стандартно / принудительно. Хранится в настройках подбора.
+            Picker(L("dpi_wiz_depth"), selection: Binding(get: { probe.scan }, set: { v in setProbe { $0.scan = v } })) {
+                Text(L("dpi_wiz_scan_quick")).tag(DpiScanLevel.quick)
+                Text(L("dpi_wiz_scan_standard")).tag(DpiScanLevel.standard)
+                Text(L("dpi_wiz_scan_force")).tag(DpiScanLevel.force)
+            }
+            // По какому протоколу обращаться к сайтам (blockcheck2: отдельные проверки https tls 1.2 / tls 1.3 / http3).
+            // Чего iOS не умеет — помечаем; мастер тогда честно сообщает, что проверка недоступна.
+            Picker(L("dpi_wiz_protocol"), selection: Binding(get: { probe.`protocol` }, set: { v in setProbe { $0.`protocol` = v } })) {
+                ForEach(DpiProbeProtocol.allCases, id: \.self) { p in Text(protoName(p)).tag(p) }
+            }
             if model.status.isUp { Text(L("dpi_wiz_vpn_on")).font(.caption).foregroundStyle(.orange) }
             if wizard.running {
                 Button(L("dpi_wiz_stop")) { wizard.cancel() }
                 ProgressView(value: Double(wizard.done), total: Double(max(wizard.total, 1)))
                 Text(L("dpi_wiz_progress", wizard.done, wizard.total)).font(.caption).foregroundStyle(Color.hydraMuted)
             } else {
-                Button(L("dpi_wiz_start")) { showAll = false; wizard.start(settings: probe, sni: cfg.dpi.fakeSni, extra: extraSite, full: full, engine: cfg.dpi.engine) }
+                Button(L("dpi_wiz_start")) { showAll = false; wizard.start(settings: probe, sni: cfg.dpi.fakeSni, extra: extraSite, engine: cfg.dpi.engine) }
             }
             if let e = wizard.error { Text(e).font(.caption).foregroundStyle(.red) }
             if let b = wizard.baseline {
                 Text(b.percent >= 95 ? L("dpi_wiz_base_ok", b.percent) : L("dpi_wiz_base", b.percent))
                     .font(.caption).foregroundStyle(b.percent >= 95 ? Color.green : Color.hydraMuted)
+            }
+            // Выбранного протокола платформа не умеет («tests disabled» у blockcheck2) — честно, без поддельных результатов.
+            if probe.`protocol` != .auto && wizard.finished {
+                Text(L("dpi_wiz_unavailable", protoName(probe.`protocol`))).font(.caption).foregroundStyle(.red)
             }
             // Диагноз мастера (0.8.6, логика blockcheck2): по очереди — что нашлось.
             if wizard.finished || !wizard.unresolved.isEmpty {
@@ -173,6 +184,12 @@ struct DpiRoutesView: View {
                 if !wizard.httpRedirect.isEmpty { Text(L("dpi_wiz_redirect", groupNames(wizard.httpRedirect))).font(.caption).foregroundStyle(.orange) }
                 if !wizard.ipBlocked.isEmpty { Text(L("dpi_wiz_ip_blocked", groupNames(wizard.ipBlocked))).font(.caption).foregroundStyle(.red) }
                 if !wizard.unresolved.isEmpty { Text(L("dpi_wiz_unresolved", groupNames(wizard.unresolved))).font(.caption).foregroundStyle(.red) }
+                // check_dpi_ip_block: подмена IP; curl_test_https_tls12 / tls13 без обхода.
+                if !wizard.ipSubstituted.isEmpty { Text(L("dpi_wiz_ip_subst", groupNames(wizard.ipSubstituted))).font(.caption).foregroundStyle(.red) }
+                if !wizard.sniBlock.isEmpty { Text(L("dpi_wiz_sni_block", groupNames(wizard.sniBlock))).font(.caption).foregroundStyle(Color.hydraMuted) }
+                if !wizard.tls12Opens.isEmpty { Text(L("dpi_wiz_tls12", groupNames(wizard.tls12Opens))).font(.caption).foregroundStyle(Color.hydraMuted) }
+                if !wizard.tls13Opens.isEmpty { Text(L("dpi_wiz_tls13", groupNames(wizard.tls13Opens))).font(.caption).foregroundStyle(Color.hydraMuted) }
+                if wizard.cleanUnavailable { Text(L("dpi_wiz_clean_unavailable", probe.cleanHost)).font(.caption).foregroundStyle(Color.hydraMuted) }
             }
             ForEach(Array(shownResults.enumerated()), id: \.element.id) { i, r in
                 resultRow(i, r)
@@ -181,7 +198,11 @@ struct DpiRoutesView: View {
                 Button(showAll ? L("dpi_res_less") : L("dpi_res_all", wizard.results.count)) { showAll.toggle() }.buttonStyle(.borderless)
             }
             if wizard.finished {
-                Text((wizard.results.first?.ok ?? 0) == 0 ? L("dpi_wiz_none") : L("dpi_wiz_done")).font(.caption).foregroundStyle(Color.hydraMuted)
+                // Всё открывается без обхода (быстро / стандартно стратегии не проверяют) — «ничего не помогло» здесь не пишем.
+                let nothingToFind = wizard.results.isEmpty && (wizard.baseline?.percent ?? 0) >= 95
+                if !nothingToFind {
+                    Text((wizard.results.first?.ok ?? 0) == 0 ? L("dpi_wiz_none") : L("dpi_wiz_done")).font(.caption).foregroundStyle(Color.hydraMuted)
+                }
                 if telegramNotOpened {
                     Text(L("tgws_wizard_hint")).font(.caption).foregroundStyle(.orange)
                     Button(L("tgws_preset")) { setRoutes { c in
@@ -259,6 +280,13 @@ struct DpiRoutesView: View {
                 TextField(L("dpi_ps_own_hint"), text: Binding(get: { probe.customStrategies }, set: { v in setProbe { $0.customStrategies = v } }), axis: .vertical)
                     .lineLimit(3...10).textInputAutocapitalization(.never).autocorrectionDisabled().font(.caption.monospaced())
             }
+            // 0.8.6 (blockcheck2 UNBLOCKED_DOM): эталонный («чистый») сайт для проверки подмены IP; применяется кнопкой, как SNI на Android.
+            HStack {
+                TextField(L("dpi_wiz_clean_host"), text: $cleanHost).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .font(.footnote.monospaced())
+                Button(L("dpi_apply")) { setProbe { $0.cleanHost = DpiProbe.normalizeCleanHost(cleanHost) } }
+                    .buttonStyle(.borderless).disabled(DpiProbe.normalizeCleanHost(cleanHost) == probe.cleanHost)
+            }
         }
     }
 
@@ -310,6 +338,18 @@ struct DpiRoutesView: View {
 
     /// Имена групп из `s` в порядке мастера — для строк диагноза.
     private func groupNames(_ s: Set<String>) -> String { DpiStrategies.groupOrder.filter { s.contains($0) }.map { groupLabel($0) }.joined(separator: ", ") }
+
+    /// Название протокола обращений к сайтам; недоступный на платформе помечается (blockcheck2: «tests disabled»).
+    private func protoName(_ p: DpiProbeProtocol) -> String {
+        let base: String
+        switch p {
+        case .auto: base = L("dpi_wiz_proto_auto")
+        case .tls12: base = L("dpi_wiz_proto_tls12")
+        case .tls13: base = L("dpi_wiz_proto_tls13")
+        case .http3: base = L("dpi_wiz_proto_http3")
+        }
+        return DpiProbe.supported.contains(p) ? base : L("dpi_wiz_proto_na", base)
+    }
 
     private func groupLabel(_ g: String) -> String {
         switch g {

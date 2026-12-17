@@ -3,6 +3,7 @@ package ru.gidravpn.hydra.desktop
 import ru.gidravpn.hydra.servers.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -51,17 +52,75 @@ class HiddifyPanelTest {
         assertNull(HiddifyPanel.adminUrl("no urls here"))
     }
 
-    @Test fun hiddifyIsManageOnlyNotApi() {
-        // публичный REST API не проверен — Hydra не выдумывает запросы
+    @Test fun hiddifyUsersAndConnectionsStayUnsupported() {
+        // REST API пользователей и подключений не проверен — Hydra не выдумывает запросы
         assertFalse(OtherPanelUsers.supported(MyServer(id = "s", name = "s", host = "h", fingerprint = "x", panel = PanelInstance(PanelKind.HIDDIFY, "https://h/", "", "", "", ""))))
         assertEquals(emptyList(), OtherPanelConnections.typesFor(PanelKind.HIDDIFY))
-        assertFalse(PanelNodes.supports(PanelKind.HIDDIFY))
-        assertEquals(emptyList(), PanelNodes.planPreview(PanelKind.HIDDIFY, "main"))
-        assertFalse(PanelBackups.supports(PanelKind.HIDDIFY))
         assertNull(PanelWeb.login(PanelInstance(PanelKind.HIDDIFY, "https://h/", "u", "p", ""), "https://h/"))
         assertFalse(PanelKind.HIDDIFY.hydraSiteAccess)
         assertEquals(ServerKind.PANEL_HIDDIFY, ServerKind.ofPanel(PanelKind.HIDDIFY))
         assertEquals(PanelKind.HIDDIFY, ServerKind.PANEL_HIDDIFY.panel)
+    }
+
+    // ---------------------------------------------------------------------------------------------- ноды (0.8.6)
+
+    @Test fun hiddifyNodeIsTheSamePinnedReleaseWithoutThePanelMark() {
+        val ids = PanelNodes.hiddifyNodeSteps().map { it.id }
+        assertTrue(PanelNodes.supports(PanelKind.HIDDIFY))
+        assertFalse("hiddify-mark" in ids, ids.toString())
+        assertEquals("hn-mark", ids.last())
+        assertTrue(PanelNodes.hiddifyNodeSteps().last().command!!.contains(HiddifyPanel.NODE_MARK))
+        assertEquals("${ServerOps.STATE_DIR}/hiddify-node.installed", HiddifyPanel.NODE_MARK)
+        // тот же план, что у панели: сверка SHA-256 до распаковки, только Ubuntu 22+, откат при сбое установки
+        assertEquals(HiddifyPanel.installSteps().dropLast(1).map { it.id }, ids.dropLast(1))
+        val fetch = PanelNodes.hiddifyNodeSteps().single { it.id == "hiddify-fetch" }.command!!
+        assertTrue("sha256sum -c" in fetch && HiddifyPanel.ZIP_SHA256 in fetch, fetch)
+        assertEquals(HiddifyPanel.uninstallCommand(), PanelNodes.hiddifyNodeSteps().single { it.id == "hiddify-install" }.rollback)
+        assertTrue(PanelNodes.planPreview(PanelKind.HIDDIFY, "main").isNotEmpty())
+        assertTrue(HiddifyPanel.nodeUninstallCommand().contains(HiddifyPanel.NODE_MARK))
+    }
+
+    @Test fun hiddifyRegisterBodyUsesUpstreamSchemaAndNoKeyInCommands() {
+        val body = org.json.JSONObject(String(HiddifyPanel.registerBody("https://panel.example.com/secretpath/", "Hydra-node", "0f0e0d0c-0b0a-4988-9776-543210abcdef")))
+        assertEquals("https://panel.example.com/secretpath/", body.getString("parent_panel"))
+        assertEquals("Hydra-node", body.getString("name"))
+        assertEquals("0f0e0d0c-0b0a-4988-9776-543210abcdef", body.getString("apikey"))
+        assertEquals(setOf("parent_panel", "name", "apikey"), body.keys().asSequence().toSet())
+        assertFailsWith<IllegalArgumentException> { HiddifyPanel.registerBody("http://panel.example.com/p/", "n", "0f0e0d0c-0b0a") }
+        assertFailsWith<IllegalArgumentException> { HiddifyPanel.registerBody("https://panel.example.com/p/", "n", "bad key; rm -rf /") }
+
+        val info = HiddifyPanel.parseParentInfo("https://panel.example.com/secretpath/\n0f0e0d0c-0b0a-4988-9776-543210abcdef\n")!!
+        assertEquals("https://panel.example.com/secretpath/" to "0f0e0d0c-0b0a-4988-9776-543210abcdef", info)
+        assertNull(HiddifyPanel.parseParentInfo("\n0f0e0d0c-0b0a-4988-9776-543210abcdef\n"))   // нет домена — нода не подключится
+        assertNull(HiddifyPanel.parseParentInfo("http://1.2.3.4/p/\n0f0e0d0c\n"))
+        // jq читает ссылки с доменом (панель даёт две ссылки по IP первыми) и путь так же, как hiddify-http-api в utils.sh
+        val cmd = HiddifyPanel.parentInfoCommand()
+        assertTrue("panel_links[2:]" in cmd && "api_path" in cmd && "api_key" in cmd && "current.json" in cmd, cmd)
+    }
+
+    @Test fun hiddifyLocalApiKeepsTheKeyOutOfArgvAndLog() {
+        val cmd = HiddifyPanel.nodeRegisterCommand()
+        assertTrue(cmd.startsWith("hapi(){") && "curl -sS -m 60 -K" in cmd && "http://localhost:9000/" in cmd, cmd)
+        assertTrue("Hiddify-API-Key" in cmd && ".api_key" in cmd && "current.json" in cmd && "chmod 600" in cmd && "rm -f" in cmd, cmd)
+        assertTrue("child/register-parent/" in cmd && "X-Async-Job: 1" in cmd && HiddifyPanel.NODE_BODY in cmd, cmd)
+        assertFalse(Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}").containsMatchIn(cmd), cmd)
+        assertEquals(HiddifyPanel.localApi("DELETE", "admin/nodes/7/"), HiddifyPanel.nodeRemoveCommand(7))
+        assertFailsWith<IllegalArgumentException> { HiddifyPanel.nodeRemoveCommand(0) }
+        assertFailsWith<IllegalArgumentException> { HiddifyPanel.nodeJobCommand("../x") }
+        assertTrue(HiddifyPanel.nodeJobCommand("0f0e0d0c0b0a49889776543210abcdef").contains("child/register-parent-job/0f0e0d0c0b0a49889776543210abcdef/"))
+    }
+
+    @Test fun hiddifyRegisterJobAnswersAreParsed() {
+        val start = HiddifyPanel.parseJobStart("""{"job": "0f0e0d0c0b0a49889776543210abcdef"}""")!!
+        assertEquals("running" to "0f0e0d0c0b0a49889776543210abcdef", start.state to start.id)
+        val done = HiddifyPanel.parseJobState("""{"state": "done", "result": {"status": 200, "msg": "ok"}}""")!!
+        assertTrue(done.done && !done.failed)
+        val failed = HiddifyPanel.parseJobState("""{"state": "failed", "error": {"status": 400, "message": "child.register-failed: sending the data to the parent (p.example.com): SSL: CERTIFICATE_VERIFY_FAILED", "detail": {"where": "node", "kind": "parent_connection", "step": "sending", "reason": "SSL"}}}""")!!
+        assertTrue(failed.failed && "[parent_connection]" in failed.message, failed.message)
+        assertTrue(HiddifyPanel.parseJobStart("""{"message": "Invalid JSON"}""")!!.failed)
+        assertNull(HiddifyPanel.parseJobStart("invalid config file"))
+        assertEquals(12, HiddifyPanel.nodeId("""{"nodes": [{"id": 3, "name": "other"}, {"id": 12, "name": "Hydra-node"}], "panel_version": "14.2.0"}""", "Hydra-node"))
+        assertEquals(0, HiddifyPanel.nodeId("""{"nodes": [{"id": 3, "name": "other"}]}""", "Hydra-node"))
     }
 
     @Test fun statusReportsHiddifyPresenceAndState() {

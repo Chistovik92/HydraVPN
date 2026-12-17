@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.gidravpn.hydra.data.dpi.DpiArgs
 import ru.gidravpn.hydra.data.dpi.DpiEngine
+import ru.gidravpn.hydra.data.dpi.DpiProbe
+import ru.gidravpn.hydra.data.dpi.DpiScanLevel
 import ru.gidravpn.hydra.data.dpi.DpiStrategies
 import ru.gidravpn.hydra.data.geo.CustomGeoSource
 import ru.gidravpn.hydra.data.geo.GeoKind
@@ -106,7 +108,6 @@ private fun DpiWizardSection(c: AppController, ui: UiState) {
         }
         val ps = ui.data.settings.routing.routes.dpi.probe
         var extra by remember { mutableStateOf("") }
-        var full by remember { mutableStateOf(false) }
         var listsDialog by remember { mutableStateOf(false) }
         var showAll by remember { mutableStateOf(false) }
         val chosen = ps.selectedSites().keys.map { groupNames[it] ?: it }.joinToString(", ").ifEmpty { "Ничего не выбрано" }
@@ -117,12 +118,35 @@ private fun DpiWizardSection(c: AppController, ui: UiState) {
         }
         if (listsDialog) SiteListsDialog(c, ui) { listsDialog = false }
         OutlinedTextField(extra, { extra = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Свой сайт (необязательно), например example.com") })
+        // Уровень скана (0.8.6, blockcheck2 SCANLEVEL): быстро / стандартно / принудительно. Хранится в настройках подбора.
+        Text("Глубина проверки", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         ChipRow {
-            FilterChip(selected = !full, onClick = { full = false }, label = { Text("Быстро (около минуты)") })
-            FilterChip(selected = full, onClick = { full = true }, label = { Text("Тщательно (все стратегии)") })
+            DpiScanLevel.entries.forEach { l ->
+                val title = when (l) {
+                    DpiScanLevel.QUICK -> "Быстро (первые стратегии, стоп на первой удаче)"
+                    DpiScanLevel.STANDARD -> "Стандартно (все готовые стратегии)"
+                    DpiScanLevel.FORCE -> "Принудительно (всё подряд, даже если сайты открываются без обхода)"
+                }
+                FilterChip(selected = ps.scan == l, onClick = { c.setProbe { it.copy(scan = l) } }, label = { Text(title) })
+            }
+        }
+        // По какому протоколу обращаться к сайтам (blockcheck2: отдельные проверки https tls 1.2 / tls 1.3 / http3).
+        Text("Как обращаться к сайтам", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ChipRow {
+            DpiProbe.Protocol.entries.forEach { p ->
+                val title = when (p) {
+                    DpiProbe.Protocol.AUTO -> "Как обычно (TLS 1.2 или 1.3)"
+                    DpiProbe.Protocol.TLS12 -> "Только TLS 1.2"
+                    DpiProbe.Protocol.TLS13 -> "Только TLS 1.3"
+                    DpiProbe.Protocol.HTTP3 -> "Только HTTP/3 (QUIC)"
+                }
+                // Честно: чего платформа не умеет — помечаем, а не выдаём поддельный результат.
+                FilterChip(selected = ps.protocol == p, onClick = { c.setProbe { it.copy(protocol = p) } },
+                    label = { Text(if (DpiProbe.supports(p)) title else "$title — недоступно на этой платформе") })
+            }
         }
         if (probe.running) OutlinedButton(onClick = { c.cancelProbe() }) { Text("Остановить") }
-        else Button(onClick = { c.probeDpi(extra, full) }) { Text("Начать подбор") }
+        else Button(onClick = { c.probeDpi(extra, ps.scan, ps.protocol) }) { Text("Начать подбор") }
         if (ui.active && ui.data.settings.mode == ru.gidravpn.hydra.desktop.ConnectionMode.TUN)
             Text("Идёт подключение в режиме TUN: проверка пойдёт через VPN. Отключитесь для честного результата.", color = Warn, fontSize = 12.sp)
         // 0.8.6: winws2 правит пакеты всех программ — и проверки мастера; результат тогда ничего не говорит о стратегии.
@@ -149,6 +173,23 @@ private fun DpiWizardSection(c: AppController, ui: UiState) {
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (probe.unresolved.isNotEmpty()) Text("${names(probe.unresolved)}: домены не разрешаются в IP-адреса. Проверьте подключение и DNS.",
                 color = Danger, fontSize = 12.sp)
+            // 0.8.6 (blockcheck2, check_dpi_ip_block): подмена IP; curl_test_https_tls12 / tls13 без обхода.
+            if (probe.ipSubstituted.isNotEmpty()) Text("${names(probe.ipSubstituted)}: открывается, если соединяться с чужым адресом — провайдер блокирует по IP, а не по имени. Стратегии обхода DPI здесь не помогут, подключитесь через VPN-сервер.",
+                color = Danger, fontSize = 12.sp)
+            if (probe.sniBlock.isNotEmpty()) Text("${names(probe.sniBlock)}: адреса отвечают, но соединение режется по имени домена — именно для этого нужны стратегии обхода DPI.",
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (probe.tls12Opens.isNotEmpty()) Text("${names(probe.tls12Opens)}: без обхода сайт открывается по принудительному TLS 1.2, но не по TLS 1.3 — DPI режет соединения TLS 1.3.",
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (probe.tls13Opens.isNotEmpty()) Text("${names(probe.tls13Opens)}: без обхода сайт открывается по принудительному TLS 1.3, но не по TLS 1.2 — DPI режет соединения TLS 1.2.",
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (probe.cleanUnavailable) Text("${ps.cleanHost} не открывается без обхода — проверка подмены IP пропущена.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        // Выбранного протокола платформа не умеет («tests disabled» у blockcheck2) — честно, без поддельных результатов.
+        if (ps.protocol in probe.unavailable) {
+            val p = when (ps.protocol) {
+                DpiProbe.Protocol.TLS12 -> "TLS 1.2"; DpiProbe.Protocol.TLS13 -> "TLS 1.3"; DpiProbe.Protocol.HTTP3 -> "HTTP/3"; DpiProbe.Protocol.AUTO -> ""
+            }
+            Text("Проверка «$p» недоступна на этой платформе: клиент не умеет принудительно использовать этот протокол.", color = Danger, fontSize = 12.sp)
         }
         probe.baseline?.let { b ->
             Text(if (b.percent >= 95) "Без обхода уже открывается ${b.percent}% сайтов — скорее всего, обход вам не нужен." else "Без обхода открывается только ${b.percent}% сайтов.",
@@ -158,8 +199,9 @@ private fun DpiWizardSection(c: AppController, ui: UiState) {
             Text("Результаты найдены движком ${probe.engine.label}: «Использовать» переключит движок обхода на него.", fontSize = 12.sp, color = Warn)
         (if (showAll) probe.results else probe.results.take(3)).forEachIndexed { i, r -> StrategyResult(c, i, r, best = i == 0, engine = probe.engine) }
         if (probe.results.size > 3) OutlinedButton(onClick = { showAll = !showAll }) { Text(if (showAll) "Свернуть" else "Показать все результаты (${probe.results.size})") }
-        if (probe.finished) Text(
-            if (probe.results.firstOrNull()?.ok ?: 0 == 0) "Ничего не помогло. Попробуйте «Тщательно» или другое подключение."
+        // (и не пишем «ничего не помогло», когда выбранного протокола платформа не умеет — об этом строка выше)
+        if (probe.finished && ps.protocol !in probe.unavailable && (probe.results.isNotEmpty() || (probe.baseline?.percent ?: 0) < 95)) Text(
+            if (probe.results.firstOrNull()?.ok ?: 0 == 0) "Ничего не помогло. Попробуйте «Стандартно», «Принудительно» или другое подключение."
             else "Готово. «Использовать» включает обход для трафика напрямую; «Сохранить профилем» добавляет отдельный профиль «Обход DPI».",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

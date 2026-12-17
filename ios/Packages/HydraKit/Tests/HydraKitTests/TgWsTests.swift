@@ -201,6 +201,32 @@ final class TgWsTests: XCTestCase {
         XCTAssertEqual(s.selectedSites().map(\.name), ["youtube", "mine"])
         s = DpiProbeSettings(androidObject: ["delay": 99, "requests": 0, "parallel": 500, "timeout": -1])
         XCTAssertEqual([s.delaySec, s.requests, s.parallel, s.timeoutSec], [30, 1, 50, 1])
+        // 0.8.6 (blockcheck2): уровень скана, протокол обращений и «чистый» домен — те же ключи, что в Android (`scan`, `protocol`, `clean_host`).
+        s.scan = .standard; s.`protocol` = .tls13; s.cleanHost = "example.com"
+        XCTAssertEqual(DpiProbeSettings(androidObject: s.androidObject()), s)
+        // Старого поля `scan` нет — смотрим прежний переключатель `full` (все стратегии → принудительный уровень).
+        XCTAssertEqual(DpiProbeSettings(androidObject: ["full": true]).scan, .force)
+        XCTAssertEqual(DpiProbeSettings(androidObject: ["full": "full"]).scan, .force)
+        XCTAssertEqual(DpiProbeSettings(androidObject: ["full": false]).scan, .quick)
+        XCTAssertEqual(DpiProbeSettings(androidObject: ["scan": "nope"]).scan, .quick)
+        XCTAssertEqual(DpiProbeSettings(androidObject: ["scan": "standard", "full": true]).scan, .standard)
+        XCTAssertEqual(DpiProbeSettings(androidObject: ["protocol": "tls12"]).`protocol`, .tls12)
+        XCTAssertEqual(DpiProbeSettings(androidObject: ["protocol": "quic"]).`protocol`, .auto)
+        XCTAssertEqual(DpiProbeSettings(androidObject: ["clean_host": " https://example.org/x "]).cleanHost, "example.org")
+        XCTAssertEqual(DpiProbeSettings(androidObject: ["clean_host": "a b"]).cleanHost, DpiProbe.cleanHost)
+    }
+
+    func testProbeSettingsKeepsOldJsonAndReadsScanLevel() throws {
+        // Состояние 0.7.20–0.8.5 без `scan` / `protocol` / `clean_host` читается с умолчаниями.
+        let old = Data(#"{"delay":2,"requests":3,"parallel":4,"timeout":5,"groups":["youtube"],"custom":[],"custom_strategies_on":false,"custom_strategies":""}"#.utf8)
+        let p = try JSONDecoder().decode(DpiProbeSettings.self, from: old)
+        XCTAssertEqual(p, DpiProbeSettings(delaySec: 2, requests: 3, parallel: 4, timeoutSec: 5, groups: ["youtube"]))
+        XCTAssertEqual(p.scan, .quick)
+        XCTAssertEqual(p.`protocol`, .auto)
+        XCTAssertEqual(p.cleanHost, DpiProbe.cleanHost)
+        let newer = DpiProbeSettings(delaySec: 1, scan: .force, `protocol`: .http3, cleanHost: "example.net")
+        XCTAssertEqual(try JSONDecoder().decode(DpiProbeSettings.self, from: JSONEncoder().encode(newer)), newer)
+        XCTAssertTrue(String(decoding: try JSONEncoder().encode(newer), as: UTF8.self).contains(#""clean_host":"example.net""#))
     }
 
     func testDpiSettingsKeepsOldStateAndNewFields() throws {

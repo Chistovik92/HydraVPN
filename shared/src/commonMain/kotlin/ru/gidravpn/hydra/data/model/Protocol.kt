@@ -50,7 +50,9 @@ enum class Protocol(
     OLCRTC    ("olcrtc", "olcRTC (TCP over WebRTC)", Engine.OLCRTC, beta = true),
     OPENFLUX  ("openflux", "OpenFlux (Yandex/MAX/Mail.ru)", Engine.OPENFLUX, beta = true, shortCode = "OFX"),
     BYEDPI    ("byedpi", "Обход DPI (ByeDPI)",       Engine.BYEDPI, shortCode = "DPI"),
-    TRUSTTUNNEL("trusttunnel", "TrustTunnel",        Engine.TRUSTTUNNEL, shortCode = "TT");
+    TRUSTTUNNEL("trusttunnel", "TrustTunnel",        Engine.TRUSTTUNNEL, shortCode = "TT"),
+    // 0.8.6: Slipstream (EndPositive/slipstream) — скрытый канал поверх DNS на QUIC; клиент — только Linux (ПК)
+    SLIPSTREAM("slipstream", "Slipstream (DNS/QUIC)", Engine.SLIPSTREAM, beta = true, shortCode = "SLP");
 
     companion object {
         fun fromId(id: String): Protocol? = entries.firstOrNull { it.id == id }
@@ -68,6 +70,8 @@ enum class Protocol(
  *  - [OPENFLUX] — исполняемый libopenflux.so, подпроцесс + SOCKS5 → sing-box — beta;
  *  - [BYEDPI] — исполняемый libciadpi.so (ByeDPI), подпроцесс + SOCKS5 → sing-box: обход DPI без сервера;
  *  - [TRUSTTUNNEL] — нативный trusttunnel_client (TrustTunnelClient, Apache-2.0), подпроцесс + SOCKS5 → sing-box;
+ *  - [SLIPSTREAM] — исполняемый slipstream-client (Apache-2.0, только Linux x86_64/arm64), TCP-форвардер на петле →
+ *    sing-box outbound socks — beta; на Android и iOS недоступен;
  *  - [UNAVAILABLE] — зарезервировано для протоколов, невозможных на платформе (сейчас не используется).
  */
-enum class Engine { SINGBOX, XRAY, AWG, USERSPACE, WDTT, OLCRTC, OPENFLUX, BYEDPI, TRUSTTUNNEL, UNAVAILABLE }
+enum class Engine { SINGBOX, XRAY, AWG, USERSPACE, WDTT, OLCRTC, OPENFLUX, BYEDPI, TRUSTTUNNEL, SLIPSTREAM, UNAVAILABLE }

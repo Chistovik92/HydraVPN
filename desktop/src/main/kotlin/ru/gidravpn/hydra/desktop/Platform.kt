@@ -96,6 +96,11 @@ object Platform {
     fun bundledOlcRtc(): File? = if (goClientsSupported) bundled("olcrtc", "HYDRA_OLCRTC") else null
     /** Клиент WDTT (0.8.6, BETA): Go-бинарь upstream с патчем Hydra, только режим VK Teams. */
     fun bundledWdtt(): File? = if (goClientsSupported) bundled("wdtt", "HYDRA_WDTT") else null
+    /** Клиент Slipstream (0.8.6): готовый бинарь релиза апстрима, только Linux x86_64/arm64 (в остальных сборках файла нет). */
+    fun bundledSlipstream(): File? = if (slipstreamBuiltFor(os)) bundled("slipstream-client", "HYDRA_SLIPSTREAM") else null
+
+    /** Системы, в пакеты которых входит клиент Slipstream: только Linux (x86_64 и arm64, см. desktop/build.gradle.kts). */
+    internal fun slipstreamBuiltFor(os: Os): Boolean = os == Os.LINUX
 
     /** Движок обхода DPI: ByeDPI (`ciadpi`, MIT, 0.7.13) или SpoofDPI (Apache-2.0, 0.8.6); готовый бинарь релиза или сборка из исходников метки. */
     fun bundledByeDpi(): File? = bundled("ciadpi", "HYDRA_BYEDPI")

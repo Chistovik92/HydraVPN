@@ -21,6 +21,7 @@ import ru.gidravpn.hydra.data.dpi.CustomSiteList
 import ru.gidravpn.hydra.data.dpi.DpiArgs
 import ru.gidravpn.hydra.data.dpi.DpiEngine
 import ru.gidravpn.hydra.data.dpi.DpiProbe
+import ru.gidravpn.hydra.data.dpi.DpiScanLevel
 import ru.gidravpn.hydra.data.dpi.DpiStrategies
 import ru.gidravpn.hydra.data.subscription.ByeDpiLink
 import ru.gidravpn.hydra.data.model.Engine
@@ -56,7 +57,6 @@ internal fun DpiWizardCard(vm: MainViewModel) {
         val cfg by vm.routeConfig.collectAsState()
         val ps = cfg.dpi.probe
         var extra by rememberSaveable { mutableStateOf("") }
-        var full by rememberSaveable { mutableStateOf(false) }
         var listsDialog by remember { mutableStateOf(false) }
         var showAll by rememberSaveable { mutableStateOf(false) }
         val groupLabels = siteGroupLabels()
@@ -67,15 +67,30 @@ internal fun DpiWizardCard(vm: MainViewModel) {
             textStyle = androidx.compose.ui.text.TextStyle(color = TextPrimary, fontSize = 13.sp))
         if (listsDialog) SiteListsDialog(vm, onDismiss = { listsDialog = false })
         Spacer(Modifier.height(6.dp))
-        DropdownField(
-            stringResource(R.string.dpi_wiz_depth),
-            stringResource(if (full) R.string.dpi_wiz_full else R.string.dpi_wiz_quick),
-            listOf(false to stringResource(R.string.dpi_wiz_quick), true to stringResource(R.string.dpi_wiz_full)),
-            { full = it }, selected = full,
+        // Уровень скана (0.8.6, blockcheck2 SCANLEVEL): быстро / стандартно / принудительно. Хранится в настройках подбора.
+        val levelName = mapOf(
+            DpiScanLevel.QUICK to stringResource(R.string.dpi_wiz_scan_quick),
+            DpiScanLevel.STANDARD to stringResource(R.string.dpi_wiz_scan_standard),
+            DpiScanLevel.FORCE to stringResource(R.string.dpi_wiz_scan_force),
         )
+        DropdownField(stringResource(R.string.dpi_wiz_depth), levelName.getValue(ps.scan), DpiScanLevel.entries.map { it to levelName.getValue(it) },
+            { l -> vm.setProbe { it.copy(scan = l) } }, selected = ps.scan)
+        Spacer(Modifier.height(6.dp))
+        // По какому протоколу обращаться к сайтам (blockcheck2: отдельные проверки https tls 1.2 / tls 1.3 / http3).
+        val protoName = mapOf(
+            DpiProbe.Protocol.AUTO to stringResource(R.string.dpi_wiz_proto_auto),
+            DpiProbe.Protocol.TLS12 to stringResource(R.string.dpi_wiz_proto_tls12),
+            DpiProbe.Protocol.TLS13 to stringResource(R.string.dpi_wiz_proto_tls13),
+            DpiProbe.Protocol.HTTP3 to stringResource(R.string.dpi_wiz_proto_http3),
+        )
+        val protoLabel: @Composable (DpiProbe.Protocol) -> String = { p ->
+            if (DpiProbe.supports(p)) protoName.getValue(p) else stringResource(R.string.dpi_wiz_proto_na, protoName.getValue(p))
+        }
+        DropdownField(stringResource(R.string.dpi_wiz_protocol), protoLabel(ps.protocol),
+            DpiProbe.Protocol.entries.map { it to protoLabel(it) }, { p -> vm.setProbe { it.copy(protocol = p) } }, selected = ps.protocol)
         Spacer(Modifier.height(10.dp))
         if (probe.running) Chip(stringResource(R.string.dpi_wiz_stop), false) { vm.cancelProbe() }
-        else Chip(stringResource(R.string.dpi_wiz_start), false) { vm.probeDpi(extra, full) }
+        else Chip(stringResource(R.string.dpi_wiz_start), false) { vm.probeDpi(extra, ps.scan, ps.protocol) }
 
         if (probe.running) {
             Spacer(Modifier.height(10.dp))
@@ -95,7 +110,15 @@ internal fun DpiWizardCard(vm: MainViewModel) {
             if (probe.dnsHijack.isNotEmpty()) Text(stringResource(R.string.dpi_wiz_dns_hijack, names(probe.dnsHijack)), color = Danger, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
             if (probe.httpRedirect.isNotEmpty()) Text(stringResource(R.string.dpi_wiz_redirect, names(probe.httpRedirect)), color = TextSecondary, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
             if (probe.unresolved.isNotEmpty()) Text(stringResource(R.string.dpi_wiz_unresolved, names(probe.unresolved)), color = Danger, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+            // 0.8.6 (blockcheck2, check_dpi_ip_block): подмена IP; curl_test_https_tls12 / tls13 без обхода.
+            if (probe.ipSubstituted.isNotEmpty()) Text(stringResource(R.string.dpi_wiz_ip_subst, names(probe.ipSubstituted)), color = Danger, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+            if (probe.sniBlock.isNotEmpty()) Text(stringResource(R.string.dpi_wiz_sni_block, names(probe.sniBlock)), color = TextSecondary, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+            if (probe.tls12Opens.isNotEmpty()) Text(stringResource(R.string.dpi_wiz_tls12, names(probe.tls12Opens)), color = TextSecondary, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+            if (probe.tls13Opens.isNotEmpty()) Text(stringResource(R.string.dpi_wiz_tls13, names(probe.tls13Opens)), color = TextSecondary, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+            if (probe.cleanUnavailable) Text(stringResource(R.string.dpi_wiz_clean_unavailable, ps.cleanHost), color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
         }
+        // Выбранного протокола платформа не умеет («tests disabled» у blockcheck2) — честно, без поддельных результатов.
+        if (ps.protocol in probe.unavailable) Text(stringResource(R.string.dpi_wiz_unavailable, protoName.getValue(ps.protocol)), color = Danger, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
         probe.baseline?.let { b ->
             Text(if (b.percent >= 95) stringResource(R.string.dpi_wiz_base_ok, b.percent) else stringResource(R.string.dpi_wiz_base, b.percent),
                 color = if (b.percent >= 95) AccentCyan else TextSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
@@ -111,8 +134,13 @@ internal fun DpiWizardCard(vm: MainViewModel) {
         }
         if (probe.finished) {
             val best = probe.results.firstOrNull()
-            Text(if (best == null || best.ok == 0) stringResource(R.string.dpi_wiz_none) else stringResource(R.string.dpi_wiz_done),
-                color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+            // Всё открывается без обхода (quick / standard стратегии не проверяют) — «ничего не помогло» здесь не пишем;
+            // и не пишем его, когда выбранного протокола платформа не умеет (об этом — строка выше).
+            val allOpen = (probe.baseline?.percent ?: 0) >= 95
+            if ((best != null || !allOpen) && ps.protocol !in probe.unavailable) {
+                Text(if (best == null || best.ok == 0) stringResource(R.string.dpi_wiz_none) else stringResource(R.string.dpi_wiz_done),
+                    color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+            }
             // Telegram не открылся ни с одной стратегией — предлагаем другой путь.
             val tgFailed = "telegram" in ps.groups && (best == null || best.groups.any { it.name == "telegram" && it.ok < it.total })
             if (tgFailed && !TgWsPreset.isApplied(cfg.rules)) {
@@ -624,6 +652,14 @@ internal fun DpiProbeSettingsCard(vm: MainViewModel) {
             Spacer(Modifier.height(6.dp))
             Chip(stringResource(R.string.dpi_apply), false) { vm.setProbe { it.copy(customStrategies = own) } }
         }
+        Spacer(Modifier.height(12.dp))
+        // 0.8.6 (blockcheck2 UNBLOCKED_DOM): эталонный («чистый») сайт для проверки подмены IP.
+        var clean by remember(ps.cleanHost) { mutableStateOf(ps.cleanHost) }
+        OutlinedTextField(value = clean, onValueChange = { clean = it.trim() }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.dpi_wiz_clean_host), fontSize = 11.sp, color = TextMuted) },
+            textStyle = androidx.compose.ui.text.TextStyle(color = TextPrimary, fontSize = 13.sp))
+        Spacer(Modifier.height(6.dp))
+        Chip(stringResource(R.string.dpi_apply), false) { vm.setProbe { it.copy(cleanHost = ru.gidravpn.hydra.data.dpi.DpiProbeSettings.normalizeCleanHost(clean)) } }
     }
 }
 

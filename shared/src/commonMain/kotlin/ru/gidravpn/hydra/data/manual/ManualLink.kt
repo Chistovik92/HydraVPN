@@ -3,6 +3,7 @@ package ru.gidravpn.hydra.data.manual
 import org.json.JSONObject
 import ru.gidravpn.hydra.data.model.ServerProfile
 import ru.gidravpn.hydra.data.subscription.HydraNodeLink
+import ru.gidravpn.hydra.data.subscription.SlipstreamLink
 import ru.gidravpn.hydra.data.subscription.enc
 import ru.gidravpn.hydra.data.subscription.linkHost
 import java.util.Base64
@@ -64,7 +65,7 @@ object ManualLink {
     private val QUIC = Field("quic", "QUIC вместо TCP+TLS", "QUIC instead of TCP+TLS", Kind.CHOICE, default = "no", choices = listOf("no", "yes"))
 
     /** Протоколы, для которых есть ручная форма (WDTT — только ссылкой своего бота). */
-    val SUPPORTED = listOf("vless", "vmess", "trojan", "ss", "hysteria2", "tuic", "wireguard", "awg", "sstp", "l2tp", "pptp", "openflux", "olcrtc", "byedpi", "trusttunnel", "anytls", "snell", "ssh", "mieru", "sudoku", "shadowtls", "naive")
+    val SUPPORTED = listOf("vless", "vmess", "trojan", "ss", "hysteria2", "tuic", "wireguard", "awg", "sstp", "l2tp", "pptp", "openflux", "olcrtc", "byedpi", "trusttunnel", "anytls", "snell", "ssh", "mieru", "sudoku", "shadowtls", "naive", "slipstream")
 
     fun fields(protocolId: String): List<Field> = when (protocolId) {
         "vless" -> address(443) + listOf(
@@ -190,6 +191,16 @@ object ManualLink {
             Field("tls_profile", "Отпечаток TLS", "TLS fingerprint", Kind.CHOICE, default = "chrome", choices = listOf("chrome", "chrome_canary", "safari", "firefox", "okhttp", "openssl", "boringssl")),
             INSECURE,
         )
+        // 0.8.6: Slipstream — свой формат Hydra (slipstream://домен@резолвер[:порт]); клиент только на ПК с Linux
+        "slipstream" -> listOf(
+            Field("domain", "Домен туннеля", "Tunnel domain", required = true,
+                hintRu = "Имя, для которого сервер Slipstream отвечает как DNS: например, tunnel.example.com", hintEn = "Name the Slipstream server answers for as DNS, e.g. tunnel.example.com"),
+            Field("address", "Резолвер", "Resolver", required = true, hintRu = "Адрес сервера или публичный DNS", hintEn = "Server address or a public DNS"),
+            Field("port", "Порт", "Port", Kind.NUMBER, required = true, default = SlipstreamLink.DEFAULT_PORT.toString()),
+            Field("cc", "Управление перегрузкой", "Congestion control", Kind.CHOICE, default = SlipstreamLink.DEFAULT_CC, choices = SlipstreamLink.CONGESTION),
+            Field("ka", "Keep-alive, мс (0 — выкл.)", "Keep-alive, ms (0 = off)", Kind.NUMBER, default = SlipstreamLink.DEFAULT_KA_MS.toString()),
+            Field("more", "Дополнительные резолверы (host[:port], по одному в строке)", "Extra resolvers (host[:port], one per line)", Kind.MULTILINE),
+        )
         else -> emptyList()
     }
 
@@ -301,6 +312,19 @@ object ManualLink {
                 "sni" to v["sni"], "hostname" to v["sni"], "upstream" to v["upstream"], "tls_profile" to v["tls_profile"],
                 "insecure" to ins,
             ) + frag
+            // 0.8.6: Slipstream из полей (SlipstreamLink.build проверяет домен и резолверы)
+            "slipstream" -> {
+                val more = v["more"].orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() }
+                SlipstreamLink.build(ServerProfile(
+                    name = n.ifEmpty { "Slipstream ${v["domain"]}" }, protocolId = protocolId, address = v["address"]!!,
+                    port = v["port"]!!.toInt(), uuidOrPassword = v["domain"]!!, transport = SlipstreamLink.TRANSPORT,
+                    extra = JSONObject().apply {
+                        if (more.isNotEmpty()) put("resolvers", org.json.JSONArray(more))
+                        v["cc"]?.takeIf { it != SlipstreamLink.DEFAULT_CC }?.let { put("cc", it) }
+                        v["ka"]?.toIntOrNull()?.takeIf { it != SlipstreamLink.DEFAULT_KA_MS }?.let { put("ka", it) }
+                    }.toString(),
+                ))
+            }
             else -> null
         }
     }

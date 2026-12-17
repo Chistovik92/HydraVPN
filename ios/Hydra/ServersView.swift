@@ -17,6 +17,8 @@ struct ServersView: View {
     @State private var showFile = false
     @State private var photo: PhotosPickerItem?
     @State private var share: (title: String, link: String)?
+    /// Сервер, для которого открыт выбор профиля домена (0.8.6-b).
+    @State private var domainServer: ServerProfile?
     var theme: HydraTheme { HydraTheme(rawValue: model.state.app.theme) ?? .ambient }
 
     var body: some View {
@@ -75,6 +77,7 @@ struct ServersView: View {
             .sheet(isPresented: Binding(get: { share != nil }, set: { if !$0 { share = nil } })) {
                 if let share { ShareSheet(title: share.title, link: share.link, hideSecrets: model.state.app.hideSecrets) }
             }
+            .sheet(item: $domainServer) { DomainProfileSheet(server: $0) }
             .fileImporter(isPresented: $showFile, allowedContentTypes: [.plainText, .data, .item]) { result in
                 guard case .success(let url) = result else { return }
                 let scoped = url.startAccessingSecurityScopedResource()
@@ -132,6 +135,15 @@ struct ServersView: View {
                     HStack(spacing: 6) {
                         Text(p.serverProtocol?.shortCode ?? p.protocolId.uppercased()).font(.caption2.weight(.bold))
                             .padding(.horizontal, 5).padding(.vertical, 1).background(Capsule().fill(theme.accent.opacity(0.15)))
+                        // Профиль домена сервера (CDN / RELAY / REALITY, 0.8.6-b); прямой не подписывается, чтобы не шуметь.
+                        if p.serverProtocol != nil {
+                            let profile = DomainProfiles.of(p)
+                            if profile != .direct {
+                                Text(profile.tag).font(.caption2.weight(.bold))
+                                    .padding(.horizontal, 5).padding(.vertical, 1).background(Capsule().fill(theme.accent.opacity(0.15)))
+                                    .accessibilityLabel(L("domain_profile_title") + ": " + profile.tag)
+                            }
+                        }
                         if !supported { Text(L("srv_engine_off")).font(.caption2).foregroundStyle(Color.hydraWarn) }
                     }
                 }
@@ -149,6 +161,7 @@ struct ServersView: View {
                 Button { share = (p.name, link) } label: { Label(L("share_action"), systemImage: "square.and.arrow.up") }
                     .tint(.blue)
             }
+            Button { domainServer = p } label: { Label(L("domain_profile_title"), systemImage: "network") }.tint(.purple)
             Button { model.ping(p) } label: { Label(L("sub_ping"), systemImage: "gauge.with.dots.needle.33percent") }.tint(.gray)
         }
     }
@@ -231,6 +244,65 @@ struct SubscriptionCard: View {
         else if sub.usedBytes > 0 { parts.append(Format.bytes(sub.usedBytes)) }
         if sub.autoUpdate { parts.append(L("sub_auto_every", sub.autoUpdateHours)) }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// Выбор профиля домена сервера (0.8.6-b): «Автоматически» возвращает вывод по адресу и параметрам подключения.
+/// Как `DomainProfileDialog` на Android — те же пять вариантов, тот же порядок.
+struct DomainProfileSheet: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) var dismiss
+    let server: ServerProfile
+
+    /// Краткое имя профиля для «Автоматически (сейчас: …)» — как `domainProfileName` на Android.
+    static func shortName(_ p: DomainProfile) -> String {
+        switch p {
+        case .direct: L("domain_profile_direct_short")
+        case .cdn: "CDN"
+        case .relay: L("domain_profile_relay_short")
+        case .reality: "REALITY"
+        }
+    }
+
+    private var options: [(label: String, value: DomainProfile?)] {
+        [
+            (L("domain_profile_auto", DomainProfileSheet.shortName(DomainProfiles.of(server))), nil),
+            (L("domain_profile_direct"), .direct),
+            (L("domain_profile_cdn"), .cdn),
+            (L("domain_profile_relay"), .relay),
+            (L("domain_profile_reality"), .reality),
+        ]
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Text(L("domain_profile_text", server.name)).font(.footnote).foregroundStyle(Color.hydraMuted)
+                }
+                Section {
+                    let stored = DomainProfiles.stored(server)
+                    ForEach(Array(options.enumerated()), id: \.offset) { _, option in
+                        Button {
+                            model.setDomainProfile(server, option.value)
+                            dismiss()
+                        } label: {
+                            HStack {
+                                Text(option.label).foregroundStyle(.primary)
+                                Spacer()
+                                if stored == option.value { Image(systemName: "checkmark").font(.body.weight(.semibold)) }
+                            }
+                        }
+                        .accessibilityAddTraits(stored == option.value ? .isSelected : [])
+                    }
+                }
+            }
+            .navigationTitle(L("domain_profile_title"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(L("domain_profile_close")) { dismiss() } }
+            }
+        }
     }
 }
 

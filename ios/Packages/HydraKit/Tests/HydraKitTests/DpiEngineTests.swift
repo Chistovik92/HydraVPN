@@ -156,4 +156,31 @@ final class DpiEngineTests: XCTestCase {
         XCTAssertEqual(DpiSettings.probePort, 10883)
         XCTAssertGreaterThan(DpiProbe.quick, 0)
     }
+
+    func testScanLevelListsStrategiesLikeBlockcheck2() {
+        // blockcheck.sh:2043-2053: quick — первые стратегии, standard — все готовые, force — все подряд.
+        XCTAssertEqual(DpiScanLevel.fromId(nil), .quick)
+        XCTAssertEqual(DpiScanLevel.fromId("standard"), .standard)
+        XCTAssertEqual(DpiScanLevel.fromId("force"), .force)
+        XCTAssertEqual(DpiScanLevel.fromId("FULL"), .force)
+        XCTAssertEqual(DpiScanLevel.fromId("nope"), .quick)
+        for e in DpiEngine.allCases {
+            XCTAssertEqual(DpiStrategies.list(for: e, level: .quick), Array(DpiStrategies.presets(for: e).prefix(DpiProbe.quick)))
+            XCTAssertEqual(DpiStrategies.list(for: e, level: .standard), DpiStrategies.presets(for: e))
+            XCTAssertEqual(DpiStrategies.list(for: e, level: .force), DpiStrategies.full(for: e))
+        }
+        XCTAssertEqual(DpiProbeProtocol.fromId(nil), .auto)
+        XCTAssertEqual(DpiProbeProtocol.fromId("tls12"), .tls12)
+        XCTAssertEqual(DpiProbeProtocol.fromId("tls13"), .tls13)
+        XCTAssertEqual(DpiProbeProtocol.fromId("http3"), .http3)
+        XCTAssertEqual(DpiProbeProtocol.fromId("nope"), .auto)
+        // На iOS мастер умеет только обычный HTTPS: через SOCKS5 движка нельзя выбрать версию TLS или только HTTP/3.
+        XCTAssertEqual(DpiProbe.supported, [.auto])
+        XCTAssertEqual(DpiProbeProtocol.allCases.count, 4)
+        XCTAssertEqual(DpiProbe.cleanHost, "iana.org")
+        XCTAssertEqual(DpiProbe.normalizeCleanHost("https://example.org/path"), "example.org")
+        XCTAssertEqual(DpiProbe.normalizeCleanHost("example.org:8443"), "example.org:8443")
+        XCTAssertEqual(DpiProbe.normalizeCleanHost(" a b "), DpiProbe.cleanHost)
+        XCTAssertEqual(DpiProbe.normalizeCleanHost(""), DpiProbe.cleanHost)
+    }
 }

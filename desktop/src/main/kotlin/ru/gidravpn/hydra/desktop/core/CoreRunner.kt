@@ -27,6 +27,10 @@ class Sidecar(
     val socksPort: Int,
     val readyTimeoutMs: Long = 45_000,
     val secrets: List<File> = emptyList(),
+    /** Проверка готовности вместо ожидания порта: `(порт, таймаут, жив ли процесс) -> готов` (клиент Slipstream, 0.8.6). */
+    val readyCheck: ((Int, Long, () -> Boolean) -> Boolean)? = null,
+    /** Какой журнал клиента показывать (null — строку не показывать); по умолчанию показывается всё. */
+    val logLine: ((String) -> String?)? = null,
 )
 /** Нужен перезапуск Hydra от имени администратора (TUN на Windows). */
 class NeedsElevation : IllegalStateException("Режим TUN на Windows требует запуска Hydra от имени администратора")
@@ -139,12 +143,17 @@ internal class CoreRunner(
             val lastLine = java.util.concurrent.atomic.AtomicReference("")   // пишет поток журнала клиента
             val h = spawn(session, sidecar.name, listOf(sidecar.exe.absolutePath) + sidecar.args, SIDECAR_PID, dir) {
                 if (it.isNotBlank()) lastLine.set(it.trim())
-                "[${sidecar.name}] $it"
+                val line = if (sidecar.logLine != null) sidecar.logLine.invoke(it) else it
+                line?.let { l -> "[${sidecar.name}] $l" }
             }
             xray = h
             sidecarSecrets = sidecar.secrets
             // Клиент сначала устанавливает сессию с транспортом, и лишь потом открывает SOCKS5 — ждём долго.
-            if (!waitPort(sidecar.socksPort, h, sidecar.readyTimeoutMs)) {
+            // 0.8.6: клиенту с [Sidecar.readyCheck] открытый порт ничего не говорит — проверяем сам туннель.
+            // «Отключить» во время запуска прерывает ожидание сразу, как и в waitPort.
+            val ready = sidecar.readyCheck?.invoke(sidecar.socksPort, sidecar.readyTimeoutMs) { h.alive && !aborting }
+                ?: waitPort(sidecar.socksPort, h, sidecar.readyTimeoutMs)
+            if (!ready) {
                 // 0.7.10: причина — последней строкой самого клиента (ключ, комната, транспорт), а не только «не поднялся».
                 val why = lastLine.get().takeIf { it.isNotEmpty() }?.let { ": ${it.take(200)}" } ?: " — проверьте параметры и журнал"
                 failStart("${sidecar.name}: не подключился за ${sidecar.readyTimeoutMs / 1000} с$why")
@@ -392,7 +401,7 @@ internal class CoreRunner(
 
         private fun ownCoreBinaries(): List<File> = listOfNotNull(
             Platform.bundledCore(), Platform.bundledXray(), Platform.bundledOpenFlux(),
-            Platform.bundledOlcRtc(), Platform.bundledByeDpi(), Platform.bundledSpoofDpi(), Platform.bundledTrustTunnel(), Platform.bundledWdtt(),
+            Platform.bundledOlcRtc(), Platform.bundledByeDpi(), Platform.bundledSpoofDpi(), Platform.bundledTrustTunnel(), Platform.bundledWdtt(), Platform.bundledSlipstream(),
             File(Platform.dataDir, "bin/sing-box").takeIf { it.isFile },
         )
 
@@ -533,7 +542,7 @@ internal class CoreRunner(
         }
     }
 
-    private fun spawn(session: Int, name: String, cmd: List<String>, pidName: String, dir: File, tag: (String) -> String = { it }): Handle {
+    private fun spawn(session: Int, name: String, cmd: List<String>, pidName: String, dir: File, tag: (String) -> String? = { it }): Handle {
         val pb = ProcessBuilder(cmd).redirectErrorStream(true).directory(dir)
         // Своих geo-баз Xray не даём (маршрутизация — в sing-box), но ищет он их здесь.
         pb.environment()["XRAY_LOCATION_ASSET"] = dir.absolutePath
@@ -556,7 +565,7 @@ internal class CoreRunner(
             throw e
         }
         thread(isDaemon = true, name = "$name-log") {
-            runCatching { p.inputStream.bufferedReader().forEachLine { onLog(tag(it)) } }
+            runCatching { p.inputStream.bufferedReader().forEachLine { tag(it)?.let(onLog) } }
             val code = runCatching { p.waitFor() }.getOrDefault(-1)
             removePidFile(pidFile, identity)
             spawned.remove(p)

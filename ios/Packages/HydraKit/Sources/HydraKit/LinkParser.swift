@@ -15,6 +15,20 @@ public enum LinkParser {
     }
 
     public static func parseLine(_ link: String) -> ServerProfile? {
+        guard let p = parseLineRaw(link) else { return nil }
+        return withDomainFromLink(p, link)
+    }
+
+    /// 0.8.6-b: профиль домена из ссылки (параметр `dp=` или метка Hiddify в имени); метка из имени убирается.
+    private static func withDomainFromLink(_ p: ServerProfile, _ link: String) -> ServerProfile {
+        let d = DomainProfiles.fromLink(link)
+        guard d.profile != nil || d.name != nil else { return p }
+        var q = p
+        if let name = d.name { q.name = name }
+        return DomainProfiles.with(q, d.profile)
+    }
+
+    private static func parseLineRaw(_ link: String) -> ServerProfile? {
         let scheme = link.components(separatedBy: "://").first?.lowercased() ?? ""
         switch scheme {
         case "vless": return parseVless(link)

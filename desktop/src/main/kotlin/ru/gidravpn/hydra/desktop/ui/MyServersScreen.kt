@@ -340,6 +340,9 @@ private fun ServerCard(c: AppController, srv: MyServer, m: MyServersManager, s: 
             OfxSection(srv, st, m, busy, onConfirm) { installKind = ServerKind.OPENFLUX }
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
             PanelSection(c, srv, st, m, s, onAddUser, onConfirm) { k -> installKind = k }
+            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            // 0.8.6: сервер Slipstream можно поставить с любой ОС; подключение к нему — только из Hydra для Linux.
+            SlipstreamSection(srv, st, m, busy, onConfirm) { installKind = ServerKind.SLIPSTREAM }
             }
 
             val inst = s.install?.takeIf { it.serverId == srv.id }
@@ -435,6 +438,29 @@ private fun OfxSection(srv: MyServer, st: ServerStatus?, m: MyServersManager, bu
             onConfirm(Confirm("Удалить узел OpenFlux с «${srv.name}»?", "Канал «${ofx.channel}», его служба и (если других каналов нет) ядро узла будут удалены. Ссылки на этот узел перестанут работать.",
                 "Удалить") { m.uninstallService(srv.id, ServerKind.OPENFLUX) })
         }, enabled = !busy) { Text("Удалить узел", color = Danger) }
+    }
+}
+
+/** Сервер Slipstream (0.8.6): туннель через DNS и SOCKS5 на сервере; ссылка подключения работает только в Hydra для Linux. */
+@Composable
+private fun SlipstreamSection(srv: MyServer, st: ServerStatus?, m: MyServersManager, busy: Boolean, onConfirm: (Confirm) -> Unit, onInstall: () -> Unit) {
+    val slip = srv.slipstream
+    Text("Сервер Slipstream", fontWeight = FontWeight.SemiBold)
+    if (slip == null) {
+        Text("Не установлен. Туннель через DNS: подключаться к нему можно только из Hydra для Linux.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedButton(onClick = onInstall, enabled = !busy) { Text("Установить сервер Slipstream") }
+        return
+    }
+    val state = st?.takeIf { it.error == null }?.slipstreamState?.ifBlank { null }
+    Text("Домен «${slip.domain}» · SOCKS5 ${slip.socksPort}" + (state?.let { " · служба: $it" } ?: ""), fontSize = 12.sp,
+        color = if (state == "active") Ok else MaterialTheme.colorScheme.onSurfaceVariant)
+    ChipRow {
+        OutlinedButton(onClick = { m.slipstreamLink(srv.id)?.let { m.showConf(srv.name, it) } }) { Text("Ссылка slipstream://") }
+        OutlinedButton(onClick = { m.restartService(srv.id, ServerKind.SLIPSTREAM) }, enabled = !busy) { Text("Перезапустить") }
+        TextButton(onClick = {
+            onConfirm(Confirm("Удалить сервер Slipstream с «${srv.name}»?", "Службы, файлы программ, сертификат и настройки будут удалены. Подключения Slipstream к этому серверу перестанут работать.",
+                "Удалить") { m.uninstallService(srv.id, ServerKind.SLIPSTREAM) })
+        }, enabled = !busy) { Text("Удалить сервер", color = Danger) }
     }
 }
 
@@ -798,9 +824,11 @@ private fun InstallForm(kind: ServerKind, busy: Boolean, onCancel: () -> Unit, o
     var mask by remember { mutableStateOf(XuiPanel.RealityMask.VK) }
     var customDomain by remember { mutableStateOf("") }
     var transport by remember { mutableStateOf(XuiPanel.Transport.GRPC) }
+    var slipDomain by remember { mutableStateOf("") }
+    var slipSocks by remember { mutableStateOf(ru.gidravpn.hydra.servers.SlipstreamServerSpec.DEFAULT_SOCKS_PORT.toString()) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(when (kind) { ServerKind.AMNEZIAWG -> "Установка AmneziaWG"; ServerKind.OPENFLUX -> "Установка узла OpenFlux"; else -> "Установка панели ${kind.panel!!.title}" }, fontWeight = FontWeight.SemiBold)
+            Text(when (kind) { ServerKind.AMNEZIAWG -> "Установка AmneziaWG"; ServerKind.OPENFLUX -> "Установка узла OpenFlux"; ServerKind.SLIPSTREAM -> "Установка сервера Slipstream"; else -> "Установка панели ${kind.panel!!.title}" }, fontWeight = FontWeight.SemiBold)
             if (kind == ServerKind.PANEL_SUI || kind == ServerKind.PANEL_XUI) {
                 Text("Hydra поставит последнюю версию ${kind.panel!!.title} официальным установщиком и задаст надёжный логин, пароль и случайный адрес панели. Пользователей вы заведёте на сайте панели.",
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -827,6 +855,12 @@ private fun InstallForm(kind: ServerKind, busy: Boolean, onCancel: () -> Unit, o
                 Text("Hydra скачает сервер WDTT из своего релиза и закреплённый установщик qWDTT, сверит оба SHA-256 и установит сервер с надёжным паролем подключения. " +
                     "Нужен root и Debian, Ubuntu, CentOS/RHEL или Arch с systemd. Готовое подключение WDTT появится в «Серверы»; адрес админ-панели, токен и отпечаток её сертификата — " +
                     "на карточке сервера. Установка занимает одну-две минуты.",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (kind == ServerKind.SLIPSTREAM) {
+                Text("Hydra скачает сервер Slipstream и исходники microsocks с GitHub, сверит их SHA-256, соберёт SOCKS5-прокси и выпустит собственный сертификат. " +
+                    "Нужен root и Debian, Ubuntu, CentOS/RHEL или Arch с systemd; домен должен указывать на сервер (NS-запись). Готовое подключение Slipstream появится " +
+                    "в «Серверы» — оно работает только в Hydra для Linux. Установка занимает одну-две минуты.",
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (kind == ServerKind.PANEL_3XUI) {
@@ -861,6 +895,10 @@ private fun InstallForm(kind: ServerKind, busy: Boolean, onCancel: () -> Unit, o
                 OutlinedTextField(channel, { channel = it.lowercase().filter { ch -> ch.isLetterOrDigit() || ch == '-' }.take(31) }, Modifier.width(260.dp), singleLine = true, label = { Text("Имя канала (a-z, 0-9, дефис)") })
                 OutlinedTextField(yandex, { yandex = it.trim() }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Документ Яндекса https://docs.yandex.ru/edit/d/… (необязательно)") })
                 OutlinedTextField(mailru, { mailru = it.trim() }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Публичный документ Mail.ru https://cloud.mail.ru/public/… (необязательно)") })
+            } else if (kind == ServerKind.SLIPSTREAM) {
+                OutlinedTextField(slipDomain, { slipDomain = it.trim() }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Домен туннеля") },
+                    placeholder = { Text("tunnel.example.com") }, supportingText = { Text("NS-запись домена должна указывать на этот сервер — настройте её до подключения") })
+                OutlinedTextField(slipSocks, { slipSocks = it.filter(Char::isDigit).take(5) }, Modifier.width(200.dp), singleLine = true, label = { Text("Порт SOCKS5 на сервере") })
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(openFw, { openFw = it }); Text("Открыть порт в файрволе сервера (ufw/firewalld), если он включён", fontSize = 13.sp)
@@ -871,9 +909,12 @@ private fun InstallForm(kind: ServerKind, busy: Boolean, onCancel: () -> Unit, o
                 ServerKind.OPENFLUX -> OfxNodeSpec.validChannel(channel)
                 ServerKind.PANEL_3XUI -> (accessPort.toIntOrNull() ?: 0) in 1..65535 && (mask != XuiPanel.RealityMask.CUSTOM || XuiPanel.normalizeRealityDomain(customDomain) != null)
                 ServerKind.PANEL_SUI, ServerKind.PANEL_XUI, ServerKind.PANEL_PASARGUARD, ServerKind.PANEL_REMNAWAVE, ServerKind.PANEL_NEXORA, ServerKind.PANEL_HIDDIFY, ServerKind.PANEL_WDTT -> true
+                // 0.8.6: та же проверка, что и в плане установки (домен + порт SOCKS5)
+                ServerKind.SLIPSTREAM -> runCatching { ru.gidravpn.hydra.servers.SlipstreamServerSpec.create(slipDomain, slipSocks.toIntOrNull() ?: 0) }.isSuccess
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(enabled = ok && !busy, onClick = { onNext(ServiceForm(kind, gen, aport, openFw, channel, yandex, mailru, accessPort = accessPort.toIntOrNull() ?: 443, sslIp = sslIp, mask = mask, transport = transport, customDomain = customDomain)) }) { Text("Проверить сервер и показать план") }
+                Button(enabled = ok && !busy, onClick = { onNext(ServiceForm(kind, gen, aport, openFw, channel, yandex, mailru, accessPort = accessPort.toIntOrNull() ?: 443, sslIp = sslIp, mask = mask, transport = transport, customDomain = customDomain,
+                    slipstreamDomain = slipDomain, slipstreamSocksPort = slipSocks.toIntOrNull() ?: ru.gidravpn.hydra.servers.SlipstreamServerSpec.DEFAULT_SOCKS_PORT)) }) { Text("Проверить сервер и показать план") }
                 TextButton(onClick = onCancel) { Text("Отмена") }
             }
         }
@@ -888,6 +929,7 @@ private fun InstallPanel(i: ru.gidravpn.hydra.servers.InstallUi, s: MyServersUi,
             Text(when (i.form.kind) {
                 ServerKind.AMNEZIAWG -> "Установка AmneziaWG ${i.form.generation.label}"
                 ServerKind.OPENFLUX -> "Установка узла OpenFlux «${i.form.channel}»"
+                ServerKind.SLIPSTREAM -> "Установка сервера Slipstream"
                 else -> "Установка панели ${i.form.kind.panel!!.title}"
             }, fontWeight = FontWeight.SemiBold)
             when (i.stage) {

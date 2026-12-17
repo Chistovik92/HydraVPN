@@ -126,6 +126,16 @@ object DpiStrategies {
     /** Все стратегии движка (режим «Тщательно»). */
     fun full(engine: DpiEngine): List<String> = if (engine == DpiEngine.SPOOFDPI) SPOOF_FULL else FULL
 
+    /**
+     * Стратегии уровня скана (blockcheck2 `SCANLEVEL`): быстро — первые [DpiProbe.QUICK] готовых, стандартно — все готовые,
+     * принудительно — все со сканом TTL ([FULL]).
+     */
+    fun list(engine: DpiEngine, level: DpiScanLevel): List<String> = when (level) {
+        DpiScanLevel.QUICK -> presets(engine).take(DpiProbe.QUICK)
+        DpiScanLevel.STANDARD -> presets(engine)
+        DpiScanLevel.FORCE -> full(engine)
+    }
+
     /** Сайты проверки по группам (ключ — группа). */
     val SITES: Map<String, List<String>> = mapOf(
         "youtube" to listOf("youtu.be", "youtube.com", "i.ytimg.com", "i9.ytimg.com", "yt3.ggpht.com", "yt4.ggpht.com", "googleapis.com", "jnn-pa.googleapis.com", "googleusercontent.com", "signaler-pa.youtube.com", "youtubei.googleapis.com", "manifest.googlevideo.com", "yt3.googleusercontent.com"),

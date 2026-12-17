@@ -1,5 +1,6 @@
 package ru.gidravpn.hydra.data.subscription
 
+import ru.gidravpn.hydra.data.model.DomainProfiles
 import ru.gidravpn.hydra.data.model.Protocol
 import ru.gidravpn.hydra.data.model.ServerProfile
 import org.json.JSONObject
@@ -37,7 +38,15 @@ object LinkParser {
         val complete get() = failedLines == 0
     }
 
-    fun parseLine(link: String): ServerProfile? {
+    fun parseLine(link: String): ServerProfile? = parseLineRaw(link)?.let { withDomainFromLink(it, link) }
+
+    /** 0.8.6-b: профиль домена из ссылки (параметр `dp=` или метка Hiddify в имени); метка из имени убирается. */
+    private fun withDomainFromLink(p: ServerProfile, link: String): ServerProfile {
+        val d = runCatching { DomainProfiles.fromLink(link) }.getOrNull() ?: return p
+        return DomainProfiles.with(if (d.name != null) p.copy(name = d.name) else p, d.profile)
+    }
+
+    private fun parseLineRaw(link: String): ServerProfile? {
         val scheme = link.substringBefore("://").lowercase()
         return when (scheme) {
             "vless"     -> parseVless(link)
@@ -63,6 +72,8 @@ object LinkParser {
             // 0.8.6: WDTT/qWDTT (WG поверх TURN ВКонтакте) — устаревшая wdtt:// и qwdtt://config
             "wdtt" -> WdttLink.parseLegacy(link)
             "qwdtt" -> WdttLink.parseQuery(link)
+            // 0.8.6: Slipstream — `slipstream://домен@резолвер[:порт]?…` (формат Hydra, у апстрима своей ссылки нет)
+            "slipstream" -> SlipstreamLink.parse(link)
             // 0.8.6: сервер без общепринятой ссылки (Sudoku, Bond, Call, ShadowTLS…) — формат Hydra
             "hydra" -> HydraNodeLink.parse(link)
             // 0.8.6: форматы экосистемы Hiddify (только форк hiddify-sing-box) — HiddifyLinks

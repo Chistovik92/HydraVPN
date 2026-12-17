@@ -94,7 +94,7 @@
     <string name="dpi_wiz_variant">Option %1$d — opened %2$d of %3$d (%4$d%%)</string>
     <string name="dpi_wiz_use">Use it</string>
     <string name="dpi_wiz_save">Save as profile</string>
-    <string name="dpi_wiz_none">Nothing helped. Try «Thorough» or another connection.</string>
+    <string name="dpi_wiz_none">Nothing helped. Try «Standard» or «Force», or another connection.</string>
     <string name="dpi_wiz_done">Done. «Use it» turns the bypass on for direct traffic; «Save as profile» adds a separate DPI-bypass profile.</string>
     <string name="dpi_wiz_vpn_on">The VPN is on: the check would go through it. Turn it off for an honest result.</string>
     <string name="dpi_profile_name">DPI bypass</string>

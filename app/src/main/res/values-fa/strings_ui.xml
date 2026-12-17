@@ -69,6 +69,16 @@
     <string name="servers_refresh_ping">به‌روزرسانی پینگ</string>
     <string name="servers_add">+ افزودن سرور</string>
     <string name="servers_import">📥 درون‌ریزی</string>
+    <string name="domain_profile_title">پروفایل دامنه</string>
+    <string name="domain_profile_text">«%1$s». پروفایل نشان می‌دهد دامنه سرور چگونه تنظیم شده است؛ مسیریابی ترافیک را تغییر نمی‌دهد، اما هنگام اشتراک‌گذاری درون لینک قرار می‌گیرد.</string>
+    <string name="domain_profile_auto">خودکار (اکنون: %1$s)</string>
+    <string name="domain_profile_direct">مستقیم — دامنه به خود سرور اشاره می‌کند</string>
+    <string name="domain_profile_cdn">CDN — دامنه را Cloudflare یا یک CDN دیگر ارائه می‌دهد</string>
+    <string name="domain_profile_relay">رله — دسترسی از طریق یک گره دیگر Hydra</string>
+    <string name="domain_profile_reality">REALITY — دامنه اختصاصی ندارد و به‌جای SNI دیگران جا می‌زند</string>
+    <string name="domain_profile_direct_short">مستقیم</string>
+    <string name="domain_profile_relay_short">رله</string>
+    <string name="domain_profile_close">بستن</string>
     <string name="servers_delete_title">سرور حذف شود؟</string>
     <string name="servers_delete_msg">«%1$s» حذف می‌شود و قابل بازگشت نیست.</string>
     <string name="servers_measuring">در حال سنجش…</string>
