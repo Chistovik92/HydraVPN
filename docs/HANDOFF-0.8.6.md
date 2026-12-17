@@ -14,11 +14,13 @@ WDTT-панель по-прежнему ждёт ответов. Выпуск `0
 (см. `EchNaiveTests.swift`): проверяйте изменения в `ios/**` коротким прогоном `ios.yml`, а не полным `release.yml`.
 Памятка выпуска 0.8.6-a (итог, как шёл выпуск, что проверено и что нет): `docs/MEMORY-0.8.6-a.md`.
 
-**0.8.6-b (17.12.2026):** версии выставлены (Android `versionCode 98`, `versionName 0.8.6-b`; iOS `98` / `0.8.6-b`).
-Панель WDTT реализована (`servers/WdttServerPanel.kt`, `ServerKind.PANEL_WDTT`, `PanelKind.WDTT`; решения по четырём вопросам —
-`docs/versions/0.8.6-wdtt-panel.md`): бинарник из релиза Hydra (`scripts/build-wdtt-server.sh`, CI-задание `wdtt-server`),
-закреплённый `deploy.sh` апстрима (`3c5ccb6`), без admin-API. Тесты: `WdttServerPanelTest`. На живом сервере установка
-ещё не проверялась. Slipstream и остаток по профилям доменов — в следующих выпусках.
+**0.8.6-b (17–18.12.2026):** версии выставлены (Android `versionCode 98`, `versionName 0.8.6-b`; iOS `98` / `0.8.6-b`).
+Весь план 0.8.6: панель WDTT (`servers/WdttServerPanel.kt`, решения — `docs/versions/0.8.6-wdtt-panel.md`; живая установка
+проверена), Slipstream (`SlipstreamServerPanel.kt`, `desktop/…/core/SlipstreamSidecar.kt`; из приложения вживую не запускался),
+ноды и копии Hiddify-Manager (`PanelNodes.kt`, `PanelBackups.kt`; вживую не проверялись), уровни скана и подстановка IP в мастере
+подбора (`data/dpi`), исправление установки Hiddify-Manager (проверено живым тестом `HiddifyLiveTest`).
+Что не проверено вживую — `CHANGELOG` `[0.8.6-b]`; состояние — `docs/MEMORY-0.8.6-b.md`. Тег `v0.8.6-b` нужно перенести на финальный коммит.
+Ниже в этом файле разделы «Где мы» и «Что осталось» относятся к моменту после 0.8.6-a и частично устарели.
 План выпуска и список «не реализовано»: `docs/versions/0.8.6.md` (раздел «Не реализовано на 12.12.2026 (делится между альфами)»).
 Памятка выпуска 0.8.6-a (итог, как шёл выпуск, что проверено и что нет): `docs/MEMORY-0.8.6-a.md`.
 

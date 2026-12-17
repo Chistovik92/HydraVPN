@@ -20,6 +20,9 @@ Hydra распространяется под GPL-3.0 (см. [LICENSE](../LICENS
 | OpenFlux (beta) | github.com/p1neappleXpress/OpenFlux | GPL-3.0 | TCP-туннель с транспортами; Android — libopenflux.so, ПК — бинарь релиза v0.3.0 (SHA-256 закреплён) |
 | TrustTunnel | github.com/TrustTunnel/TrustTunnel | **Apache-2.0** | эндпоинт-сервер trusttunnel_endpoint; протокол HTTPS (h2/h3) TCP/UDP/ICMP; AdGuard |
 | TrustTunnelClient | github.com/TrustTunnel/TrustTunnelClient | **Apache-2.0** | pinned `trusttunnel_client` для Android/Desktop и in-process dynamic `VpnClientFramework` для iOS; SOCKS5-адаптер, физический interface binding, deeplink format; scripts/build-trusttunnel*.sh |
+| Slipstream (0.8.6-b) | github.com/EndPositive/slipstream (релиз v0.1.1) | **Apache-2.0**, компонент SPCDNS — LGPL-3.0 | туннель поверх DNS на QUIC; `slipstream-client` — готовый бинарник релиза апстрима без изменений (SHA-256 закреплён), только в пакетах ПК для Linux x64/arm64. Тексты лицензий — `desktop/packaging/licenses/LICENSE-slipstream` |
+| microsocks (0.8.6-b) | github.com/rofl0r/microsocks | MIT | SOCKS5-цель сервера Slipstream на сервере пользователя; собирается на сервере из закреплённого коммита, в пакеты Hydra не входит |
+| Hiddify-Manager (0.8.6) | github.com/hiddify/Hiddify-Manager, пакет `hiddifypanel` 14.2.0 с PyPI | по лицензии апстрима | ставится на сервер пользователя из «Моих серверов» (SHA-256 закреплён); в пакеты Hydra не входит |
 
 ## ByeDPI и стратегии обхода DPI (0.7.13)
 

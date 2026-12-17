@@ -300,7 +300,8 @@ final class DpiWizardModel: ObservableObject {
     nonisolated static func httpRedirect(_ site: String, port: Int, timeout: TimeInterval) async -> Bool {
         guard let h = host(site) else { return false }
         let named = h.contains(":") ? "[\(h)]" : h
-        guard let url = URL(string: "http://\(named):\(port)/"), let p = NWEndpoint.Port(rawValue: UInt16(clamping: port)) else { return false }
+        // Порт движка — только в настройке прокси; сам сайт открывается на своём порту (80), как curl в blockcheck.
+        guard let url = URL(string: "http://\(named)/"), let p = NWEndpoint.Port(rawValue: UInt16(clamping: port)) else { return false }
         let cfg = URLSessionConfiguration.ephemeral
         cfg.timeoutIntervalForRequest = timeout
         cfg.proxyConfigurations = [ProxyConfiguration(socksv5Proxy: .hostPort(host: "127.0.0.1", port: p))]

@@ -146,6 +146,15 @@ class DpiProbeIpBlockTest {
                     Thread {
                         runCatching {
                             s.soTimeout = 5_000
+                            // Сначала дочитываем запрос до конца: если закрыть сокет с непрочитанными данными клиента,
+                            // Windows шлёт RST, и клиент теряет ещё не прочитанный ответ (тест падает под нагрузкой).
+                            val inp = s.getInputStream()
+                            var tail = 0
+                            var n = 0
+                            while (tail != 0x0d0a0d0a && n < 65536) {
+                                val b = inp.read(); if (b < 0) break
+                                n++; tail = (tail shl 8) or b
+                            }
                             // Первый ответ запускает рукопожатие; с unacceptable SNI сервер рвёт соединение до ответа.
                             val out = s.getOutputStream()
                             out.write("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray()); out.flush()
@@ -183,8 +192,11 @@ class DpiProbeIpBlockTest {
                             out.write(byteArrayOf(5, 0, 0, 1, 0, 0, 0, 0, 0, 0)); out.flush()
                             if (relay != null) {
                                 val up = java.net.Socket("127.0.0.1", relay)
-                                Thread { runCatching { inp.copyTo(up.getOutputStream()) }; runCatching { up.close() } }.apply { isDaemon = true; start() }
+                                // Помпа клиента: перед закрытием сокета ждём её, иначе непрочитанные данные клиента вызовут RST
+                                val pump = Thread { runCatching { inp.copyTo(up.getOutputStream()) }; runCatching { up.shutdownOutput() } }
+                                pump.isDaemon = true; pump.start()
                                 runCatching { up.getInputStream().copyTo(out) }
+                                pump.join(15_000)
                             }
                         } catch (_: Exception) {
                         } finally { runCatching { s.close() } }
@@ -220,7 +232,7 @@ class DpiProbeIpBlockTest {
     private suspend fun scan(port: Int, level: ru.gidravpn.hydra.data.dpi.DpiScanLevel, starts: MutableList<List<String>>,
         relay: Int? = null, site: String = "https://localhost/", clean: String = "127.0.0.1:1"): Pair<List<DpiProbe.Result>, List<DpiProbe.Diagnostics>> {
         val diags = mutableListOf<DpiProbe.Diagnostics>()
-        val res = DpiProbe.run(listOf("-o 1", "-o 2"), mapOf("general" to listOf(site)), port, timeoutMs = 2_000, cleanHost = clean, level = level,
+        val res = DpiProbe.run(listOf("-o 1", "-o 2"), mapOf("general" to listOf(site)), port, timeoutMs = 5_000, cleanHost = clean, level = level,
             start = { args -> starts += args; fakeEngine(port, relay) }, onDiagnosed = { diags += it })
         return res to diags
     }
@@ -282,7 +294,7 @@ class DpiProbeIpBlockTest {
                 val standard = mutableListOf<List<String>>()
                 val diags = mutableListOf<DpiProbe.Diagnostics>()
                 val res = runBlocking {
-                    DpiProbe.run(listOf("-o 1", "-o 2"), mapOf("general" to listOf("https://localhost/")), port, timeoutMs = 2_000, cleanHost = "127.0.0.1:1",
+                    DpiProbe.run(listOf("-o 1", "-o 2"), mapOf("general" to listOf("https://localhost/")), port, timeoutMs = 5_000, cleanHost = "127.0.0.1:1",
                         level = ru.gidravpn.hydra.data.dpi.DpiScanLevel.STANDARD, start = starts(standard), onDiagnosed = { diags += it })
                 }
                 assertEquals(listOf("-o 1"), res.map { it.strategy })                              // вторая не проверялась
@@ -301,6 +313,13 @@ class DpiProbeIpBlockTest {
         val oldVerifier = javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier()
         javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(trustAll())
         javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier { _, _ -> true }
+        // Проверка подстановкой IP сверяет сертификат (как curl); тестовый — самоподписанный CN=localhost.
+        val oldTrust = DpiProbe.substitutionTrust
+        DpiProbe.substitutionTrust = object : javax.net.ssl.X509TrustManager {
+            override fun checkClientTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {}
+            override fun checkServerTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {}
+            override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = arrayOf()
+        }
         try {
             val port = freePort()
             // Сайт закрыт без обхода, но его имя открывается с «чистого» адреса — блокировка по IP, а не по имени.
@@ -330,6 +349,7 @@ class DpiProbeIpBlockTest {
                 assertEquals(emptySet<String>(), diags.last().sniBlock)
             }
         } finally {
+            DpiProbe.substitutionTrust = oldTrust
             javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(oldFactory)
             javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier(oldVerifier)
         }

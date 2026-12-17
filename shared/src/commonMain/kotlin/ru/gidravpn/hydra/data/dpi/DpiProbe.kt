@@ -303,18 +303,25 @@ object DpiProbe {
     /** Контекст без проверки сертификата: диагностике важен только сам факт ответа сервера, данные не передаются. */
     private val diagnosticTls: SSLContext by lazy { SSLContext.getInstance("TLS").apply { init(null, arrayOf(trustAll), null) } }
 
+    /** Доверие для проверки подстановкой IP (null — системное хранилище); тесты подставляют свой ключ. */
+    var substitutionTrust: X509TrustManager? = null
+
+    /** Контекст с проверкой сертификата, как curl в blockcheck (`curl_with_subst_ip`): сайт на чужом адресе должен предъявить свой сертификат. */
+    private fun verifiedTls(): SSLContext = SSLContext.getInstance("TLS").apply { init(null, substitutionTrust?.let { arrayOf(it) }, null) }
+
     private fun isIpLiteral(host: String): Boolean = host.contains(':') || host.all { it.isDigit() || it == '.' }
 
     /**
      * Рукопожатие TLS с именем [host] (SNI) — порту 443. Соединение: напрямую с [connectIp] (подстановка адреса — `curl --connect-to
      * host::ip`, `curl_with_subst_ip`, blockcheck.sh:649-664: имя и порт сайта остаются, меняется только адрес) либо через SOCKS5
      * на порту [viaSocks] (движок без приёмов). [version] — принудительная версия протокола (`--tlsv1.x --tls-max 1.x`, 1866-1869);
-     * null — версия по договорённости клиента и сервера.
+     * null — версия по договорённости клиента и сервера. [verify] — сертификат проверяется и должен соответствовать [host]
+     * (подстановка IP); иначе доверяется любой сертификат.
      *
      * «Открыто» — сервер ответил и рукопожатие завершено (для TLS 1.2 это включает и ответ сервера с сертификатом: «encrypted with
      * server reply risk»). Любая ошибка (таймаут, сброс, alert, отказ прокси) — закрыто, как у curl любой код, кроме 0.
      */
-    fun tlsHandshake(host: String, port: Int, connectIp: InetAddress? = null, viaSocks: Int? = null, version: String? = null, timeoutMs: Int): Verdict {
+    fun tlsHandshake(host: String, port: Int, connectIp: InetAddress? = null, viaSocks: Int? = null, version: String? = null, timeoutMs: Int, verify: Boolean = false): Verdict {
         if (version != null && version !in tlsVersions) return Verdict.NOT_AVAILABLE
         return try {
             val raw = Socket()
@@ -326,9 +333,14 @@ object DpiProbe {
                     raw.connect(InetSocketAddress(addr, port), timeoutMs)
                 }
                 raw.soTimeout = timeoutMs
-                val ssl = diagnosticTls.socketFactory.createSocket(raw, host, port, true) as SSLSocket
+                val ssl = (if (verify) verifiedTls() else diagnosticTls).socketFactory.createSocket(raw, host, port, true) as SSLSocket
                 if (version != null) ssl.enabledProtocols = arrayOf(version)
-                if (!isIpLiteral(host)) runCatching { ssl.sslParameters = ssl.sslParameters.apply { serverNames = listOf(SNIHostName(host)) } }
+                if (!isIpLiteral(host)) runCatching {
+                    ssl.sslParameters = ssl.sslParameters.apply {
+                        serverNames = listOf(SNIHostName(host))
+                        if (verify) endpointIdentificationAlgorithm = "HTTPS"
+                    }
+                }
                 ssl.use { it.startHandshake() }
                 Verdict.OPEN
             } finally { runCatching { raw.close() } }
@@ -459,9 +471,10 @@ object DpiProbe {
                     async {
                         sem.withPermit {
                             val t = target(s) ?: return@withPermit null
-                            val onClean = tlsHandshake(t.host, t.port, connectIp = cleanIp, timeoutMs = timeoutMs) == Verdict.OPEN
+                            // Сертификат проверяется (как curl): сервер, отвечающий любым сертификатом на чужое имя, «открытием» не считается.
+                            val onClean = tlsHandshake(t.host, t.port, connectIp = cleanIp, timeoutMs = timeoutMs, verify = true) == Verdict.OPEN
                             val ips = r.ips(t.host).take(SUBSTITUTION_IPS)
-                            val cleanReaches = ips.any { tlsHandshake(clean.host, clean.port, connectIp = it, timeoutMs = timeoutMs) == Verdict.OPEN }
+                            val cleanReaches = ips.any { tlsHandshake(clean.host, clean.port, connectIp = it, timeoutMs = timeoutMs, verify = true) == Verdict.OPEN }
                             onClean to cleanReaches
                         }
                     }
@@ -566,11 +579,10 @@ object DpiProbe {
                             val tls = closed.filter { it.value.isNotEmpty() }.map { (g, sites) ->
                                 async { g to sites.map { s -> async { sem.withPermit { tlsPair(s, port, timeoutMs, resolver) } } }.awaitAll().filterNotNull() }
                             }.awaitAll()
-                            NoBypass(
-                                redirected = http,
-                                tls12 = tls.filter { (_, v) -> v.any { it.verdicts.getOrElse(0) { Verdict.CLOSED } == Verdict.OPEN } }.map { it.first }.toSet(),
-                                tls13 = tls.filter { (_, v) -> v.any { it.verdicts.getOrElse(1) { Verdict.CLOSED } == Verdict.OPEN } }.map { it.first }.toSet(),
-                            )
+                            // «Режет TLS 1.3» верно, только если по принудительному TLS 1.3 тот же сайт не открылся (иначе обе строки противоречат друг другу).
+                            val only12 = tls.filter { (_, v) -> v.any { it.verdicts.getOrElse(0) { Verdict.CLOSED } == Verdict.OPEN } && v.none { it.verdicts.getOrElse(1) { Verdict.CLOSED } == Verdict.OPEN } }.map { it.first }.toSet()
+                            val only13 = tls.filter { (_, v) -> v.any { it.verdicts.getOrElse(1) { Verdict.CLOSED } == Verdict.OPEN } && v.none { it.verdicts.getOrElse(0) { Verdict.CLOSED } == Verdict.OPEN } }.map { it.first }.toSet()
+                            NoBypass(redirected = http, tls12 = only12, tls13 = only13)
                         }
                     } finally { runCatching { p.close() } }
                 },

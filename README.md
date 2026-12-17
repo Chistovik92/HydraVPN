@@ -5,7 +5,7 @@
 
 - Пакет / appId: `ru.gidravpn.hydra` · Лицензия: **GPL-3.0**
 - Сайт: https://gidravpn.ru · Telegram: https://t.me/+WWJFBZVhxBs4ZmNi
-- Статус: последний выпуск — **0.8.4** (28.11.2026): TrustTunnel, аудит протоколов и dragon-иконки; пре-релизы **0.8.5-a** и **0.8.5-b** опубликованы as-is (0.8.5-b — без Linux x64 и Classic), **0.8.5-b2** — 02.12.2026 полным набором платформ, **0.8.5-rc1** — 05.12.2026 релиз-кандидат ([план и проверки](docs/versions/0.8.5.md)) · [Пре-релизы](https://github.com/Chistovik92/HydraVPN/releases) · [CHANGELOG](CHANGELOG.md) · [Дорожная карта](docs/ROADMAP.md) · [Документация](docs/README.md)
+- Статус: последний стабильный выпуск — **0.8.5**; ветка 0.8.6 — пре-релизы **0.8.6-a** и **0.8.6-a2** опубликованы, **0.8.6-b** (бета, весь план 0.8.6: Hiddify-Manager, Slipstream, сервер WDTT) — готовится ([план и проверки](docs/versions/0.8.6.md)) · [Пре-релизы](https://github.com/Chistovik92/HydraVPN/releases) · [CHANGELOG](CHANGELOG.md) · [Дорожная карта](docs/ROADMAP.md) · [Документация](docs/README.md)
 
 > **⚠️ Windows: с версии 0.7.20 антивирус может ругаться.** Kaspersky блокирует установку и `Hydra.exe`, ссылаясь на поведенческий анализ
 > (`PDM:Trojan.Win32.Generic`); другие антивирусы могут вести себя так же. Мы считаем это ложным срабатыванием: код открыт (GPL-3.0), SHA-256 файлов указан в релизе.
@@ -76,15 +76,18 @@ Hydra Classic (Windows 7 / 32-бит) — тот же набор экранов 
 
 - 🎛 **Единый клиент** для нескольких семейств протоколов (что где доступно — таблица ниже):
   sing-box (VLESS/REALITY, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard), Xray, AmneziaWG 1.0–3.x,
-  SSTP и L2TP (userspace-PPP на Kotlin, без root), olcRTC, OpenFlux и WDTT (BETA); обход DPI — ByeDPI на всех платформах.
+  SSTP и L2TP (userspace-PPP на Kotlin, без root), olcRTC, OpenFlux и WDTT (BETA), протоколы Hiddify (AnyTLS, ShadowTLS,
+  Mieru, Snell…); обход DPI — ByeDPI и SpoofDPI на всех платформах, zapret2 на Windows 10+.
 - 🖥 **Мои серверы** (Android и ПК, с 0.8.0): свой VPS — по адресу и паролю/ключу SSH (отпечаток закрепляется, вход можно
   запомнить зашифрованно). На него из приложения ставится **AmneziaWG** (устройства, конфиг и QR, перезапуск, удаление) и
   **узел OpenFlux**; «Очистить сервер полностью» убирает всё, что ставила Hydra; тот же сервер виден со второго устройства.
-- 🧩 **Панели на своём сервере** (с 0.8.1): «Установить 3x-ui» (рекомендуем), s-ui или x-ui — официальная версия, логин и пароль
-  придумывает Hydra; у 3x-ui сразу подключение VLESS + gRPC + REALITY (маскировка vk.com / ya.ru / github.com) и **подписка** в
-  «Серверах», пользователи 3x-ui — прямо в Hydra; «У меня уже есть панель» — подключить готовую 3x-ui по адресу и токену. HTTPS
-  сертификатом Let's Encrypt на IP, «Закрыть панель извне» (сайт — через защищённый туннель Hydra), вход в панель внутри приложения
-  (Android), копия базы перед удалением. **Подключения с REALITY идут через ядро Xray** — новые серверы Xray (26.9.8+) не пускают sing-box.
+- 🧩 **Панели на своём сервере** (с 0.8.1): «Установить 3x-ui» (рекомендуем), s-ui, x-ui, PasarGuard, Remnawave, Nexora,
+  Hiddify-Manager или сервер WDTT — официальная версия, логин и пароль придумывает Hydra; у 3x-ui сразу подключение VLESS + gRPC +
+  REALITY (маскировка vk.com / ya.ru / github.com) и **подписка** в «Серверах», пользователи 3x-ui — прямо в Hydra; «У меня уже есть
+  панель» — подключить готовую 3x-ui по адресу и токену. Ноды для 3x-ui, PasarGuard, Remnawave, Nexora и Hiddify — второй свой сервер
+  становится нодой панели («Установить ноду»). HTTPS сертификатом Let's Encrypt на IP, «Закрыть панель извне» (сайт — через защищённый
+  туннель Hydra), вход в панель внутри приложения (Android), копия базы перед удалением. **Подключения с REALITY идут через ядро Xray** —
+  новые серверы Xray (26.9.8+) не пускают sing-box.
 - 🧪 **Участвовать в бета-тестировании** (с 0.8.0): в настройках обновлений — уровень «Релиз-кандидат» (`-rc`) или «Разработчик»
   (`-a`, `-b`, `-rc`); без него приходят только выпуски.
 - 👤 **Аккаунт бота «Радар» (Hydra VPN)** — вход по одноразовому коду («VPN» → «Подключить приложение»):
@@ -106,7 +109,9 @@ Hydra Classic (Windows 7 / 32-бит) — тот же набор экранов 
 - 🛡 **Обход DPI без сервера** (ByeDPI, `ciadpi`): профиль «Обход DPI», трафик «напрямую» через обход, выход `dpi` в правилах. **Мастер подбора**
   стратегии (как в [ByeByeDPI](https://github.com/romanvht/ByeByeDPI), но с понятным итогом «открылось 11 из 12»): 60 готовых или свой список
   стратегий, списки доменов (Cloudflare, Discord, Googlevideo, соцсети, Telegram, YouTube… и свои), пауза, число запросов, параллельность,
-  таймаут и SNI фейк-пакетов (0.7.15); найденную стратегию видно и копируется целиком.
+  таймаут и SNI фейк-пакетов (0.7.15); найденную стратегию видно и копируется целиком. С 0.8.6 — уровни скана «Быстро / Стандартно /
+  Принудительно», отдельные проверки TLS 1.2 и TLS 1.3, проверка подстановкой IP; второй движок — SpoofDPI, на Windows 10+ ещё zapret2
+  (отдельная вкладка «Обход DPI»).
 - ✈️ **Telegram**: если не открывается даже через ByeDPI — **Telegram по WebSocket** (TG WS, 0.7.14), без своего сервера; кнопка **«Подключить Telegram к прокси»** (0.7.15) в настройках и на главном экране.
 - 🌐 **Geo-базы** как динамический слой (0.7.13): источники MetaCubeX, SagerNet, runetfreedom (в т. ч. `ru-blocked`), v2fly, свои списки;
   автообновление, проверка файла, откат; пресет «Заблокированное в РФ → обход DPI».
@@ -129,6 +134,7 @@ Hydra Classic (Windows 7 / 32-бит) — тот же набор экранов 
 | AmneziaWG 1.0–3.x | ✅ | — | ✅ |
 | SSTP, L2TP (без IPsec) | ✅ нужен тест на сервере | — | PPP-стек есть, транспорт ждёт проверки |
 | WDTT (BETA, 0.8.6) | ✅ | ✅ нужен свой сервер (Classic — тоже) | — |
+| Slipstream (туннель поверх DNS на QUIC, 0.8.6-b) | — | только Linux x64 / arm64 | — |
 | olcRTC, OpenFlux (BETA) | ✅ | ✅ нужен свой узел/сервер (Classic — кроме Windows 7) | ✅ внутри расширения VPN (с 0.7.10, проверено сборкой) |
 | Обход DPI (ByeDPI) и мастер подбора | ✅ | ✅ (Classic — тоже) | ✅ внутри расширения VPN (вкладки и настройки подбора - с 0.7.20) |
 | Telegram по WebSocket (TG WS), MTProto-прокси | ✅ | ✅ (Classic — тоже) | ✅ внутри расширения VPN (с 0.7.20, проверено сборкой) |
@@ -136,7 +142,19 @@ Hydra Classic (Windows 7 / 32-бит) — тот же набор экранов 
 
 Подробности и ограничения — [docs/PROTOCOLS.md](docs/PROTOCOLS.md), сервисы — [docs/SERVICES.md](docs/SERVICES.md).
 
-## Что нового в этой ветке (0.8.2-a … 0.8.2-rc2)
+## Что нового в ветке 0.8.6 (0.8.6-a … 0.8.6-b)
+
+Пре-релизы приходят только уровню обновлений «Разработчик». Сверх стабильного 0.8.5:
+
+- **Бета 0.8.6-b:** сервер WDTT в «Моих серверах» (своя звезда для qWDTT — по SSH, готовое подключение сразу в «Серверах»), Slipstream
+  на ПК под Linux (клиент и установка сервера), ноды и копии Hiddify-Manager, выбор профиля домена сервера («Автоматически / Прямой / CDN /
+  Ретранслятор / REALITY»), остаток логики blockcheck в мастере подбора обхода DPI (уровни скана, TLS 1.2/1.3, подстановка IP), исправлена
+  установка Hiddify-Manager на настоящем сервере. Подробно и что не проверено вживую — `CHANGELOG` `[0.8.6-b]`.
+- **Альфа 0.8.6-a2:** исправления по отзывам, панель Hiddify-Manager, ECH и Naive.
+- **Альфа 0.8.6-a:** ядро hiddify-sing-box, протоколы Hiddify в ссылках и конфигах, второй движок обхода DPI (SpoofDPI), zapret2 на
+  Windows 10+, клиент WDTT и вкладка «WDTT».
+
+## Что было в ветке 0.8.2 (0.8.2-a … 0.8.2-rc2)
 
 Альфа-сборки ветки `claude/0-8-2-alpha` выходят пре-релизами и приходят только уровню «Разработчик»; владельцем на VPS и телефоне
 ещё не проверены. Сверх выпуска 0.8.1:
@@ -212,7 +230,7 @@ HydraVPN/
 - [docs/ECOSYSTEM.md](docs/ECOSYSTEM.md) — olcRTC / OpenFlux / snolc / AmneziaWG: апстримы, статус, клиенты
 - [docs/HANDOFF_ROUTERS.md](docs/HANDOFF_ROUTERS.md) — управление роутером: контракт API и что проверено
 - [desktop/README.md](desktop/README.md) · [ios/README.md](ios/README.md) — клиенты для ПК и iOS
-- [CHANGELOG.md](CHANGELOG.md) — детальный лог 0.1.0 → 0.8.2-rc2
+- [CHANGELOG.md](CHANGELOG.md) — детальный лог 0.1.0 → 0.8.6-b
 - [docs/HISTORY.md](docs/HISTORY.md) — хронология версий с датами и коммитами, журнал идей
 - [docs/LEGACY.md](docs/LEGACY.md) — 32-битные и старые системы: Android x86/TV, Hydra Classic (Windows 7, 32-бит), Windows XP
 
@@ -220,7 +238,8 @@ HydraVPN/
 
 GPL-3.0 — см. [LICENSE](LICENSE) и [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 Компоненты: sing-box (GPL-3.0), Xray-core (MPL-2.0), amneziawg-go/wireguard-go (MIT),
-hev-socks5-tunnel (MIT), ByeDPI (MIT), SpoofDPI (Apache-2.0), zapret2 (MIT, только ПК на Windows 10+), OpenFlux (GPL-3.0), olcRTC (WTFPL); 60 стратегий и сайты проверки — из ByeByeDPI (GPL-3.0);
+hev-socks5-tunnel (MIT), ByeDPI (MIT), SpoofDPI (Apache-2.0), zapret2 (MIT, только ПК на Windows 10+), OpenFlux (GPL-3.0), olcRTC (WTFPL),
+Slipstream (Apache-2.0, с компонентом SPCDNS под LGPL-3.0), microsocks (MIT); 60 стратегий и сайты проверки — из ByeByeDPI (GPL-3.0);
 Бинарники ядер не распространяются в составе репозитория.
 
 ## Дисклеймер
