@@ -1,6 +1,7 @@
 import Foundation
 import HydraKit
 import Network
+import Security
 
 /// Мастер подбора обхода DPI (0.7.13) — порт `DpiProbe` с Android. Для каждой стратегии поднимается движок обхода
 /// (ByeDPI или SpoofDPI — `DpiEngine`, в этом же процессе), сайты открываются через него по HTTPS, выигрывает та,
@@ -113,7 +114,7 @@ final class DpiWizardModel: ObservableObject {
         if !tlsChecks.isEmpty {
             await withTaskGroup(of: (String, Bool, Bool)?.self) { tg in
                 for c in tlsChecks {
-                    tg.addTask {
+                    tg.addTask { () -> (String, Bool, Bool)? in
                         guard let h = Self.host(c.site), let dport = Self.port(c.site), !(await Self.resolve(h)).isEmpty else { return nil }
                         let v12 = await Self.tlsDirect(host: h, port: dport, version: .TLSv12, timeout: timeout)
                         let v13 = await Self.tlsDirect(host: h, port: dport, version: .TLSv13, timeout: timeout)
@@ -400,7 +401,6 @@ final class DpiWizardModel: ObservableObject {
             sec_protocol_options_set_max_tls_version_tls_method(tls.securityProtocolOptions, version)
         }
         if connectIp != nil && !isIpLiteral(host) { sec_protocol_options_set_tls_server_name(tls.securityProtocolOptions, host) }
-        tcp.applicationProtocols.insert(tls, at: 0)
         let conn = NWConnection(host: NWEndpoint.Host(connectIp ?? host), port: p, using: NWParameters(tls: tls, tcp: tcp))
         return await withCheckedContinuation { cont in
             let once = ResumeOnce()
