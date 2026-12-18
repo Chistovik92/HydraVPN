@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.VerticalScrollbar
-import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -327,7 +325,7 @@ private fun ServersScreen(c: AppController, ui: UiState, openMyServers: () -> Un
         val groups = shown.groupBy { it.subscriptionId }
         val subNames = ui.data.subscriptions.associate { it.id to it.displayName }
         val listState = rememberLazyListState()
-        Box(Modifier.fillMaxSize()) {
+        ScrollBox(Modifier.fillMaxSize(), state = listState) {
         LazyColumn(Modifier.fillMaxSize(), state = listState, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             groups.forEach { (subId, list) ->
                 item(key = "h$subId") {
@@ -338,10 +336,6 @@ private fun ServersScreen(c: AppController, ui: UiState, openMyServers: () -> Un
                 items(ordered, key = { it.id }) { s -> ServerRow(c, ui, s, { confirmDelete = s }, { editDomain = s }) }
             }
         }
-        VerticalScrollbar(
-            adapter = rememberScrollbarAdapter(listState),
-            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
-        )
         }
     }
 }
