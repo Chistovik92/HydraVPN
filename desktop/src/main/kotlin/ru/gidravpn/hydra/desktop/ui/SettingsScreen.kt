@@ -261,14 +261,15 @@ internal fun SettingsScreen(c: AppController, ui: UiState) {
                 }
                 // «Щелчок» (0.8.6-a2): удаление Hydra прямо из приложения.
                 var snapAsk by remember { mutableStateOf(false) }
+                val snapSummary = remember { runCatching { ru.gidravpn.hydra.desktop.core.Uninstall.plan().summary }.getOrNull() }
                 Spacer(Modifier.height(6.dp))
                 OutlinedButton(
                     onClick = { snapAsk = true },
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
-                ) { Text("Щелчок — удалить Hydra") }
+                ) { Text("Удалить Hydra") }
                 if (snapAsk) SnapConfirmDialog(
-                    summary = runCatching { ru.gidravpn.hydra.desktop.core.Uninstall.plan().summary }.getOrNull(),
-                    onConfirm = { snapAsk = false; c.snapHandler?.invoke() },
+                    summary = snapSummary,
+                    onConfirm = { purge -> snapAsk = false; c.snapHandler?.invoke(purge) },
                     onDismiss = { snapAsk = false },
                 )
             }

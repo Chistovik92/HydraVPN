@@ -27,7 +27,7 @@ fun main(args: Array<String>) {
     // hydra://crypt1/… из зарегистрированной схемы ОС (0.8.4-rc1): ссылку забирает запущенный экземпляр.
     val deepLink = args.firstOrNull { it.startsWith("hydra://", ignoreCase = true) }
     // «Удалить Hydra» из меню приложений (0.8.6-a2): отдельное окно деинсталлятора, без ядра и настроек.
-    if (ru.gidravpn.hydra.desktop.core.Uninstall.ARG in args) return runUninstaller()
+    if (ru.gidravpn.hydra.desktop.core.Uninstall.ARG in args) return runUninstaller(purge = ru.gidravpn.hydra.desktop.core.Uninstall.PURGE_ARG in args)
     // Второй экземпляр запустил бы второе ядро на тех же портах.
     if (!SingleInstance.acquire(deepLink != null)) {
         val failure = SingleInstance.lastError
@@ -54,7 +54,7 @@ fun main(args: Array<String>) {
         val controller = remember { AppController(scope) }
         val ui by controller.ui.collectAsState()
         // «Щелчок» (0.8.6-a2): пока false — обычное окно; true — распад и удаление поверх него.
-        var snap by remember { mutableStateOf(false) }
+        var snap by remember { mutableStateOf<Boolean?>(null) }  // null — нет; false — сохранив данные; true — вместе с данными
         val windowTitle = "Hydra ${Platform.version}"
         val iconBytes = remember { AppController::class.java.getResourceAsStream("/hydra-icon.png")!!.use { it.readBytes() } }
         // Иконка окна и панели задач — по выбору в «Оформлении» (0.7.9), как на Android.
@@ -91,7 +91,7 @@ fun main(args: Array<String>) {
         LaunchedEffect(Unit) {
             Runtime.getRuntime().addShutdownHook(Thread { controller.shutdown() })
             controller.quitHandler = ::quit
-            controller.snapHandler = { snap = true }
+            controller.snapHandler = { purge -> snap = purge }
             controller.onStartup(ru.gidravpn.hydra.desktop.core.Elevation.RECONNECT_ARG in args)
             // Схема hydra:// в ОС и передача ссылки от второго экземпляра (0.8.4-rc1).
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -111,14 +111,16 @@ fun main(args: Array<String>) {
             visible = visible,
             title = windowTitle,
             icon = icon,
-            state = rememberWindowState(size = DpSize(980.dp, 680.dp)),
+            // 0.8.6-b2: окно по умолчанию подобрано так, чтобы вкладка «Главная» помещалась целиком (замер HomeFitTest);
+        // на маленьком экране размер ограничен экраном.
+        state = rememberWindowState(size = defaultWindowSize()),
         ) {
             window.minimumSize = java.awt.Dimension(820, 560)
             SnapHost(
-                active = snap, windowTitle = windowTitle,
+                active = snap != null, windowTitle = windowTitle, purge = snap == true,
                 teardown = { controller.shutdownBounded() },
                 onExit = ::quit,
-                onDismiss = { snap = false },
+                onDismiss = { snap = null },
             ) {
                 HydraApp(controller, ui, onRelaunchAdmin = { controller.relaunchElevated() })
             }
@@ -126,11 +128,19 @@ fun main(args: Array<String>) {
     }
 }
 
+/** Размер главного окна по умолчанию: 1180×840, но не больше экрана без запаса на панель задач и рамки. */
+internal fun defaultWindowSize(): DpSize {
+    val screen = runCatching { java.awt.Toolkit.getDefaultToolkit().screenSize }.getOrNull()
+    val w = screen?.let { minOf(1180, it.width - 80) } ?: 1180
+    val h = screen?.let { minOf(840, it.height - 120) } ?: 840
+    return DpSize(w.coerceAtLeast(820).dp, h.coerceAtLeast(560).dp)
+}
+
 /**
  * Окно деинсталлятора. Работающая Hydra мешает удалению (свои файлы заняты), поэтому при запущенном экземпляре
  * окно только объясняет это. Блокировка экземпляра держится до выхода окна.
  */
-private fun runUninstaller(): Unit = application(exitProcessOnExit = true) {
+private fun runUninstaller(purge: Boolean): Unit = application(exitProcessOnExit = true) {
     val busy = when {
         SingleInstance.acquire() -> null
         SingleInstance.lastError != null -> "Не удалось проверить, запущена ли Hydra (${SingleInstance.lastError}).\nУдалите Hydra штатным средством системы."
@@ -142,7 +152,7 @@ private fun runUninstaller(): Unit = application(exitProcessOnExit = true) {
         state = rememberWindowState(size = DpSize(640.dp, 480.dp)),
     ) {
         window.minimumSize = java.awt.Dimension(560, 420)
-        ru.gidravpn.hydra.desktop.ui.UninstallerScreen(busy, onExit = ::exitApplication)
+        ru.gidravpn.hydra.desktop.ui.UninstallerScreen(busy, onExit = ::exitApplication, purgeArg = purge)
     }
     SingleInstance.release()
 }

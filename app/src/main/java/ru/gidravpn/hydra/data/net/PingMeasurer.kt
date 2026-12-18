@@ -39,11 +39,10 @@ object PingMeasurer {
     }
 
     /**
-     * Задержка профиля вместе с его цепочкой (0.8.6-a2). У каскада раньше мерился только первый переход — адрес самого
-     * профиля, — и сервер показывал пинг даже при неработающем выходном узле. Недоступный переход (в том числе
-     * последний) — «недоступно» целиком. Это проверка доступности каждого перехода, а не запрос через цепочку.
+     * Задержка профиля (0.8.6-b2): для каскада, обхода DPI, CDN и ретранслятора не измеряется ([DomainProfiles.pingNotApplicable]).
      */
     suspend fun route(server: ServerProfile, lookup: (Long) -> ServerProfile?): Int {
+        if (ru.gidravpn.hydra.data.model.DomainProfiles.pingNotApplicable(server)) return NOT_APPLICABLE
         val chain = ru.gidravpn.hydra.data.routing.chainOf(server, lookup)
         val own = measure(server)
         if (chain.isEmpty()) return own

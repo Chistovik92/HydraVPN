@@ -131,13 +131,11 @@ object Ping {
     }
 
     /**
-     * Задержка профиля вместе с его цепочкой (0.8.6-a2). Раньше у каскада мерился только первый переход — адрес самого
-     * профиля, — и сервер показывал пинг, даже когда выходной узел цепочки был мёртв. Теперь недоступный переход
-     * (в том числе последний, выходной) — «недоступно» целиком; без цепочки результат тот же, что у [profile].
-     * Это проверка доступности каждого перехода, а не запрос через цепочку: сквозная задержка после подключения —
-     * в [AppController.watchServerPing] через Clash API ядра.
+     * Задержка профиля (0.8.6-b2): для каскада, обхода DPI, CDN и ретранслятора не измеряется — задержка до адреса
+     * не описывает путь трафика ([DomainProfiles.pingNotApplicable]). Для остальных — как у [profile].
      */
     fun route(p: ru.gidravpn.hydra.data.model.ServerProfile, lookup: (Long) -> ru.gidravpn.hydra.data.model.ServerProfile?): Int {
+        if (ru.gidravpn.hydra.data.model.DomainProfiles.pingNotApplicable(p)) return -1
         val own = profile(p)
         val chain = ru.gidravpn.hydra.data.routing.chainOf(p, lookup)
         if (chain.isEmpty()) return own

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -53,6 +54,8 @@ internal fun SnapHost(
     teardown: suspend () -> Boolean,
     onExit: () -> Unit,
     onDismiss: () -> Unit,
+    /** «Удалить вместе с данными»: после выхода стирается и каталог данных пользователя. */
+    purge: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     var started by remember { mutableStateOf(false) }
@@ -73,20 +76,23 @@ internal fun SnapHost(
         withFrameNanos { }
         delay(300)
         image = withContext(Dispatchers.IO) { captureHydraWindow(windowTitle) }
+        // 0.8.6-b2: распад показывается сразу, а отключение и подготовка удаления идут потом в фоне — раньше окно
+        // замерзало на время teardown, и анимацию не было видно.
         started = true
-        if (!teardown()) {
-            failed = true
-            done = true
-            message = "Hydra не удалось корректно отключить VPN и вернуть системные настройки — удаление отменено.\n" +
-                "Нажмите «Отключить» в окне и повторите."
-            return@LaunchedEffect
-        }
         val result = withContext(Dispatchers.IO) {
+            if (!teardown()) return@withContext null
             val p = Uninstall.plan()
             // Из каталога сборки удалять нечего — автозапуск и ярлыки не трогаем.
             val trace = if (p is Uninstall.Plan.None) null else Uninstall.forget()
             val error = if (!p.afterExit) p.runNow() else null
             Triple(p, error, trace)
+        }
+        if (result == null) {
+            failed = true
+            done = true
+            message = "Hydra не удалось корректно отключить VPN и вернуть системные настройки — удаление отменено.\n" +
+                "Нажмите «Отключить» в окне и повторите."
+            return@LaunchedEffect
         }
         val (p, error, trace) = result
         plan = p
@@ -95,16 +101,19 @@ internal fun SnapHost(
         message = when {
             error != null -> error
             trace != null -> "${p.summary}\n$trace"
-            p.afterExit -> p.summary
-            p is Uninstall.Plan.None -> p.summary
             else -> p.summary
         }
     }
     // Удаление «после выхода»: запускается, когда распались последний пиксель и подготовка закончилась.
     LaunchedEffect(ended, done) {
         val p = plan ?: return@LaunchedEffect
-        if (!ended || !done || failed || !p.afterExit) return@LaunchedEffect
-        val error = withContext(Dispatchers.IO) { p.runAfterExit() }
+        if (!ended || !done || failed) return@LaunchedEffect
+        if (!p.afterExit && !(purge && p !is Uninstall.Plan.None)) return@LaunchedEffect
+        val error = withContext(Dispatchers.IO) {
+            val e = if (p.afterExit) p.runAfterExit() else null
+            // «Удалить вместе с данными»: каталог данных стирается скриптом, который ждёт выхода Hydra.
+            if (e == null && purge && p !is Uninstall.Plan.None) Uninstall.purgeDataAfterExit() else e
+        }
         if (error != null) { failed = true; message = error; return@LaunchedEffect }
         onExit()
     }
@@ -128,44 +137,53 @@ internal fun SnapHost(
     }
 }
 
-/** Вопрос перед «Щелчком»: удаление нельзя отменить, данные (серверы, подписки) остаются. */
+/** Вопрос перед удалением (0.8.6-b2): выбор — сохранить данные пользователя или стереть вместе с ними. */
 @Composable
-internal fun SnapConfirmDialog(summary: String?, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+internal fun SnapConfirmDialog(summary: String?, onConfirm: (purge: Boolean) -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Щелчок — удалить Hydra?") },
+        title = { Text("Удалить Hydra?") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(summary ?: "Программа будет удалена с этого компьютера.")
                 Text(
-                    "Серверы, подписки и настройки останутся в ${Platform.dataDir.absolutePath}.",
+                    "«Сохранив данные» — серверы, подписки, настройки и профили обхода DPI останутся в " +
+                        "${Platform.dataDir.absolutePath} и будут подхвачены при следующей установке.\n" +
+                        "«Вместе с данными» — удаляется и этот каталог. Отменить нельзя.",
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },
         confirmButton = {
-            Button(
-                onClick = onConfirm,
-                colors = ButtonDefaults.buttonColors(containerColor = Danger, contentColor = Color.White),
-            ) { Text("Щелчок") }
+            Button(onClick = { onConfirm(false) }) { Text("Удалить, сохранив данные") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = { onConfirm(true) }) {
+                    Text("Удалить вместе с данными", color = Danger)
+                }
+                TextButton(onClick = onDismiss) { Text("Отмена") }
+            }
+        },
     )
 }
 
 /**
- * Окно деинсталлятора (`Hydra --uninstall`, ярлык «Удалить Hydra» в меню приложений). Кнопка «Щелчок» запускает
- * тот же распад, что и из настроек приложения. [busy] — Hydra сейчас запущена: удалять нельзя.
+ * Окно деинсталлятора (`Hydra --uninstall`, ярлык «Удалить Hydra» в меню приложений). Кнопка предлагает выбор:
+ * удалить программу, сохранив данные, или вместе с данными; затем идёт тот же распад, что и из настроек.
+ * [purgeArg] — запуск с `--purge`: выбор уже сделан, данные будут удалены. [busy] — Hydra сейчас запущена.
  */
 @Composable
-internal fun UninstallerScreen(busy: String?, onExit: () -> Unit) {
+internal fun UninstallerScreen(busy: String?, onExit: () -> Unit, purgeArg: Boolean = false) {
     var active by remember { mutableStateOf(false) }
+    var purge by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     val plan = remember { runCatching { Uninstall.plan() }.getOrNull() }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val start: (Boolean) -> Unit = { p -> purge = p; active = true }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         SnapHost(
-            active = active, windowTitle = "Удаление Hydra", teardown = { true },
+            active = active, windowTitle = "Удаление Hydra", teardown = { true }, purge = purge,
             onExit = onExit, onDismiss = { active = false },
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -180,7 +198,8 @@ internal fun UninstallerScreen(busy: String?, onExit: () -> Unit) {
                     Text("HYDRA // THE SNAP", color = Danger, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     Text("Удаление Hydra", color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "${plan?.summary ?: ""}\nСерверы, подписки и настройки останутся в ${Platform.dataDir.absolutePath}.",
+                        "${plan?.summary ?: ""}\n" + if (purgeArg) "Данные Hydra (серверы, подписки, настройки) будут удалены вместе с программой."
+                        else "Можно удалить программу, сохранив данные, или вместе с данными.",
                         color = muted, fontSize = 13.sp, textAlign = TextAlign.Center,
                     )
                     if (busy != null) {
@@ -188,14 +207,14 @@ internal fun UninstallerScreen(busy: String?, onExit: () -> Unit) {
                         TextButton(onClick = onExit) { Text("Закрыть") }
                     } else {
                         Button(
-                            onClick = { confirm = true },
+                            onClick = { if (purgeArg) start(true) else confirm = true },
                             colors = ButtonDefaults.buttonColors(containerColor = Danger, contentColor = Color.White),
                             modifier = Modifier.height(46.dp),
-                        ) { Text("Щелчок", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                        ) { Text(if (purgeArg) "Удалить вместе с данными" else "Удалить Hydra", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
                     }
                 }
             }
         }
     }
-    if (confirm) SnapConfirmDialog(plan?.summary, onConfirm = { confirm = false; active = true }, onDismiss = { confirm = false })
+    if (confirm) SnapConfirmDialog(plan?.summary, onConfirm = { confirm = false; start(it) }, onDismiss = { confirm = false })
 }

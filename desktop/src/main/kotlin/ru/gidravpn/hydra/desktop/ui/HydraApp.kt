@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.VerticalScrollbar
+import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -324,7 +326,9 @@ private fun ServersScreen(c: AppController, ui: UiState, openMyServers: () -> Un
         if (shown.isEmpty()) { Empty("Ничего не найдено по «$q»."); return }
         val groups = shown.groupBy { it.subscriptionId }
         val subNames = ui.data.subscriptions.associate { it.id to it.displayName }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val listState = rememberLazyListState()
+        Box(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), state = listState, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             groups.forEach { (subId, list) ->
                 item(key = "h$subId") {
                     Text(subId?.let { subNames[it] ?: "Подписка" } ?: "Добавлены вручную",
@@ -333,6 +337,11 @@ private fun ServersScreen(c: AppController, ui: UiState, openMyServers: () -> Un
                 val ordered = if (sortByPing) list.sortedBy { if (it.pingMs >= 0) it.pingMs else Int.MAX_VALUE } else list
                 items(ordered, key = { it.id }) { s -> ServerRow(c, ui, s, { confirmDelete = s }, { editDomain = s }) }
             }
+        }
+        VerticalScrollbar(
+            adapter = rememberScrollbarAdapter(listState),
+            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+        )
         }
     }
 }
@@ -368,6 +377,7 @@ private fun ServerRow(c: AppController, ui: UiState, s: ServerProfile, onDelete:
         }
         Text(
             when {
+                ru.gidravpn.hydra.data.model.DomainProfiles.pingNotApplicable(s) -> "не измеряется"
                 s.pingMs == -2 -> "недоступно"
                 s.pingMs >= 0 -> "${s.pingMs} мс"
                 else -> ""

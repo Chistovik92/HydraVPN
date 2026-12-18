@@ -100,6 +100,8 @@ internal fun ZolaHomeScreen(
                     Modifier.weight(0.9f).fillMaxHeight().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
+                    // 0.8.6-b2: аккаунт перенесён из левой колонки — иначе «Главная» не помещается в окно по высоте.
+                    if (ui.data.subscriptions.any { it.botPanel.isNotEmpty() }) AccountStatus(ui)
                     ZolaTelemetryPanel(ui)
                     ZolaTelegramPanel(c, ui)
                     ZolaLogPanel(ui, openLog)
@@ -137,7 +139,6 @@ private fun ZolaHomeMain(
         ui.update?.let { UpdateBanner(c, ui, it) }
         ZolaCorePanel(c, ui, openServers)
         ZolaNodePanel(c, ui, onRelaunchAdmin, openServers)
-        if (ui.data.subscriptions.any { it.botPanel.isNotEmpty() }) AccountStatus(ui)
     }
 }
 

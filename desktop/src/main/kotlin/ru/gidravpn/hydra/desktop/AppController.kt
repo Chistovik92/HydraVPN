@@ -1002,7 +1002,7 @@ class AppController internal constructor(
 
     /** Выставляется из Main: корректный выход (отключить VPN, снять блокировку одного экземпляра, закрыть окно). */
     /** Запрошен «Щелчок» (Настройки → О программе); хозяин анимации — окно в [Main]. null — запрос снят. */
-    @Volatile var snapHandler: (() -> Unit)? = null
+    @Volatile var snapHandler: ((purge: Boolean) -> Unit)? = null
 
     @Volatile var quitHandler: (() -> Unit)? = null
 
@@ -1315,17 +1315,16 @@ class AppController internal constructor(
      * Настоящий пинг до сервера (TCP/ICMP через [Ping.profile]) — показывается на главной вместо туннельной задержки.
      * Обновляется каждые ~5 с, пока ядро живо и пользователь не отключился; при обрыве сеанса цикл сам завершается.
      *
-     * Каскад (0.8.6-a2): для сервера с цепочкой прямой пинг меряет только первый переход. Пока сеанс жив, задержка
-     * каскада — это сквозной запрос через всю цепочку до выхода (Clash API ядра, тот же, что проверяет подключение):
-     * выходной узел перекрыт или не отвечает — пинг не показывается, а не берётся от первого перехода.
+     * Задержка сервера при живом сеансе. Для каскада, обхода DPI, CDN и ретранслятора (0.8.6-b2) не показывается:
+     * задержка до адреса не описывает путь трафика.
      */
     private fun watchServerPing(sessionId: Int, profile: ServerProfile, clash: ClashApi) = scope.launch(Dispatchers.IO) {
-        val chained = ru.gidravpn.hydra.data.routing.viaOf(profile) != null
+        if (ru.gidravpn.hydra.data.model.DomainProfiles.pingNotApplicable(profile)) {
+            if (session == sessionId) _ui.update { it.copy(serverPingMs = null) }
+            return@launch
+        }
         while (isActive && session == sessionId && !userStopped && runner.isAlive) {
-            val ms = if (chained) {
-                val e2e = clash.delay()
-                if (e2e.isSuccess) e2e.getOrThrow() else -2
-            } else Ping.route(profile) { id -> _ui.value.data.servers.firstOrNull { it.id == id } }
+            val ms = Ping.route(profile) { id -> _ui.value.data.servers.firstOrNull { it.id == id } }
             if (session == sessionId) _ui.update { it.copy(serverPingMs = if (ms > 0) ms else null) }
             delay(5_000)
         }

@@ -39,6 +39,13 @@ object DomainProfiles {
     /** Профиль сервера: ручной выбор из `extra`, иначе вывод по адресу и параметрам. */
     fun of(p: ServerProfile): DomainProfile = stored(p) ?: infer(p)
 
+    /**
+     * Пинг до такого сервера не измеряется (0.8.6-b2): каскад или обход DPI (`via`), профиль CDN или ретранслятора.
+     * Задержка до адреса не относится к пути трафика — он идёт через промежуточный узел.
+     */
+    fun pingNotApplicable(p: ServerProfile): Boolean =
+        viaOf(p) != null || of(p) == DomainProfile.CDN || of(p) == DomainProfile.RELAY
+
     /** Профиль, записанный в `extra` (подпиской или вручную); null — не записан. */
     fun stored(p: ServerProfile): DomainProfile? = DomainProfile.fromId(runCatching { JSONObject(p.extra).optString(KEY) }.getOrNull())
 

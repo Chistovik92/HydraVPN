@@ -61,7 +61,7 @@ internal fun SnapOverlay(
     onAnimationEnded: () -> Unit = {},
 ) {
     val reduced = desktopReducedMotion()
-    val durationMs = if (reduced) 700L else SnapField.DURATION_MS
+    val durationMs = if (reduced) 1_500L else SnapField.DURATION_MS
     var t by remember { mutableFloatStateOf(0f) }
     var ended by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {

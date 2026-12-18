@@ -17,10 +17,14 @@ import java.util.concurrent.TimeUnit
  *    (образ AppImage) после выхода;
  *  - macOS — Hydra.app в Корзину через Finder (пароль администратора спросит сама система);
  *  - запуск из каталога сборки (gradle) — удалять нечего, об этом и говорится.
- * Данные пользователя (серверы, подписки, настройки) в [Platform.dataDir] не трогаются нигде.
+ * Данные пользователя (серверы, подписки, настройки, профили обхода DPI) лежат в [Platform.dataDir]. По умолчанию
+ * они остаются; режим `--purge` ([PURGE_ARG], выбран в диалоге) стирает каталог данных после выхода Hydra.
  */
 object Uninstall {
     const val ARG = "--uninstall"
+
+    /** Удалить вместе с данными пользователя (`Hydra --uninstall --purge`). */
+    const val PURGE_ARG = "--purge"
 
     /** Каталог программы: `<установка>/runtime` — это `java.home` у пакета jpackage. */
     fun appHome(): File? {
@@ -57,6 +61,18 @@ object Uninstall {
         }
     }
 
+    /** Каталог данных для режима «удалить вместе с данными»; null — удалять нечего. */
+    fun dataDirToDelete(): File? = Platform.dataDir.takeIf { it.isDirectory }
+
+    /**
+     * «Удалить вместе с данными»: `sh` ждёт выхода Hydra (при выходе она ещё сохраняет настройки) и стирает
+     * [Platform.dataDir]. Запускается перед завершением процесса, как и остальное удаление «после выхода».
+     */
+    internal fun purgeDataAfterExit(): String? {
+        val dir = dataDirToDelete() ?: return null
+        return deleteAfterExitPosix(dir.absolutePath)
+    }
+
     fun plan(): Plan {
         val home = appHome()
         return when {
@@ -83,8 +99,8 @@ object Uninstall {
 
     internal fun failed(text: String): Plan = Plan.Immediate(text) { text }
 
-    /** Код продукта Hydra в реестре: совпадение по каталогу установки, иначе по имени. */
-    internal fun windowsProductCode(home: File): String? = runCatching {
+    /** Код продукта Hydra в реестре: совпадение по каталогу установки, иначе по имени. Бросает, если реестр не прочитан. */
+    internal fun windowsProductCode(home: File): String? = run {
         val script = "\$roots = @('HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', " +
             "'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', " +
             "'HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'); " +
@@ -96,7 +112,7 @@ object Uninstall {
         // Ненулевой код — реестр не прочитан; это не «программа не установлена».
         check(out.exitCode == 0) { "код ${out.exitCode}" }
         out.output.trim().lines().lastOrNull { it.isNotBlank() }?.trim()?.takeIf { it.isNotEmpty() }
-    }.getOrNull()
+    }
 
     internal fun startMsiExec(productCode: String): String? = startDetached(listOf("cmd.exe", "/c", "start", "", "msiexec.exe", "/x", productCode, "/passive", "/norestart"))
 
@@ -119,8 +135,10 @@ object Uninstall {
         val appImage = System.getenv("APPIMAGE")?.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.isFile }
         // Пакет DEB/RPM: программа лежит в /opt/hydra-vpn (jpackage: /opt/hydra-vpn/lib/runtime).
         return when {
+            // 0.8.6-b2: пакет удаляется после выхода — при открытом окне apt/dnf стирают runtime самой Hydra,
+            // и окно с распадом исчезало в первые секунды.
             home != null && home.absolutePath.replace('\\', '/').startsWith("/opt/hydra-vpn") ->
-                Plan.Immediate("Пакет hydra-vpn удаляется пакетным менеджером системы (система попросит пароль).") { removeLinuxPackage() }
+                Plan.Detached("Пакет hydra-vpn удаляется после закрытия окна (система попросит пароль).") { removeLinuxPackageAfterExit() }
             appImage != null -> Plan.Detached("Образ Hydra.appimage стирается после выхода.") { deleteAfterExitPosix(appImage.absolutePath) }
             home != null -> Plan.Detached("Каталог программы стирается после выхода Hydra.") { deleteAfterExitPosix(home.absolutePath) }
             else -> Plan.None
@@ -142,17 +160,18 @@ object Uninstall {
         else -> "apt-get remove -y hydra-vpn"
     }
 
-    /** null — пакет удалён; иначе — что сделать вручную. */
-    internal fun removeLinuxPackage(): String? {
+    /** `sh` ждёт выхода процесса Hydra, затем удаляет пакет через pkexec; результат — в `run/uninstall.log` каталога данных. */
+    internal fun removeLinuxPackageAfterExit(): String? {
         val command = linuxRemoveCommand()
         val pkexec = listOf("/usr/bin/pkexec", "/bin/pkexec").firstOrNull { File(it).exists() }
-        if (pkexec == null) return "Не найдено pkexec. Удалите пакет вручную: sudo $command"
-        return runCatching {
-            val p = ProcessBuilder(pkexec, "sh", "-c", command).redirectErrorStream(true).start()
-            // Окно с паролем может ждать пользователя сколь угодно долго.
-            if (!p.waitFor(15, TimeUnit.MINUTES)) { p.destroyForcibly(); return@runCatching "Время ожидания истекло — удаление отменено." }
-            if (p.exitValue() != 0) "Пакетный менеджер завершился с кодом ${p.exitValue()}. Удалите вручную: sudo $command" else null
-        }.getOrElse { "Не удалось запустить удаление: ${it.message ?: it}. Вручную: sudo $command" }
+            ?: return "Не найдено pkexec. Удалите пакет вручную: sudo $command"
+        val pid = ProcessHandle.current().pid().toString()
+        val log = File(Platform.runDir, "uninstall.log").apply { parentFile?.mkdirs() }
+        val q = { s: String -> "'" + s.replace("'", "'\\''") + "'" }
+        val script = "while kill -0 $pid 2>/dev/null; do sleep 0.3; done; " +
+            "echo \"pkexec $command\" > ${q(log.absolutePath)}; ${q(pkexec)} sh -c ${q(command)} >> ${q(log.absolutePath)} 2>&1; " +
+            "echo \"exit=$?\" >> ${q(log.absolutePath)}"
+        return startDetached(listOf("sh", "-c", script))
     }
 
     /** `sh` ждёт выхода процесса Hydra, затем стирает путь; работает и после закрытия самого окна. */

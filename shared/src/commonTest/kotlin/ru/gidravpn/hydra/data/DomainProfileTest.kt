@@ -95,6 +95,15 @@ class DomainProfileTest {
     }
 
     @Test
+    fun pingIsNotMeasuredForCascadeAndCdn() {
+        assertTrue(!DomainProfiles.pingNotApplicable(server(address = "1.2.3.4")))
+        assertTrue(DomainProfiles.pingNotApplicable(withVia(server(address = "1.2.3.4"), "node-7")), "каскад")
+        assertTrue(DomainProfiles.pingNotApplicable(withVia(server(address = "1.2.3.4"), "dpi")), "обход DPI")
+        assertTrue(DomainProfiles.pingNotApplicable(server(address = "edge.workers.dev", transport = "ws")), "CDN")
+        assertTrue(DomainProfiles.pingNotApplicable(server(address = "1.2.3.4", extra = """{"domain_profile":"relay"}""")), "профиль из extra")
+    }
+
+    @Test
     fun ipAddressDetection() {
         assertTrue(DomainProfiles.isIpAddress("1.2.3.4"))
         assertTrue(DomainProfiles.isIpAddress("2400:cb00::1"))
