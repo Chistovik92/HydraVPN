@@ -6,18 +6,21 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /**
- * `winws2` (zapret2, 0.8.6): перехват на уровне пакетов. Своего слушателя у него нет, поэтому это не [Sidecar] —
- * готовность подтверждает строка [Zapret2Args.READY] в выводе, а иначе процесс убирается и ошибкой считают хвост лога.
+ * Пакетный движок обхода DPI (zapret2 `winws2`, 0.8.6; zapret `winws`, 0.8.6-b2): перехват на уровне пакетов. Своего
+ * слушателя у него нет, поэтому это не [Sidecar] — готовность подтверждает строка [Zapret2Args.READY] в выводе, а иначе
+ * процесс убирается и ошибкой считают хвост лога.
  *
  * Процесс — обычный дочерний, без своего Job: после открытия WinDivert winws2 сам понижает привилегии и сажает себя
  * в Job с UI-ограничениями (darkmagic.c `JobSandbox`), а процесс уже внутри чужого Job туда не попадёт
- * («Cannot init Windows sandbox»). Вывод обязательно вычитается: stdout/stderr у winws2 блокирующие.
+ * («Cannot init Windows sandbox»). Вывод обязательно вычитается: stdout/stderr блокирующие.
  */
 internal class WinWs2Runner(
     private val exe: File,
     private val onLog: (String) -> Unit,
     /** Процесс, работавший после готовности, завершился сам (не через [stop]). Аргумент — хвост вывода. */
     private val onExit: (String) -> Unit,
+    /** Имя в сообщениях: `winws2` или `winws`. */
+    private val name: String = exe.nameWithoutExtension,
 ) {
     private val tailLock = Any()
     private val tail = ArrayDeque<String>()
@@ -34,21 +37,21 @@ internal class WinWs2Runner(
      * а в тексте — причина (последние строки вывода).
      */
     fun start(args: List<String>, timeoutMs: Long = START_TIMEOUT_MS): String? {
-        check(process == null || process?.isAlive == false) { "winws2 уже запущен" }
+        check(process == null || process?.isAlive == false) { "$name уже запущен" }
         val p = try {
-            // Рабочий каталог — папка winws2: `--lua-init=@lua/…` раскрывается относительно него.
+            // Рабочий каталог — папка движка: `--lua-init=@lua/…` и файлы фейков раскрываются относительно него.
             ProcessBuilder(listOf(exe.absolutePath) + args).redirectErrorStream(true)
                 .directory(requireNotNull(exe.absoluteFile.parentFile)).start()
         } catch (e: IOException) {
-            return "winws2 не запущен: ${e.message ?: e}"
+            return "$name не запущен: ${e.message ?: e}"
         }
         synchronized(tailLock) { tail.clear() }
         ready = false
         stopping = false
         process = p
-        thread(isDaemon = true, name = "winws2-log") {
+        thread(isDaemon = true, name = "$name-log") {
             try {
-                // Сообщения winws2 — латиница; байты, которые не декодируются, читаются заменой, а не обрывают поток.
+                // Сообщения движка — латиница; байты, которые не декодируются, читаются заменой, а не обрывают поток.
                 p.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
                     for (line in lines) {
                         record(line)
@@ -61,13 +64,13 @@ internal class WinWs2Runner(
                 val code = runCatching { p.waitFor() }.getOrDefault(-1)
                 val worked = ready
                 ready = false
-                if (worked && !stopping) onExit("winws2 завершился (код $code). ${summary()}")
+                if (worked && !stopping) onExit("$name завершился (код $code). ${summary()}")
             }
         }
         val deadline = System.currentTimeMillis() + timeoutMs
         while (!ready && p.isAlive && System.currentTimeMillis() < deadline) Thread.sleep(25)
         if (ready && p.isAlive) return null
-        val reason = if (p.isAlive) "winws2 не начал перехват за ${timeoutMs / 1000} с" else "winws2 не запустился"
+        val reason = if (p.isAlive) "$name не начал перехват за ${timeoutMs / 1000} с" else "$name не запустился"
         stopping = true   // ошибку выдаёт start, а не поток чтения
         kill(p)
         return "$reason. ${summary()}"

@@ -154,6 +154,9 @@ object DpiProbe {
 
     private fun proxy(port: Int) = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", port))
 
+    /** Вместо порта: запрос напрямую, без прокси — для движков, которые правят пакеты самой системы (zapret, zapret2). */
+    const val DIRECT = -1
+
     private class Target(val host: String, val port: Int)
 
     private fun target(site: String): Target? {
@@ -168,7 +171,7 @@ object DpiProbe {
             (if (t.host.contains(':')) "[${t.host}]" else t.host) + ":" + t.port
         } else t.host
         val url = runCatching { URL("$scheme://$authority/") }.getOrNull() ?: return null
-        val c = url.openConnection(proxy(port)) as? HttpURLConnection ?: return null
+        val c = url.openConnection(if (port == DIRECT) Proxy.NO_PROXY else proxy(port)) as? HttpURLConnection ?: return null
         c.connectTimeout = timeoutMs; c.readTimeout = timeoutMs
         c.instanceFollowRedirects = false
         c.setRequestProperty("Connection", "close")
@@ -214,7 +217,7 @@ object DpiProbe {
         Protocol.TLS12, Protocol.TLS13 -> {
             val t = target(site) ?: return Outcome.CLOSED
             if (unresolved(t.host)) Outcome.UNRESOLVED
-            else when (tlsHandshake(t.host, t.port, viaSocks = port, version = if (protocol == Protocol.TLS12) TLS12 else TLS13, timeoutMs = timeoutMs)) {
+            else when (tlsHandshake(t.host, t.port, viaSocks = if (port == DIRECT) null else port, version = if (protocol == Protocol.TLS12) TLS12 else TLS13, timeoutMs = timeoutMs)) {
                 Verdict.OPEN -> Outcome.OPEN
                 Verdict.CLOSED, Verdict.NOT_AVAILABLE -> Outcome.CLOSED
             }
@@ -224,7 +227,7 @@ object DpiProbe {
     }
 
     /**
-     * Отвечает ли сайт по обычному HTTP редиректом на чужой домен (через уже запущенный прокси на [port]). Так выглядит
+     * Отвечает ли сайт по обычному HTTP редиректом на чужой домен (через уже запущенный прокси на [port] или напрямую — [DIRECT]). Так выглядит
      * подмена ответа провайдером: по HTTPS соединение сбрасывается, а по HTTP вместо сайта отдаётся редирект на заглушку.
      */
     fun httpRedirect(site: String, port: Int, timeoutMs: Int): Boolean {
@@ -382,6 +385,68 @@ object DpiProbe {
     private suspend fun measure(
         strategy: String, groups: Map<String, List<String>>, port: Int, timeoutMs: Int, concurrency: Int, requests: Int = 1,
         protocol: Protocol = Protocol.AUTO, unresolved: suspend (String) -> Boolean = { false },
+    ): Measured = measureGroups(strategy, groups, port, timeoutMs, concurrency, requests, protocol, unresolved)
+
+    /** Итог прямой проверки: результат и то, что показал каждый сайт (нужно диагнозу [diagnoseDirect]). */
+    class Direct(val result: Result, val outcomes: Map<String, Outcome>)
+
+    /**
+     * (0.8.6-b2) Проверка сайтов напрямую, без прокси ([DIRECT]) — когда перехват делает пакетный движок zapret / zapret2:
+     * запрос Hydra проходит через WinDivert точно так же, как трафик остальных программ. Сайт открыт, если ответило
+     * большинство из [requests] попыток.
+     */
+    suspend fun measureDirect(
+        strategy: String, groups: Map<String, List<String>>, timeoutMs: Int, concurrency: Int, requests: Int = 1, protocol: Protocol = Protocol.AUTO,
+        unresolved: suspend (String) -> Boolean = { false },
+    ): Direct = measureGroups(strategy, groups, DIRECT, timeoutMs, concurrency, requests, protocol, unresolved).let { Direct(it.result, it.outcomes) }
+
+    /**
+     * (0.8.6-b2) Диагноз мастера пакетного движка (zapret / zapret2) — те же проверки, что в [run], но все соединения прямые
+     * (движка в этот момент нет): DNS-заглушки, HTTP-редирект и принудительные TLS 1.2 / 1.3 для сайтов, закрытых без обхода
+     * ([base] — проверка «без обхода»), подмена IP.
+     */
+    suspend fun diagnoseDirect(
+        groups: Map<String, List<String>>, base: Direct, timeoutMs: Int, cleanHost: String = CLEAN_HOST,
+    ): Diagnostics = coroutineScope {
+        val resolver = Resolver(timeoutMs * 2)
+        val dnsHijack = dnsHijack(groups, resolver)
+        // По обычному HTTP, с принудительными TLS и с чистым адресом проверяем только сайты, закрытые без обхода.
+        val closed = groups.mapValues { (_, sites) -> sites.filter { base.outcomes[it] == Outcome.CLOSED }.take(IP_CHECK_SITES) }
+        val clean = DpiProbeSettings.normalizeCleanHost(cleanHost)
+        val nb = if (closed.values.all { it.isEmpty() }) NoBypass() else runCatching {
+            coroutineScope {
+                val sem = Semaphore(8)
+                val http = closed.map { (g, sites) ->
+                    async { g to sites.map { s -> async { sem.withPermit { httpRedirect(s, DIRECT, timeoutMs) } } }.awaitAll().any { it } }
+                }.awaitAll().filter { it.second }.map { it.first }.toSet()
+                val tls = closed.filter { it.value.isNotEmpty() }.map { (g, sites) ->
+                    async { g to sites.map { s -> async { sem.withPermit { tlsPair(s, DIRECT, timeoutMs, resolver) } } }.awaitAll().filterNotNull() }
+                }.awaitAll()
+                // «Режет TLS 1.3» верно, только если по принудительному TLS 1.3 тот же сайт не открылся (иначе обе строки противоречат друг другу).
+                val only12 = tls.filter { (_, v) -> v.any { it.verdicts.getOrElse(0) { Verdict.CLOSED } == Verdict.OPEN } && v.none { it.verdicts.getOrElse(1) { Verdict.CLOSED } == Verdict.OPEN } }.map { it.first }.toSet()
+                val only13 = tls.filter { (_, v) -> v.any { it.verdicts.getOrElse(1) { Verdict.CLOSED } == Verdict.OPEN } && v.none { it.verdicts.getOrElse(0) { Verdict.CLOSED } == Verdict.OPEN } }.map { it.first }.toSet()
+                NoBypass(redirected = http, tls12 = only12, tls13 = only13)
+            }
+        }.getOrDefault(NoBypass())
+        val substitution = ipSubstitution(closed, clean, resolver, timeoutMs)
+        Diagnostics(
+            dnsHijack = dnsHijack, httpRedirect = nb.redirected, tls12Opens = nb.tls12, tls13Opens = nb.tls13,
+            cleanUnavailable = substitution?.skipped == true, ipSubstituted = substitution?.substituted.orEmpty(), sniBlock = substitution?.sni.orEmpty(),
+            unavailable = unavailable,
+        )
+    }
+
+    /**
+     * (0.8.6-b2) Конец диагноза пакетного движка: группы из [failed] не открылись ни с одной стратегией — по каждому адресу
+     * домена проверяется TCP (прямой, движок в этот момент не работает): «не отвечает ни один адрес» — блокировка по IP,
+     * «домен не разрешается» — проблема с DNS. Как в [run] после перебора.
+     */
+    suspend fun diagnoseDirectFailed(failed: Set<String>, groups: Map<String, List<String>>, timeoutMs: Int): Pair<Set<String>, Set<String>> =
+        if (failed.isEmpty()) emptySet<String>() to emptySet<String>() else portBlockDiagnose(failed, groups, Resolver(timeoutMs * 2), timeoutMs * 2)
+
+    private suspend fun measureGroups(
+        strategy: String, groups: Map<String, List<String>>, port: Int, timeoutMs: Int, concurrency: Int, requests: Int = 1,
+        protocol: Protocol = Protocol.AUTO, unresolved: suspend (String) -> Boolean = { false },
     ): Measured = coroutineScope {
         val sem = Semaphore(concurrency)
         // Сайт открыт, если ответило большинство из [requests] попыток; иначе — самая частая причина отказа.
@@ -440,7 +505,7 @@ object DpiProbe {
     private suspend fun tlsPair(site: String, port: Int, timeoutMs: Int, r: Resolver): TlsPair? = coroutineScope {
         val t = target(site) ?: return@coroutineScope null
         if (r.ips(t.host).isEmpty()) return@coroutineScope null
-        TlsPair(listOf(TLS12, TLS13).map { v -> async { tlsHandshake(t.host, t.port, viaSocks = port, version = v, timeoutMs = timeoutMs) } }.awaitAll())
+        TlsPair(listOf(TLS12, TLS13).map { v -> async { tlsHandshake(t.host, t.port, viaSocks = if (port == DIRECT) null else port, version = v, timeoutMs = timeoutMs) } }.awaitAll())
     }
 
     /** Результат подмены IP ([Diagnostics.ipSubstituted], [Diagnostics.sniBlock]); [skipped] — проверка не состоялась. */

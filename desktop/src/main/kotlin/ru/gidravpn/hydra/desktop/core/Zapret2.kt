@@ -4,7 +4,8 @@ import org.json.JSONObject
 
 /**
  * zapret2 (0.8.6) — обход DPI на уровне пакетов через `winws2` (bol-van/zapret2 v1.0.8, MIT). Только Windows,
- * только с правами администратора, отдельная вкладка. Это не третий движок профиля «Обход DPI»
+ * только с правами администратора; с 0.8.6-b2 выбирается в списке «Движок» вкладки «Обход DPI» вместе с zapret
+ * ([ZapretEngine], общие настройки [Zapret2Settings]). Это не третий движок профиля «Обход DPI»
  * ([ru.gidravpn.hydra.data.dpi.DpiEngine]): перехват идёт до всяких прокси и не занимает локальный порт.
  *
  * В стратегии — только профили winws2 (`--filter-*`, `--payload`, `--lua-desync`, `--new`); перехват (`--wf-*`) Hydra
@@ -82,44 +83,60 @@ object Zapret2Args {
     private const val MAX_TOKENS = 400
     private const val LUA_INIT = "--lua-init=@lua/"
 
-    /** Строка, которой winws2 подтверждает, что WinDivert открыт и пакеты перехватываются (DLOG_CONDUP в nfqws.c). */
+    /** Строка, которой winws2 и winws подтверждают, что WinDivert открыт и пакеты перехватываются (DLOG_CONDUP в nfqws.c). */
     const val READY = "windivert initialized. capture is started."
 
     class Built(val args: List<String>, val error: String?)
 
-    /** [Built.error] — почему стратегию нельзя запустить; null — в [Built.args] готовая командная строка (без exe). */
-    fun build(settings: Zapret2Settings): Built {
-        val tokens = tokens(settings.strategy)
-            ?: return Built(
-                emptyList(),
-                "Стратегию не понять: допустимы только --new, --filter-tcp, --filter-udp, --filter-l7, --payload, " +
-                    "--out-range, --lua-desync и значения без пробелов, кавычек и @.",
-            )
+    /** Стратегия zapret2 (v1.0.8, `winws2`). */
+    fun build(settings: Zapret2Settings): Built = build(ZapretEngine.ZAPRET2, settings)
+
+    /**
+     * Командная строка пакетного движка [engine] (0.8.6-b2): zapret — `winws.exe`, свои `--dpi-desync*`; zapret2 —
+     * `winws2.exe`, `--lua-desync`. [Built.error] — почему стратегию нельзя запустить; null — готовая командная строка (без exe).
+     */
+    fun build(engine: ZapretEngine, settings: Zapret2Settings): Built {
+        val strategy = packetStrategy(engine, settings)
+        val custom = settings.preset == Zapret2Preset.CUSTOM
+        val tokens = if (engine == ZapretEngine.ZAPRET) tokens(strategy, TOKEN_Z1) else tokens(strategy, TOKEN)
+        val allowed = if (engine == ZapretEngine.ZAPRET)
+            "Стратегию не понять: допустимы только --new, --filter-tcp, --filter-udp, --filter-l7, --dpi-desync* и значения без пробелов, кавычек и @ " +
+                "(кроме @files/fake/…)."
+        else
+            "Стратегию не понять: допустимы только --new, --filter-tcp, --filter-udp, --filter-l7, --payload, " +
+                "--out-range, --lua-desync и значения без пробелов, кавычек и @."
+        val t = tokens ?: return Built(emptyList(), allowed)
         val tcp = linkedSetOf<String>()
         val udp = linkedSetOf<String>()
-        for (t in tokens) {
+        for (tk in t) {
             val portList = when {
-                t.startsWith("--filter-tcp=") -> tcp
-                t.startsWith("--filter-udp=") -> udp
+                tk.startsWith("--filter-tcp=") -> tcp
+                tk.startsWith("--filter-udp=") -> udp
                 else -> continue
             }
-            val v = t.substringAfter('=')
-            // `*` и `~` (все порты / все, кроме перечисленных) winws2 тоже принимает, но перехват «всех портов»
+            val v = tk.substringAfter('=')
+            // `*` и `~` (все порты / все, кроме перечисленных) движки тоже принимают, но перехват «всех портов»
             // из строки стратегии не выводится — порты задаются явно.
             if (!PORTS.matches(v) || v.split(',').any { badPort(it) }) {
-                return Built(emptyList(), "Порт в «$t» задан неявно: нужны номера или диапазоны через дефис, без * и ~.")
+                return Built(emptyList(), "Порт в «$tk» задан неявно: нужны номера или диапазоны через дефис, без * и ~.")
             }
             portList += v.split(',')
         }
         if (tcp.isEmpty() && udp.isEmpty()) return Built(emptyList(), "В стратегии не задан ни один порт --filter-tcp / --filter-udp.")
         val args = mutableListOf<String>()
-        if (tcp.isNotEmpty()) args += "--wf-tcp-out=" + tcp.joinToString(",")
-        if (udp.isNotEmpty()) args += "--wf-udp-out=" + udp.joinToString(",")
-        // Своя стратегия может считать пакеты (out-range, n=), а без пустых ACK счётчики недостоверны — как в blockcheck2.
-        if (settings.preset == Zapret2Preset.CUSTOM) args += "--wf-tcp-empty=1"
-        args += listOf("${LUA_INIT}zapret-lib.lua", "${LUA_INIT}zapret-antidpi.lua")
-        if (settings.debug) args += "--debug=1"
-        args += tokens
+        if (engine == ZapretEngine.ZAPRET) {
+            if (tcp.isNotEmpty()) args += "--wf-tcp=" + tcp.joinToString(",")
+            if (udp.isNotEmpty()) args += "--wf-udp=" + udp.joinToString(",")
+            if (settings.debug) args += "--debug"
+        } else {
+            if (tcp.isNotEmpty()) args += "--wf-tcp-out=" + tcp.joinToString(",")
+            if (udp.isNotEmpty()) args += "--wf-udp-out=" + udp.joinToString(",")
+            // Своя стратегия может считать пакеты (out-range, n=), а без пустых ACK счётчики недостоверны — как в blockcheck2.
+            if (custom) args += "--wf-tcp-empty=1"
+            args += listOf("${LUA_INIT}zapret-lib.lua", "${LUA_INIT}zapret-antidpi.lua")
+            if (settings.debug) args += "--debug=1"
+        }
+        args += t
         return Built(args, null)
     }
 
@@ -131,10 +148,23 @@ object Zapret2Args {
         return from !in 1..65535 || to !in 1..65535 || from > to
     }
 
-    private fun tokens(strategy: String): List<String>? {
+    /** Часть значения: без пробелов, кавычек и `@` (никаких `@`-файлов и подгрузки скриптов). */
+    private const val V = "[A-Za-z0-9_.,+~:/<=-]+"
+
+    /**
+     * Токены zapret (winws v72.13): профили `--filter-*` и приёмы `--dpi-desync…`. Фейк-пакеты — только встроенные
+     * (`0xHEX`-значения и имена без `@`) или готовые файлы из `files/fake/` пакета (`@files/fake/<имя>.bin`): иначе `@`
+     * читал бы любой файл диска. Параметры перехвата (`--wf-*`), `--ssid-filter`, `--nlm-*`, `--ip2-hostlist` и прочее
+     * вне стратегии запрещены.
+     */
+    private val TOKEN_Z1 = Regex(
+        "--new|--filter-(?:tcp|udp|l7)=$V|--dpi-desync(?:-[a-z0-9]+)*(?:=$V)?|--dpi-desync-fake-[a-z-]+=@files/fake/[A-Za-z0-9_.-]+\\.bin",
+    )
+
+    private fun tokens(strategy: String, token: Regex): List<String>? {
         if (strategy.isBlank() || strategy.length > Zapret2Settings.MAX_CUSTOM_LENGTH) return null
         val out = strategy.trim().split(Regex("\\s+"))
-        if (out.size > MAX_TOKENS || out.any { !TOKEN.matches(it) }) return null
+        if (out.size > MAX_TOKENS || out.any { !token.matches(it) }) return null
         return out
     }
 }

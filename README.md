@@ -77,7 +77,7 @@ Hydra Classic (Windows 7 / 32-бит) — тот же набор экранов 
 - 🎛 **Единый клиент** для нескольких семейств протоколов (что где доступно — таблица ниже):
   sing-box (VLESS/REALITY, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard), Xray, AmneziaWG 1.0–3.x,
   SSTP и L2TP (userspace-PPP на Kotlin, без root), olcRTC, OpenFlux и WDTT (BETA), протоколы Hiddify (AnyTLS, ShadowTLS,
-  Mieru, Snell…); обход DPI — ByeDPI и SpoofDPI на всех платформах, zapret2 на Windows 10+.
+  Mieru, Snell…); обход DPI — ByeDPI и SpoofDPI на всех платформах, zapret и zapret2 на Windows 10+.
 - 🖥 **Мои серверы** (Android и ПК, с 0.8.0): свой VPS — по адресу и паролю/ключу SSH (отпечаток закрепляется, вход можно
   запомнить зашифрованно). На него из приложения ставится **AmneziaWG** (устройства, конфиг и QR, перезапуск, удаление) и
   **узел OpenFlux**; «Очистить сервер полностью» убирает всё, что ставила Hydra; тот же сервер виден со второго устройства.
@@ -110,8 +110,9 @@ Hydra Classic (Windows 7 / 32-бит) — тот же набор экранов 
   стратегии (как в [ByeByeDPI](https://github.com/romanvht/ByeByeDPI), но с понятным итогом «открылось 11 из 12»): 60 готовых или свой список
   стратегий, списки доменов (Cloudflare, Discord, Googlevideo, соцсети, Telegram, YouTube… и свои), пауза, число запросов, параллельность,
   таймаут и SNI фейк-пакетов (0.7.15); найденную стратегию видно и копируется целиком. С 0.8.6 — уровни скана «Быстро / Стандартно /
-  Принудительно», отдельные проверки TLS 1.2 и TLS 1.3, проверка подстановкой IP; второй движок — SpoofDPI, на Windows 10+ ещё zapret2
-  (отдельная вкладка «Обход DPI»).
+  Принудительно», отдельные проверки TLS 1.2 и TLS 1.3, проверка подстановкой IP; второй движок — SpoofDPI, на Windows 10+ ещё
+  пакетные zapret и zapret2 (перехват на уровне пакетов, от имени администратора). Все обходы DPI — в одном месте: «Маршруты» →
+  «Обход DPI», движок выбирается из списка, подбор стратегий работает для каждого (0.8.6-b2).
 - ✈️ **Telegram**: если не открывается даже через ByeDPI — **Telegram по WebSocket** (TG WS, 0.7.14), без своего сервера; кнопка **«Подключить Telegram к прокси»** (0.7.15) в настройках и на главном экране.
 - 🌐 **Geo-базы** как динамический слой (0.7.13): источники MetaCubeX, SagerNet, runetfreedom (в т. ч. `ru-blocked`), v2fly, свои списки;
   автообновление, проверка файла, откат; пресет «Заблокированное в РФ → обход DPI».
@@ -142,10 +143,13 @@ Hydra Classic (Windows 7 / 32-бит) — тот же набор экранов 
 
 Подробности и ограничения — [docs/PROTOCOLS.md](docs/PROTOCOLS.md), сервисы — [docs/SERVICES.md](docs/SERVICES.md).
 
-## Что нового в ветке 0.8.6 (0.8.6-a … 0.8.6-b)
+## Что нового в ветке 0.8.6 (0.8.6-a … 0.8.6-b2)
 
 Пре-релизы приходят только уровню обновлений «Разработчик». Сверх стабильного 0.8.5:
 
+- **Бета 0.8.6-b2 (готовится):** все обходы DPI в одной вкладке — «Маршруты» → «Обход DPI», движок (ByeDPI, SpoofDPI, zapret,
+  zapret2) и готовые стратегии выбираются из списков; добавлен второй пакетный движок zapret (`winws`), подбор стратегий
+  работает и для пакетных движков. Отдельной вкладки «zapret2» больше нет. Подробно и что не проверено вживую — `CHANGELOG` `[0.8.6-b2]`.
 - **Бета 0.8.6-b:** сервер WDTT в «Моих серверах» (своя звезда для qWDTT — по SSH, готовое подключение сразу в «Серверах»), Slipstream
   на ПК под Linux (клиент и установка сервера), ноды и копии Hiddify-Manager, выбор профиля домена сервера («Автоматически / Прямой / CDN /
   Ретранслятор / REALITY»), остаток логики blockcheck в мастере подбора обхода DPI (уровни скана, TLS 1.2/1.3, подстановка IP), исправлена
@@ -238,7 +242,7 @@ HydraVPN/
 
 GPL-3.0 — см. [LICENSE](LICENSE) и [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 Компоненты: sing-box (GPL-3.0), Xray-core (MPL-2.0), amneziawg-go/wireguard-go (MIT),
-hev-socks5-tunnel (MIT), ByeDPI (MIT), SpoofDPI (Apache-2.0), zapret2 (MIT, только ПК на Windows 10+), OpenFlux (GPL-3.0), olcRTC (WTFPL),
+hev-socks5-tunnel (MIT), ByeDPI (MIT), SpoofDPI (Apache-2.0), zapret и zapret2 (MIT, только ПК на Windows 10+), OpenFlux (GPL-3.0), olcRTC (WTFPL),
 Slipstream (Apache-2.0, с компонентом SPCDNS под LGPL-3.0), microsocks (MIT); 60 стратегий и сайты проверки — из ByeByeDPI (GPL-3.0);
 Бинарники ядер не распространяются в составе репозитория.
 

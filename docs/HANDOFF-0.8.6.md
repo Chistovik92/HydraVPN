@@ -43,7 +43,8 @@ WDTT-панель по-прежнему ждёт ответов. Выпуск `0
 1. Ядро — форк hiddify/hiddify-sing-box `8bbc71e` (ветка v5) на всех платформах; Windows 7 Classic — стоковый sing-box 1.14.7.
 2. Протоколы форка в ссылках/конфигах: Kotlin (`HiddifyLinks.kt`) и Swift (`HiddifyLinks.swift`, пакет `ios/Packages/HydraKit`).
 3. Мастер обхода DPI — логика blockcheck2 (редирект, подмена DNS, блокировка по IP, скан TTL).
-4. Движки DPI: ByeDPI (был), SpoofDPI 1.7.0 (второй, все платформы, на iOS в процессе расширения), zapret2/winws2 (отдельная вкладка, Windows 10+).
+4. Движки DPI: ByeDPI (был), SpoofDPI 1.7.0 (второй, все платформы, на iOS в процессе расширения), zapret2/winws2 (Windows 10+;
+   0.8.6-b2 — второй пакетный движок zapret/`winws` v72.13, оба в списке «Движок» вкладки «Обход DPI», подбор стратегий для всех четырёх).
 5. WDTT/qWDTT: клиент SpaceNeuroX v1.5.0 + `scripts/wdtt-hydra.patch`, только VK Teams без капчи; Android/ПК — подпроцесс SOCKS5 → sing-box; iOS — мост `hydrawdtt` в Libbox.xcframework (порт 10812).
 6. Вкладка «WDTT» на Android (6-я в навигации), ПК (Compose + Classic) и iOS.
 7. (12.12.2026) Лицензии в пакеты ПК и Classic (`desktop/packaging/licenses/`, `LicenseFilesTest`), архив zapret2 в `deps`,

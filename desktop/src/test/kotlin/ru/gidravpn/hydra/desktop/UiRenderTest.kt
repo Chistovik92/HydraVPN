@@ -38,7 +38,7 @@ class UiRenderTest {
         c.setLanShare(true)
         c.saveProfile("Дом")
         c.toast(null)
-        for (tab in 0 until 10) {
+        for (tab in 0 until 9) {
             val scene = ImageComposeScene(980, 680, Density(1f)) {
                 val ui by c.ui.collectAsState()
                 HydraApp(c, ui, onRelaunchAdmin = {}, startTab = tab)
@@ -50,18 +50,39 @@ class UiRenderTest {
             scene.close()
             assertTrue(png.size > 10_000, "экран $tab пустой")
         }
-        // «zapret2» (0.8.6): в тестах бинаря в пакете нет, вкладка скрыта — экран рисуем прямо, в двух состояниях.
-        for ((name, state) in listOf("stopped" to null, "running" to "zapret2")) {
-            c.updateZapret2 { it.copy(preset = if (state == null) ru.gidravpn.hydra.desktop.core.Zapret2Preset.CUSTOM else it.preset, custom = "--filter-tcp=443 --filter-l7=tls --payload=tls_client_hello --lua-desync=multisplit:pos=2,midsld") }
-            c.previewState { if (state == null) it.copy(zapret2Error = "winws2 не запустился. test") else it.copy(zapret2Running = true, zapret2Error = null) }
+        // «Обход DPI» (0.8.6-b2): отдельной вкладки zapret2 больше нет — пакетные движки zapret и zapret2 выбираются в списке
+        // «Движок» на «Маршруты» → «Обход DPI». В тестах бинарей в пакете нет; рисуем вкладку для прокси-движка и для
+        // каждого пакетного движка — остановленного и работающего.
+        val zapret2Custom = "--filter-tcp=443 --filter-l7=tls --payload=tls_client_hello --lua-desync=multisplit:pos=2,midsld"
+        val zapretCustom = "--filter-tcp=443 --dpi-desync=fake,multisplit --dpi-desync-split-pos=2,midsld --dpi-desync-fooling=md5sig"
+        val states = listOf(
+            "proxy" to ru.gidravpn.hydra.desktop.core.DpiEngineChoice.Proxy(ru.gidravpn.hydra.data.dpi.DpiEngine.SPOOFDPI),
+            "zapret2-stopped" to ru.gidravpn.hydra.desktop.core.DpiEngineChoice.Packet(ru.gidravpn.hydra.desktop.core.ZapretEngine.ZAPRET2),
+            "zapret2-running" to ru.gidravpn.hydra.desktop.core.DpiEngineChoice.Packet(ru.gidravpn.hydra.desktop.core.ZapretEngine.ZAPRET2),
+            "zapret-stopped" to ru.gidravpn.hydra.desktop.core.DpiEngineChoice.Packet(ru.gidravpn.hydra.desktop.core.ZapretEngine.ZAPRET),
+            "zapret-running" to ru.gidravpn.hydra.desktop.core.DpiEngineChoice.Packet(ru.gidravpn.hydra.desktop.core.ZapretEngine.ZAPRET),
+        )
+        for ((name, choice) in states) {
+            when (choice) {
+                is ru.gidravpn.hydra.desktop.core.DpiEngineChoice.Proxy -> c.setDpiEngine(choice.engine.id)
+                is ru.gidravpn.hydra.desktop.core.DpiEngineChoice.Packet -> c.setDpiEngine(choice.engine.id)
+            }
+            c.updateZapret2 { it.copy(preset = ru.gidravpn.hydra.desktop.core.Zapret2Preset.CUSTOM, custom = zapret2Custom) }
+            c.updatePacket(ru.gidravpn.hydra.desktop.core.ZapretEngine.ZAPRET) { it.copy(preset = ru.gidravpn.hydra.desktop.core.Zapret2Preset.CUSTOM, custom = zapretCustom) }
+            val running = name.endsWith("running")
+            c.previewState {
+                it.copy(zapret2Running = running, zapret2Error = if (running) null else if (name.endsWith("stopped")) "winws не запустился. test" else null,
+                    packetEngine = (choice as? ru.gidravpn.hydra.desktop.core.DpiEngineChoice.Packet)?.engine ?: ru.gidravpn.hydra.desktop.core.ZapretEngine.ZAPRET2)
+            }
             val scene = ImageComposeScene(980, 680, Density(1f)) {
                 val ui by c.ui.collectAsState()
-                androidx.compose.material3.MaterialTheme { ru.gidravpn.hydra.desktop.ui.Zapret2Screen(c, ui, onRelaunchAdmin = {}) }
+                androidx.compose.material3.MaterialTheme { ru.gidravpn.hydra.desktop.ui.RoutingScreen(c, ui, ru.gidravpn.hydra.desktop.ui.RouteTab.DPI) }
             }
+            scene.render(0)
             val png = scene.render(1_000_000_000L).encodeToData(EncodedImageFormat.PNG)!!.bytes
-            File(out, "zapret2-$name.png").writeBytes(png)
+            File(out, "dpi-$name.png").writeBytes(png)
             scene.close()
-            assertTrue(png.size > 10_000, "экран zapret2-$name пустой")
+            assertTrue(png.size > 10_000, "экран dpi-$name пустой")
         }
         scope.cancel()
     }

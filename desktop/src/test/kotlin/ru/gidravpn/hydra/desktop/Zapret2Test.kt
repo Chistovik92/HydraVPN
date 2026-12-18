@@ -8,9 +8,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlinx.coroutines.cancel
 import java.io.File
+import ru.gidravpn.hydra.data.dpi.DpiEngine
+import ru.gidravpn.hydra.data.dpi.DpiStrategies
+import ru.gidravpn.hydra.desktop.core.DpiEngineChoice
+import ru.gidravpn.hydra.desktop.core.PacketWizard
+import ru.gidravpn.hydra.desktop.core.Zapret1Preset
 import ru.gidravpn.hydra.desktop.core.Zapret2Args
 import ru.gidravpn.hydra.desktop.core.Zapret2Preset
 import ru.gidravpn.hydra.desktop.core.Zapret2Settings
+import ru.gidravpn.hydra.desktop.core.ZapretEngine
+import ru.gidravpn.hydra.desktop.core.dpiEngineChoice
+import ru.gidravpn.hydra.desktop.core.packetStrategy
 
 class Zapret2Test {
 
@@ -119,6 +127,109 @@ class Zapret2Test {
         assertEquals(Zapret2Settings(), c.ui.value.data.settings.zapret2)
         c.updateZapret2 { it.copy(preset = Zapret2Preset.FAKE_SPLIT, debug = true) }
         assertEquals(Zapret2Settings(Zapret2Preset.FAKE_SPLIT, debug = true), store.load().settings.zapret2)
+        scope.cancel()
+    }
+
+    // ---- zapret (0.8.6-b2): второй пакетный движок, winws -----------------------------------------------------
+
+    private fun ok1(settings: Zapret2Settings) = Zapret2Args.build(ZapretEngine.ZAPRET, settings)
+        .let { assertNull("ожидалась готовая командная строка: ${it.error}", it.error); it.args }
+
+    @Test fun `zapret presets build with plain wf-tcp and no lua`() {
+        val ports = listOf("80", "443")
+        Zapret1Preset.entries.filter { it != Zapret1Preset.CUSTOM }.forEach { p ->
+            val args = ok1(Zapret2Settings(Zapret2Preset.of(p.name)))
+            // Порты перехвата выводятся из профилей стратегии; для SPLIT (без UDP) одного --wf-tcp достаточно.
+            val ports = listOfNotNull("--wf-tcp=80,443", "--wf-udp=443".takeIf { p != Zapret1Preset.SPLIT })
+            assertEquals(ports, args.take(ports.size))
+            assertEquals(p.strategy.trim().split(Regex("\\s+")), args.drop(ports.size))
+            // В zapret перехват задаётся как --wf-tcp= / --wf-udp= (без «-out»), Lua нет.
+            assertTrue(args.none { it.startsWith("--lua-init") || it.startsWith("--wf-tcp-out") || it.startsWith("--wf-udp-out") || it == "--wf-tcp-empty=1" })
+        }
+        assertFalse("--wf-udp=443" in ok1(Zapret2Settings(Zapret2Preset.SPLIT)))
+        assertEquals(listOf("--wf-tcp=80,443", "--wf-udp=443", "--debug"), ok1(Zapret2Settings(debug = true)).take(3))
+        assertTrue("--debug" !in ok1(Zapret2Settings()))
+    }
+
+    @Test fun `zapret custom strategy is validated and fake files come only from the package`() {
+        val custom = "  --filter-tcp=443  --dpi-desync=fake,multisplit --dpi-desync-split-pos=2,midsld --dpi-desync-fooling=md5sig --new --filter-udp=443 --dpi-desync=fake "
+        val args = ok1(Zapret2Settings(Zapret2Preset.CUSTOM, custom))
+        assertEquals(listOf("--wf-tcp=443", "--wf-udp=443"), args.take(2))
+        assertEquals(custom.trim().split(Regex("\\s+")), args.drop(2))
+        // Параметры перехвата, файлы вне пакета и чужие опции в стратегию не проходят.
+        listOf(
+            "--filter-tcp=443 --wf-tcp=80",
+            "--filter-tcp=443 --dpi-desync-fake-tls=@C:\\Windows\\win.ini",
+            "--filter-tcp=443 --dpi-desync-fake-tls=@../secret.bin",
+            "--filter-tcp=443 --ip2-hostlist=a",
+            "--filter-tcp=443 --hostlist=a",
+            "--filter-tcp=443 --debug=1",
+            "--filter-tcp=443 --lua-init=@lua/x.lua",
+            "--filter-tcp=*",
+            "--dpi-desync=fake",
+        ).forEach { assertNotNull("должно быть отклонено: $it", Zapret2Args.build(ZapretEngine.ZAPRET, Zapret2Settings(Zapret2Preset.CUSTOM, it)).error) }
+        assertNull(Zapret2Args.build(ZapretEngine.ZAPRET, Zapret2Settings(Zapret2Preset.CUSTOM, "--filter-tcp=443 --dpi-desync=fake --dpi-desync-fake-tls=@files/fake/tls_clienthello_iana_org.bin")).error)
+        // Аргументы zapret2 в zapret не понимаются, и наоборот.
+        assertNotNull(Zapret2Args.build(ZapretEngine.ZAPRET, Zapret2Settings(Zapret2Preset.CUSTOM, "--filter-tcp=443 --lua-desync=multisplit:pos=2,midsld")).error)
+        assertNotNull(Zapret2Args.build(ZapretEngine.ZAPRET2, Zapret2Settings(Zapret2Preset.CUSTOM, "--filter-tcp=443 --dpi-desync=fake,multisplit")).error)
+    }
+
+    @Test fun `packet strategy and engine choice follow settings`() {
+        val custom = "--filter-tcp=443 --dpi-desync=fake,multisplit"
+        assertEquals(custom, packetStrategy(ZapretEngine.ZAPRET, Zapret2Settings(Zapret2Preset.CUSTOM, custom)))
+        assertEquals(Zapret1Preset.DEFAULT.strategy, packetStrategy(ZapretEngine.ZAPRET, Zapret2Settings()))
+        assertEquals(Zapret1Preset.SPLIT.strategy, packetStrategy(ZapretEngine.ZAPRET, Zapret2Settings(Zapret2Preset.SPLIT)))
+        assertEquals(Zapret2Preset.SPLIT.strategy, packetStrategy(ZapretEngine.ZAPRET2, Zapret2Settings(Zapret2Preset.SPLIT, custom)))
+        assertEquals(Zapret2Preset.SPLIT.strategy, packetStrategy(ZapretEngine.ZAPRET2, Zapret2Settings(Zapret2Preset.SPLIT, custom)))
+        // Выбор в списке «Движок»: пакетный движок — по dpiEngine, иначе — движок профиля «Обход DPI».
+        assertEquals(DpiEngineChoice.Packet(ZapretEngine.ZAPRET), dpiEngineChoice("zapret", DpiEngine.BYEDPI))
+        assertEquals(DpiEngineChoice.Packet(ZapretEngine.ZAPRET2), dpiEngineChoice(" ZAPRET2 ", DpiEngine.BYEDPI))
+        assertEquals(DpiEngineChoice.Proxy(DpiEngine.SPOOFDPI), dpiEngineChoice("", DpiEngine.SPOOFDPI))
+        assertEquals(DpiEngineChoice.Proxy(DpiEngine.BYEDPI), dpiEngineChoice("nope", DpiEngine.BYEDPI))
+        assertEquals(ZapretEngine.ZAPRET2, ZapretEngine.of(null))
+        assertEquals(ZapretEngine.ZAPRET, ZapretEngine.of("zapret"))
+    }
+
+    @Test fun `every wizard candidate starts a valid command line`() {
+        ZapretEngine.entries.forEach { e ->
+            val all = PacketWizard.candidates(e)
+            assertTrue("у $e должно быть несколько кандидатов", all.size > PacketWizard.QUICK)
+            assertEquals(PacketWizard.QUICK, PacketWizard.candidates(e, quick = true).size)
+            assertEquals(all.take(PacketWizard.QUICK), PacketWizard.candidates(e, quick = true))
+            all.forEach { cand ->
+                val built = Zapret2Args.build(e, Zapret2Settings(Zapret2Preset.CUSTOM, cand.strategy))
+                assertNull("${e.title}: «${cand.title}»: ${built.error}", built.error)
+                assertTrue("${e.title}: «${cand.title}» без перехвата", built.args.any { it.startsWith(if (e == ZapretEngine.ZAPRET) "--wf-tcp=" else "--wf-tcp-out=") })
+            }
+        }
+    }
+
+    @Test fun `engine dropdown keeps the proxy strategy unless the proxy engine really changes`() {
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        val store = Store(File.createTempFile("hydra-zapret1", ".json").apply { deleteOnExit(); delete() })
+        val c = AppController(scope, store, background = false)
+        val tuned = DpiStrategies.presets(DpiEngine.BYEDPI).last()
+        c.setDpiEngine(DpiEngine.BYEDPI.id)
+        c.setDpi { it.copy(enabled = true, strategy = tuned) }
+        // Пользователь посмотрел пакетный движок и вернулся: стратегия и включённость на месте.
+        c.setDpiEngine("zapret")
+        assertEquals(DpiEngineChoice.Packet(ZapretEngine.ZAPRET), dpiEngineChoice(c.ui.value.data.settings.dpiEngine, c.ui.value.data.settings.routing.routes.dpi.engine))
+        assertEquals(tuned, c.ui.value.data.settings.routing.routes.dpi.strategy)
+        c.setDpiEngine(DpiEngine.BYEDPI.id)
+        assertEquals(DpiEngineChoice.Proxy(DpiEngine.BYEDPI), dpiEngineChoice(c.ui.value.data.settings.dpiEngine, c.ui.value.data.settings.routing.routes.dpi.engine))
+        assertEquals(tuned, c.ui.value.data.settings.routing.routes.dpi.strategy)
+        assertTrue(c.ui.value.data.settings.routing.routes.dpi.enabled)
+        // Другой прокси-движок — другие аргументы: стратегия заменяется на его стандартную.
+        c.setDpiEngine(DpiEngine.SPOOFDPI.id)
+        assertEquals(DpiEngine.SPOOFDPI, c.ui.value.data.settings.routing.routes.dpi.engine)
+        assertEquals(DpiStrategies.defaultFor(DpiEngine.SPOOFDPI), c.ui.value.data.settings.routing.routes.dpi.strategy)
+        // Результат пакетного движка сохраняется как «Своя» для него и выбирает его в списке.
+        c.usePacketStrategy("--filter-tcp=443 --dpi-desync=fake,multisplit", ZapretEngine.ZAPRET)
+        val s = c.ui.value.data.settings
+        assertEquals(Zapret2Settings(Zapret2Preset.CUSTOM, "--filter-tcp=443 --dpi-desync=fake,multisplit"), s.zapret)
+        assertEquals(Zapret2Settings(), s.zapret2)
+        assertEquals("zapret", s.dpiEngine)
+        assertEquals(s, store.load().settings)
         scope.cancel()
     }
 }

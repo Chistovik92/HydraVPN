@@ -75,6 +75,12 @@ ZAP2_SHA="$(sed -n 's/^val zapret2Sha = "\([^"]*\)".*/\1/p' "$REPO/desktop/build
 [[ -n "$ZAP2_VERSION" && ${#ZAP2_SHA} -eq 64 ]] || { echo "не нашёл zapret2Version / zapret2Sha" >&2; exit 1; }
 fetch "https://github.com/bol-van/zapret2/releases/download/v$ZAP2_VERSION/zapret2-v$ZAP2_VERSION.zip" "zapret2-v$ZAP2_VERSION.zip" "$ZAP2_SHA"
 
+# zapret (0.8.6-b2): готовые бинари релиза bol-van/zapret — второй пакетный движок, тоже только Windows.
+ZAP1_VERSION="$(sed -n 's/^val zapretVersion = "\([^"]*\)".*/\1/p' "$REPO/desktop/build.gradle.kts")"
+ZAP1_SHA="$(sed -n 's/^val zapretSha = "\([^"]*\)".*/\1/p' "$REPO/desktop/build.gradle.kts")"
+[[ -n "$ZAP1_VERSION" && ${#ZAP1_SHA} -eq 64 ]] || { echo "не нашёл zapretVersion / zapretSha" >&2; exit 1; }
+fetch "https://github.com/bol-van/zapret/releases/download/v$ZAP1_VERSION/zapret-v$ZAP1_VERSION.zip" "zapret-v$ZAP1_VERSION.zip" "$ZAP1_SHA"
+
 # libXray для Android
 LV="$(sed -n 's/^LIBXRAY_VERSION="\([^"]*\)".*/\1/p' "$REPO/scripts/fetch-libxray.sh")"
 LS="$(sed -n 's/^LIBXRAY_SHA256="\([^"]*\)".*/\1/p' "$REPO/scripts/fetch-libxray.sh")"

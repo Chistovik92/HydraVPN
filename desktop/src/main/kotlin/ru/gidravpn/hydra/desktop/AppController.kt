@@ -121,6 +121,8 @@ data class DpiProbeUi(
     val unavailable: Set<DpiProbe.Protocol> = emptySet(),
     /** Движок, на котором найдены [results]: его получают «Использовать» и «Сохранить профилем», даже если движок в настройках уже сменили. */
     val engine: DpiEngine = DpiEngine.BYEDPI,
+    /** 0.8.6-b2: результаты найдены пакетным движком (подбор запускал его же, сайты проверялись напрямую); иначе — [engine]. */
+    val packetEngine: ru.gidravpn.hydra.desktop.core.ZapretEngine? = null,
 )
 
 /** Фактические локальные слушатели текущего сеанса; сохранённый пресет сам по себе прокси не запускает. */
@@ -164,12 +166,14 @@ data class UiState(
     val updateProgress: Float? = null,
     /** Идёт вход или синхронизация с ботом «Радар». */
     val botBusy: Boolean = false,
-    /** zapret2 (0.8.6): winws2 работает и перехватывает пакеты. */
+    /** Пакетный движок (zapret2 / zapret, 0.8.6-b2): winws2 / winws работает и перехватывает пакеты. */
     val zapret2Running: Boolean = false,
-    /** winws2 запускается или останавливается — кнопка ждёт результата. */
+    /** Движок запускается или останавливается — кнопка ждёт результата. */
     val zapret2Busy: Boolean = false,
-    /** Почему winws2 не запустился или чем закончился; сбрасывается успешным запуском. */
+    /** Почему движок не запустился или чем закончился; сбрасывается успешным запуском. */
     val zapret2Error: String? = null,
+    /** Какой пакетный движок запущен (или запускался последним): подписи состояния и сообщений. */
+    val packetEngine: ru.gidravpn.hydra.desktop.core.ZapretEngine = ru.gidravpn.hydra.desktop.core.ZapretEngine.ZAPRET2,
 ) {
     val selected: ServerProfile? get() = data.servers.firstOrNull { it.id == data.settings.selectedServerId }
     val active get() = status == Status.CONNECTING || status == Status.CONNECTED
@@ -325,12 +329,12 @@ internal fun displayProxyEndpoint(ui: UiState): String =
  * Почему zapret2 нельзя запустить сейчас (0.8.6). TUN и PPTP забирают маршрут по умолчанию: WinDivert не держит
  * интерфейс для внедряемых пакетов, и подправленное winws2 ушло бы в туннель. Режим «Системный прокси» не мешает.
  */
-internal fun zapret2StartRefusal(available: Boolean, admin: Boolean, tunActive: Boolean, pptpActive: Boolean): String? = when {
-    !available -> "zapret2 не входит в эту сборку Hydra: нужны Windows 10 или новее (x64, x86)"
-    !admin -> "Для zapret2 Hydra должна быть запущена от имени администратора"
-    tunActive -> "zapret2 не запускается, пока Hydra подключена в режиме TUN: подменённые пакеты уйдут в туннель. " +
+internal fun zapret2StartRefusal(available: Boolean, admin: Boolean, tunActive: Boolean, pptpActive: Boolean, name: String = "zapret2"): String? = when {
+    !available -> "$name не входит в эту сборку Hydra: нужны Windows 10 или новее (x64, x86)"
+    !admin -> "Для $name Hydra должна быть запущена от имени администратора"
+    tunActive -> "$name не запускается, пока Hydra подключена в режиме TUN: подменённые пакеты уйдут в туннель. " +
         "Отключите Hydra или выберите режим «Системный прокси»"
-    pptpActive -> "zapret2 не запускается при активном PPTP: подменённые пакеты уйдут в туннель. Отключите PPTP"
+    pptpActive -> "$name не запускается при активном PPTP: подменённые пакеты уйдут в туннель. Отключите PPTP"
     else -> null
 }
 
@@ -1602,29 +1606,61 @@ class AppController internal constructor(
         }
     }
 
-    /** Бинарь winws2 есть в пакете и подходит этой системе (Windows 10+, x64/x86). */
-    val zapret2Available: Boolean by lazy { Platform.bundledWinWs2() != null }
+    /** Пакетные движки (0.8.6-b2): бинарь есть в пакете и подходит этой системе (Windows 10+, x64/x86). */
+    fun packetAvailable(engine: ru.gidravpn.hydra.desktop.core.ZapretEngine): Boolean = Platform.bundledWinWs(engine) != null
 
-    /** Почему zapret2 сейчас нельзя запустить; null — можно. */
-    private fun zapret2Refusal(): String? = zapret2StartRefusal(
-        available = zapret2Available,
+    /** zapret2 входит в сборку (Windows 10+, x64/x86) — так же решалось, показывать ли бывшую вкладку «zapret2». */
+    val zapret2Available: Boolean by lazy { packetAvailable(ru.gidravpn.hydra.desktop.core.ZapretEngine.ZAPRET2) }
+
+    /** Пакетный движок, выбранный в списке «Движок» вкладки «Обход DPI». */
+    val packetEngine: ru.gidravpn.hydra.desktop.core.ZapretEngine
+        get() = ru.gidravpn.hydra.desktop.core.ZapretEngine.of(_ui.value.data.settings.dpiEngine)
+
+    private fun packetSettings(engine: ru.gidravpn.hydra.desktop.core.ZapretEngine): Zapret2Settings = when (engine) {
+        ru.gidravpn.hydra.desktop.core.ZapretEngine.ZAPRET -> _ui.value.data.settings.zapret
+        ru.gidravpn.hydra.desktop.core.ZapretEngine.ZAPRET2 -> _ui.value.data.settings.zapret2
+    }
+
+    /** Почему пакетный движок [engine] сейчас нельзя запустить; null — можно. */
+    private fun packetRefusal(engine: ru.gidravpn.hydra.desktop.core.ZapretEngine): String? = zapret2StartRefusal(
+        available = packetAvailable(engine),
         admin = isElevated,
         tunActive = _ui.value.active && _ui.value.operationalSettings?.mode == ConnectionMode.TUN,
         pptpActive = pptpRuntime.active,
+        name = engine.title,
     )
 
-    fun startZapret2() {
-        if (_ui.value.zapret2Running || _ui.value.zapret2Busy) return
-        zapret2Refusal()?.let { return toast(it) }
-        val exe = Platform.bundledWinWs2() ?: return toast("zapret2 не входит в эту сборку Hydra")
-        val built = Zapret2Args.build(_ui.value.data.settings.zapret2)
+    /** Запуск пакетного движка, выбранного в списке «Движок» (0.8.6-b2). */
+    fun startZapret() = startPacket(packetEngine)
+
+    /** Запуск zapret2 (как в 0.8.6-b). */
+    fun startZapret2() = startPacket(ru.gidravpn.hydra.desktop.core.ZapretEngine.ZAPRET2)
+
+    /** Остановка пакетного движка (какой бы ни был запущен). */
+    fun stopZapret2() = scope.launch(Dispatchers.IO) { zapret2Lock.withLock { stopZapret2Now() } }
+
+    /** Запуск пакетного движка [engine] (0.8.6-b2): проверки прав, сборки и режима — внутри. */
+    fun startPacket(engine: ru.gidravpn.hydra.desktop.core.ZapretEngine) {
+        if (_ui.value.zapret2Busy) return
+        if (_ui.value.zapret2Running) {
+            val other = _ui.value.packetEngine
+            return toast(if (other == engine) "${engine.title} уже запущен" else "Работает $other: остановите его на его странице движка, затем запускайте ${engine.title}")
+        }
+        packetRefusal(engine)?.let { return toast(it) }
+        val exe = Platform.bundledWinWs(engine) ?: return toast("${engine.title} не входит в эту сборку Hydra")
+        val built = Zapret2Args.build(engine, packetSettings(engine))
         if (built.error != null) return _ui.update { it.copy(zapret2Error = built.error) }
-        _ui.update { it.copy(zapret2Busy = true, zapret2Error = null) }
+        _ui.update { it.copy(zapret2Busy = true, zapret2Error = null, packetEngine = engine) }
         scope.launch(Dispatchers.IO) {
             zapret2Lock.withLock {
-                // Пока брали блокировку (после чужого запуска/остановки), мог начаться сеанс TUN — та же проверка, что перед запуском.
-                val late = zapret2Refusal()
-                if (late != null) return@withLock _ui.update { it.copy(zapret2Busy = false, zapret2Error = late) }
+                // Пока брали блокировку (после чужого запуска/остановки), мог начаться сеанс TUN или запуститься другой движок — те же проверки.
+                val other = winWs2
+                val late = if (other != null && _ui.value.packetEngine != engine) "Работает ${_ui.value.packetEngine}: остановите его, затем запускайте ${engine.title}" else packetRefusal(engine)
+                if (late != null) {
+                    _ui.update { it.copy(zapret2Busy = false, zapret2Error = late) }
+                    toast(late)
+                    return@withLock
+                }
                 val runner = WinWs2Runner(exe, ::appendLog, ::onWinWs2Exit)
                 winWs2 = runner
                 val error = runner.start(built.args)
@@ -1636,9 +1672,7 @@ class AppController internal constructor(
         }
     }
 
-    fun stopZapret2() = scope.launch(Dispatchers.IO) { zapret2Lock.withLock { stopZapret2Now() } }
-
-    /** true — процесса winws2 нет. */
+    /** true — процесса пакетного движка нет. */
     private fun stopZapret2Now(): Boolean {
         val dead = winWs2?.stop() ?: true
         if (dead) winWs2 = null
@@ -1654,28 +1688,31 @@ class AppController internal constructor(
 
     /**
      * TUN и PPTP забирают маршрут по умолчанию, а WinDivert игнорирует интерфейс у внедряемых пакетов — всё, что
-     * winws2 подправил бы, ушло бы в туннель. Поэтому перед таким сеансом zapret2 останавливается.
+     * пакетный движок подправил бы, ушло бы в туннель. Поэтому перед таким сеансом zapret / zapret2 останавливается.
      */
     private suspend fun stopZapret2ForTunnel(sessionId: Int, what: String): Boolean {
         if (winWs2 == null) return true
+        val name = _ui.value.packetEngine.title
         val stopped = zapret2Lock.withLock { stopZapret2Now() }
         if (!stopped) {
-            failTeardown("winws2 (zapret2) не остановился", sessionId, title = "$what не запущен",
-                advice = "Завершите процесс winws2 в Диспетчере задач и повторите.")
+            failTeardown("пакетный движок $name не остановился", sessionId, title = "$what не запущен",
+                advice = "Завершите процесс ${_ui.value.packetEngine.exe} в Диспетчере задач и повторите.")
             return false
         }
-        appendLog("Hydra: zapret2 остановлен — режим $what забирает маршрут по умолчанию, и перехваченные пакеты уходили бы в туннель")
-        toast("zapret2 остановлен: с режимом $what он не работает")
+        appendLog("Hydra: $name остановлен — режим $what забирает маршрут по умолчанию, и перехваченные пакеты уходили бы в туннель")
+        toast("$name остановлен: с режимом $what он не работает")
         return true
     }
 
-    /** Остаток прошлого запуска (winws2 идентифицируется по полному пути к файлу из пакета). */
+    /** Остаток прошлого запуска (запускается только от администратора; опознаётся по полному пути к файлу из пакета). */
     private fun killStaleWinWs2() {
         if (!isElevated) return
-        val exe = Platform.bundledWinWs2() ?: return
-        runCatching { WinWs2Runner.killStale(exe) }
-            .onSuccess { if (!it) appendLog("Hydra: процесс winws2 прошлого запуска ещё жив — перезапустите Hydra ещё раз") }
-            .onFailure { appendLog("Hydra: не удалось проверить остаток winws2: ${it.message}") }
+        for (e in ru.gidravpn.hydra.desktop.core.ZapretEngine.entries) {
+            val exe = Platform.bundledWinWs(e) ?: continue
+            runCatching { WinWs2Runner.killStale(exe) }
+                .onSuccess { if (!it) appendLog("Hydra: процесс ${e.exe} прошлого запуска ещё жив — перезапустите Hydra ещё раз") }
+                .onFailure { appendLog("Hydra: не удалось проверить остаток ${e.exe}: ${it.message}") }
+        }
     }
 
     /** Синхронно: вызывается при выходе из приложения. true — owned-ресурсов больше нет и выход безопасен. */
@@ -1710,7 +1747,7 @@ class AppController internal constructor(
             appendLog("Hydra: выход — остаток прошлого запуска оставлен (${stopped.errorMessage})")
             return true
         }
-        if (!winWs2Stopped) return failTeardown("winws2 (zapret2) не остановился").let { false }
+        if (!winWs2Stopped) return failTeardown("пакетный движок ${_ui.value.packetEngine.title} не остановился").let { false }
         failTeardown(stopped.errorMessage ?: "owned-ресурс ещё жив")
         return false
     }
@@ -1877,7 +1914,36 @@ class AppController internal constructor(
     fun setDpi(block: (DpiSettings) -> DpiSettings) = updateRoutes { it.copy(dpi = block(it.dpi)) }
 
     /** Настройки zapret2 (0.8.6); применяются при следующем запуске winws2. */
-    fun updateZapret2(block: (Zapret2Settings) -> Zapret2Settings) = updateSettings { it.copy(zapret2 = block(it.zapret2)) }
+    fun updateZapret2(block: (Zapret2Settings) -> Zapret2Settings) = updatePacket(ru.gidravpn.hydra.desktop.core.ZapretEngine.ZAPRET2, block)
+
+    /** Настройки пакетного движка (0.8.6-b2): zapret — своя копия настроек, те же пресеты по имени. */
+    fun updatePacket(engine: ru.gidravpn.hydra.desktop.core.ZapretEngine, block: (Zapret2Settings) -> Zapret2Settings) = updateSettings { s ->
+        when (engine) {
+            ru.gidravpn.hydra.desktop.core.ZapretEngine.ZAPRET -> s.copy(zapret = block(s.zapret))
+            ru.gidravpn.hydra.desktop.core.ZapretEngine.ZAPRET2 -> s.copy(zapret2 = block(s.zapret2))
+        }
+    }
+
+    /**
+     * Смена движка в списке «Движок» вкладки «Обход DPI» (0.8.6-b2): `zapret`, `zapret2` — пакетный движок (своя копия
+     * настроек), иначе — прокси-движок профиля «Обход DPI» (ByeDPI / SpoofDPI). У прокси-движков разные аргументы, поэтому
+     * при смене прокси-движка стратегия заменяется на его стандартную (как в 0.8.6); если же движок тот же — стратегия
+     * и включённость обхода сохраняются (пользователь мог просто посмотреть пакетный движок).
+     */
+    fun setDpiEngine(id: String) {
+        val packet = ru.gidravpn.hydra.desktop.core.ZapretEngine.entries.firstOrNull { it.id == id.trim().lowercase() }
+        if (packet != null) return updateSettings { it.copy(dpiEngine = packet.id) }
+        // Прокси-движок; неизвестное значение — как ByeDPI ([DpiEngine.fromId]).
+        val proxy = DpiEngine.fromId(id)
+        updateSettings { s ->
+            val dpi = s.routing.routes.dpi
+            s.copy(dpiEngine = proxy.id, routing = s.routing.copy(routes = s.routing.routes.copy(
+                dpi = if (dpi.engine == proxy) dpi else dpi.copy(engine = proxy, strategy = DpiStrategies.defaultFor(proxy)))))
+        }
+    }
+
+    /** Выбрать в списке движок профиля «Обход DPI» (ByeDPI / SpoofDPI). */
+    fun showProxyEngine(engine: DpiEngine) = setDpiEngine(engine.id)
     /** Настройки подбора стратегии (0.7.15). */
     fun setProbe(block: (ru.gidravpn.hydra.data.dpi.DpiProbeSettings) -> ru.gidravpn.hydra.data.dpi.DpiProbeSettings) = setDpi { it.copy(probe = block(it.probe)) }
 
@@ -1917,8 +1983,11 @@ class AppController internal constructor(
         toast("Добавлен профиль «Обход DPI»")
     }
 
-    /** Применить найденную стратегию: она станет стратегией обхода «напрямую», сам обход включится. [engine] — движок, на котором она найдена. */
-    fun useDpiStrategy(strategy: String, engine: DpiEngine = dpiProbe.value.engine) = setDpi { it.copy(enabled = true, engine = engine, strategy = strategy) }
+    /** Применить найденную стратегию: она станет стратегией обхода «напрямую», сам обход включится. [engine] — движок, на котором она найдена; он же выбирается в списке «Движок» (0.8.6-b2). */
+    fun useDpiStrategy(strategy: String, engine: DpiEngine = dpiProbe.value.engine) = updateSettings { s ->
+        val routes = s.routing.routes
+        s.copy(dpiEngine = engine.id, routing = s.routing.copy(routes = routes.copy(dpi = routes.dpi.copy(enabled = true, engine = engine, strategy = strategy))))
+    }
 
     /**
      * Пресет «Заблокированное в РФ → обход DPI»: правила geosite/geoip набора ru-blocked на выход «dpi» и включённый обход.
@@ -2034,6 +2103,143 @@ class AppController internal constructor(
     }
 
     fun cancelProbe() { probeJob?.cancel(); dpiProbe.value = DpiProbeUi() }
+
+    /** Пауза после готовности пакетного движка: WinDivert уже перехватывает, но первому запросу нужно «устаканиться». */
+    private val packetSettleMs = 400L
+
+    /**
+     * Мастер подбора для пакетного движка (0.8.6-b2): по очереди запускает каждую стратегию-кандидата (`winws` / `winws2`),
+     * проверяет выбранные сайты напрямую — без прокси: движок правит пакеты самого запроса Hydra, как и трафик остальных
+     * программ, — и останавливает. Сначала — «без обхода»: если всё и так открывается (кроме уровня «принудительно»),
+     * перебирать нечего. Как blockcheck / blockcheck2, останавливается на первой стратегии, открывающей всё.
+     * Нужны права администратора; TUN и уже работающий движок делают результат бессмысленным — подбор не начинается.
+     */
+    fun probePacket(
+        engine: ru.gidravpn.hydra.desktop.core.ZapretEngine, extraSite: String, level: ru.gidravpn.hydra.data.dpi.DpiScanLevel, protocol: DpiProbe.Protocol,
+        /** Группы сайтов, отмеченные в окне (Hydra Classic); null — выбранные в настройках подбора. */
+        groupsOverride: Set<String>? = null,
+    ) {
+        if (probeJob?.isActive == true) return
+        val name = engine.title
+        val exe = Platform.bundledWinWs(engine) ?: return toast("$name не входит в эту сборку Hydra")
+        if (!isElevated) return toast("Для подбора стратегий $name Hydra должна быть запущена от имени администратора")
+        if (winWs2 != null) return toast("Остановите ${_ui.value.packetEngine.title}: он уже режет и подменяет пакеты, любая стратегия покажется рабочей")
+        if (_ui.value.active && _ui.value.operationalSettings?.mode == ConnectionMode.TUN) return toast("Отключите Hydra: в режиме TUN проверка пойдёт через VPN")
+        val ps0 = _ui.value.data.settings.routing.routes.dpi.probe
+        val ps = if (groupsOverride != null) ps0.copy(groups = groupsOverride) else ps0
+        val force = level == ru.gidravpn.hydra.data.dpi.DpiScanLevel.FORCE
+        probeJob = scope.launch(Dispatchers.IO) {
+            val sites = LinkedHashMap(ps.selectedSites())
+            extraSite.trim().takeIf { it.isNotEmpty() }?.let { sites["custom"] = listOf(it) }
+            if (sites.isEmpty()) sites["general"] = DpiStrategies.SITES.getValue("general")
+            val list = ru.gidravpn.hydra.desktop.core.PacketWizard.candidates(engine, quick = level == ru.gidravpn.hydra.data.dpi.DpiScanLevel.QUICK)
+            val timeoutMs = ps.timeoutSec * 1000
+            val diag: (DpiProbe.Diagnostics) -> Unit = { d -> dpiProbe.update { it.copy(
+                ipBlocked = d.ipBlocked, unresolved = d.unresolved, dnsHijack = d.dnsHijack, httpRedirect = d.httpRedirect,
+                ipSubstituted = d.ipSubstituted, sniBlock = d.sniBlock, tls12Opens = d.tls12Opens, tls13Opens = d.tls13Opens,
+                cleanUnavailable = d.cleanUnavailable, unavailable = d.unavailable,
+            ) } }
+            dpiProbe.value = DpiProbeUi(running = true, total = list.size, packetEngine = engine)
+            try {
+                val base = DpiProbe.measureDirect("", sites, timeoutMs * 2, ps.parallel, ps.requests, protocol)
+                dpiProbe.update { it.copy(baseline = base.result) }
+                // Диагноз без обхода (0.8.6-b2, как в мастере ByeDPI / SpoofDPI): DNS, HTTP-редирект, TLS 1.2/1.3, подмена IP — движка сейчас нет.
+                if (!DpiProbe.supports(protocol)) {
+                    diag(DpiProbe.Diagnostics(unavailable = DpiProbe.unavailable + protocol))
+                    dpiProbe.update { it.copy(running = false, finished = true) }
+                    return@launch
+                }
+                diag(DpiProbe.diagnoseDirect(sites, base, timeoutMs, ps.cleanHost))
+                // blockcheck2: если домены не разрешаются, перебирать стратегии бессмысленно — «no reason to continue».
+                val allUnresolved = base.result.total > 0 && base.outcomes.values.isNotEmpty() && base.outcomes.values.all { it == DpiProbe.Outcome.UNRESOLVED }
+                val bare = !force && base.result.total > 0 && base.result.ok == base.result.total
+                if (allUnresolved || bare) {
+                    if (allUnresolved) diag(DpiProbe.Diagnostics(unresolved = sites.keys.toSet(), unavailable = DpiProbe.unavailable))
+                    dpiProbe.update { it.copy(running = false, finished = true) }
+                    return@launch
+                }
+                var full = false
+                val results = mutableListOf<DpiProbe.Result>()
+                val notStarted = mutableListOf<Pair<String, String>>()
+                for ((i, cand) in list.withIndex()) {
+                    // Между кандидатами мог начаться сеанс TUN или пользовательский запуск движка — тогда результат ничего не значит.
+                    if (_ui.value.active && _ui.value.operationalSettings?.mode == ConnectionMode.TUN) {
+                        dpiProbe.update { it.copy(error = "Hydra подключилась в режиме TUN — подбор остановлен: проверка шла бы через VPN") }
+                        break
+                    }
+                    // Блокировка — на время одного кандидата: подключение в режиме TUN ждёт не дольше его проверки.
+                    val r = zapret2Lock.withLock {
+                        val other = winWs2
+                        if (other != null) {
+                            dpiProbe.update { it.copy(error = "${_ui.value.packetEngine.title} запущен — подбор остановлен") }
+                            null
+                        } else startAndMeasure(engine, exe, cand, sites, timeoutMs, ps, protocol)
+                    }
+                    // Движок не поднялся — это не «сайты закрыты»: кандидат не проверен.
+                    if (r != null && r.notStarted != null) { notStarted += cand.title to r.notStarted!!; continue }
+                    val res = r?.result ?: break
+                    results += res
+                    dpiProbe.update { it.copy(done = i + 1, total = list.size, results = (it.results + res).sortedByDescending { x -> x.ratio }) }
+                    if (!force && res.total > 0 && res.ok == res.total) { full = true; dpiProbe.update { it.copy(total = i + 1) }; break }
+                    kotlinx.coroutines.delay(ps.delaySec * 1000L)
+                }
+                if (notStarted.isNotEmpty()) appendLog("Hydra: $name — не запущены кандидаты: " + notStarted.joinToString { "«${it.first}» (${it.second})" })
+                if (!full && results.isEmpty() && notStarted.size == list.size) {
+                    dpiProbe.update { it.copy(error = "$name не запустился ни с одной стратегией: ${notStarted.firstOrNull()?.second ?: "неизвестно"}") }
+                    return@launch
+                }
+                if (full) appendLog("Hydra: $name — найдена стратегия, открывающая всё, остальные кандидаты не проверялись")
+                // Группы, не открывшиеся ни с одной стратегией: блокировка по IP или домены не разрешаются (движка сейчас нет).
+                val failed = sites.keys.filter { g -> (base.result.groups + results.flatMap { it.groups }).none { it.name == g && it.ok > 0 } }
+                val (ipBlocked, unresolvedGroups) = DpiProbe.diagnoseDirectFailed(failed.toSet(), sites, timeoutMs)
+                diag(DpiProbe.Diagnostics(ipBlocked = ipBlocked, unresolved = unresolvedGroups, unavailable = DpiProbe.unavailable))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                dpiProbe.value = DpiProbeUi(error = e.message ?: e.javaClass.simpleName, packetEngine = engine)
+                return@launch
+            }
+            dpiProbe.update { it.copy(running = false, finished = true) }
+        }
+    }
+
+    /** Итог кандидата пакетного движка: либо [result], либо движок не поднялся — тогда [notStarted] с причиной. */
+    private class PacketAttempt(val result: DpiProbe.Result? = null, val notStarted: String? = null)
+
+    /** Один кандидат: запуск пакетного движка (под [zapret2Lock]), проверка сайтов напрямую, остановка. */
+    private suspend fun startAndMeasure(
+        engine: ru.gidravpn.hydra.desktop.core.ZapretEngine, exe: File, cand: ru.gidravpn.hydra.desktop.core.PacketWizard.Candidate,
+        sites: Map<String, List<String>>, timeoutMs: Int, ps: ru.gidravpn.hydra.data.dpi.DpiProbeSettings, protocol: DpiProbe.Protocol,
+    ): PacketAttempt {
+        val built = Zapret2Args.build(engine, Zapret2Settings(Zapret2Preset.CUSTOM, cand.strategy))
+        built.error?.let { return PacketAttempt(notStarted = it) }
+        val runner = WinWs2Runner(exe, ::appendLog, ::onWinWs2Exit)
+        val started = runner.start(built.args)
+        if (started != null) {
+            appendLog("Hydra: ${engine.title}: кандидат «${cand.title}» не запущен: $started")
+            return PacketAttempt(notStarted = started)
+        }
+        try {
+            kotlinx.coroutines.delay(packetSettleMs)
+            return PacketAttempt(DpiProbe.measureDirect(cand.strategy, sites, timeoutMs, ps.parallel, ps.requests, protocol).result)
+        } finally {
+            runCatching { runner.stop() }
+        }
+    }
+
+    /**
+     * «Использовать» для результата пакетного движка: стратегия сохраняется как «Своя» для [engine], движок [engine]
+     * выбирается в списке «Движок». Запуск — отдельной кнопкой (нужны права администратора).
+     */
+    fun usePacketStrategy(strategy: String, engine: ru.gidravpn.hydra.desktop.core.ZapretEngine = dpiProbe.value.packetEngine ?: packetEngine) {
+        val custom = Zapret2Preset.CUSTOM
+        updateSettings { s -> s.copy(
+            dpiEngine = engine.id,
+            zapret = if (engine == ru.gidravpn.hydra.desktop.core.ZapretEngine.ZAPRET) s.zapret.copy(preset = custom, custom = strategy) else s.zapret,
+            zapret2 = if (engine == ru.gidravpn.hydra.desktop.core.ZapretEngine.ZAPRET2) s.zapret2.copy(preset = custom, custom = strategy) else s.zapret2,
+        ) }
+        toast("Стратегия сохранена для ${engine.title} как «Своя» — нажмите «Запустить»")
+    }
 
     // ------------------------------------------------------------------ geo-базы (0.7.13)
     @Volatile private var geoBusy = false

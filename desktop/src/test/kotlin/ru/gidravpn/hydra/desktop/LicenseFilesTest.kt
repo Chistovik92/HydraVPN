@@ -43,8 +43,11 @@ class LicenseFilesTest {
         val notice = text("NOTICE-WinDivert-Cygwin.txt")
         val gradle = File("build.gradle.kts").readText()
         val zapret2 = Regex("""val zapret2Version = "([^"]+)"""").find(gradle)!!.groupValues[1]
-        // Версии внутри архива zapret2-v1.0.8 (сверены по ресурсам DLL/SYS): WinDivert 2.2.2, Cygwin 3.4.10-1.x86_64 и 3.3.6-1.i686.
-        for (expected in listOf("zapret2 v$zapret2", "WinDivert 2.2.2", "3.4.10-1.x86_64", "3.3.6-1.i686",
+        val zapret = Regex("""val zapretVersion = "([^"]+)"""").find(gradle)!!.groupValues[1]
+        // Версии внутри архивов zapret2-v1.0.8 и zapret-v72.13 (сверены по ресурсам DLL/SYS; WinDivert64.sys, WinDivert32.sys и cygwin1.dll
+        // в обоих архивах побайтово совпадают): WinDivert 2.2.2, Cygwin 3.4.10-1.x86_64 и 3.3.6-1.i686.
+        for (expected in listOf("zapret2 v$zapret2", "zapret v$zapret", "bol-van/zapret/tree/v$zapret", "LICENSE-zapret.txt", "LICENSE-zapret2.txt",
+            "WinDivert 2.2.2", "3.4.10-1.x86_64", "3.3.6-1.i686",
             "1789526ecfb9ff5397c94f9f54c1a3dc2fb60440", "89a1e4a573d40b233011402f42630b970ff71291",
             "b612db5b14728214ca09355af5d1490df2fa1c2f", "WRITTEN OFFER", "LGPL-3.0.txt", "GPL-2.0.txt", "GPL-3.0.txt")) {
             assertTrue(expected in notice, "в NOTICE-WinDivert-Cygwin.txt нет «$expected»")

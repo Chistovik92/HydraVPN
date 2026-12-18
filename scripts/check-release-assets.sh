@@ -66,7 +66,8 @@ assert_slipstream() {
   [[ -f "$root/LICENSE-slipstream" ]] || fail "в пакете нет $root/LICENSE-slipstream (клиент Slipstream без текста лицензии)"
 }
 
-# zapret2 (0.8.6): winws2.exe ищет cygwin1.dll, WinDivert.dll и lua/ рядом с собой; входит только в Windows-пакеты.
+# Пакетные движки (0.8.6 zapret2, 0.8.6-b2 zapret): winws2.exe / winws.exe ищут cygwin1.dll, WinDivert.dll и свои
+# данные (lua/, files/fake/) рядом с собой; входят только в Windows-пакеты.
 assert_zapret2() {
   local root="$1" suffix="$2" expected="$3" f
   [[ "$suffix" == .exe ]] || return 0
@@ -76,6 +77,12 @@ assert_zapret2() {
   done
   [[ -f "$root/zapret2/WinDivert64.sys" || -f "$root/zapret2/WinDivert32.sys" ]] || fail "в $root/zapret2 нет драйвера WinDivert"
   assert_arch "$root/zapret2/winws2.exe" "$expected"
+  for f in winws.exe cygwin1.dll WinDivert.dll files/fake/http_iana_org.bin files/fake/quic_initial_facebook_com.bin LICENSE-zapret.txt \
+           NOTICE-WinDivert-Cygwin.txt LGPL-3.0.txt GPL-3.0.txt GPL-2.0.txt; do
+    [[ -f "$root/zapret/$f" ]] || fail "в готовом пакете нет $root/zapret/$f"
+  done
+  [[ -f "$root/zapret/WinDivert64.sys" || -f "$root/zapret/WinDivert32.sys" ]] || fail "в $root/zapret нет драйвера WinDivert"
+  assert_arch "$root/zapret/winws.exe" "$expected"
 }
 
 assert_classic_cores() {

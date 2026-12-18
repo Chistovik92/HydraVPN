@@ -33,7 +33,7 @@ import javax.swing.ListSelectionModel
  * Hydra Classic, вкладка «Обход DPI»: подбор обхода ByeDPI, правила «что → через какой выход», группы, цепочки и geo-базы
  * (0.7.13). Те же настройки и тот же код, что в обычной Hydra, — только интерфейс на Swing.
  */
-internal class DpiPanel(private val c: AppController) : Renderable {
+internal class DpiPanel(private val c: AppController, private val onRelaunchAdmin: () -> Unit = {}) : Renderable {
     private val quiet = Quiet()
     private var servers: List<ServerProfile> = emptyList()
     private var groups: List<RouteGroup> = emptyList()
@@ -74,14 +74,23 @@ internal class DpiPanel(private val c: AppController) : Renderable {
     private val resModel = DefaultListModel<DpiProbe.Result>()
     private val resList = JList(resModel).apply { visibleRowCount = 3; selectionMode = ListSelectionModel.SINGLE_SELECTION }
     private val wizWarn = note("Движок обхода DPI не вошёл в эту сборку — подбор недоступен.", Warn)
-    private val zapret2Hint = note("Работает zapret2: он уже режет и подменяет пакеты, поэтому любая стратегия покажется рабочей. Остановите его на вкладке «zapret2» для честного результата.", Warn)
+    private val zapret2Hint = note("Работает пакетный движок: он уже режет и подменяет пакеты, поэтому любая стратегия покажется рабочей. Выберите его в списке «Движок» и нажмите «Остановить» для честного результата.", Warn)
 
     // ---- обход DPI
     private val dpiOn = Check("Пускать трафик «напрямую» через обход DPI", quiet) { v -> c.setDpi { it.copy(enabled = v) } }
     private val strategy = Field(40, quiet)
     private val presets = JComboBox<String>()
-    /** Движок (0.8.6): ByeDPI или SpoofDPI; списки стратегий у них разные. */
-    private val engineBox = JComboBox(ru.gidravpn.hydra.data.dpi.DpiEngine.entries.map { it.label }.toTypedArray())
+    /**
+     * Движок (0.8.6): ByeDPI или SpoofDPI; 0.8.6-b2 — ещё пакетные zapret и zapret2, где входят в сборку. Список заполняется
+     * в [render] (состав зависит от сборки), значения — [engineIds].
+     */
+    private val engineBox = JComboBox<String>()
+    private var engineIds: List<String> = emptyList()
+    /** Настройки прокси-движка профиля «Обход DPI» (ByeDPI / SpoofDPI); скрыты, когда выбран пакетный движок. */
+    private val proxyBox = javax.swing.JPanel()
+    /** Разделы пакетных движков — по одному на движок; виден тот, что выбран в списке «Движок». */
+    private val packetPanels = ru.gidravpn.hydra.desktop.core.ZapretEngine.entries.associateWith { e -> PacketPanel(c, e, onRelaunchAdmin) }
+    private val saveProfile = button("Сохранить профилем") { resList.selectedValue?.let { c.addByeDpiProfile(it.strategy, c.dpiProbe.value.engine) } }
 
     // ---- правила
     private val ruleModel = DefaultListModel<RouteRule>()
@@ -134,19 +143,34 @@ internal class DpiPanel(private val c: AppController) : Renderable {
             row(button("Начать подбор") { startProbe() }, button("Остановить") { c.cancelProbe() }),
             wizStatus, wizBaseline, wizDiag,
             JScrollPane(resList).apply { alignmentX = Component.LEFT_ALIGNMENT; preferredSize = Dimension(300, 70) },
-            row(button("Использовать выбранный") { resList.selectedValue?.let { c.useDpiStrategy(it.strategy) } },
-                // Стратегия принадлежит движку, для которого её нашёл мастер.
-                button("Сохранить профилем") { resList.selectedValue?.let { c.addByeDpiProfile(it.strategy, c.dpiProbe.value.engine) } }),
+            row(button("Использовать выбранный") {
+                // Результат пакетного движка сохраняется как его «Своя» стратегия, прокси-движка — применяется к профилю «Обход DPI».
+                resList.selectedValue?.let { r -> c.dpiProbe.value.packetEngine?.let { c.usePacketStrategy(r.strategy, it) } ?: c.useDpiStrategy(r.strategy) }
+            },
+                // Стратегия принадлежит движку, для которого её нашёл мастер; профиль «Обход DPI» — только для прокси-движков.
+                saveProfile),
         ),
         section("Обход DPI для трафика напрямую",
-            note("Локальный движок (ByeDPI или SpoofDPI) — прокси, который режет и подделывает первые пакеты соединения, чтобы DPI провайдера не узнал сайт. Это не VPN: ваш IP он не скрывает."),
-            dpiOn,
+            note("Движок — локальный прокси (ByeDPI, SpoofDPI), который режет и подделывает первые пакеты соединения, чтобы DPI провайдера не узнал сайт, " +
+                "либо перехват на уровне пакетов (zapret, zapret2) для всех программ системы. Это не VPN: ваш IP он не скрывает."),
             row(JLabel("Движок:"), engineBox),
-            row(JLabel("Стратегия:"), strategy),
-            row(button("Применить") { c.setDpi { it.copy(strategy = strategy.text.trim().ifBlank { defaultStrategy(it.engine) }) } },
-                button("Профиль «Обход DPI»") { c.addByeDpiProfile(uiNow?.data?.settings?.routing?.routes?.dpi?.strategy ?: DpiStrategies.DEFAULT) }),
-            row(presets, button("Взять готовую") { currentPresets().getOrNull(presets.selectedIndex)?.let { s -> c.setDpi { it.copy(strategy = s) } } }),
+            proxyBox.apply {
+                layout = javax.swing.BoxLayout(this, javax.swing.BoxLayout.Y_AXIS)
+                alignmentX = Component.LEFT_ALIGNMENT
+                fun put(gap: Int, p: Component) {
+                    if (componentCount > 0) add(javax.swing.Box.createVerticalStrut(gap))
+                    add(p)
+                    (p as? javax.swing.JComponent)?.alignmentX = Component.LEFT_ALIGNMENT
+                }
+                put(6, dpiOn)
+                put(6, row(JLabel("Стратегия:"), strategy))
+                put(8, row(button("Применить") { c.setDpi { it.copy(strategy = strategy.text.trim().ifBlank { defaultStrategy(it.engine) }) } },
+                    button("Профиль «Обход DPI»") { c.addByeDpiProfile(uiNow?.data?.settings?.routing?.routes?.dpi?.strategy ?: DpiStrategies.DEFAULT) }))
+                put(8, row(presets, button("Взять готовую") { currentPresets().getOrNull(presets.selectedIndex)?.let { s -> c.setDpi { it.copy(strategy = s) } } }))
+            },
         ),
+        // Пакетные движки (0.8.6-b2) — раздел выбранного показывается сразу за настройками профиля «Обход DPI».
+        *ru.gidravpn.hydra.desktop.core.ZapretEngine.entries.map { packetPanels.getValue(it).component }.toTypedArray(),
         section("Правила маршрутизации",
             note("Разные программы, сайты, адреса и страны — через разные выходы одновременно. Условия с одной меткой группы объединяются по «И»; «НЕ» инвертирует условие."),
             JScrollPane(ruleList).apply { alignmentX = Component.LEFT_ALIGNMENT; preferredSize = Dimension(300, 100) },
@@ -207,7 +231,8 @@ internal class DpiPanel(private val c: AppController) : Renderable {
         geoIp.addActionListener { if (!quiet.on) c.setGeo { it.copy(ipSource = GeoSources.ALL[geoIp.selectedIndex].id) } }
         geoSite.addActionListener { if (!quiet.on) c.setGeo { it.copy(siteSource = GeoSources.ALL[geoSite.selectedIndex].id) } }
         scopeLaunchProbeCollector()
-        engineBox.addActionListener { if (!quiet.on) c.setDpi { it.copy(engine = ru.gidravpn.hydra.data.dpi.DpiEngine.entries[engineBox.selectedIndex], strategy = defaultStrategy(ru.gidravpn.hydra.data.dpi.DpiEngine.entries[engineBox.selectedIndex])) } }
+        // Смена движка (0.8.6-b2): прокси — ByeDPI / SpoofDPI, пакетный — zapret / zapret2; контроллер сам решает, менять ли стратегию.
+        engineBox.addActionListener { if (!quiet.on) engineIds.getOrNull(engineBox.selectedIndex)?.let { c.setDpiEngine(it) } }
         wizLevel.addActionListener { if (!quiet.on) c.setProbe { it.copy(scan = ru.gidravpn.hydra.data.dpi.DpiScanLevel.entries.getOrElse(wizLevel.selectedIndex) { ru.gidravpn.hydra.data.dpi.DpiScanLevel.QUICK }) } }
         wizProto.addActionListener { if (!quiet.on) c.setProbe { it.copy(protocol = DpiProbe.Protocol.entries.getOrElse(wizProto.selectedIndex) { DpiProbe.Protocol.AUTO }) } }
     }
@@ -240,8 +265,18 @@ internal class DpiPanel(private val c: AppController) : Renderable {
 
     private fun startProbe() {
         val picked = wizGroups.filter { it.value.isSelected }.keys
-        c.probeDpi(wizSite.text, ru.gidravpn.hydra.data.dpi.DpiScanLevel.entries.getOrElse(wizLevel.selectedIndex) { ru.gidravpn.hydra.data.dpi.DpiScanLevel.QUICK },
-            DpiProbe.Protocol.entries.getOrElse(wizProto.selectedIndex) { DpiProbe.Protocol.AUTO }, picked)
+        val level = ru.gidravpn.hydra.data.dpi.DpiScanLevel.entries.getOrElse(wizLevel.selectedIndex) { ru.gidravpn.hydra.data.dpi.DpiScanLevel.QUICK }
+        val proto = DpiProbe.Protocol.entries.getOrElse(wizProto.selectedIndex) { DpiProbe.Protocol.AUTO }
+        when (val choice = choice()) {
+            is ru.gidravpn.hydra.desktop.core.DpiEngineChoice.Proxy -> c.probeDpi(wizSite.text, level, proto, picked)
+            is ru.gidravpn.hydra.desktop.core.DpiEngineChoice.Packet -> c.probePacket(choice.engine, wizSite.text, level, proto, picked)
+        }
+    }
+
+    /** Что выбрано в списке «Движок». */
+    private fun choice(): ru.gidravpn.hydra.desktop.core.DpiEngineChoice {
+        val s = uiNow?.data?.settings
+        return ru.gidravpn.hydra.desktop.core.dpiEngineChoice(s?.dpiEngine.orEmpty(), s?.routing?.routes?.dpi?.engine ?: ru.gidravpn.hydra.data.dpi.DpiEngine.BYEDPI)
     }
 
     private fun protoTitle(p: DpiProbe.Protocol): String = when (p) {
@@ -320,7 +355,9 @@ internal class DpiPanel(private val c: AppController) : Renderable {
         GeoKind.fromDir(key.substringBefore('/'))?.let { it to key.substringAfter('/') }
     }
 
-    private fun currentPresets() = DpiStrategies.presets(ru.gidravpn.hydra.data.dpi.DpiEngine.entries.getOrElse(engineBox.selectedIndex) { ru.gidravpn.hydra.data.dpi.DpiEngine.BYEDPI })
+    private fun currentPresets() = DpiStrategies.presets(
+        (choice() as? ru.gidravpn.hydra.desktop.core.DpiEngineChoice.Proxy)?.engine ?: uiNow?.data?.settings?.routing?.routes?.dpi?.engine ?: ru.gidravpn.hydra.data.dpi.DpiEngine.BYEDPI,
+    )
 
     /** Стратегия по умолчанию движка. */
     private fun defaultStrategy(engine: ru.gidravpn.hydra.data.dpi.DpiEngine) = DpiStrategies.defaultFor(engine)
@@ -333,15 +370,46 @@ internal class DpiPanel(private val c: AppController) : Renderable {
         hint.text = if (ui.active) "Изменения применятся при следующем подключении." else ""
         hint.isVisible = ui.active
         val dpiOk = Platform.bundledDpi(r.routes.dpi.engine) != null
-        wizWarn.text = "${r.routes.dpi.engine.label} не вошёл в эту сборку — подбор недоступен."
-        wizWarn.isVisible = !dpiOk
-        // 0.8.6: winws2 правит пакеты всех программ — и проверки мастера; результат тогда ничего не говорит о стратегии.
+        // Движок в списке (0.8.6-b2): ByeDPI, SpoofDPI и пакетные zapret / zapret2, где входят в сборку.
+        val choice = choice()
+        val engines = ru.gidravpn.hydra.data.dpi.DpiEngine.entries.map { it.id to it.label } +
+            ru.gidravpn.hydra.desktop.core.ZapretEngine.entries
+                .filter { c.packetAvailable(it) || (choice is ru.gidravpn.hydra.desktop.core.DpiEngineChoice.Packet && choice.engine == it) }
+                .map { it.id to it.title }
+        quiet.run {
+            if (engines.map { it.first } != engineIds) {
+                engineIds = engines.map { it.first }
+                engineBox.removeAllItems(); engines.forEach { engineBox.addItem(it.second) }
+            }
+            engineBox.selectedIndex = engineIds.indexOf(when (choice) {
+                is ru.gidravpn.hydra.desktop.core.DpiEngineChoice.Proxy -> choice.engine.id
+                is ru.gidravpn.hydra.desktop.core.DpiEngineChoice.Packet -> choice.engine.id
+            }).coerceAtLeast(0)
+        }
+        val proxyChoice = choice as? ru.gidravpn.hydra.desktop.core.DpiEngineChoice.Proxy
+        wizWarn.text = when (choice) {
+            is ru.gidravpn.hydra.desktop.core.DpiEngineChoice.Proxy -> "${choice.engine.label} не вошёл в эту сборку — подбор недоступен."
+            is ru.gidravpn.hydra.desktop.core.DpiEngineChoice.Packet -> "${choice.engine.title} не вошёл в эту сборку — подбор недоступен."
+        }
+        wizWarn.isVisible = when (choice) {
+            is ru.gidravpn.hydra.desktop.core.DpiEngineChoice.Proxy -> !dpiOk
+            is ru.gidravpn.hydra.desktop.core.DpiEngineChoice.Packet -> !c.packetAvailable(choice.engine)
+        }
+        // 0.8.6: пакетный движок правит пакеты всех программ — и проверки мастера; результат тогда ничего не говорит о стратегии.
         zapret2Hint.isVisible = ui.zapret2Running
+        // Профиль «Обход DPI» — для прокси-движков; результат пакетного движка сохраняется в его «Свою» стратегию.
+        saveProfile.isEnabled = c.dpiProbe.value.packetEngine == null
+
+        proxyBox.isVisible = proxyChoice != null
+        ru.gidravpn.hydra.desktop.core.ZapretEngine.entries.forEach { e ->
+            val show = choice is ru.gidravpn.hydra.desktop.core.DpiEngineChoice.Packet && choice.engine == e
+            packetPanels.getValue(e).component.isVisible = show
+            if (show) packetPanels.getValue(e).render(ui)
+        }
 
         dpiOn.set(r.routes.dpi.enabled, dpiOk)
         strategy.sync(r.routes.dpi.strategy)
         quiet.run {
-            engineBox.selectedIndex = ru.gidravpn.hydra.data.dpi.DpiEngine.entries.indexOf(r.routes.dpi.engine)
             wizLevel.selectedIndex = ru.gidravpn.hydra.data.dpi.DpiScanLevel.entries.indexOf(r.routes.dpi.probe.scan)
             wizProto.selectedIndex = DpiProbe.Protocol.entries.indexOf(r.routes.dpi.probe.protocol)
             presets.removeAllItems(); currentPresets().forEach { s -> presets.addItem(s.take(90)) }

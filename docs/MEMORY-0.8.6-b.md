@@ -54,10 +54,22 @@
 
 ## Релиз 0.8.6-b опубликован (18.12.2026, 22:32 МСК)
 
+- Живая установка WDTT-сервера из опубликованного ассета `Hydra-wdtt-server-0.8.6-b-amd64.zip` (SHA-256 `ac44af6b…e03`) на стенде WSL пройдена 19.12.2026: `WdttServerLiveTest`, tests=1, failures=0.
 - Тег `v0.8.6-b` → `121796b` (последний коммит перед публикацией), APK пересобраны с него. Прогон `release.yml` [50358584903](https://github.com/Chistovik92/HydraVPN/actions/runs/50358584903): первая попытка — `desktop / macos-arm64` отменён (runner не выдан), вторая — отменены `verify-payloads (macos-arm64)` и `verify-payloads (ios)` по той же причине, третья (`gh run rerun --failed`) — всё зелёное, `publish` выполнен. 33 ассета, черновик не удалялся.
 - В бету вошли замечания владельца, заданные для 0.8.6-b2 (коммит `42aacbd`), и полосы прокрутки во всех списках ПК (`121796b`) — владелец решил выпустить 0.8.6-b сразу. В `CHANGELOG` они перенесены из `[0.8.6-b2]` в `[0.8.6-b]`.
 - Полосы прокрутки: `ScrollBox` / `ScrollableColumn` / `ScrollLazyColumn` (`desktop/.../ui/ScrollBox.kt`); видимость читается при отрисовке (`graphicsLayer { alpha }`), потому что состояние, записанное во время layout, не доходило до composition. Проверено только рендерами без окна (`ScreenshotsTest`), в настоящем окне — нет.
 - Не проверено вживую по-прежнему: удаление и анимация на реальной установке, `pkexec`, полосы в настоящем окне, Slipstream и Hiddify из приложения, мастер DPI на реальном провайдере.
+
+## 0.8.6-b2: переделка zapret (19.12.2026)
+
+- Замечание владельца: «логику zapret 1 и zapret 2 встроить как и логику ByeDPI через подменю», «все обходы DPI в одну вкладку и как варианты выпадающего списка — и сделать подбор стратегий».
+- Сделано: одна подвкладка «Обход DPI» (`ui/DpiRoutesScreen.kt`, в Classic — `lite/DpiPanel.kt` + `lite/PacketPanel.kt`) со списком «Движок»: ByeDPI, SpoofDPI (профиль «Обход DPI») и пакетные zapret (`winws`, bol-van/zapret v72.13) и zapret2 (`winws2`). Отдельная вкладка «zapret2» удалена (`Zapret2Screen.kt`, `Zapret2Panel.kt` → `PacketPanel.kt`). В боковой панели 9 вкладок.
+- Выбор хранится в `dpiEngine` настроек ПК; `dpiEngineChoice()` в `core/Zapret.kt`. Пресеты у zapret и zapret2 общие по имени (`Zapret2Preset`, у zapret стратегии — `Zapret1Preset`): «Стандартный», «Фейк и разрез», «Только разрез», «Своя стратегия». Настройки — `settings.zapret` и `settings.zapret2` (`Zapret2Settings`).
+- Мастер подбора пакетных движков — `AppController.probePacket`: запускает движок на кандидата (`core/PacketWizard`: 8 у zapret, 6 у zapret2), проверяет сайты напрямую (`DpiProbe.DIRECT`, `measureDirect`), затем та же диагностика (`diagnoseDirect`). Один пакетный движок за раз (`startPacket`).
+- Сборка: `zapret-v72.13.zip` (SHA-256 `c493e33a…e0c`), задача `downloadZapret`, в пакетах `resources/zapret/` (winws.exe, cygwin1.dll, WinDivert, `files/fake/` 32 файла, лицензии). Скрипты `mirror-deps.sh`, `package-desktop.sh`, `check-release-assets.sh`, `desktop.yml` обновлены. Архив загружен в зеркало `deps` 19.12.2026 (SHA-256 скачанного совпал).
+- Стратегии zapret сверены с бинарником `winws.exe` (строковая таблица): все использованные опции (`--dpi-desync*`, `--wf-tcp=`, `--wf-udp=`, `--debug`) и значения (`fake`, `multisplit`, `multidisorder`, `split2`, `disorder2`, `md5sig`, `badseq`, `midsld`, маркер `method`) присутствуют; `method+2` — как в `config.default` апстрима.
+- Проверено: `compileKotlin`, `compileLiteKotlin`, `:desktop:test` (417 тестов), `:shared:desktopTest` (111), `downloadZapret`, `classicPrepareWindowsX64`, отрисовки `build/ui-render/dpi-*.png`. Не проверено вживую: запуск `winws`/`winws2` (нужен администратор), подбор на реальном провайдере.
+- Не исправлено (взято из «Открытое»): подмена DNS распознаётся только по пустым адресам; при числе запросов > 1 открытым считается большинство; адреса при проверке блокировки по IP проверяются по очереди. Кандидаты на rc.
 
 ## Замечания владельца для 0.8.6-b2 (18.12.2026, коммит `42aacbd`)
 

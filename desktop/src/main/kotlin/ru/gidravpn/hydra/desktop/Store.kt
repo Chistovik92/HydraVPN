@@ -92,8 +92,12 @@ data class DesktopSettings(
     // Оформление (0.7.9) — как «Тема» и «Иконка приложения» на Android.
     val theme: AppTheme = AppTheme.AMBIENT,
     val appIcon: AppIcon = AppIcon.FOLLOW_THEME,
-    /** zapret2 (0.8.6): обход DPI на уровне пакетов, отдельная вкладка (только Windows). */
+        /** Движок, выбранный в списке «Движок» вкладки «Обход DPI» (0.8.6-b2): `byedpi`, `spoofdpi` — прокси профиля «Обход DPI», `zapret`, `zapret2` — пакеты. */
+        val dpiEngine: String = "",
+    /** zapret2 (0.8.6): обход DPI на уровне пакетов через winws2. */
     val zapret2: ru.gidravpn.hydra.desktop.core.Zapret2Settings = ru.gidravpn.hydra.desktop.core.Zapret2Settings(),
+    /** zapret (0.8.6-b2): обход DPI на уровне пакетов через winws; та же форма настроек, пресеты — по имени. */
+    val zapret: ru.gidravpn.hydra.desktop.core.Zapret2Settings = ru.gidravpn.hydra.desktop.core.Zapret2Settings(),
 ) {
     val engines: EngineToggles
         get() = EngineToggles(singBox = singBoxEnabled, xray = xrayEnabled, preferXray = preferXray, olcRtc = olcRtcEnabled, openFlux = openFluxEnabled, wdtt = wdttEnabled, slipstream = slipstreamEnabled)
@@ -307,6 +311,7 @@ class Store(val file: File = File(Platform.dataDir, "hydra.json")) {
             .put("updateChannel", s.updateChannel)
             .put("theme", s.theme.name).put("appIcon", s.appIcon.name)
             .put("zapret2", s.zapret2.toJson())
+            .put("zapret", s.zapret.toJson()).put("dpiEngine", s.dpiEngine)
 
         private fun settingsFromJson(o: JSONObject): DesktopSettings {
             // Версия 1 хранила DNS/geo/фрагментацию прямо в settings — читаем их оттуда же.
@@ -342,6 +347,8 @@ class Store(val file: File = File(Platform.dataDir, "hydra.json")) {
                 theme = AppTheme.of(o.optString("theme")),
                 appIcon = AppIcon.of(o.optString("appIcon")),
                 zapret2 = ru.gidravpn.hydra.desktop.core.Zapret2Settings.fromJson(o.optJSONObject("zapret2")),
+                zapret = ru.gidravpn.hydra.desktop.core.Zapret2Settings.fromJson(o.optJSONObject("zapret")),
+                dpiEngine = o.optString("dpiEngine", ""),
             )
         }
     }

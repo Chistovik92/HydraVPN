@@ -123,13 +123,14 @@ private fun colorSchemeFor(theme: AppTheme) = theme.colors().let { c ->
     )
 }
 
-private enum class Tab(val title: String) { HOME("Главная"), SERVERS("Серверы"), SUBS("Подписки"), ROUTING("Маршруты"), ROUTERS("Роутеры"), MYSERVERS("Мои серверы"), SETTINGS("Настройки"), LOG("Журнал"), ZAPRET2("zapret2"), WDTT("WDTT") }
+private enum class Tab(val title: String) { HOME("Главная"), SERVERS("Серверы"), SUBS("Подписки"), ROUTING("Маршруты"), ROUTERS("Роутеры"), MYSERVERS("Мои серверы"), SETTINGS("Настройки"), LOG("Журнал"), WDTT("WDTT") }
 
 @Composable
 fun HydraApp(c: AppController, ui: UiState, onRelaunchAdmin: () -> Unit, startTab: Int = 0) {
+    // 0.8.6-b2: отдельной вкладки «zapret2» больше нет — zapret и zapret2 выбираются в списке «Движок» на вкладке
+    // «Маршруты» → «Обход DPI», вместе с ByeDPI и SpoofDPI.
     var tab by remember { mutableStateOf(Tab.entries[startTab]) }
-    // «zapret2» показывается только там, где он входит в сборку (Windows 10+); его индекс — последний, чтобы не сдвигать остальные.
-    val tabs = remember(c.zapret2Available) { Tab.entries.filter { it != Tab.ZAPRET2 || c.zapret2Available } }
+    val tabs = Tab.entries
     val theme = ui.data.settings.theme
     val colors = remember(theme) { colorSchemeFor(theme) }
     MaterialTheme(colorScheme = colors) {
@@ -152,7 +153,6 @@ fun HydraApp(c: AppController, ui: UiState, onRelaunchAdmin: () -> Unit, startTa
                                 Tab.MYSERVERS -> MyServersScreen(c, ui)
                                 Tab.SETTINGS -> SettingsScreen(c, ui)
                                 Tab.LOG -> LogScreen(c, ui)
-                                Tab.ZAPRET2 -> Zapret2Screen(c, ui, onRelaunchAdmin)
                                 Tab.WDTT -> WdttScreen(c, ui)
                             }
                         }
@@ -260,7 +260,6 @@ private fun ZolaSidebar(selected: Tab, tabs: List<Tab>, onSelect: (Tab) -> Unit)
                     Tab.MYSERVERS -> Icons.Default.Add
                     Tab.SETTINGS -> Icons.Default.Settings
                     Tab.LOG -> Icons.Default.Info
-                    Tab.ZAPRET2 -> Icons.Default.Lock
                     Tab.WDTT -> Icons.Default.Lock
                 }, contentDescription = tab.title, tint = contentColor, modifier = Modifier.size(19.dp))
                 Spacer(Modifier.height(3.dp))

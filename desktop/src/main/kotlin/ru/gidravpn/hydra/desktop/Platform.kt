@@ -115,12 +115,19 @@ object Platform {
      * и `lua/`. В архиве релиза WinDivert 2.2.2 — на Windows 7/8.1 он не работает (там нужна 2.2.0), поэтому только
      * Windows 10+. Бинари есть лишь для x64 и x86. Без переопределения через переменную: файл исполняется с правами администратора.
      */
-    fun bundledWinWs2(): File? {
+    fun bundledWinWs2(): File? = bundledWinWs(ru.gidravpn.hydra.desktop.core.ZapretEngine.ZAPRET2)
+
+    /**
+     * Пакетный движок (0.8.6-b2): zapret2 — `zapret2/winws2.exe`, zapret — `zapret/winws.exe`; лежат в своём каталоге
+     * вместе с cygwin1.dll, WinDivert и (у zapret2) `lua/`. В обоих архивах WinDivert 2.2.2 — на Windows 7/8.1 он не
+     * работает, поэтому только Windows 10+. Без переопределения через переменную: файл исполняется с правами администратора.
+     */
+    fun bundledWinWs(engine: ru.gidravpn.hydra.desktop.core.ZapretEngine): File? {
         if (os != Os.WINDOWS) return null
         val major = System.getProperty("os.version").orEmpty().split('.').mapNotNull { it.toIntOrNull() }.firstOrNull() ?: 10
         if (major < 10) return null
-        val file = exe("winws2")
-        val core = resourcesDir?.let { File(it, "zapret2/$file") }?.takeIf { it.isFile } ?: return null
+        val file = exe(engine.exe)
+        val core = resourcesDir?.let { File(it, "${engine.dir}/$file") }?.takeIf { it.isFile } ?: return null
         // Копировать его нельзя: cygwin1.dll и WinDivert.dll ищутся рядом с исполняемым файлом.
         return core.takeIf { it.canExecute() || it.setExecutable(true) }
     }

@@ -521,6 +521,58 @@ val downloadZapret2 by tasks.registering {
     }
 }
 
+// ---- zapret (0.8.6-b2): второй пакетный движок, bol-van/zapret v72.13, `winws.exe` — только Windows ------------------
+// Готовые бинари релиза v72.13 (github.com/bol-van/zapret, MIT; SHA-256 архива закреплён): winws.exe, cygwin1.dll,
+// WinDivert.dll + .sys и files/fake/ (фейк-пакеты для --dpi-desync-fake-*). Тот же WinDivert 2.2.2, что у zapret2, —
+// приложение предлагает zapret только на Windows 10+ (Platform.bundledWinWs). ARM64 в релизе нет; tpws, mdig, ip2net
+// и killall Hydra не использует — в пакет не кладутся.
+val zapretVersion = "72.13"
+val zapretAsset = "zapret-v$zapretVersion.zip"
+val zapretSha = "c493e33a0dc4eba23a8686efdaba55f59755ad6ade3564aebd9d13f4c65e2e0c"
+
+/** Раскладка zapret/<arch> из архива релиза: бинари своей архитектуры, files/fake/ и лицензия. */
+fun unpackZapret(archive: File, target: String, dest: File) {
+    val arch = zapret2Binaries.getValue(target)
+    val root = "zapret-v$zapretVersion/"
+    dest.deleteRecursively(); dest.mkdirs()
+    val tree = zipTree(archive)
+    copy {
+        from(tree)
+        include("${root}binaries/$arch/winws.exe", "${root}binaries/$arch/cygwin1.dll", "${root}binaries/$arch/WinDivert.dll", "${root}binaries/$arch/WinDivert*.sys")
+        eachFile { path = path.substringAfterLast('/') }
+        includeEmptyDirs = false
+        into(dest)
+    }
+    copy { from(tree); include("${root}files/fake/*"); eachFile { path = path.removePrefix(root) }; includeEmptyDirs = false; into(dest) }
+    copy { from(tree); include("${root}docs/LICENSE.txt"); eachFile { path = "LICENSE-zapret.txt" }; into(dest) }
+    // Те же LGPL-библиотеки WinDivert и Cygwin, что у zapret2: тексты лицензий и предложение исходников лежат рядом с бинарями.
+    copy { from(licenseDir); include(zapret2LicenseFiles); into(dest) }
+    check(zapret2LicenseFiles.all { File(dest, it).isFile }) { "не разложены лицензии zapret из $licenseDir" }
+    File(dest, "winws.exe").setExecutable(true, false)
+    check(File(dest, "cygwin1.dll").isFile && (File(dest, "WinDivert64.sys").isFile || File(dest, "WinDivert32.sys").isFile) && File(dest, "files/fake").isDirectory) {
+        "в архиве $zapretAsset нет ожидаемых файлов zapret"
+    }
+}
+
+val downloadZapret by tasks.registering {
+    group = "hydra"
+    // На macOS/Linux (CI других платформ) архив не нужен.
+    onlyIf { hostTarget() in zapret2Binaries }
+    val target = hostTarget()
+    val outDir = appResourcesDir.map { it.dir("$target/zapret") }
+    outputs.dir(outDir)
+    inputs.property("zapret", "$zapretVersion-$zapretSha")
+    inputs.files(licenseDir)
+    doLast {
+        val cache = coreCacheDir.get().asFile.apply { mkdirs() }
+        val file = cache.resolve(zapretAsset)
+        if (!file.exists() || MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) } != zapretSha) {
+            fetchPinned(listOf("https://github.com/bol-van/zapret/releases/download/v$zapretVersion/$zapretAsset", "$depsMirror/$zapretAsset"), file, zapretSha)
+        }
+        unpackZapret(file, target, outDir.get().asFile)
+    }
+}
+
 // ---- Slipstream (0.8.6): скрытый канал поверх DNS, клиент-подпроцесс (BETA) ------------------------------------
 // `slipstream-client` (github.com/EndPositive/slipstream, Apache-2.0 + LGPL-3.0 SPCDNS, тексты в packaging/licenses/LICENSE-slipstream) — готовый бинарь релиза v0.1.1 апстрима, SHA-256 закреплён.
 // Апстрим публикует сборки только linux-x86_64 и linux-arm64 (ELF: нужны glibc и libcrypto.so.3), поэтому в пакетах для
@@ -559,7 +611,7 @@ val downloadSlipstream by tasks.registering {
 
 val hydraAppResources by tasks.registering {
     group = "hydra"
-    dependsOn(downloadSingBox, downloadXray, downloadOpenFlux, downloadTrustTunnel, downloadByeDpi, downloadSpoofDpi, downloadZapret2, downloadWdtt, downloadSlipstream, buildOlcRtc, syncGeoAssets)
+    dependsOn(downloadSingBox, downloadXray, downloadOpenFlux, downloadTrustTunnel, downloadByeDpi, downloadSpoofDpi, downloadZapret2, downloadZapret, downloadWdtt, downloadSlipstream, buildOlcRtc, syncGeoAssets)
 }
 
 // ---- Иконки: PNG/ICO/ICNS из одной 1024px-иконки iOS ---------------------------
@@ -746,7 +798,7 @@ tasks.matching { it.name == "prepareAppResources" }.configureEach {
     dependsOn(hydraAppResources)
     // Compose копирует ресурсы без бита исполнения — ядро в пакете было бы «Permission denied».
     (this as? AbstractCopyTask)?.eachFile {
-        if (name in setOf("sing-box", "xray", "openflux", "olcrtc", "ciadpi", "spoofdpi", "trusttunnel", "winws2.exe", "slipstream-client")) permissions { unix("rwxr-xr-x") }
+        if (name in setOf("sing-box", "xray", "openflux", "olcrtc", "ciadpi", "spoofdpi", "trusttunnel", "winws.exe", "winws2.exe", "slipstream-client")) permissions { unix("rwxr-xr-x") }
     }
 }
 tasks.matching { it.name.startsWith("package") || it.name.startsWith("createDistributable") || it.name.startsWith("createReleaseDistributable") }
@@ -756,7 +808,7 @@ tasks.matching { it.name.startsWith("package") || it.name.startsWith("createDist
 // образе: из него же собираются DEB/RPM (--app-image) и DMG в scripts/package-desktop.sh.
 tasks.matching { it.name == "createDistributable" || it.name == "createReleaseDistributable" }.configureEach {
     doLast {
-        outputs.files.asFileTree.matching { include("**/resources/sing-box", "**/resources/xray", "**/resources/openflux", "**/resources/olcrtc", "**/resources/ciadpi", "**/resources/spoofdpi", "**/resources/trusttunnel", "**/resources/wdtt", "**/resources/slipstream-client", "**/resources/zapret2/winws2.exe") }.forEach { it.setExecutable(true, false) }
+        outputs.files.asFileTree.matching { include("**/resources/sing-box", "**/resources/xray", "**/resources/openflux", "**/resources/olcrtc", "**/resources/ciadpi", "**/resources/spoofdpi", "**/resources/trusttunnel", "**/resources/wdtt", "**/resources/slipstream-client", "**/resources/zapret2/winws2.exe", "**/resources/zapret/winws.exe") }.forEach { it.setExecutable(true, false) }
     }
 }
 
@@ -862,8 +914,8 @@ data class Classic(
     val trustTunnelSource: Boolean = false,
     /** JRE, которая кладётся в архив (Windows). Linux берёт Java системы. */
     val jre: Triple<String, String, String>? = null,   // url, имя файла, sha256
-    /** zapret2 (0.8.6): каталог в архиве релиза с бинарями (binaries/windows-x86_64, windows-x86); null — не входит. */
-    val zapret2Arch: String? = null,
+    /** Пакетные движки (0.8.6 zapret2, 0.8.6-b2 zapret): каталог в архивах релизов с бинарями (binaries/windows-x86_64, windows-x86); null — не входят. */
+    val packetArch: String? = null,
 )
 
 val classicTargets = listOf(
@@ -877,7 +929,7 @@ val classicTargets = listOf(
         "Xray-win7-32.zip", "48a8b160a0f45d21bd56aa81d74c2420758fa72abac75b4b6faf45767c5ef48f",
         olcRtc = Triple("windows", "386", ""), openFluxSrc = Triple("windows", "386", ""),
         byeDpi = "byedpi-17.3-i686-w64.zip" to "3f3d0af999371cfa623bd641738a42785e107a9d829b38480ed3d942dafea28a",
-        zapret2Arch = "windows-x86",
+        packetArch = "windows-x86",
         trustTunnel = "trusttunnel_client-v1.3.0-windows-i686.zip" to "875b1e6e4bd000cb2cbd6db070b6c8ca4845a564ace1ce2cf7f7da627b88b455",
         jre = Triple("https://github.com/adoptium/temurin11-binaries/releases/download/jdk-11.0.29%2B7/OpenJDK11U-jre_x86-32_windows_hotspot_11.0.29_7.zip",
             "OpenJDK11U-jre_x86-32_windows_hotspot_11.0.29_7.zip", "b747698a05a39391a58b9caac30310275e4e6bd9fef92d6c149cba310d91d2be")),
@@ -886,7 +938,7 @@ val classicTargets = listOf(
         "Xray-win7-64.zip", "df87ef380c58d3e2286b4e49834f4b6a4819a8155ebf9124b4610b0d8148af7e",
         olcRtc = Triple("windows", "amd64", ""), openFluxSrc = Triple("windows", "amd64", ""),
         byeDpi = "byedpi-17.3-x86_64-w64.zip" to "70d2c94147193cb915f9c6eb5144b8d404dacbcfa90bda2383b6b211afafa456",
-        zapret2Arch = "windows-x86_64",
+        packetArch = "windows-x86_64",
         trustTunnel = "trusttunnel_client-v1.3.0-windows-x86_64.zip" to "3c149e575fc3614cc184030b6a5188dc57f3d9c5cb91a264de6206d4416e5338",
         jre = Triple("https://github.com/adoptium/temurin11-binaries/releases/download/jdk-11.0.32.1%2B1/OpenJDK11U-jre_x64_windows_hotspot_11.0.32.1_1.zip",
             "OpenJDK11U-jre_x64_windows_hotspot_11.0.32.1_1.zip", "f8c7da672f5dba36b6f870608820b6b598cfae91296929f1b8f21ef2f1e8a0dd")),
@@ -1077,8 +1129,8 @@ val classicDistTasks = classicTargets.map { t ->
         val liteRuntime = configurations.getByName("liteRuntimeClasspath")
         inputs.files(liteRuntime)
         inputs.files(tasks.named("liteJar").map { it.outputs.files })
-        inputs.property("t", t.toString() + singBoxVersion + xrayVersion + trustTunnelVersion + olcRtcCommit + openFluxCommit + spoofDpiCommit + zapret2Version + zapret2Sha + wdttCommit)
-        inputs.files(spoofDpiPatch, wdttPatch, wdttLicenseFile)
+        inputs.property("t", t.toString() + singBoxVersion + xrayVersion + trustTunnelVersion + olcRtcCommit + openFluxCommit + spoofDpiCommit + zapretVersion + zapretSha + zapret2Version + zapret2Sha + wdttCommit)
+        inputs.files(spoofDpiPatch, wdttPatch, wdttLicenseFile, *zapret2LicenseFiles.map { File(licenseDir, it) }.toTypedArray())
         outputs.dir(root)
         doLast {
             check(t.trustTunnelSource || t.trustTunnel != null) {
@@ -1145,11 +1197,14 @@ val classicDistTasks = classicTargets.map { t ->
             // WDTT (0.8.6) — туда же (чистый Go, патч Hydra); на Windows 7 клиент лежит в архиве, но не предлагается (Go 1.27).
             t.olcRtc?.let { (goos, goarch, goarm) -> buildWdtt(goos, goarch, goarm, File(res, "wdtt$exe")) }
             copyWdttLicense(res, "wdtt$exe")
-            // zapret2 (0.8.6) — только Windows: ресурсы/zapret2/ (winws2.exe ищет cygwin1.dll, WinDivert и lua/ рядом с собой).
-            t.zapret2Arch?.let { arch ->
+            // Пакетные движки (0.8.6 zapret2, 0.8.6-b2 zapret) — только Windows: ресурсы/zapret2/ и ресурсы/zapret/
+            // (winws2.exe / winws.exe ищут cygwin1.dll, WinDivert, lua/ и files/fake/ рядом с собой).
+            t.packetArch?.let { arch ->
                 val (target) = zapret2Binaries.entries.first { it.value == arch }
                 val zip = fetch("https://github.com/bol-van/zapret2/releases/download/v$zapret2Version/$zapret2Asset", zapret2Sha, zapret2Asset)
                 unpackZapret2(zip, target, File(res, "zapret2"))
+                val zip1 = fetch("https://github.com/bol-van/zapret/releases/download/v$zapretVersion/$zapretAsset", zapretSha, zapretAsset)
+                unpackZapret(zip1, target, File(res, "zapret"))
             }
 
             // Geo-базы — те же, что в Android и в обычной Hydra.

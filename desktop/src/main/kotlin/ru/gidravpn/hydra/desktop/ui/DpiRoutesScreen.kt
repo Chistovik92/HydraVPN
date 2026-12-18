@@ -37,7 +37,13 @@ import ru.gidravpn.hydra.data.dpi.DpiArgs
 import ru.gidravpn.hydra.data.dpi.DpiEngine
 import ru.gidravpn.hydra.data.dpi.DpiProbe
 import ru.gidravpn.hydra.data.dpi.DpiScanLevel
+import ru.gidravpn.hydra.data.dpi.DpiSettings
 import ru.gidravpn.hydra.data.dpi.DpiStrategies
+import ru.gidravpn.hydra.desktop.core.DpiEngineChoice
+import ru.gidravpn.hydra.desktop.core.Zapret1Preset
+import ru.gidravpn.hydra.desktop.core.Zapret2Args
+import ru.gidravpn.hydra.desktop.core.Zapret2Preset
+import ru.gidravpn.hydra.desktop.core.packetPresets
 import ru.gidravpn.hydra.data.geo.CustomGeoSource
 import ru.gidravpn.hydra.data.geo.GeoKind
 import ru.gidravpn.hydra.data.geo.GeoSources
@@ -95,18 +101,37 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.geoLayerItems(c: App
 
 private val dpiAvailable get() = Platform.bundledByeDpi() != null || Platform.bundledSpoofDpi() != null
 
+/** Что открыто в списке «Движок» вкладки «Обход DPI» — см. [ru.gidravpn.hydra.desktop.core.DpiEngineChoice]. */
+internal fun dpiEngineChoice(ui: UiState): DpiEngineChoice =
+    ru.gidravpn.hydra.desktop.core.dpiEngineChoice(ui.data.settings.dpiEngine, ui.data.settings.routing.routes.dpi.engine)
+
 @Composable
 private fun DpiWizardSection(c: AppController, ui: UiState) {
     val probe by c.dpiProbe.collectAsState()
+    val choice = dpiEngineChoice(ui)
     Section("Подобрать обход за меня") {
-        val engine = ui.data.settings.routing.routes.dpi.engine
-        Text("Отметьте, что должно открываться. Hydra переберёт готовые стратегии движка $engine на вашем подключении и покажет лучшие.",
-            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (Platform.bundledDpi(engine) == null) {
-            Text("$engine не вошёл в эту сборку — подбор недоступен.", color = Warn, fontSize = 12.sp)
-            return@Section
-        }
         val ps = ui.data.settings.routing.routes.dpi.probe
+        when (choice) {
+            is DpiEngineChoice.Proxy -> {
+                val engine = choice.engine
+                Text("Отметьте, что должно открываться. Hydra переберёт готовые стратегии движка $engine на вашем подключении и покажет лучшие.",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (Platform.bundledDpi(engine) == null) {
+                    Text("$engine не вошёл в эту сборку — подбор недоступен.", color = Warn, fontSize = 12.sp)
+                    return@Section
+                }
+            }
+            is DpiEngineChoice.Packet -> {
+                val engine = choice.engine
+                Text("Отметьте, что должно открываться. Hydra по очереди запустит стратегии движка ${engine.title} на этой системе и проверит сайты напрямую — так же, как ими пользуется браузер и остальные программы.",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!c.packetAvailable(engine)) {
+                    Text("${engine.title} не вошёл в эту сборку — подбор недоступен.", color = Warn, fontSize = 12.sp)
+                    return@Section
+                }
+                if (!c.isElevated) Text("Для запуска ${engine.exe} нужны права администратора — перезапустите Hydra от его имени.", color = Warn, fontSize = 12.sp)
+            }
+        }
         var extra by remember { mutableStateOf("") }
         var listsDialog by remember { mutableStateOf(false) }
         var showAll by remember { mutableStateOf(false) }
@@ -146,12 +171,17 @@ private fun DpiWizardSection(c: AppController, ui: UiState) {
             }
         }
         if (probe.running) OutlinedButton(onClick = { c.cancelProbe() }) { Text("Остановить") }
-        else Button(onClick = { c.probeDpi(extra, ps.scan, ps.protocol) }) { Text("Начать подбор") }
+        else Button(onClick = {
+            when (choice) {
+                is DpiEngineChoice.Proxy -> c.probeDpi(extra, ps.scan, ps.protocol)
+                is DpiEngineChoice.Packet -> c.probePacket(choice.engine, extra, ps.scan, ps.protocol)
+            }
+        }) { Text("Начать подбор") }
         if (ui.active && ui.data.settings.mode == ru.gidravpn.hydra.desktop.ConnectionMode.TUN)
             Text("Идёт подключение в режиме TUN: проверка пойдёт через VPN. Отключитесь для честного результата.", color = Warn, fontSize = 12.sp)
-        // 0.8.6: winws2 правит пакеты всех программ — и проверки мастера; результат тогда ничего не говорит о стратегии.
+        // 0.8.6: пакетный движок правит пакеты всех программ — и проверки мастера; результат тогда ничего не говорит о стратегии.
         if (ui.zapret2Running)
-            Text("Работает zapret2: он уже режет и подменяет пакеты, поэтому любая стратегия покажется рабочей. Остановите его на вкладке «zapret2» для честного результата.",
+            Text("Работает ${ui.packetEngine.title}: он уже режет и подменяет пакеты, поэтому любая стратегия покажется рабочей. Выберите его в списке «Движок» и выключите «Перехватывать пакеты» для честного результата.",
                 color = Warn, fontSize = 12.sp)
         if (probe.running) {
             LinearProgressIndicator(progress = { if (probe.total == 0) 0f else probe.done.toFloat() / probe.total }, Modifier.fillMaxWidth())
@@ -195,57 +225,174 @@ private fun DpiWizardSection(c: AppController, ui: UiState) {
             Text(if (b.percent >= 95) "Без обхода уже открывается ${b.percent}% сайтов — скорее всего, обход вам не нужен." else "Без обхода открывается только ${b.percent}% сайтов.",
                 fontSize = 12.sp, color = if (b.percent >= 95) Accent else MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (probe.results.isNotEmpty() && probe.engine != engine)
+        val packet = probe.packetEngine
+        if (packet == null && probe.results.isNotEmpty() && choice is DpiEngineChoice.Proxy && probe.engine != choice.engine)
             Text("Результаты найдены движком ${probe.engine.label}: «Использовать» переключит движок обхода на него.", fontSize = 12.sp, color = Warn)
-        (if (showAll) probe.results else probe.results.take(3)).forEachIndexed { i, r -> StrategyResult(c, i, r, best = i == 0, engine = probe.engine) }
+        if (packet != null && (choice as? DpiEngineChoice.Packet)?.engine != packet)
+            Text("Результаты найдены движком ${packet.title}: «Использовать» выберет его в списке «Движок».", fontSize = 12.sp, color = Warn)
+        (if (showAll) probe.results else probe.results.take(3)).forEachIndexed { i, r -> StrategyResult(c, i, r, best = i == 0, engine = probe.engine, packet = packet) }
         if (probe.results.size > 3) OutlinedButton(onClick = { showAll = !showAll }) { Text(if (showAll) "Свернуть" else "Показать все результаты (${probe.results.size})") }
         // (и не пишем «ничего не помогло», когда выбранного протокола платформа не умеет — об этом строка выше)
         if (probe.finished && ps.protocol !in probe.unavailable && (probe.results.isNotEmpty() || (probe.baseline?.percent ?: 0) < 95)) Text(
             if (probe.results.firstOrNull()?.ok ?: 0 == 0) "Ничего не помогло. Попробуйте «Стандартно», «Принудительно» или другое подключение."
+            else if (packet != null) "Готово. «Использовать» сохраняет стратегию движка ${packet.title} и выбирает его в списке «Движок» — запуск ниже, кнопкой-переключателем."
             else "Готово. «Использовать» включает обход для трафика напрямую; «Сохранить профилем» добавляет отдельный профиль «Обход DPI».",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
+/** Вариант списка «Движок»: прокси профиля «Обход DPI» (ByeDPI / SpoofDPI) либо пакетный движок (zapret / zapret2). */
+private data class EngineOpt(val id: String, val label: String, val packet: Boolean)
+
+/**
+ * «Обход DPI для трафика напрямую» (0.8.6-b2): один список «Движок» — ByeDPI, SpoofDPI (локальный прокси профиля
+ * «Обход DPI») и, где входят в сборку, пакетные zapret и zapret2 (`winws` / `winws2`). Пакетный движок — не прокси:
+ * он правит пакеты всех программ системы, пока его не остановят, и работает независимо от подключения Hydra
+ * (кроме режима TUN и PPTP).
+ */
 @Composable
 private fun DpiSection(c: AppController, ui: UiState) {
     val dpi = ui.data.settings.routing.routes.dpi
+    val choice = dpiEngineChoice(ui)
     var picker by remember { mutableStateOf(false) }
     var enginePicker by remember { mutableStateOf(false) }
-    val presets = DpiStrategies.presets(dpi.engine)
     Section("Обход DPI для трафика напрямую") {
-        Text("Локальный движок (${dpi.engine.label}) — прокси, который режет и подделывает первые пакеты соединения, чтобы DPI провайдера не узнал сайт. Это не VPN: ваш IP он не скрывает.",
-            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Пускать трафик «напрямую» через обход DPI", Modifier.weight(1f))
-            Switch(checked = dpi.enabled, onCheckedChange = { v -> c.setDpi { it.copy(enabled = v) } }, enabled = Platform.bundledDpi(dpi.engine) != null)
+        // Движок (0.8.6): ByeDPI или SpoofDPI; 0.8.6-b2 — ещё пакетные zapret и zapret2. У движков разные аргументы, поэтому смена движка заменяет и стратегию.
+        val options = DpiEngine.entries.map { EngineOpt(it.id, it.label, packet = false) } +
+            ru.gidravpn.hydra.desktop.core.ZapretEngine.entries
+                .filter { c.packetAvailable(it) || (choice is DpiEngineChoice.Packet && choice.engine == it) }
+                .map { EngineOpt(it.id, it.title, packet = true) }
+        val current = when (choice) {
+            is DpiEngineChoice.Proxy -> EngineOpt(choice.engine.id, choice.engine.label, packet = false)
+            is DpiEngineChoice.Packet -> EngineOpt(choice.engine.id, choice.engine.title, packet = true)
         }
-        // Движок (0.8.6): ByeDPI или SpoofDPI. У них разные аргументы, поэтому смена движка заменяет и стратегию.
         Box {
-            OutlinedTextField(dpi.engine.label, {}, Modifier.fillMaxWidth(), readOnly = true, singleLine = true,
+            OutlinedTextField(current.label, {}, Modifier.fillMaxWidth(), readOnly = true, singleLine = true,
                 label = { Text("Движок") }, trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) })
             Box(Modifier.matchParentSize().clickable { enginePicker = true })
         }
-        val idx = presets.indexOf(dpi.strategy)
-        Box {
-            OutlinedTextField(if (idx >= 0) "Готовая стратегия ${idx + 1} из ${presets.size}" else "Своя", {}, Modifier.fillMaxWidth(),
-                readOnly = true, singleLine = true, label = { Text("Стратегия") }, trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) })
-            Box(Modifier.matchParentSize().clickable { picker = true })
+        if (enginePicker) PickDialog("Движок обхода DPI", options, current, { _, e -> e.label }, { e ->
+            if (e.packet) c.setDpiEngine(e.id) else c.showProxyEngine(DpiEngine.fromId(e.id))
+            enginePicker = false
+        }, { enginePicker = false })
+
+        when (choice) {
+            is DpiEngineChoice.Proxy -> ProxyEngine(c, ui, choice.engine, dpi, picker, { picker = it })
+            is DpiEngineChoice.Packet -> PacketEngine(c, ui, choice.engine)
         }
-        androidx.compose.foundation.text.selection.SelectionContainer {
-            Text(dpi.strategy, fontSize = 11.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        var custom by remember(dpi.strategy) { mutableStateOf(dpi.strategy) }
-        OutlinedTextField(custom, { custom = it }, Modifier.fillMaxWidth(),
-            label = { Text("Или впишите свою (аргументы движка, для опытных)") }, isError = !DpiArgs.isUsable(custom, dpi.engine))
+    }
+}
+
+/** Прокси-движок профиля «Обход DPI» (ByeDPI / SpoofDPI): режет и подделывает первые пакеты соединения, это не VPN. */
+@Composable
+private fun ProxyEngine(c: AppController, ui: UiState, engine: DpiEngine, dpi: DpiSettings, picker: Boolean, setPicker: (Boolean) -> Unit) {
+    val presets = DpiStrategies.presets(engine)
+    Text("Локальный движок ($engine) — прокси, который режет и подделывает первые пакеты соединения, чтобы DPI провайдера не узнал сайт. Это не VPN: ваш IP он не скрывает.",
+        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Пускать трафик «напрямую» через обход DPI", Modifier.weight(1f))
+        Switch(checked = dpi.enabled, onCheckedChange = { v -> c.setDpi { it.copy(enabled = v) } }, enabled = Platform.bundledDpi(engine) != null)
+    }
+    val idx = presets.indexOf(dpi.strategy)
+    Box {
+        OutlinedTextField(if (idx >= 0) "Готовая стратегия ${idx + 1} из ${presets.size}" else "Своя", {}, Modifier.fillMaxWidth(),
+            readOnly = true, singleLine = true, label = { Text("Стратегия") }, trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) })
+        Box(Modifier.matchParentSize().clickable { setPicker(true) })
+    }
+    androidx.compose.foundation.text.selection.SelectionContainer {
+        Text(dpi.strategy, fontSize = 11.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    var custom by remember(dpi.strategy) { mutableStateOf(dpi.strategy) }
+    OutlinedTextField(custom, { custom = it }, Modifier.fillMaxWidth(),
+        label = { Text("Или впишите свою (аргументы движка, для опытных)") }, isError = !DpiArgs.isUsable(custom, engine))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = { c.setDpi { it.copy(strategy = custom.trim().ifBlank { defaultStrategy(it.engine) }) } }) { Text("Применить") }
+        OutlinedButton(onClick = { c.addByeDpiProfile(dpi.strategy) }) { Text("Добавить профиль «Обход DPI»") }
+    }
+    if (picker) PickDialog("Выберите стратегию", presets, dpi.strategy, { i, s -> "${i + 1}. $s" },
+        { s -> c.setDpi { it.copy(strategy = s) }; setPicker(false) }, { setPicker(false) })
+}
+
+/**
+ * Пакетный движок (zapret — `winws`, zapret2 — `winws2`, 0.8.6-b2): перехват на уровне пакетов через WinDivert.
+ * Работает независимо от профиля «Обход DPI» и не заменяет его: пока движок запущен, Hydra может быть не подключена
+ * или подключена в режиме «Системный прокси». Стратегии — готовые пресеты или своя строка; подбор — в мастере выше.
+ */
+@Composable
+private fun PacketEngine(c: AppController, ui: UiState, engine: ru.gidravpn.hydra.desktop.core.ZapretEngine) {
+    val s = when (engine) {
+        ru.gidravpn.hydra.desktop.core.ZapretEngine.ZAPRET -> ui.data.settings.zapret
+        ru.gidravpn.hydra.desktop.core.ZapretEngine.ZAPRET2 -> ui.data.settings.zapret2
+    }
+    var customDraft by remember(engine, s.custom) { mutableStateOf(s.custom) }
+    val check = Zapret2Args.build(engine, s.copy(custom = customDraft))
+    val running = ui.zapret2Running && ui.packetEngine == engine
+    val available = c.packetAvailable(engine)
+    Text("$engine — перехват на уровне пакетов (${engine.exe}): режет и подменяет первые пакеты соединений всех программ этой системы, чтобы DPI провайдера не узнал сайт. Это не VPN: ваш IP он не скрывает.",
+        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Перехватывать пакеты (работает для всех программ, пока не отключено)", Modifier.weight(1f))
+        Switch(checked = running, onCheckedChange = { on -> if (on) c.startZapret() else c.stopZapret2() },
+            enabled = !ui.zapret2Busy && (running || (!ui.zapret2Running && check.error == null && available)))
+    }
+    if (ui.zapret2Busy) OutlinedButton(onClick = {}, enabled = false) { Text("Подождите…") }
+    val status = when {
+        running -> "Перехват идёт: пакеты программ этой системы режутся и подменяются, пока $engine не остановлен."
+        ui.zapret2Busy -> "Запуск или остановка…"
+        !available -> "Для $engine нужны Windows 10 или новее (x64 или x86) — в этой сборке его нет."
+        !c.isElevated -> "Hydra запущена без прав администратора — ${engine.exe} (перехват пакетов) без них не стартует."
+        ui.zapret2Running -> "Работает ${ui.packetEngine.title}: остановите его, чтобы запустить $engine."
+        ui.active && ui.operationalSettings?.mode == ru.gidravpn.hydra.desktop.ConnectionMode.TUN ->
+            "Hydra подключена в режиме TUN: перехваченные пакеты уйдут в туннель. Отключите Hydra или выберите «Системный прокси»."
+        ui.active -> "Hydra подключена в режиме «Системный прокси» — с ним $engine работает."
+        else -> "Остановлен."
+    }
+    Text(status, color = if (running) Accent else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+    if (!c.isElevated && c.elevationAvailable && available) {
+        OutlinedButton(onClick = { c.relaunchElevated() }) { Text("Перезапустить от администратора") }
+    }
+    ui.zapret2Error?.takeIf { ui.packetEngine == engine }?.let { err -> Text(err, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+
+    var presetPicker by remember { mutableStateOf(false) }
+    Box {
+        OutlinedTextField(packetPresets.firstOrNull { it.first == s.preset.name }?.second ?: s.preset.title, {}, Modifier.fillMaxWidth(),
+            readOnly = true, singleLine = true, label = { Text("Стратегия") }, trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) })
+        Box(Modifier.matchParentSize().clickable { presetPicker = true })
+    }
+    if (presetPicker) PickDialog("Стратегия $engine", packetPresets.map { it.first }, s.preset.name, { _, n -> packetPresets.first { it.first == n }.second },
+        { n -> c.updatePacket(engine) { it.copy(preset = Zapret2Preset.of(n)) }; presetPicker = false }, { presetPicker = false })
+    Text(when (engine) {
+        ru.gidravpn.hydra.desktop.core.ZapretEngine.ZAPRET -> Zapret1Preset.of(s.preset.name).note
+        else -> s.preset.note
+    }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+    val strategy = ru.gidravpn.hydra.desktop.core.packetStrategy(engine, s)
+    if (s.preset == Zapret2Preset.CUSTOM) {
+        OutlinedTextField(
+            value = customDraft,
+            onValueChange = { customDraft = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(if (engine == ru.gidravpn.hydra.desktop.core.ZapretEngine.ZAPRET) "Профили winws" else "Профили winws2") },
+            isError = check.error != null,
+            minLines = 3,
+            maxLines = 6,
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { c.setDpi { it.copy(strategy = custom.trim().ifBlank { defaultStrategy(it.engine) }) } }) { Text("Применить") }
-            OutlinedButton(onClick = { c.addByeDpiProfile(dpi.strategy) }) { Text("Добавить профиль «Обход DPI»") }
+            OutlinedButton(onClick = { c.updatePacket(engine) { it.copy(custom = customDraft) } }, enabled = check.error == null) { Text("Сохранить") }
         }
-        if (picker) PickDialog("Выберите стратегию", presets, dpi.strategy, { i, s -> "${i + 1}. $s" },
-            { s -> c.setDpi { it.copy(strategy = s) }; picker = false }, { picker = false })
-        if (enginePicker) PickDialog("Движок обхода DPI", DpiEngine.entries, dpi.engine, { _, e -> e.label },
-            { e -> c.setDpi { it.copy(engine = e, strategy = defaultStrategy(e)) }; enginePicker = false }, { enginePicker = false })
+        check.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+    } else {
+        androidx.compose.foundation.text.selection.SelectionContainer {
+            Text(strategy, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    Text(
+        "Перехватываются только порты, названные в стратегии (--filter-tcp, --filter-udp); остальной трафик $engine не трогает. " +
+            "Готовую стратегию для вашего провайдера найдёт «Подобрать обход за меня» выше.",
+        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp,
+    )
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Switch(checked = s.debug, onCheckedChange = { v -> c.updatePacket(engine) { it.copy(debug = v) } })
+        Text("Писать в журнал подробный вывод ${engine.exe}", fontSize = 12.sp)
     }
 }
 
@@ -561,9 +708,14 @@ private fun SiteListRow(title: String, domains: List<String>, on: Boolean, onDel
     }
 }
 
-/** Результат подбора целиком: сводка по спискам, ПОЛНАЯ строка стратегии (выделяется), «Использовать», «Сохранить профилем», «Копировать». */
+/**
+ * Результат подбора целиком: сводка по спискам, ПОЛНАЯ строка стратегии (выделяется), «Использовать», «Сохранить профилем», «Копировать».
+ * [packet] — результат найден пакетным движком (zapret / zapret2): тогда «Использовать» сохраняет стратегию ему, а профиля
+ * «Обход DPI» из неё нет — пакетный движок не прокси.
+ */
 @Composable
-private fun StrategyResult(c: AppController, i: Int, r: ru.gidravpn.hydra.data.dpi.DpiProbe.Result, best: Boolean, engine: DpiEngine) {
+private fun StrategyResult(c: AppController, i: Int, r: ru.gidravpn.hydra.data.dpi.DpiProbe.Result, best: Boolean, engine: DpiEngine,
+    packet: ru.gidravpn.hydra.desktop.core.ZapretEngine? = null) {
     val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
     Section((if (best) "★ " else "") + "Вариант ${i + 1} — открылось ${r.ok} из ${r.total} (${r.percent}%)") {
@@ -573,8 +725,12 @@ private fun StrategyResult(c: AppController, i: Int, r: ru.gidravpn.hydra.data.d
         }
         ChipRow {
             // Стратегия принадлежит движку, для которого её нашёл мастер.
-            Button(onClick = { c.useDpiStrategy(r.strategy, engine) }) { Text("Использовать") }
-            OutlinedButton(onClick = { c.addByeDpiProfile(r.strategy, engine) }) { Text("Сохранить профилем") }
+            if (packet != null) {
+                Button(onClick = { c.usePacketStrategy(r.strategy, packet) }) { Text("Использовать") }
+            } else {
+                Button(onClick = { c.useDpiStrategy(r.strategy, engine) }) { Text("Использовать") }
+                OutlinedButton(onClick = { c.addByeDpiProfile(r.strategy, engine) }) { Text("Сохранить профилем") }
+            }
             OutlinedButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(r.strategy)); copied = true }) { Text(if (copied) "Скопировано" else "Копировать") }
         }
     }

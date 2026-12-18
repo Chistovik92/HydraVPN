@@ -55,17 +55,18 @@ import java.io.File
  * по приложениям (здесь — по процессам/программам), по сайтам и IP, по странам и
  * профили маршрутизации.
  */
-private enum class RouteTab(val title: String) { PROGRAMS("Программы"), SITES("Сайты и IP"), DPI("Обход DPI"), EXITS("Выходы"), MORE("Страны и профили") }
+internal enum class RouteTab(val title: String) { PROGRAMS("Программы"), SITES("Сайты и IP"), DPI("Обход DPI"), EXITS("Выходы"), MORE("Страны и профили") }
 
 /**
  * «Маршрутизация» (0.7.14): одно место вместо длинной простыни. Пять вкладок — по вопросу на каждую: какие программы идут через VPN
  * и куда, что делать с сайтами и адресами, как обойти блокировки, какие бывают выходы, страны/geo-базы/профили.
+ * [startTab] — какая вкладка открыта (нужно тестам отрисовки).
  */
 @Composable
-internal fun RoutingScreen(c: AppController, ui: UiState) {
+internal fun RoutingScreen(c: AppController, ui: UiState, startTab: RouteTab = RouteTab.PROGRAMS) {
     val s = ui.data.settings
     val r = s.routing
-    var tab by remember { mutableStateOf(RouteTab.PROGRAMS) }
+    var tab by remember { mutableStateOf(startTab) }
     Column {
         Header("Маршрутизация") {}
         Text("Что идёт через VPN, что мимо него и что получает особый выход. Пять вкладок — по одному вопросу на каждую.",

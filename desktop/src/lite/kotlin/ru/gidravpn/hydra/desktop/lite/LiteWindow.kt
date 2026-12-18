@@ -43,7 +43,7 @@ internal class LiteWindow(
         val subs = SubsPanel(c)
         val myServers = MyServersPanel(c, scope)
         val routing = RoutingPanel(c)
-        val dpi = DpiPanel(c)
+        val dpi = DpiPanel(c, onRelaunchAdmin)
         val settings = SettingsPanel(c)
         val log = LogPanel(c)
         fun tab(title: String, comp: java.awt.Component, r: Renderable) { tabs.addTab(title, comp); renderables += r }
@@ -55,8 +55,6 @@ internal class LiteWindow(
         tab("Обход DPI", dpi.component, dpi)
         tab("Настройки", settings.component, settings)
         tab("Журнал", log, log)
-        // «zapret2» (0.8.6) — только там, где он входит в сборку (Windows 10+).
-        if (c.zapret2Available) { val zapret2 = Zapret2Panel(c, onRelaunchAdmin); tab("zapret2", zapret2.component, zapret2) }
         val wdtt = WdttPanel(c)
         tab("WDTT", wdtt.component, wdtt)
         contentPane.add(tabs)

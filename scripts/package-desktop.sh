@@ -104,15 +104,21 @@ if [[ -f "$RES/slipstream-client" ]]; then
   [[ -f "$RES/LICENSE-slipstream" ]] || err "в пакете нет LICENSE-slipstream"
 fi
 [[ -d "$RES/geo/geoip" ]] || err "в пакете нет geo-баз: $RES/geo/geoip"
-# 0.8.6: zapret2 (winws2 + cygwin1.dll + WinDivert + lua/) — только для Windows.
+# 0.8.6: zapret2 (winws2 + cygwin1.dll + WinDivert + lua/) и 0.8.6-b2: zapret (winws + cygwin1.dll + WinDivert + files/fake/) — только для Windows.
 case "$TARGET" in
   windows-*)
     [[ -f "$RES/zapret2/winws2.exe" ]] || err "в пакете нет zapret2: $RES/zapret2/winws2.exe"
     [[ -f "$RES/zapret2/cygwin1.dll" && -f "$RES/zapret2/WinDivert.dll" ]] || err "в пакете нет cygwin1.dll / WinDivert.dll рядом с winws2.exe"
     [[ -f "$RES/zapret2/lua/zapret-lib.lua" && -f "$RES/zapret2/lua/zapret-antidpi.lua" ]] || err "в пакете нет lua/ для zapret2"
-    # Вместе с архивом идут LGPL-библиотеки WinDivert и Cygwin: тексты лицензий и предложение исходников обязательны.
+    [[ -f "$RES/zapret/winws.exe" ]] || err "в пакете нет zapret: $RES/zapret/winws.exe"
+    [[ -f "$RES/zapret/cygwin1.dll" && -f "$RES/zapret/WinDivert.dll" ]] || err "в пакете нет cygwin1.dll / WinDivert.dll рядом с winws.exe"
+    [[ -d "$RES/zapret/files/fake" ]] || err "в пакете нет files/fake/ для zapret"
+    # Вместе с архивами идут LGPL-библиотеки WinDivert и Cygwin: тексты лицензий и предложение исходников обязательны.
     for f in LICENSE-zapret2.txt NOTICE-WinDivert-Cygwin.txt LGPL-3.0.txt GPL-3.0.txt GPL-2.0.txt; do
       [[ -f "$RES/zapret2/$f" ]] || err "в пакете нет лицензии zapret2/$f"
+    done
+    for f in LICENSE-zapret.txt NOTICE-WinDivert-Cygwin.txt LGPL-3.0.txt GPL-3.0.txt GPL-2.0.txt; do
+      [[ -f "$RES/zapret/$f" ]] || err "в пакете нет лицензии zapret/$f"
     done
     ;;
 esac
