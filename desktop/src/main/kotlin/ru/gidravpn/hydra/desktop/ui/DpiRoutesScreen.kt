@@ -516,7 +516,7 @@ private fun SiteListsDialog(c: AppController, ui: UiState, onDismiss: () -> Unit
         onDismissRequest = onDismiss,
         title = { Text("Списки доменов") },
         text = {
-            androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ScrollLazyColumn(Modifier.heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(DpiStrategies.GROUP_ORDER.size) { i ->
                     val g = DpiStrategies.GROUP_ORDER[i]
                     SiteListRow(groupNames[g] ?: g, DpiStrategies.SITES[g].orEmpty(), g in ps.groups, null) {

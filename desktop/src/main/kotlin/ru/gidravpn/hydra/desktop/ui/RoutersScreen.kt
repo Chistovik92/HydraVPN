@@ -147,7 +147,7 @@ private fun RouterChips(links: List<RouterLink>, selected: String?, m: RouterMan
 @Composable
 private fun RouterDetails(c: AppController, ui: UiState, link: RouterLink, r: RouterUi, m: RouterManager, ask: (Pending) -> Unit) {
     val confirm: (String, String, () -> Unit) -> Unit = { t, x, a -> ask(Pending(t, x, a)) }
-    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    ScrollLazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { StatusCard(link, r) }
         // Роутер 1.3.0+: остальное — по его возможностям (capabilities); у старых роутеров карточек нет.
         if (r.caps.has("update")) item { RouterUpdateCard(r, m, confirm) }

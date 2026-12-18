@@ -75,7 +75,7 @@ internal fun RoutingScreen(c: AppController, ui: UiState) {
             RouteTab.entries.forEach { t -> Tab(selected = tab == t, onClick = { tab = t }, text = { Text(t.title) }) }
         }
         Spacer(Modifier.height(12.dp))
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        ScrollLazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             when (tab) {
                 RouteTab.PROGRAMS -> {
                     item {
@@ -170,7 +170,7 @@ private fun ProcessPicker(current: List<String>, onDismiss: () -> Unit, onPick: 
                     Checkbox(byPath, { byPath = it })
                     Text("Точнее: по полному пути (не совпадёт с одноимёнными программами из других папок)", fontSize = 12.sp)
                 }
-                LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                ScrollLazyColumn(Modifier.heightIn(max = 360.dp)) {
                     items(shown, key = { if (byPath) it.path else it.name.lowercase() }) { p ->
                         val value = if (byPath) p.path else p.name
                         val already = value.lowercase() in have

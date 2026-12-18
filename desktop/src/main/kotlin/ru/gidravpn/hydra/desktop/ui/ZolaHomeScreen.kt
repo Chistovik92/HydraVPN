@@ -96,8 +96,10 @@ internal fun ZolaHomeScreen(
         if (maxWidth >= 780.dp) {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 ZolaHomeMain(c, ui, onRelaunchAdmin, openServers, Modifier.weight(1.15f).fillMaxHeight())
+                val rightScroll = rememberScrollState()
+                ScrollBox(Modifier.weight(0.9f).fillMaxHeight(), state = rightScroll) {
                 Column(
-                    Modifier.weight(0.9f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                    Modifier.fillMaxSize().verticalScroll(rightScroll),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     // 0.8.6-b2: аккаунт перенесён из левой колонки — иначе «Главная» не помещается в окно по высоте.
@@ -106,10 +108,11 @@ internal fun ZolaHomeScreen(
                     ZolaTelegramPanel(c, ui)
                     ZolaLogPanel(ui, openLog)
                 }
+                }
             }
         } else {
-            Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            ScrollableColumn(
+                Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 ui.update?.let { UpdateBanner(c, ui, it) }
@@ -132,8 +135,8 @@ private fun ZolaHomeMain(
     openServers: () -> Unit,
     modifier: Modifier,
 ) {
-    Column(
-        modifier.verticalScroll(rememberScrollState()),
+    ScrollableColumn(
+        modifier,
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         ui.update?.let { UpdateBanner(c, ui, it) }

@@ -84,7 +84,7 @@ private fun SectionDialog(existing: RouterSection?, m: RouterManager, busy: Bool
         onDismissRequest = onClose,
         title = { Text(if (existing == null) "Новый раздел" else "Раздел «${existing.title}»") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ScrollableColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (existing == null) {
                     OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, isError = name.isNotEmpty() && !nameOk,
                         label = { Text("Имя (латиница, цифры, - _ .)") })

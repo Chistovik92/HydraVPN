@@ -88,7 +88,7 @@ internal fun MyServersScreen(c: AppController, ui: UiState) {
         }
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    ScrollableColumn(Modifier.fillMaxSize()) {
         Header("Мои серверы") {
             Button(onClick = { m.reset(); wizard = true }, enabled = !s.busy) { Text("Добавить сервер") }
             OutlinedButton(onClick = { m.reset(); connectPanel = true }, enabled = !s.busy) { Text("У меня уже есть панель") }
@@ -188,7 +188,7 @@ internal fun MyServersScreen(c: AppController, ui: UiState) {
             onDismissRequest = { m.hideShown() },
             title = { Text("Подключение «$name»") },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState()).heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ScrollableColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(if (isConf) "Файл настроек AmneziaWG. Hydra добавит его сама; в официальное приложение AmneziaWG — скопируйте текст или сохраните как .conf."
                         else "Ссылка для подключения. Hydra добавит её сама; в другое приложение — скопируйте.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Это ключ доступа: не публикуйте его.", fontSize = 12.sp, color = Danger)

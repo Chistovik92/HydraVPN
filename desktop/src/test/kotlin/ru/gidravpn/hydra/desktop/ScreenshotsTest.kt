@@ -80,7 +80,8 @@ class ScreenshotsTest {
                 HydraApp(c, ui, onRelaunchAdmin = {}, startTab = tab)
             }
             scene.render(0)
-            val png = scene.render(1_000_000_000L).encodeToData(EncodedImageFormat.PNG)!!.bytes
+            scene.render(1_000_000_000L) // раскладка и recomposition (например, появление полосы прокрутки)
+            val png = scene.render(2_000_000_000L).encodeToData(EncodedImageFormat.PNG)!!.bytes
             File(out, "desktop-$name.png").writeBytes(png)
             scene.close()
         }

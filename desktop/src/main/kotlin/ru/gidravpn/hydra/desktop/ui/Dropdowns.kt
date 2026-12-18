@@ -69,7 +69,7 @@ internal fun <T> PickDialog(title: String, items: List<T>, selected: T?, itemTit
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            LazyColumn(Modifier.heightIn(max = 420.dp)) {
+            ScrollLazyColumn(Modifier.heightIn(max = 420.dp)) {
                 itemsIndexed(items) { i, item ->
                     Text(itemTitle(i, item), fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
                         color = if (item == selected) Accent else MaterialTheme.colorScheme.onSurface,
@@ -90,7 +90,7 @@ internal fun <T> MultiPickDialog(title: String, items: List<Pair<T, String>>, se
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            LazyColumn(Modifier.heightIn(max = 420.dp)) {
+            ScrollLazyColumn(Modifier.heightIn(max = 420.dp)) {
                 itemsIndexed(items) { _, (key, name) ->
                     Row(Modifier.fillMaxWidth().clickable { onToggle(key) }, verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(key in selected, null)

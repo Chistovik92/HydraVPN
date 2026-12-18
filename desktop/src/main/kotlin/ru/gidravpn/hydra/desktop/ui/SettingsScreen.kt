@@ -60,7 +60,7 @@ import java.net.NetworkInterface
 internal fun SettingsScreen(c: AppController, ui: UiState) {
     val s = ui.data.settings
     val r = s.routing
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    ScrollLazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { Header("Настройки") {} }
         if (ui.active || ui.blocked) item { Text("Режим подключения применяется сразу — с переподключением. Остальные изменения — при следующем подключении.", color = Warn, fontSize = 13.sp) }
 

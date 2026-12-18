@@ -40,7 +40,7 @@ internal fun Zapret2Screen(c: AppController, ui: UiState, onRelaunchAdmin: () ->
     val s = ui.data.settings.zapret2
     var customDraft by remember(s.custom) { mutableStateOf(s.custom) }
     val check = Zapret2Args.build(s.copy(custom = customDraft))
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    ScrollableColumn(Modifier.fillMaxSize()) {
         Header("zapret2 · пакеты") {
             if (ui.zapret2Busy) OutlinedButton(onClick = {}, enabled = false) { Text("Подождите…") }
             else if (ui.zapret2Running) Button(onClick = { c.stopZapret2() }) { Text("Остановить") }

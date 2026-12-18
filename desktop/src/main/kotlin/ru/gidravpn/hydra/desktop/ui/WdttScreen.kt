@@ -57,7 +57,7 @@ internal fun WdttScreen(c: AppController, ui: UiState) {
     val selectedId = ui.data.settings.selectedServerId
     val target = wdtt.firstOrNull { it.id == selectedId }
     val canConnect = target != null && c.wdttAvailable && ui.data.settings.engines.wdtt
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    ScrollableColumn(Modifier.fillMaxSize()) {
         Header("WDTT") {
             if (ui.active || ui.status == Status.STOPPING) Button(onClick = { c.disconnect() }) { Text("Отключить") }
             else Button(onClick = { c.wdttToggle() }, enabled = canConnect) { Text("Подключить") }

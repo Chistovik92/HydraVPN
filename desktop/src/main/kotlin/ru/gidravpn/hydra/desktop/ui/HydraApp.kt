@@ -230,9 +230,10 @@ private fun ZolaTopStatusBar(ui: UiState) {
 
 @Composable
 private fun ZolaSidebar(selected: Tab, tabs: List<Tab>, onSelect: (Tab) -> Unit) {
+    val sideScroll = rememberScrollState()
+    ScrollBox(Modifier.width(124.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surface).border(1.dp, ZolaBorder), state = sideScroll) {
     Column(
-        Modifier.width(124.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, ZolaBorder).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 12.dp),
+        Modifier.fillMaxSize().verticalScroll(sideScroll).padding(horizontal = 8.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
@@ -267,6 +268,7 @@ private fun ZolaSidebar(selected: Tab, tabs: List<Tab>, onSelect: (Tab) -> Unit)
                     overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             }
         }
+    }
     }
 }
 
@@ -476,7 +478,7 @@ private fun SubscriptionsScreen(c: AppController, ui: UiState) {
             Empty("Подписок нет. Адрес подписки выдаёт ваша панель (Remnawave, Marzban, 3x-ui и др.).")
             return
         }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ScrollLazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(ui.data.subscriptions, key = { it.id }) { s ->
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -529,8 +531,10 @@ private fun LogScreen(c: AppController, ui: UiState) {
         }
         if (ui.log.isEmpty()) { Empty("Журнал появится после подключения."); return }
         SelectionContainer {
+            ScrollBox(Modifier.fillMaxSize(), state = state) {
             LazyColumn(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(10.dp), state = state) {
                 items(ui.log) { Text(it, fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
+            }
             }
         }
     }

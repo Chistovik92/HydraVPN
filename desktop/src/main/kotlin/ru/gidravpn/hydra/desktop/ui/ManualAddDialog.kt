@@ -53,7 +53,7 @@ internal fun ManualAddDialog(c: AppController, onClose: () -> Unit) {
         onDismissRequest = onClose,
         title = { Text("Новый сервер вручную") },
         text = {
-            Column(Modifier.width(520.dp).heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ScrollableColumn(Modifier.width(520.dp).heightIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box {
                     OutlinedButton(onClick = { pick = true }, modifier = Modifier.fillMaxWidth()) { Text("Протокол: ${proto.displayName}") }
                     DropdownMenu(pick, { pick = false }) {

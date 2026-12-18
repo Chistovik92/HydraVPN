@@ -122,7 +122,7 @@ private fun RuleDialog(existing: RouterRule?, sections: List<String>, m: RouterM
         onDismissRequest = onClose,
         title = { Text(if (existing == null) "Новое правило" else "Правило ${existing.index + 1}") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ScrollableColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ChipRow {
                     Hint("Куда:")
                     sections.forEach { s -> FilterChip(selected = section == s, onClick = { section = s }, label = { Text(s) }) }
