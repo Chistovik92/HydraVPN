@@ -5,7 +5,7 @@
 
 - Пакет / appId: `ru.gidravpn.hydra` · Лицензия: **GPL-3.0**
 - Сайт: https://gidravpn.ru · Telegram: https://t.me/+WWJFBZVhxBs4ZmNi
-- Статус: последний стабильный выпуск — **0.8.5**; ветка 0.8.6 — пре-релизы **0.8.6-a** и **0.8.6-a2** опубликованы, **0.8.6-b** (бета, весь план 0.8.6: Hiddify-Manager, Slipstream, сервер WDTT) — готовится ([план и проверки](docs/versions/0.8.6.md)) · [Пре-релизы](https://github.com/Chistovik92/HydraVPN/releases) · [CHANGELOG](CHANGELOG.md) · [Дорожная карта](docs/ROADMAP.md) · [Документация](docs/README.md)
+- Статус: последний стабильный выпуск — **0.8.5**; ветка 0.8.6 — пре-релизы **0.8.6-a**, **0.8.6-a2** и **0.8.6-b** (бета, весь план 0.8.6: Hiddify-Manager, Slipstream, сервер WDTT) опубликованы, готовится **0.8.6-b2** ([план и проверки](docs/versions/0.8.6.md)) · [Пре-релизы](https://github.com/Chistovik92/HydraVPN/releases) · [CHANGELOG](CHANGELOG.md) · [Дорожная карта](docs/ROADMAP.md) · [Документация](docs/README.md)
 
 > **⚠️ Windows: с версии 0.7.20 антивирус может ругаться.** Kaspersky блокирует установку и `Hydra.exe`, ссылаясь на поведенческий анализ
 > (`PDM:Trojan.Win32.Generic`); другие антивирусы могут вести себя так же. Мы считаем это ложным срабатыванием: код открыт (GPL-3.0), SHA-256 файлов указан в релизе.
