@@ -388,17 +388,18 @@ final class DpiWizardModel: ObservableObject {
     nonisolated static func isIpLiteral(_ host: String) -> Bool { host.contains(":") || host.allSatisfy { $0.isNumber || $0 == "." } }
 
     /// Рукопожатие TLS напрямую, без движка (`curl` без прокси в blockcheck2). [version] — принудительная версия протокола
-    /// (`--tlsv1.2 --tls-max 1.2`, blockcheck.sh:735-752 → `sec_protocol_options_set_min/max_tls_version_tls_method`), nil — по договорённости.
+    /// (`--tlsv1.2 --tls-max 1.2`, blockcheck.sh:735-752); nil — по договорённости. Ограничение версии — теми же функциями,
+    /// что и в `TgWsServer.swift` (имена `*_tls_method` в iOS SDK отсутствуют).
     /// При [connectIp] соединение идёт к этому адресу, а имя сайта (SNI) остаётся [host] — `curl_with_subst_ip`, `--connect-to` (649-664).
     /// «Открыто» — рукопожатие завершено (состояние `ready`); таймаут, сброс или отказ — закрыто.
-    nonisolated static func tlsDirect(host: String, port: Int, version: sec_protocol_version_t?, connectIp: String? = nil, timeout: TimeInterval) async -> Bool {
+    nonisolated static func tlsDirect(host: String, port: Int, version: tls_protocol_version_t?, connectIp: String? = nil, timeout: TimeInterval) async -> Bool {
         guard let p = NWEndpoint.Port(rawValue: UInt16(clamping: port)) else { return false }
         let tcp = NWProtocolTCP.Options()
         tcp.connectionTimeout = Int(max(1, timeout.rounded(.up)))
         let tls = NWProtocolTLS.Options()
         if let version {
-            sec_protocol_options_set_min_tls_version_tls_method(tls.securityProtocolOptions, version)
-            sec_protocol_options_set_max_tls_version_tls_method(tls.securityProtocolOptions, version)
+            sec_protocol_options_set_min_tls_protocol_version(tls.securityProtocolOptions, version)
+            sec_protocol_options_set_max_tls_protocol_version(tls.securityProtocolOptions, version)
         }
         if connectIp != nil && !isIpLiteral(host) { sec_protocol_options_set_tls_server_name(tls.securityProtocolOptions, host) }
         let conn = NWConnection(host: NWEndpoint.Host(connectIp ?? host), port: p, using: NWParameters(tls: tls, tcp: tcp))
