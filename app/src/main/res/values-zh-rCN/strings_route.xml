@@ -63,6 +63,8 @@
     <string name="tgws_wizard_hint">所有 DPI 策略都无法打开 Telegram。请改用 WebSocket 方式：</string>
     <string name="dpi_wiz_ip_blocked">%1$s：服务器在 TCP 层就无响应——运营商按 IP 封锁。绕过 DPI 在此无效，请通过 VPN 服务器连接。</string>
     <string name="dpi_wiz_dns_hijack">%1$s：DNS 只返回占位地址——运营商劫持了 DNS。绕过 DPI 无法解决，请选择加密的「DNS（隧道内）」。</string>
+    <string name="dpi_wiz_dns_mismatch">%1$s：系统 DNS 的应答与公共 DNS（8.8.8.8、1.1.1.1）不一致——网站的地址没有一个相同。运营商可能在篡改 DNS。绕过 DPI 无法解决，请选择加密的「DNS（隧道内）」。</string>
+    <string name="dpi_wiz_engine_failed">DPI 绕过引擎未能启动，网站未被检测：%1$s</string>
     <string name="dpi_wiz_unresolved">%1$s：域名无法解析为 IP 地址。请检查网络连接和 DNS。</string>
     <string name="dpi_wiz_redirect">%1$s：通过普通 HTTP 访问时，运营商返回跳转到其他站点的重定向——DPI 正在替换响应，需要绕过。</string>
     <string name="servers_unreachable">无法连接</string>

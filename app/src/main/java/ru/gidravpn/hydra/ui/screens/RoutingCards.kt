@@ -108,6 +108,7 @@ internal fun DpiWizardCard(vm: MainViewModel) {
         fun names(s: Set<String>) = DpiStrategies.GROUP_ORDER.filter { it in s }.joinToString(", ") { groupLabels[it] ?: it }
         if (probe.finished || probe.unresolved.isNotEmpty()) {
             if (probe.dnsHijack.isNotEmpty()) Text(stringResource(R.string.dpi_wiz_dns_hijack, names(probe.dnsHijack)), color = Danger, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+            if (probe.dnsMismatch.isNotEmpty()) Text(stringResource(R.string.dpi_wiz_dns_mismatch, names(probe.dnsMismatch)), color = Danger, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
             if (probe.httpRedirect.isNotEmpty()) Text(stringResource(R.string.dpi_wiz_redirect, names(probe.httpRedirect)), color = TextSecondary, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
             if (probe.unresolved.isNotEmpty()) Text(stringResource(R.string.dpi_wiz_unresolved, names(probe.unresolved)), color = Danger, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
             // 0.8.6 (blockcheck2, check_dpi_ip_block): подмена IP; curl_test_https_tls12 / tls13 без обхода.

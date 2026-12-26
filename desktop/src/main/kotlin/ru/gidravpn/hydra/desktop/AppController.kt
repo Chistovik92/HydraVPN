@@ -107,6 +107,8 @@ data class DpiProbeUi(
     val unresolved: Set<String> = emptySet(),
     /** Группы, где DNS отдаёт только «пустые» адреса — провайдер подменяет DNS. */
     val dnsHijack: Set<String> = emptySet(),
+    /** 0.8.6: ни один адрес сайта из системного DNS не совпадает с ответом публичного DNS — провайдер может подменять DNS (`check_dns_spoof`). */
+    val dnsMismatch: Set<String> = emptySet(),
     /** Группы, где закрытый по HTTPS сайт по обычному HTTP отвечает редиректом на чужой домен — DPI подменяет ответ. */
     val httpRedirect: Set<String> = emptySet(),
     /** 0.8.6 (blockcheck2): закрытый сайт открывается с чужим адресом — блокировка по IP, а не по имени (`check_dpi_ip_block`). */
@@ -2089,9 +2091,11 @@ class AppController internal constructor(
                     onResult = { i, n, r -> dpiProbe.update { it.copy(done = i, total = n, results = (it.results + r).sortedByDescending { x -> x.ratio }) } },
                     // Диагноз (0.8.6, логика blockcheck2): DNS, HTTP-редирект, TLS 1.2/1.3, блокировка по IP, неразрешающиеся домены, подмена IP.
                     onDiagnosed = { d -> dpiProbe.update { it.copy(
-                        ipBlocked = d.ipBlocked, unresolved = d.unresolved, dnsHijack = d.dnsHijack, httpRedirect = d.httpRedirect,
+                        ipBlocked = d.ipBlocked, unresolved = d.unresolved, dnsHijack = d.dnsHijack, dnsMismatch = d.dnsMismatch, httpRedirect = d.httpRedirect,
                         ipSubstituted = d.ipSubstituted, sniBlock = d.sniBlock, tls12Opens = d.tls12Opens, tls13Opens = d.tls13Opens,
                         cleanUnavailable = d.cleanUnavailable, unavailable = d.unavailable,
+                        // Движок не запустился — это не «сайты закрыты».
+                        error = d.engineFailed?.let { e -> "Движок обхода DPI не запустился, сайты не проверялись: $e" } ?: it.error,
                     ) } })
                 dpiProbe.update { it.copy(running = false, finished = true, results = res) }
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -2135,7 +2139,7 @@ class AppController internal constructor(
             val list = ru.gidravpn.hydra.desktop.core.PacketWizard.candidates(engine, quick = level == ru.gidravpn.hydra.data.dpi.DpiScanLevel.QUICK)
             val timeoutMs = ps.timeoutSec * 1000
             val diag: (DpiProbe.Diagnostics) -> Unit = { d -> dpiProbe.update { it.copy(
-                ipBlocked = d.ipBlocked, unresolved = d.unresolved, dnsHijack = d.dnsHijack, httpRedirect = d.httpRedirect,
+                ipBlocked = d.ipBlocked, unresolved = d.unresolved, dnsHijack = d.dnsHijack, dnsMismatch = d.dnsMismatch, httpRedirect = d.httpRedirect,
                 ipSubstituted = d.ipSubstituted, sniBlock = d.sniBlock, tls12Opens = d.tls12Opens, tls13Opens = d.tls13Opens,
                 cleanUnavailable = d.cleanUnavailable, unavailable = d.unavailable,
             ) } }

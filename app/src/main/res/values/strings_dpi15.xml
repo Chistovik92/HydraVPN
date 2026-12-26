@@ -6,7 +6,7 @@
     <string name="dpi_ps_delay">Pause between checks</string>
     <string name="dpi_ps_delay_hint">Higher is steadier on a weak connection</string>
     <string name="dpi_ps_requests">Requests per domain</string>
-    <string name="dpi_ps_requests_hint">A site counts as open when most attempts succeed. Higher is more accurate but slower</string>
+    <string name="dpi_ps_requests_hint">A site counts as open only when every attempt succeeds. Higher is more accurate but slower</string>
     <string name="dpi_ps_parallel">Parallel requests</string>
     <string name="dpi_ps_parallel_hint">Higher is faster but may be less stable</string>
     <string name="dpi_ps_timeout">Domain response timeout</string>

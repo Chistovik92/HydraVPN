@@ -6,7 +6,7 @@
     <string name="dpi_ps_delay">Ожидание между проверками</string>
     <string name="dpi_ps_delay_hint">Увеличение значения повышает стабильность на слабой сети</string>
     <string name="dpi_ps_requests">Количество запросов к домену</string>
-    <string name="dpi_ps_requests_hint">Сайт считается открытым, если ответило большинство попыток. Больше — точнее, но дольше</string>
+    <string name="dpi_ps_requests_hint">Сайт считается открытым, только если ответили все попытки. Больше — точнее, но дольше</string>
     <string name="dpi_ps_parallel">Максимум параллельных запросов</string>
     <string name="dpi_ps_parallel_hint">Больше — быстрее, но может снизить стабильность</string>
     <string name="dpi_ps_timeout">Таймаут ответа домена</string>

@@ -6,7 +6,7 @@
     <string name="dpi_ps_delay">مکث بین بررسی‌ها</string>
     <string name="dpi_ps_delay_hint">مقدار بیشتر در شبکه ضعیف پایدارتر است</string>
     <string name="dpi_ps_requests">تعداد درخواست برای هر دامنه</string>
-    <string name="dpi_ps_requests_hint">اگر بیشتر تلاش‌ها پاسخ دهند، سایت باز در نظر گرفته می‌شود. مقدار بیشتر دقیق‌تر اما کندتر است</string>
+    <string name="dpi_ps_requests_hint">سایت تنها وقتی باز در نظر گرفته می‌شود که همهٔ تلاش‌ها پاسخ دهند. مقدار بیشتر دقیق‌تر اما کندتر است</string>
     <string name="dpi_ps_parallel">حداکثر درخواست‌های موازی</string>
     <string name="dpi_ps_parallel_hint">مقدار بیشتر سریع‌تر است اما ممکن است پایداری را کم کند</string>
     <string name="dpi_ps_timeout">مهلت پاسخ دامنه</string>

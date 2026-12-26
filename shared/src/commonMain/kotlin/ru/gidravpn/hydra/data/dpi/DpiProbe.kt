@@ -65,6 +65,11 @@ object DpiProbe {
         val unresolved: Set<String> = emptySet(),
         /** Группы, где DNS отдаёт только «пустые» адреса (заглушки) — провайдер подменяет DNS. */
         val dnsHijack: Set<String> = emptySet(),
+        /**
+         * `check_dns_spoof` (blockcheck.sh): ни один IPv4-адрес сайта из системного DNS нет в ответе публичного DNS
+         * (запрос напрямую, минуя системный резолвер) — провайдер может подменять ответы DNS.
+         */
+        val dnsMismatch: Set<String> = emptySet(),
         /** Группы, где сайт, закрытый по HTTPS, по обычному HTTP отвечает редиректом на чужой домен — DPI подменяет ответ. */
         val httpRedirect: Set<String> = emptySet(),
         /**
@@ -82,6 +87,11 @@ object DpiProbe {
         val cleanUnavailable: Boolean = false,
         /** Проверки, которых эта платформа не умеет («installed curl version does not support … tests disabled»). */
         val unavailable: Set<Protocol> = emptySet(),
+        /**
+         * Движок обхода не запустился ни без приёмов, ни с одной стратегией (текст — последняя ошибка запуска): сайты не проверялись,
+         * это не «сайты закрыты». Для пакетного движка (zapret / zapret2) причину сообщает вызывающий код.
+         */
+        val engineFailed: String? = null,
     )
 
     /** Режим «быстро»: первые столько готовых стратегий. */
@@ -98,6 +108,12 @@ object DpiProbe {
 
     /** Коды, по которым blockcheck2 смотрит `Location` (301, 302, 307, 308). */
     val REDIRECT_CODES = setOf(301, 302, 307, 308)
+
+    /** Публичные DNS для сравнения с системным (blockcheck.sh `DNSCHECK_DNS`: 8.8.8.8, 1.1.1.1, 77.88.8.1) — по очереди до первого ответившего. */
+    val PUBLIC_DNS = listOf("8.8.8.8", "1.1.1.1")
+
+    /** Сколько адресов домена проверяются по TCP одновременно (блокировка по IP, подмена IP). */
+    private const val IP_CONCURRENCY = 8
 
     /** Итог одного запроса: [OPEN] — сайт ответил, [CLOSED] — таймаут или сброс (похоже на DPI), [UNRESOLVED] — домен не разрешается. */
     enum class Outcome { OPEN, CLOSED, UNRESOLVED }
@@ -374,10 +390,73 @@ object DpiProbe {
         }
     }
 
-    /** Прямое TCP-соединение с адресом (как `netcat -z` в blockcheck2). */
+        /** Прямое TCP-соединение с адресом (как `netcat -z` в blockcheck2). */
     fun tcpOpen(addr: InetAddress, port: Int, timeoutMs: Int): Boolean = try {
         Socket().use { it.connect(InetSocketAddress(addr, port), timeoutMs); true }
     } catch (_: Exception) { false }
+
+    /**
+     * A-запись домена из ответа DNS ([packet], первые [len] байт); пусто — ответа нет или он битый. Имена пропускаются
+     * вместе со сжатием (указатель `0xC0`), учитываются только записи типа A.
+     */
+    fun parseDnsA(packet: ByteArray, len: Int = packet.size): List<InetAddress> = runCatching {
+        var p = 0
+        fun u8(): Int { if (p >= len) throw IllegalStateException("short"); return packet[p++].toInt() and 0xFF }
+        fun u16(): Int { val v = u8() shl 8; return v or u8() }
+        fun skipName() {
+            while (true) {
+                val l = u8()
+                if (l and 0xC0 == 0xC0) { u8(); return }
+                if (l and 0xC0 != 0) throw IllegalStateException("bad label")
+                if (l == 0) return
+                p += l
+                if (p > len) throw IllegalStateException("short")
+            }
+        }
+        fun rdataLen(): Int {
+            skipName()
+            val type = u16(); u16(); u8(); u8(); u8(); u8()
+            return if (type == 1) u16() else -u16()
+        }
+        u8(); u8()
+        u8(); val rcode = u8() and 0x0F
+        val qd = u16(); val an = u16(); u16(); u16()
+        if (rcode != 0) return@runCatching emptyList<InetAddress>()
+        repeat(qd) { skipName(); u16(); u16() }
+        val out = mutableListOf<InetAddress>()
+        repeat(an) {
+            val n = rdataLen()
+            if (n < 0) { p += -n } else if (n == 4) {
+                if (p + 4 > len) throw IllegalStateException("short")
+                out += InetAddress.getByAddress(packet.copyOfRange(p, p + 4)); p += 4
+            } else p += n
+            if (p > len) throw IllegalStateException("short")
+        }
+        out
+    }.getOrDefault(emptyList())
+
+    /**
+     * A-запись [host] напрямую к DNS-серверу [server] (UDP/53), минуя системный резолвер — как `nslookup host server` в
+     * blockcheck.sh (`lookup4`). Пусто — сервер не ответил (заблокирован или подменён): вывод из этого не делается.
+     */
+    fun queryDnsA(host: String, server: String, timeoutMs: Int): List<InetAddress> = try {
+        val labels = host.trimEnd('.').split('.').filter { it.isNotEmpty() }
+        require(labels.isNotEmpty() && labels.all { l -> l.length in 1..63 && l.all { it.code in 33..126 } })
+        val q = java.io.ByteArrayOutputStream()
+        q.write(byteArrayOf(0x12, 0x34, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0))
+        for (l in labels) { val b = l.toByteArray(Charsets.ISO_8859_1); q.write(b.size); q.write(b, 0, b.size) }
+        q.write(byteArrayOf(0, 0, 1, 0, 1))
+        val query = q.toByteArray()
+        java.net.DatagramSocket().use { s ->
+            s.soTimeout = timeoutMs.coerceAtLeast(100)
+            s.connect(java.net.InetSocketAddress(server, 53))
+            s.send(java.net.DatagramPacket(query, query.size))
+            val buf = ByteArray(4096)
+            val rp = java.net.DatagramPacket(buf, buf.size)
+            s.receive(rp)
+            parseDnsA(buf, rp.length)
+        }
+    } catch (_: Exception) { emptyList() }
 
     private class Measured(val result: Result, val outcomes: Map<String, Outcome>)
 
@@ -392,8 +471,8 @@ object DpiProbe {
 
     /**
      * (0.8.6-b2) Проверка сайтов напрямую, без прокси ([DIRECT]) — когда перехват делает пакетный движок zapret / zapret2:
-     * запрос Hydra проходит через WinDivert точно так же, как трафик остальных программ. Сайт открыт, если ответило
-     * большинство из [requests] попыток.
+     * запрос Hydra проходит через WinDivert точно так же, как трафик остальных программ. Сайт открыт, если ответили
+     * все [requests] попыток.
      */
     suspend fun measureDirect(
         strategy: String, groups: Map<String, List<String>>, timeoutMs: Int, concurrency: Int, requests: Int = 1, protocol: Protocol = Protocol.AUTO,
@@ -430,7 +509,7 @@ object DpiProbe {
         }.getOrDefault(NoBypass())
         val substitution = ipSubstitution(closed, clean, resolver, timeoutMs)
         Diagnostics(
-            dnsHijack = dnsHijack, httpRedirect = nb.redirected, tls12Opens = nb.tls12, tls13Opens = nb.tls13,
+            dnsHijack = dnsHijack, dnsMismatch = dnsMismatch(groups, resolver, clean, timeoutMs), httpRedirect = nb.redirected, tls12Opens = nb.tls12, tls13Opens = nb.tls13,
             cleanUnavailable = substitution?.skipped == true, ipSubstituted = substitution?.substituted.orEmpty(), sniBlock = substitution?.sni.orEmpty(),
             unavailable = unavailable,
         )
@@ -449,8 +528,9 @@ object DpiProbe {
         protocol: Protocol = Protocol.AUTO, unresolved: suspend (String) -> Boolean = { false },
     ): Measured = coroutineScope {
         val sem = Semaphore(concurrency)
-        // Сайт открыт, если ответило большинство из [requests] попыток; иначе — самая частая причина отказа.
-        val need = requests / 2 + 1
+        // Сайт открыт, только если ответили все [requests] попыток (как blockcheck.sh: каждая из REPEATS должна пройти);
+        // иначе — самая частая причина отказа.
+        val need = requests.coerceAtLeast(1)
         val checks = groups.map { (g, sites) ->
             g to sites.map { s ->
                 async {
@@ -477,17 +557,42 @@ object DpiProbe {
     }
 
     /**
+     * `check_dns_spoof` (blockcheck.sh): «does the system resolver return anything other than public DNS». Адреса сайта из
+     * системного резолвера сравниваются с ответом публичного DNS ([PUBLIC_DNS], запрос напрямую). Несовпадение — ни один адрес
+     * системного DNS не входит в ответ публичного. Если публичный DNS не отвечает (заблокирован или сам подменён) или «чистый»
+     * домен ([cleanHost]) тоже не совпадает (публичный DNS отвечает иначе из-за географии/CDN) — вывод не делается.
+     */
+    private suspend fun dnsMismatch(groups: Map<String, List<String>>, r: Resolver, cleanHost: String = CLEAN_HOST, timeoutMs: Int): Set<String> = coroutineScope {
+        fun host(site: String): String? = target(site)?.host?.takeIf { !isIpLiteral(it) }
+        if (host(cleanHost)?.let { mismatch(it, r, timeoutMs) } == true) return@coroutineScope emptySet()
+        groups.map { (g, sites) ->
+            async { g to sites.take(IP_CHECK_SITES).any { s -> host(s)?.let { mismatch(it, r, timeoutMs) } == true } }
+        }.awaitAll().filter { it.second }.map { it.first }.toSet()
+    }
+
+    private suspend fun mismatch(host: String, r: Resolver, timeoutMs: Int): Boolean = withContext(Dispatchers.IO) {
+        val system = r.ips(host).filterIsInstance<Inet4Address>()
+        if (system.isEmpty()) return@withContext false
+        val public = PUBLIC_DNS.firstNotNullOfOrNull { dns -> queryDnsA(host, dns, timeoutMs).takeIf { it.isNotEmpty() } } ?: return@withContext false
+        system.none { it in public }
+    }
+
+    /**
      * Диагноз по группам, где ни один сайт не открылся ни с одной стратегией: по каждому адресу домена — TCP.
      * Все сайты группы не разрешаются → [Diagnostics.unresolved]; адреса есть, но ни один не отвечает → [Diagnostics.ipBlocked].
      */
     private suspend fun portBlockDiagnose(failed: Set<String>, groups: Map<String, List<String>>, r: Resolver, timeoutMs: Int): Pair<Set<String>, Set<String>> = coroutineScope {
+        val sem = Semaphore(IP_CONCURRENCY)
         val per = failed.map { g ->
             async {
                 val sites = groups[g].orEmpty().take(IP_CHECK_SITES)
                 val siteStates = sites.map { s -> async {
                     val t = target(s) ?: return@async null
                     val ips = r.ips(t.host)
-                    if (ips.isEmpty()) null else ips.any { ip -> runCatching { tcpOpen(ip, t.port, timeoutMs) }.getOrDefault(false) }
+                    // Адреса проверяются одновременно: у CDN-доменов их много, по очереди выходило до минуты.
+                    if (ips.isEmpty()) null else coroutineScope {
+                        ips.map { ip -> async { sem.withPermit { runCatching { tcpOpen(ip, t.port, timeoutMs) }.getOrDefault(false) } } }.awaitAll().any { it }
+                    }
                 } }.awaitAll()
                 g to when {
                     siteStates.isNotEmpty() && siteStates.all { it == null } -> "unresolved"
@@ -539,7 +644,9 @@ object DpiProbe {
                             // Сертификат проверяется (как curl): сервер, отвечающий любым сертификатом на чужое имя, «открытием» не считается.
                             val onClean = tlsHandshake(t.host, t.port, connectIp = cleanIp, timeoutMs = timeoutMs, verify = true) == Verdict.OPEN
                             val ips = r.ips(t.host).take(SUBSTITUTION_IPS)
-                            val cleanReaches = ips.any { tlsHandshake(clean.host, clean.port, connectIp = it, timeoutMs = timeoutMs, verify = true) == Verdict.OPEN }
+                            val cleanReaches = coroutineScope {
+                                ips.map { ip -> async { sem.withPermit { tlsHandshake(clean.host, clean.port, connectIp = ip, timeoutMs = timeoutMs, verify = true) == Verdict.OPEN } } }.awaitAll().any { it }
+                            }
                             onClean to cleanReaches
                         }
                     }
@@ -615,6 +722,7 @@ object DpiProbe {
             return@withContext emptyList()
         }
 
+        var engineError: String? = null
         val (base, baseline) = runCatching { start(bare) }.fold(
             onSuccess = { p ->
                 try {
@@ -623,11 +731,21 @@ object DpiProbe {
                     measure("", groups, port, timeoutMs * 2, concurrency, requests, protocol, unresolved)
                 } finally { runCatching { p.close() } }
             },
-            onFailure = { Measured(Result("", 0, total), groups.values.flatten().associateWith { Outcome.CLOSED }) },
+            onFailure = { e ->
+                engineError = e.message ?: e.javaClass.simpleName
+                Measured(Result("", 0, total), groups.values.flatten().associateWith { Outcome.CLOSED })
+            },
         ).let { it.result to it.outcomes }
         onBaseline(base)
+        // Движок не поднялся даже без приёмов — сайты не проверялись; перебирать стратегии бессмысленно.
+        if (engineError != null) {
+            onIpBlocked(emptySet())
+            onDiagnosed(Diagnostics(engineFailed = engineError, unavailable = na))
+            return@withContext emptyList()
+        }
 
         val dnsHijack = dnsHijack(groups, resolver)
+        val dnsMismatch = dnsMismatch(groups, resolver, cleanHost, timeoutMs)
         // По обычному HTTP, с принудительными TLS и с чистым адресом проверяем только сайты, закрытые без обхода: для открытых это неважно.
         val closed = groups.mapValues { (_, sites) -> sites.filter { baseline[it] == Outcome.CLOSED }.take(IP_CHECK_SITES) }
         val clean = DpiProbeSettings.normalizeCleanHost(cleanHost)
@@ -653,13 +771,13 @@ object DpiProbe {
                 },
                 onFailure = { NoBypass() },
             )
-        onDiagnosed(Diagnostics(dnsHijack = dnsHijack, httpRedirect = nb.redirected, tls12Opens = nb.tls12, tls13Opens = nb.tls13, unavailable = na))
+        onDiagnosed(Diagnostics(dnsHijack = dnsHijack, dnsMismatch = dnsMismatch, httpRedirect = nb.redirected, tls12Opens = nb.tls12, tls13Opens = nb.tls13, unavailable = na))
 
         // blockcheck2: если домены не разрешаются, перебирать стратегии бессмысленно — «no reason to continue».
         val allUnresolved = total > 0 && baseline.values.isNotEmpty() && baseline.values.all { it == Outcome.UNRESOLVED }
         if (allUnresolved) {
             onIpBlocked(emptySet())
-            onDiagnosed(Diagnostics(unresolved = groups.keys.toSet(), dnsHijack = dnsHijack, httpRedirect = nb.redirected, tls12Opens = nb.tls12, tls13Opens = nb.tls13, unavailable = na))
+            onDiagnosed(Diagnostics(unresolved = groups.keys.toSet(), dnsHijack = dnsHijack, dnsMismatch = dnsMismatch, httpRedirect = nb.redirected, tls12Opens = nb.tls12, tls13Opens = nb.tls13, unavailable = na))
             return@withContext emptyList()
         }
 
@@ -670,7 +788,7 @@ object DpiProbe {
         if (level != DpiScanLevel.FORCE && total > 0 && base.ok == total) {
             val s = substitution.await()
             onIpBlocked(emptySet())
-            onDiagnosed(diag(Diagnostics(dnsHijack = dnsHijack, httpRedirect = nb.redirected, tls12Opens = nb.tls12, tls13Opens = nb.tls13,
+            onDiagnosed(diag(Diagnostics(dnsHijack = dnsHijack, dnsMismatch = dnsMismatch, httpRedirect = nb.redirected, tls12Opens = nb.tls12, tls13Opens = nb.tls13,
                 cleanUnavailable = s?.skipped == true, ipSubstituted = s?.substituted.orEmpty(), sniBlock = s?.sni.orEmpty())))
             return@withContext emptyList()
         }
@@ -678,17 +796,24 @@ object DpiProbe {
         // `[ "$SCANLEVEL" = force ] || return 0` — все уровни, кроме force, останавливаются на первой стратегии, открывающей всё.
         val stop = stopAtFull && level != DpiScanLevel.FORCE
         val out = mutableListOf<Result>()
+        var failedStarts = 0
         for ((i, s) in strategies.withIndex()) {
             ensureActive()
             val r = runCatching { start(DpiArgs.build(s, port, sni = sni, engine = engine)) }.fold(
                 onSuccess = { p -> try { measure(s, groups, port, timeoutMs, concurrency, requests, protocol, unresolved).result } finally { runCatching { p.close() } } },
-                onFailure = { Result(s, 0, total) },
+                onFailure = { e ->
+                    failedStarts++
+                    engineError = e.message ?: e.javaClass.simpleName
+                    Result(s, 0, total)
+                },
             )
             out += r
             onResult(i + 1, strategies.size, r)
             if (stop && r.total > 0 && r.ok == r.total) break
             if (delayMs > 0 && i < strategies.size - 1) delay(delayMs)
         }
+        // Ни одна стратегия не запустилась — сайты не проверялись, это не «сайты закрыты».
+        val allFailedToStart = strategies.isNotEmpty() && failedStarts == strategies.size
         // 0.8.5: группа не открылась ни разу — проверяем, доходит ли до серверов хотя бы TCP.
         // 0.8.6 (blockcheck2): по каждому адресу домена, напрямую; «не разрешается» отличается от «не отвечает».
         val failed = groups.keys.filter { g -> (base.groups + out.flatMap { it.groups }).none { it.name == g && it.ok > 0 } }
@@ -696,8 +821,9 @@ object DpiProbe {
         val s = substitution.await()
         onIpBlocked(ipBlocked)
         onDiagnosed(diag(Diagnostics(
-            ipBlocked = ipBlocked, unresolved = unresolvedGroups, dnsHijack = dnsHijack, httpRedirect = nb.redirected, tls12Opens = nb.tls12, tls13Opens = nb.tls13,
+            ipBlocked = ipBlocked, unresolved = unresolvedGroups, dnsHijack = dnsHijack, dnsMismatch = dnsMismatch, httpRedirect = nb.redirected, tls12Opens = nb.tls12, tls13Opens = nb.tls13,
             cleanUnavailable = s?.skipped == true, ipSubstituted = s?.substituted.orEmpty(), sniBlock = s?.sni.orEmpty(),
+            engineFailed = if (allFailedToStart) engineError else null,
         )))
         out.sortedByDescending { it.ratio }
     }

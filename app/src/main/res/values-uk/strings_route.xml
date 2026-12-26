@@ -63,6 +63,8 @@
     <string name="tgws_wizard_hint">Telegram не відкрився з жодною стратегією DPI. Спробуйте шлях через WebSocket:</string>
     <string name="dpi_wiz_ip_blocked">%1$s: сервери не відповідають навіть на рівні TCP — провайдер блокує за IP. Обхід DPI тут не допоможе, підключіться через VPN-сервер.</string>
     <string name="dpi_wiz_dns_hijack">%1$s: DNS віддає лише заглушки замість адрес — провайдер підміняє DNS. Обхід DPI це не виправить: виберіть шифрований «DNS (всередині тунелю)».</string>
+    <string name="dpi_wiz_dns_mismatch">%1$s: системний DNS відповідає інакше, ніж публічний (8.8.8.8, 1.1.1.1), — жодна адреса сайту не збіглася. Провайдер може підміняти DNS. Обхід DPI це не виправить: виберіть шифрований «DNS (всередині тунелю)».</string>
+    <string name="dpi_wiz_engine_failed">Рушій обходу DPI не запустився, сайти не перевірялися: %1$s</string>
     <string name="dpi_wiz_unresolved">%1$s: домени не резолвляться в IP-адреси. Перевірте підключення та DNS.</string>
     <string name="dpi_wiz_redirect">%1$s: зі звичайного HTTP провайдер відповідає редиректом на чужий сайт — DPI підміняє відповіді, обхід потрібен.</string>
     <string name="servers_unreachable">недоступно</string>

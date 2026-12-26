@@ -6,7 +6,7 @@
     <string name="dpi_ps_delay">检测间隔</string>
     <string name="dpi_ps_delay_hint">数值越大，在弱网下越稳定</string>
     <string name="dpi_ps_requests">每个域名的请求次数</string>
-    <string name="dpi_ps_requests_hint">多数请求成功即视为网站可访问。数值越大越准确，但耗时越长</string>
+    <string name="dpi_ps_requests_hint">只有所有尝试都成功，网站才算可访问。数值越大越准确，但耗时越长</string>
     <string name="dpi_ps_parallel">最大并发请求数</string>
     <string name="dpi_ps_parallel_hint">数值越大越快，但可能降低稳定性</string>
     <string name="dpi_ps_timeout">域名响应超时</string>

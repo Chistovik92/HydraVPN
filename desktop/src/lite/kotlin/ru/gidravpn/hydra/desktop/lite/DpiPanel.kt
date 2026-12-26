@@ -293,6 +293,7 @@ internal class DpiPanel(private val c: AppController, private val onRelaunchAdmi
         val names = { s: Set<String> -> s.joinToString(", ") { groupLabel(it) } }
         if (st.ipBlocked.isNotEmpty()) lines += "${names(st.ipBlocked)}: серверы не отвечают даже на уровне TCP — провайдер блокирует по IP. Обход DPI здесь не поможет, подключитесь через VPN-сервер."
         if (st.dnsHijack.isNotEmpty()) lines += "${names(st.dnsHijack)}: DNS отдаёт только заглушки вместо адресов — провайдер подменяет DNS. Обход DPI это не исправит: выберите шифрованный «DNS (внутри туннеля)»."
+        if (st.dnsMismatch.isNotEmpty()) lines += "${names(st.dnsMismatch)}: системный DNS отвечает иначе, чем публичный (8.8.8.8, 1.1.1.1), — ни один адрес сайта не совпал. Провайдер может подменять DNS. Обход DPI это не исправит: выберите шифрованный «DNS (внутри туннеля)»."
         if (st.httpRedirect.isNotEmpty()) lines += "${names(st.httpRedirect)}: по обычному HTTP провайдер отвечает редиректом на чужой сайт — DPI подменяет ответы, обход нужен."
         if (st.unresolved.isNotEmpty()) lines += "${names(st.unresolved)}: домены не разрешаются в IP-адреса. Проверьте подключение и DNS."
         // 0.8.6 (blockcheck2, check_dpi_ip_block): подмена IP; curl_test_https_tls12 / tls13 без обхода.

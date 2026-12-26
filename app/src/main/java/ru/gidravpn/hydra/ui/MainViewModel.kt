@@ -401,6 +401,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val unresolved: Set<String> = emptySet(),
         /** Группы, где DNS отдаёт только «пустые» адреса — провайдер подменяет DNS. */
         val dnsHijack: Set<String> = emptySet(),
+        /** 0.8.6: ни один адрес сайта из системного DNS не совпадает с ответом публичного DNS — провайдер может подменять DNS (`check_dns_spoof`). */
+        val dnsMismatch: Set<String> = emptySet(),
         /** Группы, где закрытый по HTTPS сайт по обычному HTTP отвечает редиректом на чужой домен — DPI подменяет ответ. */
         val httpRedirect: Set<String> = emptySet(),
         /** 0.8.6 (blockcheck2): закрытый сайт открывается с чужим адресом — блокировка по IP, а не по имени (`check_dpi_ip_block`). */
@@ -452,9 +454,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     },
                     // Диагноз (0.8.6, логика blockcheck2): DNS, HTTP-редирект, TLS 1.2/1.3, блокировка по IP, неразрешающиеся домены, подмена IP.
                     onDiagnosed = { d -> _probe.value = _probe.value.copy(
-                        ipBlocked = d.ipBlocked, unresolved = d.unresolved, dnsHijack = d.dnsHijack, httpRedirect = d.httpRedirect,
+                        ipBlocked = d.ipBlocked, unresolved = d.unresolved, dnsHijack = d.dnsHijack, dnsMismatch = d.dnsMismatch, httpRedirect = d.httpRedirect,
                         ipSubstituted = d.ipSubstituted, sniBlock = d.sniBlock, tls12Opens = d.tls12Opens, tls13Opens = d.tls13Opens,
                         cleanUnavailable = d.cleanUnavailable, unavailable = d.unavailable,
+                        // Движок не запустился — это не «сайты закрыты».
+                        error = d.engineFailed?.let { e -> getApplication<Application>().getString(ru.gidravpn.hydra.R.string.dpi_wiz_engine_failed, e) } ?: _probe.value.error,
                     ) })
                 _probe.value = _probe.value.copy(running = false, finished = true, results = res)
             } catch (e: kotlinx.coroutines.CancellationException) {

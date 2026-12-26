@@ -181,6 +181,7 @@ struct DpiRoutesView: View {
             // Диагноз мастера (0.8.6, логика blockcheck2): по очереди — что нашлось.
             if wizard.finished || !wizard.unresolved.isEmpty {
                 if !wizard.dnsHijack.isEmpty { Text(L("dpi_wiz_dns_hijack", groupNames(wizard.dnsHijack))).font(.caption).foregroundStyle(.red) }
+                if !wizard.dnsMismatch.isEmpty { Text(L("dpi_wiz_dns_mismatch", groupNames(wizard.dnsMismatch))).font(.caption).foregroundStyle(.red) }
                 if !wizard.httpRedirect.isEmpty { Text(L("dpi_wiz_redirect", groupNames(wizard.httpRedirect))).font(.caption).foregroundStyle(.orange) }
                 if !wizard.ipBlocked.isEmpty { Text(L("dpi_wiz_ip_blocked", groupNames(wizard.ipBlocked))).font(.caption).foregroundStyle(.red) }
                 if !wizard.unresolved.isEmpty { Text(L("dpi_wiz_unresolved", groupNames(wizard.unresolved))).font(.caption).foregroundStyle(.red) }

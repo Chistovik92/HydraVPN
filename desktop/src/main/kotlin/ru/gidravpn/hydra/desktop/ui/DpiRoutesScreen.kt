@@ -199,6 +199,8 @@ private fun DpiWizardSection(c: AppController, ui: UiState) {
             val names = { s: Set<String> -> s.joinToString(", ") { groupNames[it] ?: it } }
             if (probe.dnsHijack.isNotEmpty()) Text("${names(probe.dnsHijack)}: DNS отдаёт только заглушки вместо адресов — провайдер подменяет DNS. Обход DPI это не исправит: выберите шифрованный «DNS (внутри туннеля)».",
                 color = Danger, fontSize = 12.sp)
+            if (probe.dnsMismatch.isNotEmpty()) Text("${names(probe.dnsMismatch)}: системный DNS отвечает иначе, чем публичный (8.8.8.8, 1.1.1.1), — ни один адрес сайта не совпал. Провайдер может подменять DNS. Обход DPI это не исправит: выберите шифрованный «DNS (внутри туннеля)».",
+                color = Danger, fontSize = 12.sp)
             if (probe.httpRedirect.isNotEmpty()) Text("${names(probe.httpRedirect)}: по обычному HTTP провайдер отвечает редиректом на чужой сайт — DPI подменяет ответы, обход нужен.",
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (probe.unresolved.isNotEmpty()) Text("${names(probe.unresolved)}: домены не разрешаются в IP-адреса. Проверьте подключение и DNS.",
@@ -748,7 +750,7 @@ private fun DpiProbeSettingsSection(c: AppController, ui: UiState) {
         DropField("Ожидание между проверками", "${ps.delaySec} с", (0..10).map { it to "$it с" }, { v -> c.setProbe { it.copy(delaySec = v) } }, selected = ps.delaySec)
         Text("Увеличение значения повышает стабильность на слабой сети", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         DropField("Количество запросов к домену", "${ps.requests}", (1..5).map { it to "$it" }, { v -> c.setProbe { it.copy(requests = v) } }, selected = ps.requests)
-        Text("Сайт считается открытым, если ответило большинство попыток. Больше — точнее, но дольше", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Сайт считается открытым, только если ответили все попытки. Больше — точнее, но дольше", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         DropField("Максимум параллельных запросов", "${ps.parallel}", listOf(1, 2, 4, 8, 12, 16, 20, 32, 50).map { it to "$it" }, { v -> c.setProbe { it.copy(parallel = v) } }, selected = ps.parallel)
         Text("Больше — быстрее, но может снизить стабильность", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         DropField("Таймаут ответа домена", "${ps.timeoutSec} с", (1..15).map { it to "$it с" }, { v -> c.setProbe { it.copy(timeoutSec = v) } }, selected = ps.timeoutSec)

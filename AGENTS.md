@@ -20,6 +20,16 @@
 `export JAVA_HOME='C:/Users/Chist/.jdks/jdk-17.0.20+8' && ./scripts/release.sh --yes --no-wait`
 (`--yes` пропускает интерактивный вопрос; `--no-wait` не ждёт CI — desktop/iOS достраивает `release.yml` и сам публикует черновик). Без `JAVA_HOME` обёртка берёт Oracle JDK 26 и падает.
 
+## Локальный стенд для проверок (запомнить, 26.12.2026)
+
+- Тесты перед релизом проводить на этой машине: здесь есть виртуалки и эмуляторы — WSL2-дистро `Ubuntu` (стенд, `HYDRA_WSL_STAND=Ubuntu`), `hydra-tt-e2e`, `hydra-tt-wsl1` (TrustTunnel) и Android-эмуляторы SDK `hydra35`, `hydra35-clean`. VirtualBox/Hyper-V нет. Юнит-тестов недостаточно — проверять вживую.
+- Список того, что установлено, и как запускать: `docs/STAND.md`.
+
+## Перед каждым выпуском (запомнить, 26.12.2026)
+
+- Документация подтягивается к выпускаемой версии до публикации: `README.md` (строка статуса, раздел «Что нового»), `CHANGELOG.md`, `docs/versions/README.md`, `docs/versions/<версия>.md`, `docs/HISTORY.md`, `docs/ROADMAP.md`, `ios/README.md`, заметка в `fastlane/metadata/android/{ru-RU,en-US}/changelogs/<versionCode>.txt`.
+- Скриншоты в `README.md` (`docs/screenshots/`, 18 файлов: телефон и ПК) переснимаются с собранной версии выпуска — телефонные с эмулятора `hydra35`, ПК — с собранного desktop на этой машине.
+
 ## Рабочие ветки, worktrees и сохранение прогресса
 
 - Основные ветки `main`/`master` остаются в основном каталоге проекта: `E:\Git\HydraVPN\`.

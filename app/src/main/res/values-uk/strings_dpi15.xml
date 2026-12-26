@@ -6,7 +6,7 @@
     <string name="dpi_ps_delay">Пауза між перевірками</string>
     <string name="dpi_ps_delay_hint">Більше значення — стабільніше на слабкій мережі</string>
     <string name="dpi_ps_requests">Кількість запитів до домену</string>
-    <string name="dpi_ps_requests_hint">Сайт вважається відкритим, якщо відповіла більшість спроб. Більше — точніше, але довше</string>
+    <string name="dpi_ps_requests_hint">Сайт вважається відкритим, лише якщо відповіли всі спроби. Більше — точніше, але довше</string>
     <string name="dpi_ps_parallel">Максимум паралельних запитів</string>
     <string name="dpi_ps_parallel_hint">Більше — швидше, але може знизити стабільність</string>
     <string name="dpi_ps_timeout">Таймаут відповіді домену</string>

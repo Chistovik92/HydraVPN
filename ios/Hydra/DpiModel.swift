@@ -20,6 +20,8 @@ final class DpiWizardModel: ObservableObject {
     @Published var ipBlocked: Set<String> = []
     @Published var unresolved: Set<String> = []
     @Published var dnsHijack: Set<String> = []
+    /// `check_dns_spoof` (blockcheck.sh): адреса из системного DNS не совпадают с ответом публичного — провайдер может подменять DNS.
+    @Published var dnsMismatch: Set<String> = []
     @Published var httpRedirect: Set<String> = []
     // 0.8.6 (blockcheck2, порт `DpiProbe.Diagnostics` с Android): подмена IP, принудительные TLS 1.2 / 1.3, недоступные проверки.
     /// `check_dpi_ip_block`: закрытый сайт открывается с чужим адресом — блокировка по IP, а не по имени.
@@ -47,7 +49,7 @@ final class DpiWizardModel: ObservableObject {
         let list = (settings.customStrategiesOn && !own.isEmpty) ? own : DpiStrategies.list(for: engine, level: settings.scan)
         self.engine = engine
         running = true; finished = false; error = nil; baseline = nil; results = []; done = 0; total = list.count
-        ipBlocked = []; unresolved = []; dnsHijack = []; httpRedirect = []
+        ipBlocked = []; unresolved = []; dnsHijack = []; dnsMismatch = []; httpRedirect = []
         ipSubstituted = []; sniBlock = []; tls12Opens = []; tls13Opens = []; cleanUnavailable = false; unavailable = []
         task = Task { [weak self] in
             await self?.run(list, sites, settings, sni, engine)
@@ -65,9 +67,11 @@ final class DpiWizardModel: ObservableObject {
         let basePort = DpiSettings.probePort
         let timeout = TimeInterval(settings.timeoutSec)
         let runner = engine.runner
+        var failedStarts = 0
+        var lastStartError: String?
         func probe(_ strategy: String, args: [String], port: Int, timeout: TimeInterval) async -> (result: DpiProbeResult, outcomes: [String: Outcome]) {
             do { try runner.start(args: args, port: port) }
-            catch { return (DpiProbeResult(strategy: strategy, ok: 0, total: totalSites), [:]) }
+            catch let e { lastStartError = String(describing: e); failedStarts += 1; return (DpiProbeResult(strategy: strategy, ok: 0, total: totalSites), [:]) }
             defer { runner.stop() }
             var groups: [DpiProbeResult.Group] = []
             var outcomes: [String: Outcome] = [:]
@@ -82,9 +86,34 @@ final class DpiWizardModel: ObservableObject {
 
         // Прогрев: первое соединение в свежем процессе медленнее остальных и ложно «не открывается».
         let bare = DpiArgs.bare(port: basePort, engine: engine)
-        let base = await probe("", args: bare, port: basePort, timeout: max(7, timeout))
+        var allFailedToStart = false
+        var baselineError: String?
+        let base: (result: DpiProbeResult, outcomes: [String: Outcome])
+        do {
+            try runner.start(args: bare, port: basePort)
+            var groups: [DpiProbeResult.Group] = []
+            var outcomes: [String: Outcome] = [:]
+            for g in sites {
+                let m = await Self.measureGroup(g.sites, port: basePort, timeout: max(7, timeout), requests: settings.requests, parallel: settings.parallel)
+                outcomes.merge(m.outcomes) { a, _ in a }
+                groups.append(.init(name: g.name, ok: m.ok, total: g.sites.count))
+            }
+            runner.stop()
+            base = (DpiProbeResult(strategy: "", ok: groups.reduce(0) { $0 + $1.ok }, total: totalSites, groups: groups), outcomes)
+        } catch let e {
+            // Движок не поднялся даже без приёмов — сайты не проверялись, это не «сайты закрыты».
+            allFailedToStart = true
+            baselineError = String(describing: e)
+            base = (DpiProbeResult(strategy: "", ok: 0, total: totalSites), [:])
+        }
         baseline = base.result
         let baselineOutcomes = base.outcomes
+        if allFailedToStart {
+            error = L("dpi_wiz_engine_failed", baselineError ?? "")
+            running = false
+            finished = true
+            return
+        }
 
         // Диагноз (0.8.6, логика blockcheck2): подмена DNS и HTTP-редирект — сразу после проверки «без обхода».
         var hijacked: Set<String> = []
@@ -97,6 +126,23 @@ final class DpiWizardModel: ObservableObject {
             }
         }
         dnsHijack = hijacked
+        // check_dns_spoof: системный DNS против публичного; если «чистый» домен тоже не совпадает — вывод не делается.
+        var mismatched: Set<String> = []
+        let cleanOk = await !Self.dnsMismatch(host: settings.cleanHost, timeout: timeout)
+        if cleanOk {
+            await withTaskGroup(of: (String, Bool)?.self) { tg in
+                for g in sites {
+                    tg.addTask { () -> (String, Bool)? in
+                        for s in g.sites.prefix(Self.ipCheckSites) {
+                            if let h = Self.host(s), await Self.dnsMismatch(host: h, timeout: timeout) { return (g.name, true) }
+                        }
+                        return nil
+                    }
+                }
+                for await r in tg { if let r { mismatched.insert(r.0) } }
+            }
+        }
+        dnsMismatch = mismatched
         let closed = sites.map { (name: $0.name, sites: $0.sites.filter { baselineOutcomes[$0] == Outcome.closed }.prefix(Self.ipCheckSites).map { $0 }) }
         if closed.contains(where: { !$0.sites.isEmpty }), (try? runner.start(args: bare, port: basePort)) != nil {
             var redirected: Set<String> = []
@@ -180,8 +226,13 @@ final class DpiWizardModel: ObservableObject {
                 guard let host = Self.host(s), let dport = Self.port(s) else { continue }
                 let ips = await Self.resolve(host)
                 if ips.isEmpty { states.append(nil); continue }
-                var open = false
-                for ip in ips { if await Self.tcpOpen(ip.text, port: dport, timeout: max(3, timeout)) { open = true; break } }
+                // Адреса проверяются одновременно: у CDN-доменов их много, по очереди выходило до минуты.
+                let open = await withTaskGroup(of: Bool.self) { tg in
+                    for ip in ips { tg.addTask { await Self.tcpOpen(ip.text, port: dport, timeout: max(3, timeout)) } }
+                    var found = false
+                    for await r in tg { if r { found = true; break } }
+                    return found
+                }
                 states.append(open)
             }
             if !states.isEmpty && states.allSatisfy({ $0 == nil }) { unres.insert(g.name) }
@@ -189,6 +240,8 @@ final class DpiWizardModel: ObservableObject {
         }
         ipBlocked = blocked
         unresolved = unres
+        // Ни одна стратегия не запустилась — сайты не проверялись, это не «сайты закрыты».
+        if !list.isEmpty && failedStarts == list.count { error = L("dpi_wiz_engine_failed", lastStartError ?? "") }
         // check_dpi_ip_block (blockcheck.sh:1697-1727): подмена IP — прямые соединения, без движка.
         let subst = await Self.ipSubstitution(closed, cleanHost: settings.cleanHost, timeout: timeout)
         ipSubstituted = subst.substituted
@@ -218,21 +271,94 @@ final class DpiWizardModel: ObservableObject {
     /// Итог запроса (порт `DpiProbe.Outcome`): сайт открыт / таймаут или сброс / домен не разрешается.
     enum Outcome { case open, closed, unresolved }
 
+    /// Aдреса сайта из системного DNS сравниваются с ответом публичного (8.8.8.8, 1.1.1.1; запрос напрямую, минуя системный резолвер).
+    /// Несовпадение — ни один системный адрес не входит в ответ публичного. Публичный DNS не ответил — вывод не делается.
+    nonisolated static func dnsMismatch(host: String, timeout: TimeInterval) async -> Bool {
+        if isIpLiteral(host) { return false }
+        let system = await resolve(host).map(\.text)
+        if system.isEmpty { return false }
+        for server in publicDns {
+            let pub = await queryDnsA(host: host, server: server, timeout: timeout)
+            if pub.isEmpty { continue }
+            return !system.contains { pub.contains($0) }
+        }
+        return false
+    }
+
+    /// Публичные DNS для сравнения (`DNSCHECK_DNS` в blockcheck.sh) — по очереди до первого ответившего.
+    nonisolated static let publicDns = ["8.8.8.8", "1.1.1.1"]
+
+    /// A-запись домена напрямую к DNS-серверу (UDP/53): пусто — сервер не ответил или ответ битый.
+    nonisolated static func queryDnsA(host: String, server: String, timeout: TimeInterval) async -> [String] {
+        let labels = host.split(separator: ".", omittingEmptySubsequences: true).map(String.init)
+        guard !labels.isEmpty, labels.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 63 && $0.utf8.allSatisfy { (33...126).contains($0) } }) else { return [] }
+        var q = Data([0x12, 0x34, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0])
+        for l in labels { q.append(UInt8(l.utf8.count)); q.append(contentsOf: l.utf8) }
+        q.append(contentsOf: [0, 0, 1, 0, 1])
+        return await withCheckedContinuation { cont in
+            let conn = NWConnection(host: NWEndpoint.Host(server), port: 53, using: .udp)
+            let once = ResumeOnce()
+            conn.stateUpdateHandler = { st in
+                guard st == .ready else { return }
+                conn.send(content: q, completion: .contentProcessed { _ in
+                    conn.receiveMessage { data, _, _, _ in
+                        once.run { cont.resume(returning: data.flatMap { parseDnsA($0) } ?? []) }
+                        conn.cancel()
+                    }
+                })
+            }
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { once.run { cont.resume(returning: []) }; conn.cancel() }
+            conn.start(queue: .global())
+        }
+    }
+
+    /// A-записи из ответа DNS: имена пропускаются вместе со сжатием (указатель `0xC0`), берутся только записи типа A.
+    nonisolated static func parseDnsA(_ d: Data) -> [String] {
+        let b = [UInt8](d)
+        guard b.count >= 12 else { return [] }
+        func u16(_ i: Int) -> Int? { guard i + 1 < b.count else { return nil }; return Int(b[i]) << 8 | Int(b[i + 1]) }
+        var p = 12
+        // Возвращает false, если пакет оборван.
+        func skipName() -> Bool {
+            while p < b.count {
+                let l = Int(b[p]); p += 1
+                if l & 0xC0 == 0xC0 { p += 1; return p <= b.count }
+                if l & 0xC0 != 0 { return false }
+                if l == 0 { return true }
+                p += l
+            }
+            return false
+        }
+        guard u16(2)! & 0x0F == 0, let qd = u16(4), let an = u16(6) else { return [] }
+        for _ in 0..<qd { guard skipName(), u16(p) != nil, u16(p + 2) != nil else { return [] }; p += 4 }
+        var out: [String] = []
+        for _ in 0..<an {
+            guard skipName(), let type = u16(p), let len = u16(p + 8), p + 10 <= b.count else { break }
+            p += 10
+            if type == 1 && len == 4 {
+                guard p + 4 <= b.count else { break }
+                out.append("\(b[p]).\(b[p + 1]).\(b[p + 2]).\(b[p + 3])")
+            }
+            p += len
+            guard p <= b.count else { break }
+        }
+        return out
+    }
+
     /// Сколько адресов домена проверяем (резолвинг, TCP, HTTP-редирект) — как `DpiProbe.IP_CHECK_SITES` на Android.
     nonisolated static let ipCheckSites = 4
 
-    /// Сайт открыт, если ответило большинство из `requests` попыток.
+    /// Сайт открыт, только если ответили все `requests` попыток (как в blockcheck: каждый из повторов должен пройти).
     nonisolated static func outcomeMajority(_ site: String, port: Int, timeout: TimeInterval, requests: Int) async -> (String, Outcome) {
         var got: [Outcome] = []
         for _ in 0..<max(1, requests) { got.append(await outcome(site, port: port, timeout: timeout)) }
-        let need = max(1, requests) / 2 + 1
-        if got.filter({ $0 == .open }).count >= need { return (site, .open) }
+        if got.allSatisfy({ $0 == .open }) { return (site, .open) }
         // Иначе — самая частая причина отказа; при равенстве «не разрешается».
         let closed = got.filter { $0 == .closed }.count, unresolved = got.filter { $0 == .unresolved }.count
         return (site, unresolved >= closed ? .unresolved : .closed)
     }
 
-    /// Сайт открыт, если ответило большинство из `requests` попыток.
+    /// Сайт открыт, только если ответили все попытки.
     nonisolated static func reachableMajority(_ site: String, port: Int, timeout: TimeInterval, requests: Int) async -> Bool {
         await outcomeMajority(site, port: port, timeout: timeout, requests: requests).1 == .open
     }

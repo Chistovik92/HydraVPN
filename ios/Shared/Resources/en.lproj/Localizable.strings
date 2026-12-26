@@ -150,7 +150,7 @@
 "dpi_ps_delay" = "Pause between checks";
 "dpi_ps_delay_hint" = "Higher is steadier on a weak connection";
 "dpi_ps_requests" = "Requests per domain";
-"dpi_ps_requests_hint" = "A site counts as open when most attempts succeed. Higher is more accurate but slower";
+"dpi_ps_requests_hint" = "A site counts as open only when every attempt succeeds. Higher is more accurate but slower";
 "dpi_ps_parallel" = "Parallel requests";
 "dpi_ps_parallel_hint" = "Higher is faster but may be less stable";
 "dpi_ps_timeout" = "Domain response timeout";
@@ -563,6 +563,8 @@
 "tgws_wizard_hint" = "Telegram did not open with any DPI strategy. Try the WebSocket route instead:";
 "dpi_wiz_ip_blocked" = "%1$@: servers do not answer even at the TCP level — your provider blocks by IP. DPI bypass cannot help here; connect through a VPN server.";
 "dpi_wiz_dns_hijack" = "%1$@: DNS returns only stub addresses — your provider hijacks DNS. DPI bypass cannot fix this: set «DNS (inside the tunnel)» to an encrypted one.";
+"dpi_wiz_dns_mismatch" = "%1$@: your system DNS answers differently from a public DNS (8.8.8.8, 1.1.1.1) — none of the site's addresses matched. Your provider may be tampering with DNS. DPI bypass cannot fix this: set «DNS (inside the tunnel)» to an encrypted one.";
+"dpi_wiz_engine_failed" = "The DPI bypass engine did not start, sites were not checked: %1$@";
 "dpi_wiz_unresolved" = "%1$@: the domains do not resolve to IP addresses. Check the connection and DNS.";
 "dpi_wiz_redirect" = "%1$@: over plain HTTP your provider answers with a redirect to a foreign site — the DPI is replacing answers, a bypass is needed.";
 "servers_unreachable" = "unreachable";
