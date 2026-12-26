@@ -46,7 +46,9 @@ echo "==> hiddify-sing-box $SHORT (hiddify/hiddify-sing-box, ветка v5), $(g
 
 # gomobile закреплён в go.mod форка (v0.1.12).
 cd "$WORK"
-GOBIN="$(mktemp -d)" go install github.com/sagernet/gomobile/cmd/gomobile github.com/sagernet/gomobile/cmd/gobind
+GOBIN="$(mktemp -d)"
+export GOBIN
+go install github.com/sagernet/gomobile/cmd/gomobile github.com/sagernet/gomobile/cmd/gobind
 export PATH="$GOBIN:$PATH"
 gomobile init
 # with_gvisor — туннель (stack gvisor), with_quic/with_utls/with_wireguard/with_clash_api — как раньше;
