@@ -187,7 +187,7 @@ object SelfUpdate {
             |    $run >/dev/null 2>&1 &
             |    NEWPID=$!
             |    W=0
-            |    CP='${if (os == Os.LINUX && launcher == null) "1" else ""}'
+            |    CP='${if (os == Os.LINUX) "1" else ""}'
             |    while [ ${'$'}W -lt 60 ] && [ ! -f "${'$'}ROOT/$STARTED_MARKER" ] && { [ -z "${'$'}CP" ] || kill -0 ${'$'}NEWPID 2>/dev/null; }; do sleep 1; W=${'$'}((W+1)); done
             |    if [ -f "${'$'}ROOT/$STARTED_MARKER" ]; then
             |      rm -f "${'$'}ROOT/$STARTED_MARKER"

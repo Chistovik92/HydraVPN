@@ -96,7 +96,8 @@ class SelfUpdateTest {
         }
         val dying = ProcessBuilder(if (os == Os.WINDOWS) listOf("ping", "-n", "2", "127.0.0.1") else listOf("sleep", "1")).start()
         SelfUpdate.launch(os, root, payload, stage, launcher, pid = dying.pid())
-        val end = System.currentTimeMillis() + 45_000
+        // macOS: `open` выходит сразу, раннего отката там нет — скрипт ждёт полный срок (60 с)
+        val end = System.currentTimeMillis() + (if (os == Os.MACOS) 90_000 else 45_000)
         while (!marker.exists() && System.currentTimeMillis() < end) Thread.sleep(200)
         assertTrue("старая версия не была запущена после отката", marker.exists())
         assertEquals("old", File(root, "version.txt").readText().trim())
