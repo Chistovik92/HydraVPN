@@ -44,7 +44,7 @@ class LicenseFilesTest {
         val gradle = File("build.gradle.kts").readText()
         val zapret2 = Regex("""val zapret2Version = "([^"]+)"""").find(gradle)!!.groupValues[1]
         val zapret = Regex("""val zapretVersion = "([^"]+)"""").find(gradle)!!.groupValues[1]
-        // Версии внутри архивов zapret2-v1.0.8 и zapret-v72.13 (сверены по ресурсам DLL/SYS; WinDivert64.sys, WinDivert32.sys и cygwin1.dll
+        // Версии внутри архивов zapret2-v1.0.9 и zapret-v72.13 (сверены по ресурсам DLL/SYS; WinDivert64.sys, WinDivert32.sys и cygwin1.dll
         // в обоих архивах побайтово совпадают): WinDivert 2.2.2, Cygwin 3.4.10-1.x86_64 и 3.3.6-1.i686.
         for (expected in listOf("zapret2 v$zapret2", "zapret v$zapret", "bol-van/zapret/tree/v$zapret", "LICENSE-zapret.txt", "LICENSE-zapret2.txt",
             "WinDivert 2.2.2", "3.4.10-1.x86_64", "3.3.6-1.i686",

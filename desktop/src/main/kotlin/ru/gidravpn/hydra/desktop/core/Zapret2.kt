@@ -3,7 +3,7 @@ package ru.gidravpn.hydra.desktop.core
 import org.json.JSONObject
 
 /**
- * zapret2 (0.8.6) — обход DPI на уровне пакетов через `winws2` (bol-van/zapret2 v1.0.8, MIT). Только Windows,
+ * zapret2 (0.8.6) — обход DPI на уровне пакетов через `winws2` (bol-van/zapret2 v1.0.9, MIT). Только Windows,
  * только с правами администратора; с 0.8.6-b2 выбирается в списке «Движок» вкладки «Обход DPI» вместе с zapret
  * ([ZapretEngine], общие настройки [Zapret2Settings]). Это не третий движок профиля «Обход DPI»
  * ([ru.gidravpn.hydra.data.dpi.DpiEngine]): перехват идёт до всяких прокси и не занимает локальный порт.
@@ -88,7 +88,7 @@ object Zapret2Args {
 
     class Built(val args: List<String>, val error: String?)
 
-    /** Стратегия zapret2 (v1.0.8, `winws2`). */
+    /** Стратегия zapret2 (v1.0.9, `winws2`). */
     fun build(settings: Zapret2Settings): Built = build(ZapretEngine.ZAPRET2, settings)
 
     /**

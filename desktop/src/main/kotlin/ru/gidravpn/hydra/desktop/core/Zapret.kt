@@ -7,7 +7,7 @@ package ru.gidravpn.hydra.desktop.core
  * администратора.
  *
  * - [ZAPRET] — bol-van/zapret v72.13, `winws.exe`: профили `--filter-tcp/udp`, `--dpi-desync*`, `--new`.
- * - [ZAPRET2] — bol-van/zapret2 v1.0.8, `winws2.exe`: профили `--filter-*`, `--payload`, `--lua-desync`, `--new`.
+ * - [ZAPRET2] — bol-van/zapret2 v1.0.9, `winws2.exe`: профили `--filter-*`, `--payload`, `--lua-desync`, `--new`.
  */
 enum class ZapretEngine(val id: String, val title: String, val exe: String, val dir: String) {
     ZAPRET("zapret", "zapret", "winws", "zapret"),

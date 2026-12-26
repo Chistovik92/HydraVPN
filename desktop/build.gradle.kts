@@ -463,13 +463,13 @@ val downloadWdtt by tasks.registering {
 }
 
 // ---- zapret2 (0.8.6): перехват на уровне пакетов через WinDivert, только Windows ---------------------------------
-// Готовые бинари релиза v1.0.8 (github.com/bol-van/zapret2, MIT; SHA-256 архива закреплён): winws2.exe, cygwin1.dll,
+// Готовые бинари релиза v1.0.9 (github.com/bol-van/zapret2, MIT; SHA-256 архива закреплён): winws2.exe, cygwin1.dll,
 // WinDivert.dll + .sys и lua/. В архиве WinDivert 2.2.2 — на Windows 7/8.1 он не работает, поэтому приложение
 // предлагает zapret2 только на Windows 10+ (Platform.bundledWinWs2); в пакете он лежит и для более старых систем.
 // ARM64 в релизе нет; своих запросов архив не делает — Hydra сама собирает порты перехвата из стратегии.
-val zapret2Version = "1.0.8"
-val zapret2Asset = "zapret2-v1.0.8.zip"
-val zapret2Sha = "f2b84934a72536ec0ab4fdf71881a7d596ba67aef3f241dc8c9bc6260e534dd2"
+val zapret2Version = "1.0.9"
+val zapret2Asset = "zapret2-v1.0.9.zip"
+val zapret2Sha = "e0c9bcc6044e285717bab15a2d32f9cb2ea1c266f51bcea03277d6509e47789f"
 val zapret2Binaries = mapOf("windows-x64" to "windows-x86_64", "windows-x86" to "windows-x86")
 // Тексты лицензий сторонних компонентов пакета ПК: в zapret2/ — рядом с winws2.exe, WinDivert и cygwin1.dll;
 // LICENSE-wdtt (GPL-3.0, клиент WDTT) — рядом с LICENSE-trusttunnel.
