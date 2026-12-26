@@ -89,7 +89,7 @@ object ServerOps {
     /** Скопировать базы стоящих панелей в [BACKUP_DIR] (если базы нет — ничего не делает). */
     fun backupPanelsCommand(): String = "mkdir -p $BACKUP_DIR && chmod 700 $BACKUP_DIR; d=\$(date +%Y%m%d-%H%M%S); ok=0; " +
         PANEL_DBS.entries.joinToString(" ") { (n, f) ->
-            "if [ -f $f ]; then t=\$BACKUP_DIR/$n-\$d.db; rm -f \$t \$t-wal; " +
+            "if [ -f $f ]; then t=$BACKUP_DIR/$n-\$d.db; rm -f \$t \$t-wal; " +
                 // Панель работает: согласованную копию даёт sqlite3 .backup; без sqlite3 — файл вместе с журналом WAL.
                 "if { command -v sqlite3 >/dev/null 2>&1 && sqlite3 $f \".backup '\$t'\" && [ -s \$t ]; } || " +
                 "{ cp -a $f \$t && { [ ! -f $f-wal ] || cp -a $f-wal \$t-wal; } && [ -s \$t ]; }; " +

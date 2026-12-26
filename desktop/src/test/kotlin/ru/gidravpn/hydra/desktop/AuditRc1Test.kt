@@ -61,5 +61,10 @@ class AuditRc1Test {
         val cmd = ServerOps.backupPanelsCommand()
         assertTrue("ok=1" in cmd && "[ -s " in cmd && cmd.trimEnd().endsWith("[ \$ok -eq 0 ]"), cmd)
         assertNotNull(ServerOps.backupPanelsStep().failHint)
+        // 26.12.2026: живой прогон на стенде поймал копию в корень диска — путь копии обязан начинаться с каталога копий.
+        for ((n, f) in ServerOps.PANEL_DBS) {
+            assertTrue("t=${ServerOps.BACKUP_DIR}/$n-\$d.db" in cmd, "путь копии $n вне ${ServerOps.BACKUP_DIR}: $cmd")
+            assertTrue("sqlite3 $f \".backup '" in cmd, cmd)
+        }
     }
 }
