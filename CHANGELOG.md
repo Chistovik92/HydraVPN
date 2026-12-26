@@ -2,7 +2,7 @@
 
 ## [0.8.6] — Hiddify-Manager, обход DPI, WDTT: стабильный выпуск
 
-Дата: 26.12.2026. Ветка `claude/0-8-6`. Android `versionCode = 99`, `versionName = 0.8.6`; iOS `0.8.6` / `99`.
+Дата: 26.12.2026. Ветка `claude/0-8-6`; `master` переведён на коммит выпуска. Android `versionCode = 99`, `versionName = 0.8.6`; iOS `0.8.6` / `99`.
 
 В выпуск входит всё из `0.8.6-a`, `0.8.6-a2`, `0.8.6-b` и второй беты (ниже): ядро hiddify-sing-box и протоколы Hiddify, панель
 и ноды Hiddify-Manager, все обходы DPI в одном месте, сервер WDTT, Slipstream. Выпущен без отдельного релиз-кандидата: изменения
