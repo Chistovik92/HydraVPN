@@ -112,8 +112,15 @@ object SelfUpdate {
             |@echo off
             |chcp 65001 >nul
             |rem ping вместо timeout /t: у timeout нет stdin (CI/сервисы) и он падает «Input redirection is not supported».
+            |set "PID=$pid"
             |:wait
-            |tasklist /FI "PID eq $pid" 2>nul | find "$pid" >nul && (ping -n 2 127.0.0.1 >nul & goto wait)
+            |rem Точное совпадение PID (подстрока ловила чужие процессы: 1234 в 51234).
+            |for /f "tokens=2" %%p in ('tasklist /FI "PID eq %PID%" /NH 2^>nul') do if "%%p"=="%PID%" goto still
+            |goto gone
+            |:still
+            |ping -n 2 127.0.0.1 >nul
+            |goto wait
+            |:gone
             |set "ROOT=${root.absolutePath}"
             |set "NEW=${payload.absolutePath}"
             |set "OLD=%ROOT%.old"
@@ -130,9 +137,22 @@ object SelfUpdate {
             |:moved
             |move "%NEW%" "%ROOT%" >nul 2>&1 || goto rollback
             |start "" "%ROOT%\\$start"
-            |ping -n 11 127.0.0.1 >nul
-            |rem Hydra создаёт этот маркер только после успешного запуска.
+            |rem Hydra создаёт этот маркер только после успешного запуска. Ждём до 60 секунд (медленный старт, проверка
+            |rem антивирусом); если процесс новой версии уже закончился — откатываем сразу, не дожидаясь срока.
+            |set "IMG="
+            |echo $start | find /i ".exe" >nul && for %%f in ("$start") do set "IMG=%%~nxf"
+            |set /a W=0
+            |:marker
             |if exist "%ROOT%\\.update-started" goto success
+            |ping -n 3 127.0.0.1 >nul
+            |if not defined IMG goto markerwait
+            |tasklist /FI "IMAGENAME eq %IMG%" /NH 2>nul | find /i "%IMG%" >nul
+            |if errorlevel 1 goto fail
+            |:markerwait
+            |if not defined IMG if %W% geq 5 goto fail
+            |set /a W+=1
+            |if %W% lss 30 goto marker
+            |:fail
             |move "%ROOT%" "%FAILED%" >nul 2>&1
             |move "%OLD%" "%ROOT%" >nul 2>&1
             |start "" "%ROOT%\$start"
@@ -165,7 +185,10 @@ object SelfUpdate {
             |if mv "${'$'}ROOT" "${'$'}OLD" 2>/dev/null; then
             |  if mv "${'$'}NEW" "${'$'}ROOT" 2>/dev/null; then
             |    $run >/dev/null 2>&1 &
-            |    sleep 10
+            |    NEWPID=$!
+            |    W=0
+            |    CP='${if (os == Os.LINUX && launcher == null) "1" else ""}'
+            |    while [ ${'$'}W -lt 60 ] && [ ! -f "${'$'}ROOT/$STARTED_MARKER" ] && { [ -z "${'$'}CP" ] || kill -0 ${'$'}NEWPID 2>/dev/null; }; do sleep 1; W=${'$'}((W+1)); done
             |    if [ -f "${'$'}ROOT/$STARTED_MARKER" ]; then
             |      rm -f "${'$'}ROOT/$STARTED_MARKER"
             |      rm -rf "${'$'}OLD"

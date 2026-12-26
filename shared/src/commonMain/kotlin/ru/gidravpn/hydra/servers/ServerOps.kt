@@ -89,8 +89,11 @@ object ServerOps {
     /** Скопировать базы стоящих панелей в [BACKUP_DIR] (если базы нет — ничего не делает). */
     fun backupPanelsCommand(): String = "mkdir -p $BACKUP_DIR && chmod 700 $BACKUP_DIR; d=\$(date +%Y%m%d-%H%M%S); ok=0; " +
         PANEL_DBS.entries.joinToString(" ") { (n, f) ->
-            "if [ -f $f ]; then if cp -a $f $BACKUP_DIR/$n-\$d.db && [ -s $BACKUP_DIR/$n-\$d.db ] && chmod 600 $BACKUP_DIR/$n-\$d.db; " +
-                "then echo \"копия базы $n: $BACKUP_DIR/$n-\$d.db\"; else rm -f $BACKUP_DIR/$n-\$d.db; echo \"ОШИБКА: копия базы $n не создана\"; ok=1; fi; fi;"
+            "if [ -f $f ]; then t=\$BACKUP_DIR/$n-\$d.db; rm -f \$t \$t-wal; " +
+                // Панель работает: согласованную копию даёт sqlite3 .backup; без sqlite3 — файл вместе с журналом WAL.
+                "if { command -v sqlite3 >/dev/null 2>&1 && sqlite3 $f \".backup '\$t'\" && [ -s \$t ]; } || " +
+                "{ cp -a $f \$t && { [ ! -f $f-wal ] || cp -a $f-wal \$t-wal; } && [ -s \$t ]; }; " +
+                "then chmod 600 \$t* 2>/dev/null; echo \"копия базы $n: \$t\"; else rm -f \$t \$t-wal; echo \"ОШИБКА: копия базы $n не создана\"; ok=1; fi; fi;"
         } + " [ \$ok -eq 0 ]"
 
     /** Шаг строгий: не удалась копия существующей базы — выполнение останавливается, база не удаляется (раньше шаг всегда «успешен»). */

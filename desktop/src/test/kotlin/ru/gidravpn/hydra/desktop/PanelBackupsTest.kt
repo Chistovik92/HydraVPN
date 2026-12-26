@@ -67,7 +67,7 @@ class PanelBackupsTest {
     @Test fun pasarguardRestoreChecksSqliteAndCanRollBack() {
         val steps = PanelBackups.restoreSteps(PanelKind.PASARGUARD, "pasarguard-20261025-183005.db")
         assertTrue(steps[0].command!!.contains("PRAGMA integrity_check"))
-        assertTrue(steps[1].command!!.contains("cp -a ${ServerOps.PANEL_DBS["pasarguard"]}"))
+        assertTrue(steps[1].command!!.contains("sqlite3 ${ServerOps.PANEL_DBS["pasarguard"]} \".backup"))
         assertTrue(steps[2].command!!.contains("docker compose -p pasarguard stop"))
         assertTrue(steps.last().command!!.contains("restore-rolled-back"))
     }

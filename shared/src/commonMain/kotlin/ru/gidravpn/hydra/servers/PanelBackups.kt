@@ -142,7 +142,7 @@ object PanelBackups {
         return listOf(
             Step("restore-check", "Проверить копию $file", "$ENSURE_SQLITE && test -s $src && [ \"\$(sqlite3 $src 'PRAGMA integrity_check')\" = ok ]",
                 failHint = "Копия повреждена или пуста — восстановление не начато, панель не тронута"),
-            Step("restore-safe", "Сохранить текущую базу на случай отката", "mkdir -p ${ServerOps.BACKUP_DIR} && cp -a $db $safe && test -s $safe",
+            Step("restore-safe", "Сохранить текущую базу на случай отката", "mkdir -p ${ServerOps.BACKUP_DIR} && rm -f $safe && sqlite3 $db \".backup '$safe'\" && test -s $safe",
                 failHint = "Не удалось сохранить текущую базу (нет места?) — восстановление не начато"),
             Step("restore-stop", "Остановить панель", "systemctl stop $svc"),
             Step("restore-copy", "Подменить базу копией", "cp -a $src $db && rm -f $db-wal $db-shm && chmod 600 $db",
@@ -163,7 +163,7 @@ object PanelBackups {
         return listOf(
             Step("restore-check", "Проверить копию $file", "$ENSURE_SQLITE && test -s $src && [ \"\$(sqlite3 $src 'PRAGMA integrity_check')\" = ok ]",
                 failHint = "Копия повреждена или пуста — восстановление не начато, панель не тронута"),
-            Step("restore-safe", "Сохранить текущую базу на случай отката", "$up && test -s $db && cp -a $db $safe && test -s $safe",
+            Step("restore-safe", "Сохранить текущую базу на случай отката", "$up && test -s $db && rm -f $safe && sqlite3 $db \".backup '$safe'\" && test -s $safe",
                 failHint = "Не удалось сохранить текущую базу — восстановление не начато"),
             Step("restore-stop", "Остановить контейнер панели", "cd ${PasarGuardPanel.DIR} && docker compose -p pasarguard stop pasarguard"),
             Step("restore-copy", "Подменить базу копией", "cp -a $src $db && rm -f $db-wal $db-shm && chmod 600 $db",

@@ -52,7 +52,7 @@ sealed interface InstallEvent {
 class Redactor(private val secrets: Collection<String>) {
     fun clean(s: String): String {
         var r = s
-        for (x in secrets) if (x.length >= 6) r = r.replace(x, "•••")
+        for (x in secrets) if (x.length >= 4 && x.isNotBlank()) r = r.replace(x, "•••")
         return r.replace(Regex("(?i)(PrivateKey|PresharedKey|HeaderProtectionKey|password|api[ _-]?token|token)(\\s*[=:]\\s*)\\S+"), "$1$2•••")
     }
 }

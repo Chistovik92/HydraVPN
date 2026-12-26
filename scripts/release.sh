@@ -192,7 +192,7 @@ for attempt in 1 2 3; do
   fi
   [[ $resolve_ok -eq 1 ]] && break
   echo "    plugin resolve attempt $attempt/3 failed; retry in $((attempt * 30))s (issue #58)"
-  sleep $((attempt * 30))
+  [[ $attempt -lt 3 ]] && sleep $((attempt * 30))
 done
 [[ $resolve_ok -eq 1 ]] || err "Gradle plugin resolve failed 3 attempts (2-3 with --refresh-dependencies): check network / pluginManagement repositories (issue #58)"
 
