@@ -307,16 +307,17 @@ scripts/build-spoofdpi.sh     # → app/libs/spoofdpi/<abi>/libspoofdpi.so (Go +
 - **Патчи всегда с LF** (`*.patch eol=lf` в `.gitattributes`): `git apply` не применяет патч с CRLF к дереву с LF
   (проверено на Git 2.56), а патч с LF — к любому дереву.
 - **iOS:** подпроцессов на iOS нет, поэтому движок работает внутри расширения. Он входит в ту же сборку gomobile, что и ядро
-  (`ios/Bridge/build.sh`, пакет `hydraspoof`; в Swift — `SpoofDpiRunner.swift`, вызывает `HydraspoofStart/Stop/IsRunning`). Готовность\n  сообщает сам сервер — когда его прослушиватель создан. Клон SpoofDPI с патчем
+  (`ios/Bridge/build.sh`, пакет `hydraspoof`; в Swift — `SpoofDpiRunner.swift`, вызывает `HydraspoofStart/Stop/IsRunning`). Готовность
+  сообщает сам сервер — когда его прослушиватель создан. Клон SpoofDPI с патчем
   скрипт готовит сам (`third_party/spoofdpi`, `replace` в `ios/Bridge/go.mod`); модулю нужен Go 1.27.1 — так требует
   `go.mod` самого SpoofDPI. На Windows 7 (Classic) движка нет — там недоступны Go-клиенты.
 
-### 2.5д Пакетные движки zapret2 и zapret на ПК (0.8.6 / 0.8.6-b2, только Windows)
+### 2.5д Пакетные движки zapret2 и zapret на ПК (0.8.6, только Windows)
 
-Оба — готовые бинари, ничего не собирается. В приложении они выбираются в списке «Движок» вкладки «Маршруты» → «Обход DPI»
-(в 0.8.6 у zapret2 была отдельная вкладка).
+Оба — готовые бинари, ничего не собирается. В стабильном 0.8.6 они выбираются в списке «Движок» вкладки «Маршруты» → «Обход DPI»
+(в пре-релизах 0.8.6-a и 0.8.6-a2 у zapret2 была отдельная вкладка).
 
-- zapret2 (`winws2`, bol-van/zapret2 v1.0.8, MIT): задача `downloadZapret2` (`desktop/build.gradle.kts`) скачивает архив релиза
+- zapret2 (`winws2`, bol-van/zapret2 v1.0.9, MIT): задача `downloadZapret2` (`desktop/build.gradle.kts`) скачивает архив релиза
   (SHA-256 закреплён в `zapret2Sha`; апстрим, затем зеркало `deps` — `scripts/mirror-deps.sh`), проверяет хеш и раскладывает
   в `<os>-<arch>/zapret2/` бинари своей архитектуры (`binaries/windows-x86_64` или `windows-x86`), `lua/`, `files/fake/` и лицензию.
 - zapret (`winws`, bol-van/zapret v72.13, MIT): задача `downloadZapret`, архив `zapret-v72.13.zip` (`zapretSha`), раскладка
