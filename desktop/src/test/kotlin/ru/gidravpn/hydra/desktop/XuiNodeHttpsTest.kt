@@ -1,8 +1,8 @@
 package ru.gidravpn.hydra.desktop
 
-import ru.gidravpn.hydra.servers.PanelKind
-import ru.gidravpn.hydra.servers.PanelNodes
-import ru.gidravpn.hydra.servers.XuiPanel
+import ru.gidravpn.hydra.proservers.PanelKind
+import ru.gidravpn.hydra.proservers.PanelNodes
+import ru.gidravpn.hydra.proservers.XuiPanel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

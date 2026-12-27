@@ -1,10 +1,10 @@
 package ru.gidravpn.hydra.desktop
 
 import ru.gidravpn.hydra.data.subscription.AwgParams
-import ru.gidravpn.hydra.servers.AwgGeneration
-import ru.gidravpn.hydra.servers.AwgServerParams
-import ru.gidravpn.hydra.servers.AwgServerSpec
-import ru.gidravpn.hydra.servers.X25519
+import ru.gidravpn.hydra.proservers.AwgGeneration
+import ru.gidravpn.hydra.proservers.AwgServerParams
+import ru.gidravpn.hydra.proservers.AwgServerSpec
+import ru.gidravpn.hydra.proservers.X25519
 import java.util.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals

@@ -31,8 +31,8 @@ android {
         applicationId = "ru.gidravpn.hydra"
         minSdk = 26            // Android 8.0. VpnService доступен с API 14
         targetSdk = 35
-        versionCode = 99
-        versionName = "0.8.6"
+        versionCode = 100
+        versionName = "0.8.7"
         // Приватный DNS (DoH с токеном в пути) для вошедших через бота: секрет, в репозитории его нет.
         // Свойство Gradle `hydraPrivateDns` или переменная окружения HYDRA_PRIVATE_DNS; пусто — пункт скрыт.
         val privateDns = ((project.findProperty("hydraPrivateDns") as String?) ?: System.getenv("HYDRA_PRIVATE_DNS") ?: "")
@@ -86,8 +86,24 @@ android {
     }
 
 
+    flavorDimensions += "edition"
     flavorDimensions += "engine"
     productFlavors {
+        // 0.8.7: Hydra-Pro (ru.gidravpn.hydra) — преемственное обновление с 0.8.6,
+        // все данные сохраняются; доступны «Мои серверы» и установка панелей.
+        create("pro") {
+            dimension = "edition"
+            applicationId = "ru.gidravpn.hydra"
+            buildConfigField("boolean", "HYDRA_PRO", "true")
+        }
+        // 0.8.7: Hydra (ru.gidravpn.hydralite) — бесплатный клиент без панелей,
+        // ставится рядом с Pro. Новая размерность идёт первой, поэтому имена
+        // вариантов: proStub / proNative / liteStub / liteNative.
+        create("lite") {
+            dimension = "edition"
+            applicationId = "ru.gidravpn.hydralite"
+            buildConfigField("boolean", "HYDRA_PRO", "false")
+        }
         // Собирается без нативных .aar. Ядра — заглушки (симуляция соединения),
         // удобно для разработки UI и CI без тяжёлых бинарников.
         create("stub") {
@@ -312,6 +328,8 @@ dependencies {
 
     // Общие модели, парсеры, конфиги и PPP. Android-only адаптеры находятся в androidMain.
     implementation(project(":shared"))
+    // «Мои серверы» и панели — только Hydra-Pro; в Lite модуль не включается.
+    "proImplementation"(project(":proservers"))
 
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.activity:activity-compose:1.9.2")
@@ -333,9 +351,9 @@ dependencies {
     // DataStore (настройки протоколов)
     implementation("androidx.datastore:datastore-preferences:1.1.1")
 
-    // SSH для «Моих серверов» (0.8.0). BouncyCastle нужен JSch на Android: ed25519/curve25519/chacha20 там не встроены.
-    implementation("com.github.mwiede:jsch:0.2.20")
-    implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
+    // SSH для «Моих серверов» (только Pro): BouncyCastle нужен JSch на Android: ed25519/curve25519/chacha20 там не встроены.
+    "proImplementation"("com.github.mwiede:jsch:0.2.20")
+    "proImplementation"("org.bouncycastle:bcprov-jdk18on:1.78.1")
 
     // Сеть (загрузка подписок)
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

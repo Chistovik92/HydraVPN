@@ -34,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ru.gidravpn.hydra.BuildConfig
 import ru.gidravpn.hydra.R
 import ru.gidravpn.hydra.ui.components.clickableNoRipple
 import ru.gidravpn.hydra.ui.screens.*
@@ -85,8 +86,7 @@ fun HydraRoot(
                         Box(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
                             when (tab) {
                                 Tab.MAIN -> MainScreen(vm, onGoServers = { tab = Tab.SERVERS })
-                                Tab.SERVERS -> if (myServers) MyServersScreen(vm, onBack = { myServers = false })
-                                    else ServersScreen(vm, onSelected = { tab = Tab.MAIN }, onMyServers = { myServers = true })
+                                Tab.SERVERS -> ServersScreen(vm, onSelected = { tab = Tab.MAIN }, onMyServers = { if (BuildConfig.HYDRA_PRO) myServers = true })
                                 Tab.WDTT -> WdttScreen(vm)
                                 Tab.PROFILE -> ProfileScreen(vm)
                                 Tab.ROUTERS -> RoutersScreen(vm)

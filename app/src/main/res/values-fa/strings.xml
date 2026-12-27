@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- فارسی (فاز ۸). -->
 <resources>
-    <string name="app_name">Hydra</string>
     <string name="tagline">کلاینت VPN چندپروتکلی</string>
     <string name="vpn_notification_channel">وضعیت VPN</string>
     <string name="connected">متصل</string>

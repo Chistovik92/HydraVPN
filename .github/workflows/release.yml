@@ -160,6 +160,7 @@ jobs:
           missing=0
           for f in \
             "Hydra-full-$VERSION-arm64-v8a.apk" "Hydra-full-$VERSION-armeabi-v7a.apk" "Hydra-full-$VERSION-x86_64.apk" "Hydra-full-$VERSION-x86.apk" "Hydra-stub-$VERSION.apk" \
+            "HydraLite-full-$VERSION-arm64-v8a.apk" "HydraLite-full-$VERSION-armeabi-v7a.apk" "HydraLite-full-$VERSION-x86_64.apk" "HydraLite-full-$VERSION-x86.apk" "HydraLite-stub-$VERSION.apk" \
             "Hydra-desktop-$VERSION-windows-x64.msi" "Hydra-desktop-$VERSION-windows-x64.exe" "Hydra-desktop-$VERSION-windows-x64-portable.zip" \
             "Hydra-desktop-$VERSION-linux-x64.deb" "Hydra-desktop-$VERSION-linux-x64.rpm" "Hydra-desktop-$VERSION-linux-x64.AppImage" "Hydra-desktop-$VERSION-linux-x64.tar.gz" \
             "Hydra-desktop-$VERSION-linux-arm64.deb" "Hydra-desktop-$VERSION-linux-arm64.rpm" "Hydra-desktop-$VERSION-linux-arm64.AppImage" "Hydra-desktop-$VERSION-linux-arm64.tar.gz" \
@@ -175,21 +176,26 @@ jobs:
           done
           [ $missing -eq 0 ] || exit 1
 
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "Hydra-full-$VERSION-*.apk" --dir /tmp/apk
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "Hydra*-full-$VERSION-*.apk" --dir /tmp/apk
           # Проверяем каждый опубликованный ABI, а не только arm64: локальный release.sh и финальный
           # asset gate должны отклонять один и тот же неполный native payload.
-          for abi in arm64-v8a armeabi-v7a x86_64 x86; do
-            apk="/tmp/apk/Hydra-full-$VERSION-$abi.apk"
-            entries="$(unzip -Z1 "$apk")"
-            grep -qxF "lib/$abi/libbox.so" <<<"$entries" || { echo "::error::в $apk нет lib/$abi/libbox.so"; exit 1; }
-            grep -qxF "assets/libxray.dex" <<<"$entries" || { echo "::error::в $apk нет assets/libxray.dex"; exit 1; }
-            for lib in libciadpi.so libspoofdpi.so libopenflux.so libolcrtc.so libwg-go.so libtrusttunnel.so libwdtt.so; do
-              grep -qxF "lib/$abi/$lib" <<<"$entries" || { echo "::error::в $apk нет lib/$abi/$lib"; exit 1; }
+          for prefix in Hydra HydraLite; do
+            for abi in arm64-v8a armeabi-v7a x86_64 x86; do
+              apk="/tmp/apk/$prefix-full-$VERSION-$abi.apk"
+              entries="$(unzip -Z1 "$apk")"
+              grep -qxF "lib/$abi/libbox.so" <<<"$entries" || { echo "::error::в $apk нет lib/$abi/libbox.so"; exit 1; }
+              grep -qxF "assets/libxray.dex" <<<"$entries" || { echo "::error::в $apk нет assets/libxray.dex"; exit 1; }
+              for lib in libciadpi.so libspoofdpi.so libopenflux.so libolcrtc.so libwg-go.so libtrusttunnel.so libwdtt.so; do
+                grep -qxF "lib/$abi/$lib" <<<"$entries" || { echo "::error::в $apk нет lib/$abi/$lib"; exit 1; }
+              done
+              tt="/tmp/apk/$prefix-libtrusttunnel-$abi.so"
+              unzip -p "$apk" "lib/$abi/libtrusttunnel.so" > "$tt"
+              bash scripts/check-trusttunnel-elf.sh "$abi" "$tt"
+              if [ "$prefix" = HydraLite ] && unzip -p "$apk" "classes.dex" | grep -aqF 'ru/gidravpn/hydra/proservers'; then
+                echo "::error::в $apk оказался код «Моих серверов» (:proservers)"; exit 1
+              fi
+              echo "  $prefix $abi: sing-box, Xray, ByeDPI, SpoofDPI, OpenFlux, olcRTC, AmneziaWG, executable TrustTunnel и WDTT на месте"
             done
-            tt="/tmp/apk/libtrusttunnel-$abi.so"
-            unzip -p "$apk" "lib/$abi/libtrusttunnel.so" > "$tt"
-            bash scripts/check-trusttunnel-elf.sh "$abi" "$tt"
-            echo "  $abi: sing-box, Xray, ByeDPI, SpoofDPI, OpenFlux, olcRTC, AmneziaWG, executable TrustTunnel и WDTT на месте"
           done
           echo "Все платформы на месте, полный native payload есть в каждом full-APK."
 

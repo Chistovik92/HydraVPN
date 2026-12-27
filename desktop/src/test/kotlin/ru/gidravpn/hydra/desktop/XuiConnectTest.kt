@@ -4,10 +4,10 @@ import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import ru.gidravpn.hydra.servers.AwgBundleLoader
-import ru.gidravpn.hydra.servers.MyServer
-import ru.gidravpn.hydra.servers.MyServersManager
-import ru.gidravpn.hydra.servers.XuiPanel
+import ru.gidravpn.hydra.proservers.AwgBundleLoader
+import ru.gidravpn.hydra.proservers.MyServer
+import ru.gidravpn.hydra.proservers.MyServersManager
+import ru.gidravpn.hydra.proservers.XuiPanel
 import java.net.InetSocketAddress
 import kotlin.test.Test
 import kotlin.test.assertEquals

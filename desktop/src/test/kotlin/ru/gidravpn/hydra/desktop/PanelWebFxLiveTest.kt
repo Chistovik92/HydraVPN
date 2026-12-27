@@ -2,7 +2,7 @@ package ru.gidravpn.hydra.desktop
 
 import org.junit.Assume.assumeTrue
 import ru.gidravpn.hydra.desktop.ui.PanelWebFx
-import ru.gidravpn.hydra.servers.*
+import ru.gidravpn.hydra.proservers.*
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test

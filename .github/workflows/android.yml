@@ -41,15 +41,15 @@ jobs:
       - name: Generate wrapper
         run: gradle wrapper --gradle-version 8.9
       - name: Unit tests (JVM + Robolectric, incl. debug/release Room migrations)
-        run: ./gradlew :shared:testDebugUnitTest :shared:testReleaseUnitTest :app:testStubDebugUnitTest :app:testStubReleaseUnitTest --stacktrace
-      - name: Assemble stub (no native .aar required)
-        run: ./gradlew :app:assembleStubDebug --stacktrace
+        run: ./gradlew :shared:testDebugUnitTest :shared:testReleaseUnitTest :app:testProStubDebugUnitTest :app:testProStubReleaseUnitTest :app:testLiteStubDebugUnitTest :app:testLiteStubReleaseUnitTest --stacktrace
+      - name: Assemble stub (both editions, no native .aar required)
+        run: ./gradlew :app:assembleProStubDebug :app:assembleLiteStubDebug --stacktrace
       # Долг 0.8.1 (0.8.2-a4): фикс http-подписок в rc1 не действовал в release — манифест не ссылался на
       # network_security_config, а debug разрешает http сам. Проверяем именно собранный release-манифест.
       - name: Release manifest keeps networkSecurityConfig (http subscriptions)
         run: |
-          ./gradlew :app:processStubReleaseManifest --stacktrace
-          M=$(find app/build/intermediates -path '*stubRelease*' -name AndroidManifest.xml | grep -i merged | head -1)
+          ./gradlew :app:processProStubReleaseManifest --stacktrace
+          M=$(find app/build/intermediates -path '*proStubRelease*' -name AndroidManifest.xml | grep -i merged | head -1)
           echo "манифест: $M"
           test -n "$M"
           grep -q 'android:networkSecurityConfig="@xml/network_security_config"' "$M" || { echo "в release-манифесте нет networkSecurityConfig"; exit 1; }
@@ -58,7 +58,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: hydra-stub-debug
-          path: app/build/outputs/apk/stub/debug/*.apk
+          path: app/build/outputs/apk/*Stub/debug/*.apk
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v4
@@ -66,7 +66,7 @@ jobs:
           name: unit-test-reports
           path: app/build/reports/tests/
       - name: Lint
-        run: ./gradlew :app:lintStubDebug
+        run: ./gradlew :app:lintProStubDebug
 
   # Full-сборка с настоящим ядром (Фаза 8). libbox.aar в git не лежит, поэтому собирается
   # здесь из исходников форка hiddify/hiddify-sing-box (0.8.6; закреплён в desktop/build.gradle.kts:

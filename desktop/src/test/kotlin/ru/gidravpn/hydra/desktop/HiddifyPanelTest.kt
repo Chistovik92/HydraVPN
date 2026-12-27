@@ -1,6 +1,6 @@
 package ru.gidravpn.hydra.desktop
 
-import ru.gidravpn.hydra.servers.*
+import ru.gidravpn.hydra.proservers.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

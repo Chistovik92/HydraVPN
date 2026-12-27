@@ -23,8 +23,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.rememberWindowState
-import ru.gidravpn.hydra.servers.PanelInstance
-import ru.gidravpn.hydra.servers.PanelWeb
+import ru.gidravpn.hydra.proservers.PanelInstance
+import ru.gidravpn.hydra.proservers.PanelWeb
 import java.util.concurrent.ConcurrentHashMap
 
 /**

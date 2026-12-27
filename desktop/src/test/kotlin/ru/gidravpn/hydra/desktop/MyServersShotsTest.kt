@@ -20,7 +20,7 @@ import org.jetbrains.skia.EncodedImageFormat
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import ru.gidravpn.hydra.desktop.ui.MyServersScreen
-import ru.gidravpn.hydra.servers.*
+import ru.gidravpn.hydra.proservers.*
 import java.io.File
 
 /** Скриншоты экранов «Мои серверы» для проверки глазами: HYDRA_SCREENSHOTS_DIR=каталог gradle :desktop:test --tests '*MyServersShotsTest*'. */

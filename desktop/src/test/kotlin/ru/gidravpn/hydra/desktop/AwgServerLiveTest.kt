@@ -1,7 +1,7 @@
 package ru.gidravpn.hydra.desktop
 
 import org.junit.Assume.assumeTrue
-import ru.gidravpn.hydra.servers.*
+import ru.gidravpn.hydra.proservers.*
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertTrue

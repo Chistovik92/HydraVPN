@@ -2,7 +2,7 @@ package ru.gidravpn.hydra.desktop
 
 import com.sun.net.httpserver.HttpServer
 import org.json.JSONObject
-import ru.gidravpn.hydra.servers.*
+import ru.gidravpn.hydra.proservers.*
 import java.net.InetSocketAddress
 import kotlin.test.Test
 import kotlin.test.assertEquals

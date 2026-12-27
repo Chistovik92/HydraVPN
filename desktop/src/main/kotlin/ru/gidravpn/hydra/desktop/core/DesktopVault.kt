@@ -1,9 +1,9 @@
 package ru.gidravpn.hydra.desktop.core
 
-import ru.gidravpn.hydra.servers.CredentialVault
-import ru.gidravpn.hydra.servers.FileVault
-import ru.gidravpn.hydra.servers.KeyFileCipher
-import ru.gidravpn.hydra.servers.VaultCipher
+import ru.gidravpn.hydra.proservers.CredentialVault
+import ru.gidravpn.hydra.proservers.FileVault
+import ru.gidravpn.hydra.proservers.KeyFileCipher
+import ru.gidravpn.hydra.proservers.VaultCipher
 import java.io.File
 
 /**

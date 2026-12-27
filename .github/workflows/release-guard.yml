@@ -61,6 +61,16 @@ jobs:
             done
           fi
 
+          if [ "$(printf '%s\n0.8.7\n' "$base" | sort -V | head -1)" = "0.8.7" ]; then
+            for abi in arm64-v8a armeabi-v7a x86_64 x86; do
+              for prefix in Hydra HydraLite; do
+                echo "$assets" | grep -qxF "$prefix-full-$v-$abi.apk" \
+                  || { echo "::error::нет $prefix-full-$v-$abi.apk"; exit 1; }
+              done
+            done
+            echo "$assets" | grep -qxF "HydraLite-stub-$v.apk" || { echo "::error::нет HydraLite-stub-$v.apk"; exit 1; }
+          fi
+
       - name: Проверить native payload full-APK
         env:
           GH_TOKEN: ${{ github.token }}
@@ -70,7 +80,27 @@ jobs:
           set -euo pipefail
           v="${TAG#v}"
           base="${v%%-*}"
-          if [ "$(printf '%s\n0.8.5\n' "$base" | sort -V | head -1)" = "0.8.5" ]; then
+          if [ "$(printf '%s\n0.8.7\n' "$base" | sort -V | head -1)" = "0.8.7" ]; then
+            gh release download "$TAG" --repo "$REPO" --pattern "Hydra*-full-$v-*.apk" --dir /tmp/rg
+            for prefix in Hydra HydraLite; do
+              for abi in arm64-v8a armeabi-v7a x86_64 x86; do
+                apk="/tmp/rg/$prefix-full-$v-$abi.apk"
+                entries="$(unzip -Z1 "$apk")"
+                grep -qxF "lib/$abi/libbox.so" <<<"$entries" || { echo "::error::в $apk нет lib/$abi/libbox.so"; exit 1; }
+                grep -qxF "assets/libxray.dex" <<<"$entries" || { echo "::error::в $apk нет assets/libxray.dex"; exit 1; }
+                for lib in libciadpi.so libspoofdpi.so libopenflux.so libolcrtc.so libwg-go.so libtrusttunnel.so libwdtt.so; do
+                  grep -qxF "lib/$abi/$lib" <<<"$entries" || { echo "::error::в $apk нет lib/$abi/$lib"; exit 1; }
+                done
+                tt="/tmp/rg/$prefix-libtrusttunnel-$abi.so"
+                unzip -p "$apk" "lib/$abi/libtrusttunnel.so" > "$tt"
+                bash scripts/check-trusttunnel-elf.sh "$abi" "$tt"
+                if [ "$prefix" = HydraLite ] && unzip -p "$apk" "classes.dex" | grep -aqF 'ru/gidravpn/hydra/proservers'; then
+                  echo "::error::в $apk оказался код «Моих серверов» (:proservers)"; exit 1
+                fi
+                echo "  $prefix $abi: полный native payload и executable TrustTunnel на месте"
+              done
+            done
+          elif [ "$(printf '%s\n0.8.5\n' "$base" | sort -V | head -1)" = "0.8.5" ]; then
             gh release download "$TAG" --repo "$REPO" --pattern "Hydra-full-$v-*.apk" --dir /tmp/rg
             for abi in arm64-v8a armeabi-v7a x86_64 x86; do
               apk="/tmp/rg/Hydra-full-$v-$abi.apk"

@@ -1,9 +1,9 @@
 package ru.gidravpn.hydra.desktop
 
 import org.junit.Assume.assumeTrue
-import ru.gidravpn.hydra.servers.HostKeyMismatch
-import ru.gidravpn.hydra.servers.SshConnector
-import ru.gidravpn.hydra.servers.SshTarget
+import ru.gidravpn.hydra.proservers.HostKeyMismatch
+import ru.gidravpn.hydra.proservers.SshConnector
+import ru.gidravpn.hydra.proservers.SshTarget
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

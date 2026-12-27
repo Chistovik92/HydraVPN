@@ -18,4 +18,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Hydra"
-include(":app", ":shared", ":desktop")
+// 0.8.7: :proservers — «Мои серверы» и панели только для Hydra-Pro / Desktop.
+include(":app", ":shared", ":proservers", ":desktop")

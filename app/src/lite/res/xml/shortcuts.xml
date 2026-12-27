@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App Shortcuts Hydra (0.8.7, Lite): без ярлыка «Мои серверы» — панелей в этой редакции нет. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="toggle"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_power"
+        android:shortcutShortLabel="@string/shortcut_toggle_short"
+        android:shortcutLongLabel="@string/shortcut_toggle_long">
+        <intent
+            android:action="ru.gidravpn.hydra.action.TOGGLE"
+            android:targetPackage="ru.gidravpn.hydralite"
+            android:targetClass="ru.gidravpn.hydra.MainActivity" />
+    </shortcut>
+</shortcuts>

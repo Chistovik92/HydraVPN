@@ -46,21 +46,21 @@ import kotlinx.coroutines.launch
 import ru.gidravpn.hydra.desktop.AppController
 import ru.gidravpn.hydra.desktop.UiState
 import ru.gidravpn.hydra.desktop.core.Ping
-import ru.gidravpn.hydra.servers.AwgGeneration
-import ru.gidravpn.hydra.servers.FriendlyText
-import ru.gidravpn.hydra.servers.InstallStage
-import ru.gidravpn.hydra.servers.MyServer
-import ru.gidravpn.hydra.servers.PanelKind
-import ru.gidravpn.hydra.servers.MyServersManager
-import ru.gidravpn.hydra.servers.MyServersUi
-import ru.gidravpn.hydra.servers.OfxNodeSpec
-import ru.gidravpn.hydra.servers.ServerForm
-import ru.gidravpn.hydra.servers.ServerKind
-import ru.gidravpn.hydra.servers.ServerStatus
-import ru.gidravpn.hydra.servers.ServiceForm
-import ru.gidravpn.hydra.servers.SshTarget
-import ru.gidravpn.hydra.servers.Stage
-import ru.gidravpn.hydra.servers.XuiPanel
+import ru.gidravpn.hydra.proservers.AwgGeneration
+import ru.gidravpn.hydra.proservers.FriendlyText
+import ru.gidravpn.hydra.proservers.InstallStage
+import ru.gidravpn.hydra.proservers.MyServer
+import ru.gidravpn.hydra.proservers.PanelKind
+import ru.gidravpn.hydra.proservers.MyServersManager
+import ru.gidravpn.hydra.proservers.MyServersUi
+import ru.gidravpn.hydra.proservers.OfxNodeSpec
+import ru.gidravpn.hydra.proservers.ServerForm
+import ru.gidravpn.hydra.proservers.ServerKind
+import ru.gidravpn.hydra.proservers.ServerStatus
+import ru.gidravpn.hydra.proservers.ServiceForm
+import ru.gidravpn.hydra.proservers.SshTarget
+import ru.gidravpn.hydra.proservers.Stage
+import ru.gidravpn.hydra.proservers.XuiPanel
 
 private val Ok = Color(0xFF22C55E)
 
@@ -558,9 +558,9 @@ private fun PanelBody(c: AppController, srv: MyServer, m: MyServersManager, s: M
         if (XuiPanel.isHttps(p.baseUrl)) " Браузер предупредит о сертификате: он выписан на IP сервера, а туннель открыт на 127.0.0.1 — это ожидаемо, соединение защищено SSH." else "",
         fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
     if (tunnel != null) Text("Туннель открыт: $tunnel", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
-    if (p.kind == ru.gidravpn.hydra.servers.PanelKind.WDTT) {
+    if (p.kind == ru.gidravpn.hydra.proservers.PanelKind.WDTT) {
         // 0.8.6-b: вход в админ-панель сервера WDTT — по токену; сертификат самоподписанный, его отпечаток сверяют при предупреждении браузера
-        val (token, pin) = ru.gidravpn.hydra.servers.WdttServerPanel.adminAccess(p)
+        val (token, pin) = ru.gidravpn.hydra.proservers.WdttServerPanel.adminAccess(p)
         if (pin.isNotBlank()) Text("Отпечаток сертификата админ-панели: $pin — браузер предупредит о неизвестном сертификате, сверьте отпечаток с этим.",
             fontSize = 11.sp, fontFamily = FontFamily.Monospace)
         if (token.isNotBlank()) OutlinedButton(onClick = { copySecret(token); c.toast("Токен админ-панели скопирован на 30 секунд") }) { Text("Скопировать токен админ-панели") }
@@ -593,13 +593,13 @@ private fun PanelBody(c: AppController, srv: MyServer, m: MyServersManager, s: M
         if (tunnel != null) OutlinedButton(onClick = { m.closePanelTunnel(srv.id) }) { Text("Закрыть туннель") }
         if (ssh && p.kind.hydraSiteAccess) OutlinedButton(onClick = { askLocal = !p.local }, enabled = !busy) { Text(if (p.local) "Открыть панель извне" else "Закрыть панель извне") }
         // пользователи через API: 3x-ui (токен), с rc2 — s-ui и x-ui (по SSH); у остальных — на сайте панели
-        if (ru.gidravpn.hydra.servers.OtherPanelUsers.supported(srv)) {
+        if (ru.gidravpn.hydra.proservers.OtherPanelUsers.supported(srv)) {
             OutlinedButton(onClick = { m.loadPanelClients(srv.id) }, enabled = !busy) { Text("Пользователи") }
             OutlinedButton(onClick = onAddUser, enabled = !busy) { Text("Добавить пользователя") }
         }
-        if (ru.gidravpn.hydra.servers.OtherPanelConnections.canCreate(srv)) OutlinedButton(onClick = { createConn = true }, enabled = !busy) { Text("Создать подключение") }
+        if (ru.gidravpn.hydra.proservers.OtherPanelConnections.canCreate(srv)) OutlinedButton(onClick = { createConn = true }, enabled = !busy) { Text("Создать подключение") }
     }
-    if (!ru.gidravpn.hydra.servers.OtherPanelUsers.supported(srv)) Text("Пользователей и подключения заводите на сайте панели; ссылку подключения из панели можно вставить в «Серверы».",
+    if (!ru.gidravpn.hydra.proservers.OtherPanelUsers.supported(srv)) Text("Пользователей и подключения заводите на сайте панели; ссылку подключения из панели можно вставить в «Серверы».",
         fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     inApp?.let { url ->
         PanelWebWindow(p, srv.name, url, onFailed = { if (p.password.isNotBlank()) copySecret(p.password) }) {
@@ -608,7 +608,7 @@ private fun PanelBody(c: AppController, srv: MyServer, m: MyServersManager, s: M
         }
     }
     if (createConn) {
-        var type by remember { mutableStateOf(ru.gidravpn.hydra.servers.XuiConnection.VLESS_GRPC_REALITY) }
+        var type by remember { mutableStateOf(ru.gidravpn.hydra.proservers.XuiConnection.VLESS_GRPC_REALITY) }
         var port by remember { mutableStateOf((20000 + java.security.SecureRandom().nextInt(40000)).toString()) }
         var mask by remember { mutableStateOf(XuiPanel.RealityMask.VK) }
         var customDomain by remember { mutableStateOf("") }
@@ -619,7 +619,7 @@ private fun PanelBody(c: AppController, srv: MyServer, m: MyServersManager, s: M
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Hydra создаст его в панели и подключит к основному пользователю панели — его подписка в «Серверах» получит подключение сама.", fontSize = 13.sp)
-                    ChipRow { ru.gidravpn.hydra.servers.OtherPanelConnections.typesFor(p.kind).forEach { t -> FilterChip(selected = type == t, onClick = { type = t }, label = { Text(t.title) }) } }
+                    ChipRow { ru.gidravpn.hydra.proservers.OtherPanelConnections.typesFor(p.kind).forEach { t -> FilterChip(selected = type == t, onClick = { type = t }, label = { Text(t.title) }) } }
                     if (p.kind == PanelKind.XUI3 && p.nodes.isNotEmpty()) ChipRow {
                         Text("Сервер:", fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
                         FilterChip(selected = node == null, onClick = { node = null }, label = { Text("Главный") })
@@ -653,7 +653,7 @@ private fun PanelBody(c: AppController, srv: MyServer, m: MyServersManager, s: M
             confirmButton = { TextButton(onClick = { askLocal = null; m.setPanelLocal(srv.id, close) }) { Text(if (close) "Закрыть" else "Открыть") } },
             dismissButton = { TextButton(onClick = { askLocal = null }) { Text("Отмена") } })
     }
-    if (ssh && ru.gidravpn.hydra.servers.PanelNodes.supports(p.kind)) PanelNodesSection(srv, m, s)
+    if (ssh && ru.gidravpn.hydra.proservers.PanelNodes.supports(p.kind)) PanelNodesSection(srv, m, s)
     // Панели без нод (s-ui, x-ui, WDTT): сказать прямо, чтобы кнопки «Добавить ноду» не искали
     else if (ssh && p.local) Text("У ${p.kind.title} нод нет — панель работает на одном сервере. Ноды есть у 3x-ui, PasarGuard, Remnawave, Nexora и Hiddify.",
         fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
@@ -677,7 +677,7 @@ private fun PanelBody(c: AppController, srv: MyServer, m: MyServersManager, s: M
 private fun PanelNodesSection(srv: MyServer, m: MyServersManager, s: MyServersUi) {
     val p = srv.panel ?: return
     var pick by remember { mutableStateOf(false) }
-    var remove by remember { mutableStateOf<ru.gidravpn.hydra.servers.PanelNode?>(null) }
+    var remove by remember { mutableStateOf<ru.gidravpn.hydra.proservers.PanelNode?>(null) }
     Text("Ноды", fontWeight = FontWeight.Medium, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
     if (p.nodes.isEmpty()) Text("Нод пока нет. Нода — второй сервер, на котором работают подключения этой панели: пользователи получают и его адрес.",
         fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -697,7 +697,7 @@ private fun PanelNodesSection(srv: MyServer, m: MyServersManager, s: MyServersUi
                     if (list.isEmpty()) Text("Нет свободного сервера: добавьте второй сервер в «Мои серверы» (кнопка «Добавить сервер») — на нём не должно быть служб Hydra.", fontSize = 13.sp)
                     else {
                         Text("Hydra поставит на выбранный сервер всё нужное для ноды и подключит её к панели. Порты ноды откроются только для этого сервера (у Hiddify правила firewall ставит её собственный установщик). Займёт 2–10 минут.", fontSize = 13.sp)
-                        ru.gidravpn.hydra.servers.PanelNodes.planPreview(p.kind, srv.name).forEach { Text("• ${it.title}", fontSize = 12.sp) }
+                        ru.gidravpn.hydra.proservers.PanelNodes.planPreview(p.kind, srv.name).forEach { Text("• ${it.title}", fontSize = 12.sp) }
                         list.forEach { cand -> OutlinedButton(onClick = { pick = false; m.addPanelNode(srv.id, cand.id) }) { Text("${cand.name} (${cand.host})") } }
                     }
                 }
@@ -720,9 +720,9 @@ private fun PanelNodesSection(srv: MyServer, m: MyServersManager, s: MyServersUi
 @Composable
 private fun PanelBackupsSection(srv: MyServer, m: MyServersManager, s: MyServersUi) {
     val p = srv.panel ?: return
-    if (srv.fingerprint.isBlank() || !ru.gidravpn.hydra.servers.PanelBackups.supports(p.kind)) return
+    if (srv.fingerprint.isBlank() || !ru.gidravpn.hydra.proservers.PanelBackups.supports(p.kind)) return
     var open by remember { mutableStateOf(false) }
-    var pick by remember { mutableStateOf<ru.gidravpn.hydra.servers.PanelBackups.Backup?>(null) }
+    var pick by remember { mutableStateOf<ru.gidravpn.hydra.proservers.PanelBackups.Backup?>(null) }
     OutlinedButton(onClick = { open = true; m.loadBackups(srv.id) }, enabled = !s.busy) { Text("Восстановить из копии") }
     if (open) {
         val list = s.backups[srv.id]
@@ -830,7 +830,7 @@ private fun InstallForm(kind: ServerKind, busy: Boolean, onCancel: () -> Unit, o
     var customDomain by remember { mutableStateOf("") }
     var transport by remember { mutableStateOf(XuiPanel.Transport.GRPC) }
     var slipDomain by remember { mutableStateOf("") }
-    var slipSocks by remember { mutableStateOf(ru.gidravpn.hydra.servers.SlipstreamServerSpec.DEFAULT_SOCKS_PORT.toString()) }
+    var slipSocks by remember { mutableStateOf(ru.gidravpn.hydra.proservers.SlipstreamServerSpec.DEFAULT_SOCKS_PORT.toString()) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(when (kind) { ServerKind.AMNEZIAWG -> "Установка AmneziaWG"; ServerKind.OPENFLUX -> "Установка узла OpenFlux"; ServerKind.SLIPSTREAM -> "Установка сервера Slipstream"; else -> "Установка панели ${kind.panel!!.title}" }, fontWeight = FontWeight.SemiBold)
@@ -915,11 +915,11 @@ private fun InstallForm(kind: ServerKind, busy: Boolean, onCancel: () -> Unit, o
                 ServerKind.PANEL_3XUI -> (accessPort.toIntOrNull() ?: 0) in 1..65535 && (mask != XuiPanel.RealityMask.CUSTOM || XuiPanel.normalizeRealityDomain(customDomain) != null)
                 ServerKind.PANEL_SUI, ServerKind.PANEL_XUI, ServerKind.PANEL_PASARGUARD, ServerKind.PANEL_REMNAWAVE, ServerKind.PANEL_NEXORA, ServerKind.PANEL_HIDDIFY, ServerKind.PANEL_WDTT -> true
                 // 0.8.6: та же проверка, что и в плане установки (домен + порт SOCKS5)
-                ServerKind.SLIPSTREAM -> runCatching { ru.gidravpn.hydra.servers.SlipstreamServerSpec.create(slipDomain, slipSocks.toIntOrNull() ?: 0) }.isSuccess
+                ServerKind.SLIPSTREAM -> runCatching { ru.gidravpn.hydra.proservers.SlipstreamServerSpec.create(slipDomain, slipSocks.toIntOrNull() ?: 0) }.isSuccess
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(enabled = ok && !busy, onClick = { onNext(ServiceForm(kind, gen, aport, openFw, channel, yandex, mailru, accessPort = accessPort.toIntOrNull() ?: 443, sslIp = sslIp, mask = mask, transport = transport, customDomain = customDomain,
-                    slipstreamDomain = slipDomain, slipstreamSocksPort = slipSocks.toIntOrNull() ?: ru.gidravpn.hydra.servers.SlipstreamServerSpec.DEFAULT_SOCKS_PORT)) }) { Text("Проверить сервер и показать план") }
+                    slipstreamDomain = slipDomain, slipstreamSocksPort = slipSocks.toIntOrNull() ?: ru.gidravpn.hydra.proservers.SlipstreamServerSpec.DEFAULT_SOCKS_PORT)) }) { Text("Проверить сервер и показать план") }
                 TextButton(onClick = onCancel) { Text("Отмена") }
             }
         }
@@ -927,7 +927,7 @@ private fun InstallForm(kind: ServerKind, busy: Boolean, onCancel: () -> Unit, o
 }
 
 @Composable
-private fun InstallPanel(i: ru.gidravpn.hydra.servers.InstallUi, s: MyServersUi, m: MyServersManager, onClose: () -> Unit) {
+private fun InstallPanel(i: ru.gidravpn.hydra.proservers.InstallUi, s: MyServersUi, m: MyServersManager, onClose: () -> Unit) {
     var details by remember { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -947,7 +947,7 @@ private fun InstallPanel(i: ru.gidravpn.hydra.servers.InstallUi, s: MyServersUi,
                         }
                     }
                     Text("Что будет сделано:", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    FriendlyText.planSentences(i.form.kind, i.form.openFirewall, ru.gidravpn.hydra.servers.UiLang.RU, https = i.form.sslIp).forEachIndexed { n, t -> Text("${n + 1}. $t", fontSize = 13.sp) }
+                    FriendlyText.planSentences(i.form.kind, i.form.openFirewall, ru.gidravpn.hydra.proservers.UiLang.RU, https = i.form.sslIp).forEachIndexed { n, t -> Text("${n + 1}. $t", fontSize = 13.sp) }
                     TextButton(onClick = { details = !details }) { Text(if (details) "Скрыть команды" else "Показать команды") }
                     if (details) SelectionContainer {
                         Column {

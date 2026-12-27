@@ -56,6 +56,7 @@ keystore.properties
 
 # Build-артефакты новых модулей
 /shared/build
+/proservers/build
 /desktop/build
 /ios/build
 /.kotlin/

@@ -1,6 +1,6 @@
 package ru.gidravpn.hydra.desktop.core
 
-import ru.gidravpn.hydra.servers.AppProxy
+import ru.gidravpn.hydra.proservers.AppProxy
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Proxy

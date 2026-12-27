@@ -1,6 +1,6 @@
 package ru.gidravpn.hydra.desktop
 
-import ru.gidravpn.hydra.servers.*
+import ru.gidravpn.hydra.proservers.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -59,8 +59,8 @@ class PanelBackupsTest {
         val start = steps[3].command!!
         assertTrue(start.contains("hiddify-install.service") && start.contains("0-install.log") && start.contains("Finished!") && start.contains("systemctl is-active --quiet hiddify-panel"), start)
         assertTrue(start.contains("restore-rolled-back") && start.contains("restore-manual") && start.contains("hiddify-before-restore.json"), start)
-        assertTrue(steps[3].accept(ru.gidravpn.hydra.servers.ExecResult(0, "restore-ok")))
-        assertFalse(steps[3].accept(ru.gidravpn.hydra.servers.ExecResult(1, "restore-rolled-back")))
+        assertTrue(steps[3].accept(ru.gidravpn.hydra.proservers.ExecResult(0, "restore-ok")))
+        assertFalse(steps[3].accept(ru.gidravpn.hydra.proservers.ExecResult(1, "restore-rolled-back")))
         assertTrue(steps[3].failHint.contains("hiddify-before-restore.json"))
     }
 

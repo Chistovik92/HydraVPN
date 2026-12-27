@@ -433,16 +433,16 @@ class AppController internal constructor(
      * Свои серверы (0.8.0, сервер-сначала с 0.8.0-rc4): доступ к серверу, установка служб и управление по SSH.
      * Пакет с бинарями берётся из релиза Hydra той же версии; данные входа — в зашифрованном хранилище рядом с hydra.json.
      */
-    val myServers = ru.gidravpn.hydra.servers.MyServersManager(
+    val myServers = ru.gidravpn.hydra.proservers.MyServersManager(
         scope,
         servers = { _ui.value.data.myServers },
         save = { list -> mutate { it.copy(myServers = list) } },
         bundleFor = { arch ->
-            System.getenv("HYDRA_AWG_BUNDLE")?.let { ru.gidravpn.hydra.servers.AwgBundleLoader.fromDir(arch, File(it)) }
-                ?: ru.gidravpn.hydra.servers.AwgBundleLoader.download(Platform.version, arch)
+            System.getenv("HYDRA_AWG_BUNDLE")?.let { ru.gidravpn.hydra.proservers.AwgBundleLoader.fromDir(arch, File(it)) }
+                ?: ru.gidravpn.hydra.proservers.AwgBundleLoader.download(Platform.version, arch)
         },
         vault = runCatching { ru.gidravpn.hydra.desktop.core.DesktopVault.create(store.file.absoluteFile.parentFile) }
-            .getOrElse { ru.gidravpn.hydra.servers.MemoryVault() },
+            .getOrElse { ru.gidravpn.hydra.proservers.MemoryVault() },
         importConf = { name, conf -> import(conf, name) },
     )
 

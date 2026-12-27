@@ -1,9 +1,9 @@
 package ru.gidravpn.hydra.desktop
 
-import ru.gidravpn.hydra.servers.ExecResult
-import ru.gidravpn.hydra.servers.SshConnector
-import ru.gidravpn.hydra.servers.SshSession
-import ru.gidravpn.hydra.servers.SshTarget
+import ru.gidravpn.hydra.proservers.ExecResult
+import ru.gidravpn.hydra.proservers.SshConnector
+import ru.gidravpn.hydra.proservers.SshSession
+import ru.gidravpn.hydra.proservers.SshTarget
 
 /**
  * 0.8.2-b: «SSH» к стенду без пароля — стенд это WSL этой машины, команды идут через `wsl -d <distro> -u root`, а на второй сервер

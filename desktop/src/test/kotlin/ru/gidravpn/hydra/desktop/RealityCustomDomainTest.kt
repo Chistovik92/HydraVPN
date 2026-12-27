@@ -1,9 +1,9 @@
 package ru.gidravpn.hydra.desktop
 
 import org.json.JSONArray
-import ru.gidravpn.hydra.servers.OtherPanelConnections
-import ru.gidravpn.hydra.servers.XuiConnection
-import ru.gidravpn.hydra.servers.XuiPanel
+import ru.gidravpn.hydra.proservers.OtherPanelConnections
+import ru.gidravpn.hydra.proservers.XuiConnection
+import ru.gidravpn.hydra.proservers.XuiPanel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

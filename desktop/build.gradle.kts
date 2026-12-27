@@ -683,6 +683,8 @@ val javafxPlatform: String = System.getenv("HYDRA_FX_PLATFORM") ?: run {
 // ---- Зависимости ---------------------------------------------------------------
 dependencies {
     implementation(project(":shared"))
+    // 0.8.7: «Мои серверы» вынесены в :proservers (общий код Android Pro и Desktop).
+    implementation(project(":proservers"))
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.8.1")

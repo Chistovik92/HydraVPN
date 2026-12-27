@@ -54,7 +54,7 @@ object XuiTraffic {
      * Тот же конфиг Hydra, но sing-box запускается **на самом стенде** (`/tmp/sb-1.14.6/sing-box` в WSL): UDP-протоколы (Hysteria 2, TUIC,
      * WireGuard) с Windows до WSL идут через TUN рабочей Hydra владельца и теряются — проверка с самого стенда честнее.
      */
-    fun throughOnServer(ssh: ru.gidravpn.hydra.servers.SshSession, p: ServerProfile): String {
+    fun throughOnServer(ssh: ru.gidravpn.hydra.proservers.SshSession, p: ServerProfile): String {
         ssh.exec("[ -x /tmp/sb-1.14.6/sing-box ] || (cd /tmp && curl -fsSL -o sb.tgz https://github.com/SagerNet/sing-box/releases/download/v1.14.6/sing-box-1.14.6-linux-amd64.tar.gz && mkdir -p sb-1.14.6 && tar xzf sb.tgz -C sb-1.14.6 --strip-components=1)")
         ssh.upload(config(p, 20911).toString(2).toByteArray(), "/tmp/hydra-sb.json", 384)
         val r = ssh.exec("(/tmp/sb-1.14.6/sing-box run -c /tmp/hydra-sb.json > /tmp/hydra-sb.log 2>&1 &); sleep 2; " +

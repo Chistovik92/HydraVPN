@@ -3,7 +3,7 @@ package ru.gidravpn.hydra.desktop
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import ru.gidravpn.hydra.servers.*
+import ru.gidravpn.hydra.proservers.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

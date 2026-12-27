@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 简体中文（第 8 阶段）。 -->
 <resources>
-    <string name="app_name">Hydra</string>
     <string name="tagline">多协议 VPN 客户端</string>
     <string name="vpn_notification_channel">VPN 状态</string>
     <string name="connected">已连接</string>

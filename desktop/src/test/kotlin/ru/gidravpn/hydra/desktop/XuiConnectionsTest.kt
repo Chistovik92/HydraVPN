@@ -4,8 +4,8 @@ import org.json.JSONObject
 import ru.gidravpn.hydra.data.model.EngineToggles
 import ru.gidravpn.hydra.data.model.Protocol
 import ru.gidravpn.hydra.data.subscription.LinkParser
-import ru.gidravpn.hydra.servers.XuiConnection
-import ru.gidravpn.hydra.servers.XuiPanel
+import ru.gidravpn.hydra.proservers.XuiConnection
+import ru.gidravpn.hydra.proservers.XuiPanel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

@@ -1,12 +1,12 @@
 package ru.gidravpn.hydra.desktop
 
-import ru.gidravpn.hydra.servers.FileVault
-import ru.gidravpn.hydra.servers.KeyFileCipher
-import ru.gidravpn.hydra.servers.MyServer
-import ru.gidravpn.hydra.servers.MyServerService
-import ru.gidravpn.hydra.servers.SavedLogin
-import ru.gidravpn.hydra.servers.ServerOps
-import ru.gidravpn.hydra.servers.ServerStatus
+import ru.gidravpn.hydra.proservers.FileVault
+import ru.gidravpn.hydra.proservers.KeyFileCipher
+import ru.gidravpn.hydra.proservers.MyServer
+import ru.gidravpn.hydra.proservers.MyServerService
+import ru.gidravpn.hydra.proservers.SavedLogin
+import ru.gidravpn.hydra.proservers.ServerOps
+import ru.gidravpn.hydra.proservers.ServerStatus
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test

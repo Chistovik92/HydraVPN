@@ -1,6 +1,6 @@
 package ru.gidravpn.hydra.desktop
 
-import ru.gidravpn.hydra.servers.*
+import ru.gidravpn.hydra.proservers.*
 import ru.gidravpn.hydra.data.model.Protocol
 import ru.gidravpn.hydra.data.subscription.WdttLink
 import kotlin.test.Test

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Українська (Фаза 8). -->
 <resources>
-    <string name="app_name">Hydra</string>
     <string name="tagline">Мультипротокольний VPN-клієнт</string>
     <string name="vpn_notification_channel">Стан VPN</string>
     <string name="connected">Підключено</string>

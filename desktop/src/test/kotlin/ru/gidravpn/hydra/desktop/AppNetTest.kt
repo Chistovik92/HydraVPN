@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import ru.gidravpn.hydra.desktop.core.AppNet
-import ru.gidravpn.hydra.servers.AppProxy
+import ru.gidravpn.hydra.proservers.AppProxy
 import java.net.Proxy
 import java.net.URI
 

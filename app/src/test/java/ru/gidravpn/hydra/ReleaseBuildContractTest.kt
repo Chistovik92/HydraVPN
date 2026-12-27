@@ -92,7 +92,7 @@ class ReleaseBuildContractTest {
             "Every release-guard step must derive the numeric base without dropping the full asset version",
             releaseGuard.split("base=\"\${v%%-*}\"").size - 1 >= 3,
         )
-        for (threshold in listOf("0.6.25", "0.8.5")) {
+        for (threshold in listOf("0.6.25", "0.8.5", "0.8.7")) {
             assertTrue(
                 "Prereleases such as 0.8.5-b must not disable the $threshold gate",
                 "printf '%s\\n$threshold\\n' \"\$base\"" in releaseGuard,
@@ -103,6 +103,7 @@ class ReleaseBuildContractTest {
             )
         }
         assertTrue("Asset names must retain the complete prerelease version", "Hydra-full-\$v-\$abi.apk" in releaseGuard)
+        assertTrue("Split release must check both editions", "\$prefix-full-\$v-\$abi.apk" in releaseGuard)
     }
 
     @Test fun draftTagReissueIsExplicitLeaseProtectedAndNeverTouchesPublishedReleases() {
@@ -116,9 +117,9 @@ class ReleaseBuildContractTest {
     }
 
     @Test fun lintAndRealMigrationTestsBlockCiAndRelease() {
-        assertFalse("CI must not discard the lint exit code", Regex("lintStubDebug\\s*\\|\\|\\s*true").containsMatchIn(workflow))
-        assertTrue("Release must run lint", ":app:lintStubDebug" in release)
-        assertTrue("Release must run migration tests against the release variant", ":app:testStubReleaseUnitTest" in release)
-        assertTrue("CI must run migration tests against the release variant", ":app:testStubReleaseUnitTest" in workflow)
+        assertFalse("CI must not discard the lint exit code", Regex("lintProStubDebug\\s*\\|\\|\\s*true").containsMatchIn(workflow))
+        assertTrue("Release must run lint", ":app:lintProStubDebug" in release)
+        assertTrue("Release must run migration tests against the release variant", ":app:testProStubReleaseUnitTest" in release)
+        assertTrue("CI must run migration tests against the release variant", ":app:testProStubReleaseUnitTest" in workflow)
     }
 }

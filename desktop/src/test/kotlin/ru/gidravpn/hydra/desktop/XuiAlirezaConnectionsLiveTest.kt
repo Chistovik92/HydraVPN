@@ -7,7 +7,7 @@ import org.json.JSONObject
 import org.junit.Assume.assumeTrue
 import ru.gidravpn.hydra.data.model.EngineToggles
 import ru.gidravpn.hydra.data.subscription.LinkParser
-import ru.gidravpn.hydra.servers.*
+import ru.gidravpn.hydra.proservers.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

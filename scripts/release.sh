@@ -199,34 +199,49 @@ done
 # --- 3. Сборка Android --------------------------------------------------------
 step "Тесты (включая миграции release) и lint"
 "$GRADLE" :shared:testDebugUnitTest :shared:testReleaseUnitTest \
-  :app:testStubDebugUnitTest :app:testStubReleaseUnitTest \
-  :app:testNativeDebugUnitTest :app:testNativeReleaseUnitTest :app:lintStubDebug --stacktrace
+  :app:testProStubDebugUnitTest :app:testProStubReleaseUnitTest \
+  :app:testLiteStubDebugUnitTest :app:testLiteStubReleaseUnitTest \
+  :app:testProNativeDebugUnitTest :app:testProNativeReleaseUnitTest \
+  :app:testLiteNativeDebugUnitTest :app:testLiteNativeReleaseUnitTest \
+  :app:lintProStubDebug --stacktrace --stacktrace
 
-step "Сборка stub-варианта"
-"$GRADLE" :app:assembleStubRelease
+step "Сборка stub-вариантов (Hydra-Pro и Hydra)"
+"$GRADLE" :app:assembleProStubRelease :app:assembleLiteStubRelease
 
-step "Сборка full-варианта (native, с ядром sing-box)"
-"$GRADLE" :app:assembleNativeRelease
+step "Сборка full-вариантов (native, с ядром sing-box)"
+"$GRADLE" :app:assembleProNativeRelease :app:assembleLiteNativeRelease
 
 # 0.7.2: full-APK — отдельный файл на каждую архитектуру (arm64-v8a, armeabi-v7a, x86_64, x86); stub — один (без ядра).
+# 0.8.7: два продукта — Hydra-Pro (префикс Hydra-) и Hydra (префикс HydraLite-).
 ABIS=(arm64-v8a armeabi-v7a x86_64 x86)
-SRC_STUB="app/build/outputs/apk/stub/release/app-stub-arm64-v8a-release.apk"
+SRC_STUB="app/build/outputs/apk/proStub/release/app-proStub-arm64-v8a-release.apk"
+SRC_LITE_STUB="app/build/outputs/apk/liteStub/release/app-liteStub-arm64-v8a-release.apk"
+STUB_LITE_APK="HydraLite-stub-$VERSION.apk"
 SRC_FULLS=()
 FULL_APKS=()
+SRC_LITE_FULLS=()
+LITE_FULL_APKS=()
 for abi in "${ABIS[@]}"; do
-  src="app/build/outputs/apk/native/release/app-native-$abi-release.apk"
+  src="app/build/outputs/apk/proNative/release/app-proNative-$abi-release.apk"
   [[ -f "$src" ]] || err "full-APK ($abi) не собрался: $src"
   SRC_FULLS+=("$src")
   FULL_APKS+=("Hydra-full-$VERSION-$abi.apk")
+  lite="app/build/outputs/apk/liteNative/release/app-liteNative-$abi-release.apk"
+  [[ -f "$lite" ]] || err "HydraLite full-APK ($abi) не собрался: $lite"
+  SRC_LITE_FULLS+=("$lite")
+  LITE_FULL_APKS+=("HydraLite-full-$VERSION-$abi.apk")
 done
 [[ -f "$SRC_STUB" ]] || err "stub-APK не собрался: $SRC_STUB"
+[[ -f "$SRC_LITE_STUB" ]] || err "HydraLite stub-APK не собрался: $SRC_LITE_STUB"
 
 # --- 4. Главная проверка: внутри каждого full-APK реально есть ядро своей архитектуры ---
 step "Проверка содержимого full-APK"
 
 for i in "${!ABIS[@]}"; do
-  abi="${ABIS[$i]}"; src="${SRC_FULLS[$i]}"
-  [[ "$(apk_list "$src" | grep -cE "^lib/$abi/libbox\.so$" || true)" -ge 1 ]] || err \
+  abi="${ABIS[$i]}"
+  for pair in "${SRC_FULLS[$i]}|Hydra-Pro" "${SRC_LITE_FULLS[$i]}|Hydra"; do
+    src="${pair%%|*}"; product="${pair##*|}"
+    [[ "$(apk_list "$src" | grep -cE "^lib/$abi/libbox\.so$" || true)" -ge 1 ]] || err \
 "внутри $src нет lib/$abi/libbox.so.
        Это НЕ рабочая сборка — публикация отменена."
   [[ "$(apk_list "$src" | grep -cE '^assets/libxray\.dex$' || true)" -ge 1 ]] || err \
@@ -262,13 +277,34 @@ for i in "${!ABIS[@]}"; do
   fi
   size=$(stat -c %s "$src" 2>/dev/null || stat -f %z "$src")
   [[ "$size" -gt 15000000 ]] || err "$src подозрительно мал ($size Б) — ядро скорее всего не попало внутрь"
-  echo "    $abi: ядро на месте, $((size / 1024 / 1024)) МБ"
+  echo "    $product $abi: ядро на месте, $((size / 1024 / 1024)) МБ"
+  done
 done
 
 if apk_list "$SRC_STUB" | grep -q 'libbox\.so'; then
   err "в stub-APK оказался libbox.so — артефакты перепутаны, публикация отменена"
 fi
-echo "    stub чист от ядра (как и ожидалось)"
+if apk_list "$SRC_LITE_STUB" | grep -q 'libbox\.so'; then
+  err "в HydraLite stub-APK оказался libbox.so — артефакты перепутаны, публикация отменена"
+fi
+# 0.8.7: в Hydra (Lite) не должно быть кода установки панелей и JSch — проверяем строки в DEX.
+# (На Windows apk_list работает через python zipfile, но.dex внутри APK не распаковываются в записи.)
+apk_dex_has() { # <apk> <строка> -> 0, если строка найдена в любом classes*.dex
+  local apk="$1" needle="$2" tmp dex
+  tmp="$(mktemp -d)"
+  zip_entry "$apk" "classes.dex" > "$tmp/classes.dex" 2>/dev/null || { rm -rf "$tmp"; return 1; }
+  for dex in "$tmp"/classes*.dex; do
+    if grep -aqF "$needle" "$dex"; then rm -rf "$tmp"; return 0; fi
+  done
+  rm -rf "$tmp"
+  return 1
+}
+for apk in "$SRC_LITE_STUB" "${SRC_LITE_FULLS[@]}"; do
+  if apk_dex_has "$apk" 'ru/gidravpn/hydra/proservers'; then
+    err "в $apk оказался код «Моих серверов» (:proservers) — разделение нарушено"
+  fi
+done
+echo "    stub чист от ядра (как и ожидалось), Lite чист от панелей"
 
 # --- 4b. Проверка: подпись — не Android Debug ---------------------------------
 # История: релизы 0.5.1–0.6.1 уходили с автосгенерированным debug-ключом
@@ -287,7 +323,7 @@ if [[ -z "$APKSIGNER" ]]; then
   echo "    ВНИМАНИЕ: apksigner не найден — подпись НЕ проверена автоматически." >&2
   echo "    Проверьте вручную: apksigner verify --print-certs ${SRC_FULLS[0]}" >&2
 else
-  for apk in "${SRC_FULLS[@]}" "$SRC_STUB"; do
+  for apk in "${SRC_FULLS[@]}" "$SRC_STUB" "${SRC_LITE_FULLS[@]}" "$SRC_LITE_STUB"; do
     CERT_DN="$("$APKSIGNER" verify --print-certs "$apk" 2>/dev/null | grep 'certificate DN' | head -1)"
     if [[ "$CERT_DN" == *"Android Debug"* ]]; then
       err "$apk подписан debug-ключом (Android Debug) — это не релизная подпись.
@@ -299,9 +335,14 @@ else
 fi
 
 # --- 5. Готовим ассеты --------------------------------------------------------
-for i in "${!ABIS[@]}"; do cp -f "${SRC_FULLS[$i]}" "${FULL_APKS[$i]}"; done
+ALL_APKS=("${FULL_APKS[@]}" "${LITE_FULL_APKS[@]}" "$STUB_APK" "$STUB_LITE_APK")
+for i in "${!ABIS[@]}"; do
+  cp -f "${SRC_FULLS[$i]}" "${FULL_APKS[$i]}"
+  cp -f "${SRC_LITE_FULLS[$i]}" "${LITE_FULL_APKS[$i]}"
+done
 cp -f "$SRC_STUB" "$STUB_APK"
-trap 'rm -f "${FULL_APKS[@]}" "$STUB_APK"' EXIT
+cp -f "$SRC_LITE_STUB" "$STUB_LITE_APK"
+trap 'rm -f "${ALL_APKS[@]}"' EXIT
 
 if [[ $DRY_RUN -eq 1 ]]; then
   step "--dry-run: публикация пропущена"
@@ -397,10 +438,10 @@ else
 fi
 
 if [[ $RELEASE_EXISTS -eq 1 ]]; then
-  "$GH" release upload "$TAG" "${FULL_APKS[@]}" "$STUB_APK" --clobber
+  "$GH" release upload "$TAG" "${ALL_APKS[@]}" --clobber
 else
   PRE=(); [[ "$VERSION" == *-* ]] && PRE=(--prerelease)   # 0.8.0-rc1 и т. п.: пре-релиз, не «последний»
-  "$GH" release create "$TAG" "${FULL_APKS[@]}" "$STUB_APK" --draft ${PRE[@]+"${PRE[@]}"} \
+  "$GH" release create "$TAG" "${ALL_APKS[@]}" --draft ${PRE[@]+"${PRE[@]}"} \
     --title "Hydra $VERSION" --notes-file "$NOTES_FILE"
 fi
 echo "    черновик $TAG с APK создан; остальные платформы собирает release.yml"

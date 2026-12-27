@@ -147,13 +147,14 @@ object UpdateFeed {
      * Android: с 0.7.2 `Hydra-full-X-<abi>.apk` (по одному на архитектуру; берётся первая из [abis] телефона по
      * порядку предпочтения), раньше — один универсальный `Hydra-full-X.apk`. `stub` — для stub-сборки.
      */
-    fun pickAndroid(info: ReleaseInfo, stub: Boolean, abis: List<String> = emptyList()): ReleaseAsset? {
+    fun pickAndroid(info: ReleaseInfo, stub: Boolean, abis: List<String> = emptyList(), pro: Boolean = true): ReleaseAsset? {
         val kind = if (stub) "stub" else "full"
+        val prefix = if (pro) "Hydra" else "HydraLite"
         val version = Regex.escape(info.version)
         for (abi in abis) {
-            info.assets.firstOrNull { it.name.matches(Regex("Hydra-$kind-$version-${Regex.escape(abi)}[.]apk")) }?.let { return it }
+            info.assets.firstOrNull { it.name.matches(Regex("$prefix-$kind-$version-${Regex.escape(abi)}[.]apk")) }?.let { return it }
         }
-        return info.assets.firstOrNull { it.name.matches(Regex("Hydra-$kind-$version[.]apk")) }
+        return info.assets.firstOrNull { it.name.matches(Regex("$prefix-$kind-$version[.]apk")) }
     }
 
     /**

@@ -33,4 +33,17 @@ class UpdateFeedTest {
 
         assertNull(UpdateFeed.pickAndroid(info, stub = false, abis = listOf("arm64-v8a")))
     }
+
+    @Test
+    fun liteNeverPicksProApk() {
+        val pro = asset("Hydra-full-0.8.7-arm64-v8a.apk")
+        val lite = asset("HydraLite-full-0.8.7-arm64-v8a.apk")
+        val info = ReleaseInfo("0.8.7", "https://github.com/Chistovik92/HydraVPN", listOf(pro, lite))
+
+        assertEquals(pro, UpdateFeed.pickAndroid(info, stub = false, abis = listOf("arm64-v8a"), pro = true))
+        assertEquals(lite, UpdateFeed.pickAndroid(info, stub = false, abis = listOf("arm64-v8a"), pro = false))
+
+        val proOnly = ReleaseInfo("0.8.7", "https://github.com/Chistovik92/HydraVPN", listOf(pro))
+        assertNull(UpdateFeed.pickAndroid(proOnly, stub = false, abis = listOf("arm64-v8a"), pro = false))
+    }
 }

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Язык по умолчанию — английский; русские тексты — в values-ru/strings.xml. -->
 <resources>
-    <string name="app_name">Hydra</string>
     <string name="tagline">Multi-protocol VPN client</string>
     <string name="vpn_notification_channel">VPN status</string>
     <string name="connected">Connected</string>

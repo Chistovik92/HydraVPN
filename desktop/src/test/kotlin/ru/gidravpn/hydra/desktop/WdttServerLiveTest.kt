@@ -1,14 +1,14 @@
 package ru.gidravpn.hydra.desktop
 
 import org.junit.Assume.assumeTrue
-import ru.gidravpn.hydra.servers.InstallEvent
-import ru.gidravpn.hydra.servers.Installer
-import ru.gidravpn.hydra.servers.ServerOps
-import ru.gidravpn.hydra.servers.SshConnector
-import ru.gidravpn.hydra.servers.SshSession
-import ru.gidravpn.hydra.servers.SshTarget
-import ru.gidravpn.hydra.servers.Step
-import ru.gidravpn.hydra.servers.WdttServerPanel
+import ru.gidravpn.hydra.proservers.InstallEvent
+import ru.gidravpn.hydra.proservers.Installer
+import ru.gidravpn.hydra.proservers.ServerOps
+import ru.gidravpn.hydra.proservers.SshConnector
+import ru.gidravpn.hydra.proservers.SshSession
+import ru.gidravpn.hydra.proservers.SshTarget
+import ru.gidravpn.hydra.proservers.Step
+import ru.gidravpn.hydra.proservers.WdttServerPanel
 import java.io.File
 import java.security.MessageDigest
 import kotlin.test.Test

@@ -14,7 +14,7 @@ import ru.gidravpn.hydra.desktop.core.LoopbackForwarder
 import ru.gidravpn.hydra.desktop.core.slipstreamSidecar
 import ru.gidravpn.hydra.desktop.core.slipstreamTunnelReady
 import ru.gidravpn.hydra.desktop.core.slipstreamUsefulLine
-import ru.gidravpn.hydra.servers.*
+import ru.gidravpn.hydra.proservers.*
 import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress

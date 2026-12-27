@@ -6,19 +6,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.swing.Swing
 import ru.gidravpn.hydra.desktop.AppController
 import ru.gidravpn.hydra.desktop.UiState
-import ru.gidravpn.hydra.servers.AwgGeneration
-import ru.gidravpn.hydra.servers.FriendlyText
-import ru.gidravpn.hydra.servers.InstallStage
-import ru.gidravpn.hydra.servers.MyServer
-import ru.gidravpn.hydra.servers.MyServersUi
-import ru.gidravpn.hydra.servers.OfxNodeSpec
-import ru.gidravpn.hydra.servers.PanelNodes
-import ru.gidravpn.hydra.servers.ServerForm
-import ru.gidravpn.hydra.servers.ServerKind
-import ru.gidravpn.hydra.servers.ServiceForm
-import ru.gidravpn.hydra.servers.SshTarget
-import ru.gidravpn.hydra.servers.Stage
-import ru.gidravpn.hydra.servers.UiLang
+import ru.gidravpn.hydra.proservers.AwgGeneration
+import ru.gidravpn.hydra.proservers.FriendlyText
+import ru.gidravpn.hydra.proservers.InstallStage
+import ru.gidravpn.hydra.proservers.MyServer
+import ru.gidravpn.hydra.proservers.MyServersUi
+import ru.gidravpn.hydra.proservers.OfxNodeSpec
+import ru.gidravpn.hydra.proservers.PanelNodes
+import ru.gidravpn.hydra.proservers.ServerForm
+import ru.gidravpn.hydra.proservers.ServerKind
+import ru.gidravpn.hydra.proservers.ServiceForm
+import ru.gidravpn.hydra.proservers.SshTarget
+import ru.gidravpn.hydra.proservers.Stage
+import ru.gidravpn.hydra.proservers.UiLang
 import java.awt.BorderLayout
 import java.awt.Component
 import java.awt.Dimension
@@ -147,7 +147,7 @@ internal class MyServersPanel(private val c: AppController, scope: CoroutineScop
         }
     }
 
-    private fun installPanel(i: ru.gidravpn.hydra.servers.InstallUi): Component {
+    private fun installPanel(i: ru.gidravpn.hydra.proservers.InstallUi): Component {
         val parts = mutableListOf<Component>(bold("Установка ${i.form.kind.panel?.title ?: i.form.kind.name}"))
         when (i.stage) {
             InstallStage.CHECKING -> parts += note(state.progress)
@@ -170,7 +170,7 @@ internal class MyServersPanel(private val c: AppController, scope: CoroutineScop
         val form = JPanel().apply { layout = BoxLayout(this, BoxLayout.Y_AXIS); add(row(JLabel("Адрес:"), host)); add(row(JLabel("SSH-порт:"), port, JLabel("Пользователь:"), user)); add(row(JLabel("Пароль:"), password)); add(remember) }
         if (JOptionPane.showConfirmDialog(this, form, "Добавить сервер", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return
         val p = port.text.toIntOrNull() ?: 0
-        if (!ru.gidravpn.hydra.servers.MyServersManager.validHost(host.text.trim()) || p !in 1..65535 || password.password.isEmpty()) {
+        if (!ru.gidravpn.hydra.proservers.MyServersManager.validHost(host.text.trim()) || p !in 1..65535 || password.password.isEmpty()) {
             JOptionPane.showMessageDialog(this, "Укажите адрес, SSH-порт и пароль."); return
         }
         m.reset(); m.begin(ServerForm(host.text.trim(), SshTarget(host.text.trim(), p, user.text.ifBlank { "root" }, String(password.password)), remember.isSelected))
