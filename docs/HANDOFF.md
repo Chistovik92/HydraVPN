@@ -2,16 +2,16 @@
 
 Документ для продолжения работы (в т.ч. под другим аккаунтом/у другого
 разработчика). Главные источники контекста: `CHANGELOG.md` (детальный лог
-по версиям 0.1.0 → 0.6.1) и `docs/PROTOCOLS.md`.
+по версиям 0.1.0 → 0.8.6) и `docs/PROTOCOLS.md`.
 
 ## Что это
 
-**Hydra** — мультипротокольный VPN-клиент для Android.
+**Hydra** — мультипротокольный VPN-клиент для Android, ПК (Windows, Linux, macOS) и iOS.
 - Пакет / appId: `ru.gidravpn.hydra`
 - Стек: Kotlin + Jetpack Compose, minSdk 26, compileSdk 35
 - Лицензия: **GPL-3.0** (`LICENSE`), сторонние компоненты — `THIRD_PARTY_NOTICES.md`
 - Сайт: https://gidravpn.ru · Telegram: https://t.me/+WWJFBZVhxBs4ZmNi
-- Последний стабильный выпуск: **0.8.6** (26.12.2026, versionCode 99, тег `v0.8.6` → `6e50b03` — он же был `master` в момент выпуска; выпущен из `master` полным конвейером, 33 ассета, «Latest»): Hiddify-Manager — протоколы и транспорты форка hiddify-sing-box, установка панели, ноды и копии; все обходы DPI в одном месте (ByeDPI, SpoofDPI, zapret, zapret2); мастер подбора по правилам blockcheck; сервер WDTT и панель WDTT; Slipstream (ПК, Linux); профиль домена сервера; ECH и Naive. Что проверено вживую и что нет — `CHANGELOG` `[0.8.6]` и [`docs/versions/0.8.6.md`](versions/0.8.6.md), раздел «0.8.6: стабильный выпуск». `master` сейчас на `bbf0e17` — после тега в него добавлены только строка истории и исправление `scripts/build-libbox.sh`. Прежний стабильный — **0.8.5** (05.12.2026, versionCode 95, тег `v0.8.5` → `e77dca3`, на `master`): объём rc1 плюс исправления по логам и скриншотам владельца и TG WS через Cloudflare — что проверено и что нет, в [`docs/versions/0.8.5.md`](versions/0.8.5.md). Ещё раньше — **0.8.4** (28.11.2026, versionCode 90, тег `v0.8.4`). Пре-релизы 0.8.6: **0.8.6-a** (versionCode 96, тег `v0.8.6-a` → `b3f3ef9`, опубликована 13.12.2026, 29 ассетов), **0.8.6-a2** (versionCode 97, тег `v0.8.6-a2` → `218a484`, опубликована 17.12.2026), **0.8.6-b** (versionCode 98, тег `v0.8.6-b` → `121796b`, опубликована 18.12.2026, 33 ассета); `0.8.6-b2` отдельным релизом не выходила — вошла в 0.8.6. Пре-релизы 0.8.5: **0.8.5-a** (versionCode 91) — 29.11.2026 as-is с частичным набором assets; **0.8.5-b** (versionCode 92, тег `v0.8.5-b` → `fe1a597`) — 30.11.2026 вручную as-is: 21 ассет, без Linux x64 и Classic (резолв KSP, issue #58). **0.8.5-b2** (versionCode 93, тег `v0.8.5-b2` → `52e3847`) — 02.12.2026 полным конвейером: 29 ассетов, все платформы (issue #58 исправлен коммитом `9d8fefd`, закрыт 05.12.2026). **0.8.5-rc1** (versionCode 94, тег `v0.8.5-rc1` → `076aec5`) — 05.12.2026: 29 ассетов, все платформы (аудит устойчивости и исправления перед выпуском); честные ограничения — [`docs/versions/0.8.5.md`](versions/0.8.5.md).
+- Последний стабильный выпуск: **0.8.6** (26.12.2026, versionCode 99, тег `v0.8.6` → `6e50b03` — он же был `master` в момент выпуска; выпущен из `master` полным конвейером, 33 ассета, «Latest»): Hiddify-Manager — протоколы и транспорты форка hiddify-sing-box, установка панели, ноды и копии; все обходы DPI в одном месте (ByeDPI, SpoofDPI, zapret, zapret2); мастер подбора по правилам blockcheck; сервер WDTT и панель WDTT; Slipstream (ПК, Linux); профиль домена сервера; ECH и Naive. Что проверено вживую и что нет — `CHANGELOG` `[0.8.6]` и [`docs/versions/0.8.6.md`](versions/0.8.6.md), раздел «0.8.6: стабильный выпуск». `master` сейчас на `21a4a8d` — после тега в него добавлены только строка истории, исправление `scripts/build-libbox.sh` и выверка документации под 0.8.6. Прежний стабильный — **0.8.5** (05.12.2026, versionCode 95, тег `v0.8.5` → `e77dca3`, на `master`): объём rc1 плюс исправления по логам и скриншотам владельца и TG WS через Cloudflare — что проверено и что нет, в [`docs/versions/0.8.5.md`](versions/0.8.5.md). Ещё раньше — **0.8.4** (28.11.2026, versionCode 90, тег `v0.8.4`). Пре-релизы 0.8.6: **0.8.6-a** (versionCode 96, тег `v0.8.6-a` → `b3f3ef9`, опубликована 13.12.2026, 29 ассетов), **0.8.6-a2** (versionCode 97, тег `v0.8.6-a2` → `218a484`, опубликована 17.12.2026), **0.8.6-b** (versionCode 98, тег `v0.8.6-b` → `121796b`, опубликована 18.12.2026, 33 ассета); `0.8.6-b2` отдельным релизом не выходила — вошла в 0.8.6. Пре-релизы 0.8.5: **0.8.5-a** (versionCode 91) — 29.11.2026 as-is с частичным набором assets; **0.8.5-b** (versionCode 92, тег `v0.8.5-b` → `fe1a597`) — 30.11.2026 вручную as-is: 21 ассет, без Linux x64 и Classic (резолв KSP, issue #58). **0.8.5-b2** (versionCode 93, тег `v0.8.5-b2` → `52e3847`) — 02.12.2026 полным конвейером: 29 ассетов, все платформы (issue #58 исправлен коммитом `9d8fefd`, закрыт 05.12.2026). **0.8.5-rc1** (versionCode 94, тег `v0.8.5-rc1` → `076aec5`) — 05.12.2026: 29 ассетов, все платформы (аудит устойчивости и исправления перед выпуском); честные ограничения — [`docs/versions/0.8.5.md`](versions/0.8.5.md).
 - Флейворы сборки: `stub` (симуляция, без нативных `.aar`, собирается и в CI) и
   `native` (реальные ядра, требует `.aar`/`.so`).
 
@@ -29,6 +29,10 @@
 **Перед тем как решить, что native-сборка невозможна — посмотрите `ls app/libs/`.**
 `.aar` не в git, но локально обычно лежит; `assembleNativeDebug` собирается
 за ~20 с. Почему это предупреждение здесь — см. «Честные оговорки» (0.6.0).
+
+## 0.8.7 в работе
+
+План [`docs/versions/0.8.7.md`](versions/0.8.7.md) — ZOLA-OS / MARVEL, разделение на **Hydra-Pro** (`ru.gidravpn.hydra`, с «Моими серверами» и установкой панелей, включая AdGuard Home) и бесплатный **Hydra** (`ru.gidravpn.hydralite`, без панелей), встроенная AdGuard-фильтрация DNS в обеих версиях; оба приложения бесплатны, монетизация — только подписки и сопровождение через бота «Радар».
 
 ## Защита от пустых релизов
 
@@ -50,16 +54,16 @@
 
 | Сервис | Движок | Статус |
 |---|---|---|
-| VLESS/VMess/Trojan/SS/Hysteria2/TUIC/WireGuard | sing-box | нужен `libbox.aar`; конфиг под схему 1.12+; `HydraPlatformInterface` расширен |
-| AmneziaWG 1.0/1.5/2.0 | amneziawg-go | нужен `amneziawg-go.aar`; генерация `.conf`/uapi готова |
+| VLESS/VMess/Trojan/SS/Hysteria2/TUIC/WireGuard и протоколы Hiddify (AnyTLS, SSH, Snell, Mieru, Naive, ECH, WARP и др.) | hiddify-sing-box `8bbc71e` / Xray 26.11.9 | `libbox.aar`, `Libbox.xcframework`, бинарь ПК; нативные .aar/.so в `app/libs/` (см. `docs/BUILD.md`) |
+| AmneziaWG 1.0/1.5/2.0/3.x | amneziawg-go 3.1.20261116 | `libwg-go.so`; генерация `.conf`/uapi готова |
 | Xray (альт. ядро) | Xray-core | `libXray.aar` (отдельный процесс `:xray`, мост — sing-box); с 0.7.3 встроен в каждый релизный full-APK, не BETA |
 | **SSTP** | userspace PPP/TLS | **готово на Kotlin** (LCP/PAP/MS-CHAPv2/IPCP + crypto-binding); нужен on-device тест |
 | **L2TP** | userspace PPP/UDP | **готово на Kotlin** (без IPsec/ESP); нужен on-device тест |
 | PPTP | userspace PPP + GRE | **0.7.19:** Android через root-помощника (raw GRE), Windows через RAS; не проверено на сервере |
 | **WDTT** (beta, 0.8.6) | подпроцесс `libwdtt.so` + SOCKS5 → sing-box | WG через TURN ВК, только режим VK Teams (без аккаунта и капчи); нужен свой `wdtt-server`; Android и ПК — подпроцесс, iOS — клиент внутри расширения (мост `hydrawdtt`) |
 | **olcRTC** (beta) | подпроцесс `libolcrtc.so` + SOCKS5 → sing-box | TCP-over-WebRTC; Android, ПК, iOS (0.7.10); апстрим заархивирован |
-| **OpenFlux** (beta) | подпроцесс `libopenflux.so` + SOCKS5 → sing-box | клиент v0.7.3 (0.8.2-b), `openflux://v1/`; Android, ПК, iOS |
-| **Обход DPI** (0.7.13) | ByeDPI (`ciadpi` v0.17.3), локальный SOCKS5 :10880 | профиль «Обход DPI», трафик «напрямую», выход `dpi`; мастер подбора; настройки подбора — 0.7.15; все платформы (iOS — внутри расширения) |
+| **OpenFlux** (beta) | подпроцесс `libopenflux.so` + SOCKS5 → sing-box | клиент v0.17.1, `openflux://v1/`; Android, ПК, iOS |
+| **Обход DPI** (0.8.6: все движки в одном месте) | ByeDPI (`ciadpi` v0.17.3), SpoofDPI 1.7.0 (локальный SOCKS5 :10880); zapret v72.13 и zapret2 1.0.9 (пакетный перехват WinDivert, ПК Windows 10+) | «Маршруты» → «Обход DPI»: список «Движок» и стратегии; мастер подбора по правилам blockcheck (Android, ПК, iOS) |
 | **Telegram по WebSocket** (0.7.14; аудит 0.8.5-a) | собственный tg-ws-proxy, MTProto :10870 и SOCKS5 :10881, независимые loopback-listeners | Android, ПК и iOS; preset без listener не считается запущенным прокси; подробно — `docs/ROUTING.md` |
 | **Geo-базы** (0.7.13) | `.srs` sing-box, загрузка в приложении | источники, зеркала, откат; все платформы |
 
@@ -72,8 +76,10 @@
 
 ## Открытые задачи (TODO)
 
-1. ✅ **Нативные ядра** (`docs/BUILD.md`) — все собраны и входят в full-APK (состояние на 0.7.15): `libbox.aar` (sing-box 1.12.25),
-   `libXray.aar` (Xray 26.10.10, `scripts/fetch-libxray.sh`), AmneziaWG (`libwg-go.so`, v3.1.20261116), `libolcrtc.so`, `libopenflux.so` (v0.7.3), `libciadpi.so` (ByeDPI 0.17.3).
+1. ✅ **Нативные ядра** (`docs/BUILD.md`) — все собраны и входят в каждый релизный full-APK (pins 0.8.6):
+   `libbox.aar` (hiddify-sing-box `8bbc71e`), `libXray.aar` (Xray 26.11.9, `scripts/fetch-libxray.sh`),
+   AmneziaWG (`libwg-go.so`, v3.1.20261116), `libolcrtc.so`, `libopenflux.so` (0.17.1), `libciadpi.so` (0.17.3),
+   `libspoofdpi.so` (1.7.0), `libwdtt.so` (1.5.0), `libtrusttunnel.so` (1.3.0).
    Сборка — `scripts/build-*.sh` (результаты в `app/libs/`, в git не входят); сверка версий — `scripts/check-updates.sh` перед каждым релизом;
    Перед `release.sh` пересобирать OpenFlux, olcRTC и WDTT (устаревший клиент уже уходил в релиз).
 2. **On-device проверка SSTP/L2TP**: согласование PPP, MS-CHAPv2, IPCP, SNAT/чек-суммы
@@ -104,7 +110,7 @@
    для маршрутизации по странам (сейчас только явные CIDR для приватных
    адресов) — отдельная будущая задача, не блокирует базовое подключение.
 5. ✅ **(0.6.19: подпроцесс+SOCKS5→sing-box; апстрим архивирован 14.09.2026, см. docs/ECOSYSTEM.md; не проверено на устройстве)** olcRTC: gomobile-биндинг (`cnc` → локальный SOCKS5) + tun2socks в `OlcRtcCore`.
-6. ✅ **(0.8.6: клиент SpaceNeuroX с патчем `scripts/wdtt-hydra.patch` как подпроцесс, только VK Teams без капчи; не проверено с живым сервером)** WDTT: устаревший план (JNI к `libclient.so` + VK-авторизация) не используется;
+6. ✅ **(0.8.6: клиент SpaceNeuroX с патчем `scripts/wdtt-hydra.patch` как подпроцесс, только VK Teams без капчи; сервер `wdtt-server` и панель WDTT установлены и проверены на стенде WSL, туннель до сервера из приложения ещё не проверен)** WDTT: устаревший план (JNI к `libclient.so` + VK-авторизация) не используется;
    лицензия GPL-3.0, уведомление — THIRD_PARTY_NOTICES.md.
 7. ~~(Опц.) UI-переключатель движка Xray↔sing-box~~ — уже есть: Настройки → Туннель, `EngineRepository.preferXray`, по умолчанию выключен (sing-box).
 8. ~~статистика sing-box через `CommandClient`~~ — **сделано в 0.6.1**:
@@ -178,7 +184,7 @@ desktop/src/lite/…           Hydra Classic (Swing, Windows 7/32-бит, Linux 
 ios/                         SwiftUI + Network Extension: Hydra/ (экраны), HydraTunnel/, HydraAWG/, Packages/HydraKit (общая логика), Packages/CiaDPI, Bridge/ (gomobile)
 scripts/                     release.sh, build-{awg,olcrtc,openflux,byedpi,spoofdpi}.sh, check-updates.sh, package-*.sh, desktop-e2e.sh
 docs/   ROUTING · PROTOCOLS · SECURITY · BUILD · ARCHITECTURE · SERVICES · PANELS · ECOSYSTEM · MULTIPLATFORM · ROADMAP · HISTORY · HANDOFF_ROUTERS …
-CHANGELOG.md   — детальный лог по версиям 0.1.0 → 0.8.1 (главный источник контекста); docs/README.md — карта документации
+CHANGELOG.md   — детальный лог по версиям 0.1.0 → 0.8.6 (главный источник контекста); docs/README.md — карта документации
 ```
 
 ## Честные оговорки

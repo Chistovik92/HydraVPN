@@ -93,7 +93,7 @@ PPTP (0.7.19) требует raw-сокета для GRE: на Android он от
 - **План маршрутизации** (`RouteConfig` → `RoutePlanFactory.build` → `RoutePlanApplier.apply`): конфиг sing-box строится как раньше, а правила, группы выходов,
   цепочки (`detour`) и дополнительные выходы (`dpi`, `tgws`, узлы OpenFlux/olcRTC) накладываются на готовый JSON одной функцией — одинаково для Android, ПК и
   (порт на Swift) iOS. Подпроцессы поднимает платформа: Android — `ByeDpi.kt` (`SocksProcess`), ПК — `AppController.buildPlan` + `CoreRunner`.
-- **Обход DPI** — ByeDPI (`ciadpi`) локальным SOCKS5; мастер подбора `DpiProbe` перебирает стратегии (`DpiStrategies`), настройки — `DpiProbeSettings`.
+- **Обход DPI** (0.8.6, все движки в одном месте) — ByeDPI (`ciadpi` v0.17.3) и SpoofDPI 1.7.0 локальным SOCKS5; zapret v72.13 и zapret2 1.0.9 пакетным перехватом (Windows 10+); мастер подбора `DpiProbe` перебирает стратегии (`DpiStrategies`), настройки — `DpiProbeSettings`.
 - **Telegram по WebSocket** — `TgWsProxy` внутри процесса приложения (SOCKS5 :10881, его сокеты вне tun; на ПК процесс Hydra исключён из TUN).
 - **Geo-базы** — `GeoStore`: скачивание, проверка, атомарная замена, откат; sing-box читает `rule_set` типа `local`.
 - **Интерфейс маршрутизации** — Android: `RoutingHubScreen` (вкладки) + `RoutingCards` (карточки) + `DropdownField`/`PickerDialog`; ПК: `RoutingScreen` (вкладки) +

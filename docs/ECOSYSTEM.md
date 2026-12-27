@@ -1,17 +1,29 @@
 # Экосистема: протоколы, апстримы и клиенты
 
-Актуализировано **29.11.2026 для 0.8.5-b**. Ниже сохранён исторический разбор проектов и решений; текущие закреплённые версии перед выпуском сверяются через `scripts/check-updates.sh`. Здесь — что за проекты стоят за «нестандартными» движками Hydra,
+Актуализировано **27.12.2026 для 0.8.6** (`versionCode = 99`, тег `v0.8.6` → `6e50b03`). Ниже сохранён исторический разбор проектов и решений; текущие закреплённые версии перед выпуском сверяются через `scripts/check-updates.sh`. Здесь — что за проекты стоят за «нестандартными» движками Hydra,
 в каком они состоянии и что из этого мы используем.
 
-## Актуальные pins 0.8.5-b (29.11.2026)
+## Актуальные pins 0.8.6 (26.12.2026, `app/build.gradle.kts` и `desktop/build.gradle.kts`)
 
 | Компонент | Закреплено |
 |---|---|
-| sing-box / Android libbox / iOS Libbox | **1.14.6** |
+| sing-box / Android libbox / iOS Libbox / ПК | **hiddify-sing-box `8bbc71e`** (`hiddify-sing-box` v5; Classic для Windows 7 — stocksings-box **1.14.7**) |
 | Xray-core / libXray | **26.11.9** |
-| amneziawg-go | **3.1.20261116** |
+| amneziawg-go / клиент amneziawg-android | **3.1.20261116** / коммит `5c16489` (v3.1.20260814) |
+| OpenFlux (клиент) | **0.17.1** |
+| ByeDPI (`ciadpi`) | **0.17.3** |
+| SpoofDPI | **1.7.0** |
+| zapret / zapret2 (ПК, Windows 10+) | **v72.13** / **1.0.9** |
+| WDTT (клиент + `wdtt-server`) | **1.5.0** (`3c5ccb6`) |
+| Slipstream (ПК, Linux) | **v0.1.1** |
+| TrustTunnel | **1.3.0** |
+| 3x-ui / s-ui / x-ui / NX Panel (Nexora) | **v3.12.0** / **1.6.10** / **v1.16.0** / **v0.3.0** |
+| Hiddify-Manager | **v14.x** (установка из «Моих серверов») |
 | Remnawave | panel **3.4.11**, node **3.4.6** |
 | Caddy для Remnawave | **2.11.9-alpine** |
+
+Все протоколы и транспорты списка владельца (Naive, ECH, AnyTLS, Mieru, Snell, SSH, WARP, Slipstream, WDTT и др.)
+реализованы в 0.8.6 — см. `CHANGELOG.md` `[0.8.6-a]`–`[0.8.6]` и `docs/versions/0.8.6.md`.
 
 ## Исторический аудит движков (05.10.2026, версии — на 0.7.15)
 
@@ -26,10 +38,10 @@
 | OpenFlux | Android, ПК, iOS | клиент **v0.7.3** с 0.8.2-b (коммит `f12e981`; было v0.4.2) | v0.7.3 (узел node-v1.4.2) | новые транспорты Telemost и Avito (ссылки, ручной ввод), stripes у cups.online/Avito, Mail.ru через чат документа; клиент 0.7.3 работает со старыми узлами 0.4.2 (`direct`, классика и сессия — проверено); узел из «Моих серверов» ставится node-install.sh того же коммита (ядро node-v1.4.2); пересобирать перед каждым релизом (апстрим перетегирует релизы) |
 | ByeDPI (`ciadpi`) | Android (`libciadpi.so`), ПК (бинарь релиза), iOS (`CiaDPI`) | **v0.17.3** | v0.17.3 | актуально (0.7.13); SHA-256 закреплены в `desktop/build.gradle.kts` |
 | SSTP / L2TP / PPTP | Android (PPTP — с root), ПК (PPTP — Windows RAS) | собственный код (`PppSession`, `vpn/pptp` и др.) | — | нет апстрима; проверка на живом сервере — TODO №2 (PPTP — тоже) |
-| WDTT, snolc | WDTT — с 0.8.6 (BETA, только VK Teams); snolc — нет | snolc: не интегрируется | см. ниже | WDTT — новый клиент-подпроцесс |
+| WDTT, snolc | **WDTT 1.5.0** — с 0.8.6 (клиент + `wdtt-server` + панель WDTT, VK Teams); snolc — нет | snolc: не интегрируется | см. ниже | WDTT — подпроцесс и сервер |
 
-Кандидаты в новые движки (после переноса на libbox 1.13+/1.14, 0.8.4): NaiveProxy (1.13), OpenVPN и OpenConnect (клиент, 1.14),
-Snell (1.14). До переноса их нет, и мы их не обещаем.
+Кандидаты в новые движки (NaiveProxy, OpenVPN, OpenConnect, Snell) либо перенесены в 0.8.6 как часть форка
+hiddify-sing-box (Naive, ECH, AnyTLS, Snell, Mieru и др.), либо остаются в очереди (`docs/ROADMAP.md`).
 
 ## Meridian (разбор 05.10.2026)
 
@@ -38,12 +50,12 @@ Snell (1.14). До переноса их нет, и мы их не обещае�
 доступ по ключу от Telegram-бота. **Лицензии нет** (приложение закрыто, открыты сборки, Go-движок и несколько документов), поэтому
 код не берём — только идеи, реализуем своими силами. Что именно — таблица в `docs/ROADMAP.md`, раздел «Разбор Meridian».
 
-## Панели управления (05.10.2026)
+## Панели управления (версии на 0.8.6)
 
-Версии для каталога установщика (этап 0.8.1+, `docs/ROADMAP.md`): 3x-ui v3.9.0 (встроен AmneziaWG на userspace-стеке; безвопросная
-установка `XUI_NONINTERACTIVE=1`, итог в `/etc/x-ui/install-result.env`), s-ui v1.6.3, x-ui (alireza0) v1.12.0, PasarGuard v5.4.1,
-Remnawave 3.4.4, Nexora v0.0.2 (исходники закрыты, лицензии нет — только установка и вход через браузер). Marzban — последний релиз
-01.2025, не предлагаем.
+Закреплённые установщики в «Моих серверах» (`docs/PANELS.md`): 3x-ui **v3.12.0**, s-ui **1.6.10**, x-ui (alireza0) **v1.16.0**,
+PasarGuard **v5.5.0**, Remnawave **3.4.11** (node 3.4.6, Caddy 2.11.9-alpine), NX Panel / Nexora **v0.3.0**,
+Hiddify-Manager **v14.x**, панель WDTT **1.5.0**. Все установщики закреплены по SHA-256 (`ScriptPins.kt`).
+Marzban (последний релиз 01.2025) не предлагаем.
 
 ## olcRTC — TCP поверх WebRTC (Jitsi / Телемост / WB Stream)
 
@@ -101,7 +113,7 @@ policy-local/dummy), установщик `snolpkg`, клиент `snolcNG` (д�
 и `tunnel/tools/libwg-go` — готовая C-shared сборка с JNI). В Hydra — `libwg-go.so`
 (`scripts/build-awg.sh`). Ключи UAPI сверены по `device/uapi.go`.
 
-## WDTT — WireGuard поверх TURN ВК (интегрируется в 0.8.6, BETA)
+## WDTT — WireGuard поверх TURN ВК (интегрировано в 0.8.6)
 
 Поддерживаемая линия — [SpaceNeuroX/proxy-turn-vk-android](https://github.com/SpaceNeuroX/proxy-turn-vk-android)
 (GPL-3.0, метка v1.5.0 от 05.12.2026, коммит `3c5ccb6`, закреплён в `desktop/build.gradle.kts` и
@@ -127,5 +139,6 @@ TURN-релей: пакеты WireGuard клиент оборачивает в R
 
 Проверено 06.12.2026 на машине владельца: патч накладывается на исходный коммит, клиент собирается под
 Windows/Linux/macOS (без cgo) и под четыре ABI Android (cgo + NDK); живой запуск в режиме SOCKS5 получил
-реальные TURN-адреса VK Teams без аккаунта и капчи. **Не проверено**: туннель до настоящего `wdtt-server`
-(тестового сервера нет), пропускная способность, запуск на Android/macOS/Linux, сборка в CI.
+реальные TURN-адреса VK Teams без аккаунта и капчи. Установка `wdtt-server` на стенде WSL и панель WDTT проверены
+вживую в 0.8.6 (`CHANGELOG` `[0.8.6-b]`); туннель до настоящего `wdtt-server` из приложения и пропускная способность
+ещё не проверялись.

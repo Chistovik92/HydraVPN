@@ -83,7 +83,7 @@ Content-Type: application/json
 
 {
   "code": "12345678",
-  "device_name": "HydraVPN Android 0.8.3",
+  "device_name": "HydraVPN Android 0.8.6",
   "device_id": "uuid"
 }
 ```
@@ -495,7 +495,7 @@ Content-Type: application/json
 
 ## Roadmap интеграции
 
-### Реализовано (0.8.3)
+### Реализовано (0.8.6)
 
 - ✅ REST API в боте Radar (`/api/v1/app/*`)
 - ✅ BotClient в HydraVPN Android/Desktop
@@ -505,10 +505,10 @@ Content-Type: application/json
 - ✅ Поддержка link_kind: `subscription`, `key`, `config`
 - ✅ Состояния подписок: `ok`, `no_link`, `panel_error`, `missing`
 
-### Планируется (0.8.4+)
+### Планируется (0.8.7+)
 
 - ⏳ WebSocket для push-уведомлений об изменениях подписок
-- ⏳ Поддержка MASQUE (требует sing-box 1.14+)
+- ✅ Поддержка MASQUE (реализована в 0.8.6 через форк hiddify-sing-box `8bbc71e`)
 - ⏳ Групповые подписки (несколько серверов в одной ссылке)
 - ⏳ Автоматическое переключение на резервный сервер при недоступности
 - ⏳ Статистика использования трафика по подпискам
@@ -521,9 +521,9 @@ Content-Type: application/json
 | Компонент | Версия | Требование |
 |-----------|--------|------------|
 | Radar Bot API | 5.9.1+ | HydraVPN 0.8.0+ |
-| HydraVPN Android/Desktop | 0.8.3 | Radar 5.9.1+ |
+| HydraVPN Android/Desktop | 0.8.6 | Radar 5.9.1+ |
 | HydraVPN for Routers | 1.2.5+ | Radar 5.9.1+ |
-| sing-box (client) | 1.14.6 | любая панель |
+| sing-box (client) | hiddify-sing-box `8bbc71e` | любая панель |
 | sing-box (routers) | 1.13.1 | любая панель |
 
 ---

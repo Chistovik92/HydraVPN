@@ -5,7 +5,7 @@
 
 | Платформа | Клиент | Ядро | Сборка / проверка |
 |---|---|---|---|
-| Android | `app/` (Jetpack Compose) | libbox (sing-box 1.14.6), Xray, AWG, olcRTC, OpenFlux, SSTP/L2TP | локально `scripts/release.sh` (подпись) + `android.yml` |
+| Android | `app/` (Jetpack Compose) | libbox (hiddify-sing-box `8bbc71e`), Xray, AWG, olcRTC, OpenFlux, SSTP/L2TP | локально `scripts/release.sh` (подпись) + `android.yml` |
 | Windows 10/11 x64 | `desktop/` (Compose Desktop) | sing-box (форк hiddify-sing-box) + Xray-core 26.11.9 + TrustTunnel процессами | `desktop.yml` на `windows-latest`: MSI, EXE, portable ZIP |
 | Linux x64 / arm64 | `desktop/` | sing-box (форк hiddify-sing-box) + Xray-core 26.11.9 + TrustTunnel процессами | `ubuntu-24.04`, `ubuntu-24.04-arm`: DEB, RPM, AppImage, tar.gz |
 | macOS 12+ arm64 / x64 | `desktop/` | sing-box (форк hiddify-sing-box) + Xray-core 26.11.9 + TrustTunnel процессами | `macos-15`, `macos-15-intel`: DMG (ad-hoc подпись) |
@@ -49,7 +49,7 @@ HydraVPN/
   «TUN» — весь трафик: Windows — перезапуск Hydra от администратора (UAC; с 0.7.16 — и в режиме прокси: «Настройки → Права администратора», меню трея);
   Linux — копия ядра с `cap_net_admin` (однократно `pkexec setcap`); macOS — ядро от root
   через системный запрос пароля.
-- **Обход DPI и Telegram (0.7.13–0.7.15).** ByeDPI (`ciadpi`) — подпроцесс-`Sidecar` (бинарь релиза), порт 10880; TG WS — внутри процесса Hydra (`TgWsProxy`,
+- **Обход DPI и Telegram (0.8.6).** Все движки в одном месте («Маршруты» → «Обход DPI»): ByeDPI, SpoofDPI, zapret и zapret2 (ПК, Windows 10+); локальные прокси (`ciadpi`/`spoofdpi`) — подпроцесс-`Sidecar`, порт 10880; TG WS — внутри процесса Hydra (`TgWsProxy`,
   порт 10881; процесс Hydra в TUN исключён, как и ядра); план маршрутизации (`AppController.buildPlan`) поднимает нужное до sing-box, `CoreRunner` останавливает
   при отключении. Вкладки «Маршрутов» — `RoutingScreen`/`DpiRoutesScreen`, выпадающие списки — `Dropdowns.kt`; Classic — Swing-панели. Значок — `Appearance.kt` + `core/LauncherIcon.kt`
   (окно, трей, ярлыки Windows/Linux, Dock macOS). Подробно — `docs/ROUTING.md`.
@@ -80,7 +80,7 @@ Android-специфичные Room-сущности и `VpnCore` находят
 ## Ограничения (честно)
 
 - На ПК доступны протоколы ядер sing-box и Xray: VLESS/REALITY, VMess, Trojan, Shadowsocks,
-  Hysteria2, TUIC, WireGuard, а также TrustTunnel, olcRTC/OpenFlux/ByeDPI и PPTP на Windows.
+  Hysteria2, TUIC, WireGuard, а также TrustTunnel, olcRTC/OpenFlux/ByeDPI, SpoofDPI, zapret и zapret2 (ПК, Windows 10+) и PPTP на Windows.
   AmneziaWG, SSTP, L2TP — только Android; WDTT — Android и ПК (0.8.6); iOS TrustTunnel работает через in-process
   dynamic VpnClientFramework и SOCKS5-мост, без подпроцесса.
 - Kill switch на ПК — только в режиме «Системный прокси» (прокси ОС остаётся на мёртвый порт).

@@ -16,7 +16,7 @@
 - Git Bash: `C:\Program Files\Git\bin\bash.exe` (запуск bash-скриптов на Windows)
 - Gradle: обёртка `./gradlew` (Gradle 8.9), сборщик определяет `scripts/release.sh` сам.
 
-**Запуск релиза** (пример 0.8.3-rc1, 12.11.2026): через Git Bash
+**Запуск релиза** (пример 0.8.6, 26.12.2026): через Git Bash
 `export JAVA_HOME='C:/Users/Chist/.jdks/jdk-17.0.20+8' && ./scripts/release.sh --yes --no-wait`
 (`--yes` пропускает интерактивный вопрос; `--no-wait` не ждёт CI — desktop/iOS достраивает `release.yml` и сам публикует черновик). Без `JAVA_HOME` обёртка берёт Oracle JDK 26 и падает.
 
