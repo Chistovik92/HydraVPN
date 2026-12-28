@@ -53,7 +53,30 @@ object ZolaTerminal {
         val hydraMode: Boolean,
         /** Реальные факторы уровня допуска — для `/clearance`. По умолчанию — только по уровню. */
         val factors: ClearanceFactors = ClearanceFactors(),
-    )
+    ) {
+        /** Сборка фактов из [ClearanceFactors]: уровень и `hydraMode` вычисляются автоматически, без рассинхрона. */
+        companion object {
+            fun of(
+                appVersion: String,
+                edition: String,
+                connectionState: String,
+                universe: String,
+                activeNodeCodename: String?,
+                updateChannel: String,
+                factors: ClearanceFactors,
+            ): TerminalFacts = TerminalFacts(
+                appVersion = appVersion,
+                edition = edition,
+                connectionState = connectionState,
+                clearanceLevel = ShieldClearance.levelOf(factors),
+                universe = universe,
+                activeNodeCodename = activeNodeCodename,
+                updateChannel = updateChannel,
+                hydraMode = factors.hydra,
+                factors = factors,
+            )
+        }
+    }
 
     /** Обработать команду: строки для консоли + `hydraRequest`. Чистая функция. */
     fun respond(command: String, facts: TerminalFacts): Reply {
@@ -71,7 +94,7 @@ object ZolaTerminal {
             "/status" -> Reply(statusLines(facts))
             "/clearance" -> Reply(clearanceLines(facts))
             "/branch" -> Reply(branchLines(facts))
-            "/hydra" -> if (facts.hydraMode || facts.clearanceLevel >= 7) {
+            "/hydra" -> if (facts.hydraMode) {
                 Reply(HYDRA_ALREADY)
             } else {
                 Reply(HYDRA_REFUSED, hydraRequest = true)

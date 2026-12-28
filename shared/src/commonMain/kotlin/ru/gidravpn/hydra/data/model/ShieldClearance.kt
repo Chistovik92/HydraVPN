@@ -94,4 +94,23 @@ data class ClearanceFactors(
         if (strictGuard) add("Always-on / строгая защита")
         if (tlsFragment) add("Фрагментация TLS")
     }
+
+    /** Сборка из реальных типов настроек Android/shared без ручных сравнений с enum. */
+    companion object {
+        fun of(
+            killSwitch: Boolean,
+            dnsProvider: DnsProvider,
+            ipv6Mode: Ipv6Mode,
+            strictGuard: Boolean,
+            tlsFragment: TlsFragmentMode,
+            hydra: Boolean = false,
+        ): ClearanceFactors = ClearanceFactors(
+            killSwitch = killSwitch,
+            dnsLocked = dnsProvider != DnsProvider.SYSTEM,
+            ipv6Blocked = ipv6Mode == Ipv6Mode.BLOCK,
+            strictGuard = strictGuard,
+            tlsFragment = tlsFragment != TlsFragmentMode.OFF,
+            hydra = hydra,
+        )
+    }
 }

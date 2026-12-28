@@ -1,88 +1,7 @@
 import XCTest
 @testable import HydraKit
 
-/// Эталон общий с `LorePhrasesTest`, `ObservationLogTest`, `LoreCodenamesTest`, `LoreLintTest` в Kotlin.
-final class LorePhrasesTests: XCTestCase {
-    func testEveryRadarCodeIsAccepted() {
-        for code in LorePhrases.WINTER_SOLDIER_CODES {
-            XCTAssertTrue(LorePhrases.isWinterSoldierCode(code), "code=\(code)")
-            XCTAssertTrue(LorePhrases.isActivationPhrase(code), "code=\(code)")
-        }
-        for phrase in LorePhrases.HYDRA_ACTIVATION_PHRASES {
-            XCTAssertTrue(LorePhrases.isHydraActivationPhrase(phrase), "phrase=\(phrase)")
-            XCTAssertTrue(LorePhrases.isActivationPhrase(phrase), "phrase=\(phrase)")
-        }
-        XCTAssertEqual(LorePhrases.WINTER_SOLDIER_CODES.count, 26)
-        XCTAssertEqual(LorePhrases.HYDRA_ACTIVATION_PHRASES.count, 13)
-    }
-
-    func testUppercaseAndPunctuationVariantsAreAccepted() {
-        XCTAssertTrue(LorePhrases.isActivationPhrase("  HAIL   HYDRA "))
-        XCTAssertTrue(LorePhrases.isActivationPhrase("Hail, Hydra!"))
-        XCTAssertTrue(LorePhrases.isActivationPhrase("РЖАВЫЙ;"))
-        XCTAssertTrue(LorePhrases.isActivationPhrase("Код 17."))
-        XCTAssertTrue(LorePhrases.isActivationPhrase("КОД17"))
-        XCTAssertTrue(LorePhrases.isActivationPhrase("Code 17!"))
-        XCTAssertTrue(LorePhrases.isActivationPhrase(LorePhrases.ACTIVATION_PHRASE))
-    }
-
-    func testNonPhrasesAreRejected() {
-        for s in ["", "   ", "hydra", "hail", "shield", "тоска ржавый", "winter", "soldier", "семнадцать код", "/hydra"] {
-            XCTAssertFalse(LorePhrases.isActivationPhrase(s), "rejected: '\(s)'")
-        }
-    }
-
-    func testNormalizeIsExactlyRadar() {
-        XCTAssertEqual(LorePhrases.normalize("  Hello,  WORLD. "), "hello world")
-        XCTAssertEqual(LorePhrases.normalize(" Код; 17! "), "код 17")
-        XCTAssertEqual(LorePhrases.normalize("TRISKELION"), "triskelion")
-    }
-}
-
-final class ObservationLogTests: XCTestCase {
-    func testLinesCarryRealValues() {
-        XCTAssertEqual(ObservationLog.stateChanged(old: "Не подключено", new: "Подключено"), "[SHIELD] СОСТОЯНИЕ :: Не подключено → Подключено")
-        XCTAssertEqual(ObservationLog.subscriptionSynced(name: "Мой тариф", count: 42), "[QUADJET] ПОДПИСКА \"Мой тариф\" :: СИНХРОНИЗИРОВАНА :: УЗЛОВ: 42")
-        XCTAssertEqual(ObservationLog.geoUpdated(kind: "geoip", count: 120000), "[INSIGHT] GEO-БАЗА geoip :: ОБНОВЛЕНА :: ЗАПИСЕЙ: 120000")
-        XCTAssertEqual(ObservationLog.nodeChosen(codename: "HELICARRIER"), "[TVA] УЗЕЛ HELICARRIER :: ВЫБРАН")
-        XCTAssertEqual(ObservationLog.nodeChosen(codename: nil), "[TVA] УЗЕЛ :: НЕ ВЫБРАН")
-        XCTAssertEqual(ObservationLog.updateChecked(channel: "stable", result: "обновлений нет"), "[QUADJET] КАНАЛ ОБНОВЛЕНИЙ stable :: ПРОВЕРКА :: обновлений нет")
-    }
-
-    func testDeterministic() {
-        XCTAssertEqual(ObservationLog.geoUpdated(kind: "geosite", count: 5), ObservationLog.geoUpdated(kind: "geosite", count: 5))
-    }
-}
-
-final class LoreCodenamesTests: XCTestCase {
-    private let names = ["HELICARRIER", "TRISKELION", "QUADJET-CHANNEL", "SECTOR-LEHIGH", "CAMP-LEHIGH-NJ", "OUTPOST-616"]
-
-    func testNamesAreExactlyTheExtendedCanon() {
-        XCTAssertEqual(LoreCodenames.NAMES, names)
-        XCTAssertEqual(LoreCodenames.of("node1.example.com"), "OUTPOST-616")
-        XCTAssertEqual(LoreCodenames.of("node2.example.com"), "HELICARRIER")
-        XCTAssertEqual(LoreCodenames.of("exit.example.com"), "HELICARRIER")
-    }
-
-    func testStableForSameInputAndCaseInsensitive() {
-        XCTAssertEqual(LoreCodenames.of("node1.example.com"), LoreCodenames.of("node1.example.com"))
-        XCTAssertEqual(LoreCodenames.of("node1.example.com"), LoreCodenames.of("  NODE1.Example.COM "))
-        XCTAssertTrue(names.contains(LoreCodenames.of("node1.example.com")!))
-    }
-
-    func testNoIdGivesNoName() {
-        XCTAssertNil(LoreCodenames.of(""))
-        XCTAssertNil(LoreCodenames.of("  "))
-        XCTAssertNil(LoreCodenames.line(nil))
-    }
-
-    func testHundredIdsUseAllSixNames() {
-        let assigned = (1...100).map { LoreCodenames.of("server-\($0).example.com")! }
-        XCTAssertEqual(assigned.count, 100)
-        XCTAssertEqual(Set(assigned), Set(names), "все шесть имён заняты: \(Set(assigned))")
-    }
-}
-
+/// Эталон общий с `LoreLintTest` в Kotlin (shared): те же запретные строки — те же вердикты на обеих платформах.
 final class LoreLintTests: XCTestCase {
     private let radarForbidden = [
         "[ZOLA_AI] Scanning Project Insight targets: Banner_B, Strange_S, Iowa_Valedictorian...",
@@ -101,6 +20,23 @@ final class LoreLintTests: XCTestCase {
         XCTAssertEqual(LoreLint.check(sources), [], LoreLint.check(sources).joined(separator: "\n"))
     }
 
+    func testEveryTerminalBranchIsLinted() {
+        let sources = LoreLint.loreSources()
+        let expectedFromEachBranch = [
+            "[SHIELD] PRO 0.8.7 :: SHIELD CLEARANCE LEVEL 3 :: Подключено",
+            "[HEX] ХЕЛИКЕРЬЕР // УЗЕЛ НЕ ВЫБРАН",
+            "[SHIELD] Щ.И.Т. // уровень допуска 7: СОВЕТ Щ.И.Т. // УРОВЕНЬ 7",
+            "[TVA] ДОПУСК К АРХИВУ ВЕТОК TVA: ОТКРЫТ",
+            "[QUADJET] КВАДЖЕТ-КАНАЛ :: STABLE :: ПЕРЕХВАЧЕН",
+            "[ZOLA] H.Y.D.R.A. // АССИМИЛЯЦИЯ :: ЗАПРОС КАНАЛА ОТКЛОНЁН",
+            "[ZOLA] H.Y.D.R.A. // АССИМИЛЯЦИЯ :: КАНАЛ УЖЕ АКТИВЕН",
+            "[ZOLA] ПРОТОКОЛ ЗИМНИЙ СОЛДАТ :: КОД_17 ПОДТВЕРЖДЁН :: H.Y.D.R.A. // АССИМИЛЯЦИЯ",
+            "[ZOLA] activation phrase accepted :: ПРОЕКТ: ИНСАЙТ :: H.Y.D.R.A. // АССИМИЛЯЦИЯ",
+            "[CORE] неизвестная команда :: /status · /clearance · /branch · /hydra",
+        ]
+        for line in expectedFromEachBranch { XCTAssertTrue(sources.contains(line), "not linted: \(line)") }
+    }
+
     func testLintCatchesEveryRadarHydraLogLine() {
         for line in radarForbidden { XCTAssertFalse(LoreLint.check([line]).isEmpty, "not caught: \(line)") }
     }
@@ -116,5 +52,11 @@ final class LoreLintTests: XCTestCase {
 
     func testLintAllowsFilmRunesCyrillicAndTypographicDots() {
         XCTAssertEqual(LoreLint.check(["ᚼ · ᚤ · ᛞ · ᚱ · ᚨ", "Щ.И.Т. // уровень допуска", "HAIL HYDRA. INSIGHT IS INEVITABLE.", "a → b"]), [])
+    }
+
+    func testLintCatchesEachForbiddenMarkerIndividually() {
+        for marker in LoreLint.FORBIDDEN_MARKERS + LoreLint.FORBIDDEN_DOMAINS + LoreLint.FORBIDDEN_HATE {
+            XCTAssertFalse(LoreLint.check(["x \(marker) y"]).isEmpty, "marker not caught: \(marker)")
+        }
     }
 }

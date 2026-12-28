@@ -60,6 +60,28 @@ final class ZolaTerminalTests: XCTestCase {
         XCTAssertTrue(reply.hydraRequest, "хост должен показать явный диалог подтверждения")
         var f = facts; f.clearanceLevel = 6
         XCTAssertTrue(ZolaTerminal.respond("/hydra", f).hydraRequest)
+        var inconsistent = facts; inconsistent.clearanceLevel = 7; inconsistent.hydraMode = false
+        let incReply = ZolaTerminal.respond("/hydra", inconsistent)
+        XCTAssertEqual(incReply.lines, ZolaTerminal.HYDRA_REFUSED)
+        XCTAssertTrue(incReply.hydraRequest)
+    }
+
+    func testFactsOfDerivesLevelAndModeFromFactors() {
+        let hardened = ZolaTerminal.TerminalFacts.of(
+            appVersion: "0.8.7", edition: "Pro", connectionState: "Подключено", universe: "616",
+            activeNodeCodename: nil, updateChannel: "stable",
+            factors: ClearanceFactors(killSwitch: true, dnsLocked: true)
+        )
+        XCTAssertEqual(hardened.clearanceLevel, 3)
+        XCTAssertFalse(hardened.hydraMode)
+        XCTAssertEqual(hardened.factors, ClearanceFactors(killSwitch: true, dnsLocked: true))
+        let hydra = ZolaTerminal.TerminalFacts.of(
+            appVersion: "0.8.7", edition: "Pro", connectionState: "Подключено", universe: "616",
+            activeNodeCodename: nil, updateChannel: "stable", factors: ClearanceFactors(hydra: true)
+        )
+        XCTAssertEqual(hydra.clearanceLevel, 7)
+        XCTAssertTrue(hydra.hydraMode)
+        XCTAssertEqual(ZolaTerminal.respond("/hydra", hydra).lines, ZolaTerminal.HYDRA_ALREADY)
     }
 
     func testHydraInHydraModeIsAlreadyActiveAndNoRequest() {

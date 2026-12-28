@@ -71,6 +71,20 @@ final class ShieldClearanceTests: XCTestCase {
         XCTAssertEqual(ShieldClearance.factorsLine(ClearanceFactors(killSwitch: true, ipv6Blocked: true)), "Kill Switch · IPv6 заблокирован")
         XCTAssertEqual(ClearanceFactors(killSwitch: true, dnsLocked: true, ipv6Blocked: true, strictGuard: true, tlsFragment: true).enabledNames().count, 5)
     }
+
+    func testFactoryReadsRealIosSettings() {
+        XCTAssertEqual(ClearanceFactors(), ClearanceFactors.of(killSwitch: false, dnsProvider: .system, ipv6Mode: .enable, strictGuard: false, tlsFragment: .off))
+        let app = AppSettings()
+        let routing = RoutingSettings()
+        // По умолчанию на iOS: dns = cloudflare (закреплён), ipv6 = block (заблокирован), killSwitch/onDemand/tlsFragment = off → уровень 3.
+        XCTAssertEqual(ClearanceFactors.of(app: app, routing: routing),
+                       ClearanceFactors(killSwitch: false, dnsLocked: true, ipv6Blocked: true, strictGuard: false, tlsFragment: false))
+        XCTAssertEqual(ShieldClearance.levelOf(ClearanceFactors.of(app: app, routing: routing)), 3)
+        var customApp = app; customApp.killSwitch = true; customApp.onDemand = true
+        var customRouting = routing; customRouting.dnsProvider = .system; customRouting.ipv6 = .enable; customRouting.tlsFragment = .tcp
+        XCTAssertEqual(ClearanceFactors.of(app: customApp, routing: customRouting),
+                       ClearanceFactors(killSwitch: true, dnsLocked: false, ipv6Blocked: false, strictGuard: true, tlsFragment: true))
+    }
 }
 
 /// Эталон общий с `AccessCodeTest` в Kotlin: те же идентификаторы — те же коды на обеих платформах.

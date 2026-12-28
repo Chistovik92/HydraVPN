@@ -51,6 +51,15 @@ public enum ZolaTerminal {
             self.hydraMode = hydraMode
             self.factors = factors
         }
+
+        /// Сборка фактов из `ClearanceFactors`: уровень и `hydraMode` вычисляются автоматически, без рассинхрона.
+        public static func of(appVersion: String, edition: String, connectionState: String, universe: String,
+                              activeNodeCodename: String?, updateChannel: String, factors: ClearanceFactors) -> TerminalFacts {
+            TerminalFacts(appVersion: appVersion, edition: edition, connectionState: connectionState,
+                          clearanceLevel: ShieldClearance.levelOf(factors), universe: universe,
+                          activeNodeCodename: activeNodeCodename, updateChannel: updateChannel,
+                          hydraMode: factors.hydra, factors: factors)
+        }
     }
 
     /// Обработать команду: строки для консоли + `hydraRequest`. Чистая функция.
@@ -66,7 +75,7 @@ public enum ZolaTerminal {
         case "/clearance": return Reply(lines: clearanceLines(facts))
         case "/branch": return Reply(lines: branchLines(facts))
         case "/hydra":
-            if facts.hydraMode || facts.clearanceLevel >= 7 { return Reply(lines: HYDRA_ALREADY) }
+            if facts.hydraMode { return Reply(lines: HYDRA_ALREADY) }
             return Reply(lines: HYDRA_REFUSED, hydraRequest: true)
         default: return Reply(lines: [UNKNOWN_LINE])
         }
