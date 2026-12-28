@@ -6,6 +6,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PanelBackupsTest {
@@ -70,6 +71,37 @@ class PanelBackupsTest {
         assertTrue(steps[1].command!!.contains("sqlite3 ${ServerOps.PANEL_DBS["pasarguard"]} \".backup"))
         assertTrue(steps[2].command!!.contains("docker compose -p pasarguard stop"))
         assertTrue(steps.last().command!!.contains("restore-rolled-back"))
+    }
+
+    /** PasarGuard: контейнер остановлен — откат обязан поднять его снова; база подменяется атомарно, как у SQLite-панелей. */
+    @Test fun pasarguardRestoreNeverLeavesThePanelStopped() {
+        val steps = PanelBackups.restoreSteps(PanelKind.PASARGUARD, "pasarguard-20261025-183005.db")
+        val up = "cd ${PasarGuardPanel.DIR} && docker compose -p pasarguard up -d"
+        assertEquals("cd ${PasarGuardPanel.DIR} && docker compose -p pasarguard stop pasarguard", steps[2].command)
+        assertEquals("$up; true", steps[2].rollback)
+        // подмена атомарна, как у SQLite-панелей: копия — во временный файл рядом с базей, затем один mv
+        assertTrue(assertNotNull(steps[3].command).contains("mv -f \$tmp ${ServerOps.PANEL_DBS["pasarguard"]}"), steps[3].command)
+        assertNull(steps[3].rollback, "откат упавшего шага Installer не вызывает — подмена атомарна и в нём не нуждается")
+    }
+
+    /**
+     * x-ui, 3x-ui, s-ui (0.8.7, аудит): после «Остановить панель» откат не был описан, а подмена писала копию прямо в базу.
+     * Если места не хватало, cp падал на половине, Installer откатывал только выполненные шаги (подмены среди них нет)
+     * и запускал панель с наполовину подменённой базой. Теперь: остановлена — запускается снова; подмена — через временный
+     * файл и один mv, при сбое прежняя база не тронута.
+     */
+    @Test fun sqliteRestoreNeverLeavesThePanelStopped() {
+        for (kind in listOf(PanelKind.XUI3, PanelKind.XUI, PanelKind.SUI)) {
+            val steps = PanelBackups.restoreSteps(kind, "${PanelBackups.key(kind)}-20261023-183005.db")
+            assertEquals(listOf("restore-check", "restore-safe", "restore-stop", "restore-copy", "restore-start"), steps.map { it.id }, "$kind")
+            val db = OtherPanels.dbPath(kind); val svc = OtherPanels.serviceOf(kind)
+            assertEquals("systemctl stop $svc", steps[2].command, "$kind")
+            assertEquals("systemctl start $svc; true", steps[2].rollback, "$kind: панель остановлена — откат обязан запустить её снова")
+            // копия — во временный файл рядом с базой, затем один mv; cp не пишет в рабочую базу
+            assertEquals("tmp=$db.hydra-restore && trap 'rm -f \$tmp' EXIT && cp ${ServerOps.BACKUP_DIR}/${PanelBackups.key(kind)}-20261023-183005.db \$tmp && " +
+                "chmod 600 \$tmp && rm -f $db-wal $db-shm && mv -f \$tmp $db", steps[3].command, "$kind")
+            assertTrue(steps.last().command!!.contains("restore-rolled-back"), "$kind")
+        }
     }
 
     @Test fun remnawaveRestoreUsesPostgresAndReturnsOldVolume() {

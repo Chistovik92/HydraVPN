@@ -144,14 +144,22 @@ object PanelBackups {
                 failHint = "Копия повреждена или пуста — восстановление не начато, панель не тронута"),
             Step("restore-safe", "Сохранить текущую базу на случай отката", "mkdir -p ${ServerOps.BACKUP_DIR} && rm -f $safe && sqlite3 $db \".backup '$safe'\" && test -s $safe",
                 failHint = "Не удалось сохранить текущую базу (нет места?) — восстановление не начато"),
-            Step("restore-stop", "Остановить панель", "systemctl stop $svc"),
-            Step("restore-copy", "Подменить базу копией", "cp -a $src $db && rm -f $db-wal $db-shm && chmod 600 $db",
-                failHint = "Не удалось подменить базу"),
-            // не запустилась — прежняя база возвращается тут же, в этом шаге (откат Installer отдельно не вызывается)
+            // «Остановить» между шагами: панель запускается снова, база ещё не тронута (0.8.7, аудит).
+            Step("restore-stop", "Остановить панель", "systemctl stop $svc", rollback = "systemctl start $svc; true"),
+            // Подмена атомарна (0.8.7, аудит): копия сначала кладётся рядом с базой (та же файловая система) и только затем
+            // одним mv заменяет её. Раньше cp писал прямо в базу: не хватило места — cp падал на половине, Installer откатывал
+            // только выполненные шаги (шаг подмены в их число не входит) и запускал панель с наполовину подменённой базой.
+            Step("restore-copy", "Подменить базу копией", "tmp=$db.hydra-restore && trap 'rm -f \$tmp' EXIT && cp $src \$tmp && chmod 600 \$tmp && " +
+                "rm -f $db-wal $db-shm && mv -f \$tmp $db",
+                failHint = "Не удалось подменить базу — прежняя база не тронута"),
+            // не запустилась — прежняя база возвращается тут же, в этом шаге (откат Installer отдельно не вызывается);
+            // возврат атомарен, как и подмена: страховка — во временный файл, затем один mv. Не вернулась (нет места?) —
+            // база остаётся целой копией, панель запускается с ней, и журнал говорит правду: restore-rollback-failed.
             Step("restore-start", "Запустить панель", "systemctl start $svc; sleep 3; if systemctl is-active --quiet $svc; then echo restore-ok; else " +
-                "systemctl stop $svc; test -s $safe && cp -a $safe $db && rm -f $db-wal $db-shm; systemctl start $svc; echo restore-rolled-back; fi",
+                "systemctl stop $svc; tmp=$db.hydra-rollback; if cp -a $safe \$tmp && mv -f \$tmp $db && rm -f $db-wal $db-shm; then echo restore-rolled-back; else rm -f \$tmp; echo restore-rollback-failed; fi; " +
+                "systemctl start $svc; fi",
                 accept = { r -> r.out.lineSequence().any { it.trim() == "restore-ok" } },
-                failHint = "Панель не запустилась с этой копией — прежняя база возвращена"),
+                failHint = "Панель не запустилась с этой копией — прежняя база возвращена; если нет (restore-rollback-failed в журнале), она лежит в $safe"),
         )
     }
 
@@ -165,13 +173,16 @@ object PanelBackups {
                 failHint = "Копия повреждена или пуста — восстановление не начато, панель не тронута"),
             Step("restore-safe", "Сохранить текущую базу на случай отката", "$up && test -s $db && rm -f $safe && sqlite3 $db \".backup '$safe'\" && test -s $safe",
                 failHint = "Не удалось сохранить текущую базу — восстановление не начато"),
-            Step("restore-stop", "Остановить контейнер панели", "cd ${PasarGuardPanel.DIR} && docker compose -p pasarguard stop pasarguard"),
-            Step("restore-copy", "Подменить базу копией", "cp -a $src $db && rm -f $db-wal $db-shm && chmod 600 $db",
-                failHint = "Не удалось подменить базу"),
+            // «Остановить» между шагами: контейнер поднимается снова, база ещё не тронута (0.8.7, аудит).
+            Step("restore-stop", "Остановить контейнер панели", "cd ${PasarGuardPanel.DIR} && docker compose -p pasarguard stop pasarguard", rollback = "$up; true"),
+            Step("restore-copy", "Подменить базу копией", "tmp=$db.hydra-restore && trap 'rm -f \$tmp' EXIT && cp $src \$tmp && chmod 600 \$tmp && " +
+                "rm -f $db-wal $db-shm && mv -f \$tmp $db",
+                failHint = "Не удалось подменить базу — прежняя база не тронута"),
             Step("restore-start", "Запустить панель", "$up; sleep 5; if curl -s -o /dev/null --max-time 10 http://127.0.0.1:${PasarGuardPanel.PORT}/api/admin/token -X POST; then echo restore-ok; else " +
-                "cd ${PasarGuardPanel.DIR}; docker compose -p pasarguard stop pasarguard; test -s $safe && cp -a $safe $db && rm -f $db-wal $db-shm; $up; echo restore-rolled-back; fi",
+                "cd ${PasarGuardPanel.DIR}; docker compose -p pasarguard stop pasarguard; tmp=$db.hydra-rollback; " +
+                "if cp -a $safe \$tmp && mv -f \$tmp $db && rm -f $db-wal $db-shm; then echo restore-rolled-back; else rm -f \$tmp; echo restore-rollback-failed; fi; $up; fi",
                 accept = { r -> r.out.lineSequence().any { it.trim() == "restore-ok" } },
-                failHint = "Панель не запустилась с этой копией — прежняя база возвращена"),
+                failHint = "Панель не запустилась с этой копией — прежняя база возвращена; если нет (restore-rollback-failed в журнале), она лежит в $safe"),
         )
     }
 
@@ -189,18 +200,23 @@ object PanelBackups {
             Step("restore-safe", "Сохранить текущую базу на случай отката",
                 "docker start remnawave-db >/dev/null && sleep 3 && docker exec remnawave-db pg_dump -U postgres postgres > $safe && test -s $safe && grep -q 'PostgreSQL database dump complete' $safe && chmod 600 $safe",
                 failHint = "Не удалось сохранить текущую базу — восстановление не начато"),
-            Step("restore-stop", "Остановить панель и базу", stop),
+            Step("restore-stop", "Остановить панель и базу", stop, rollback = "docker start remnawave-db >/dev/null 2>&1; cd ${RemnawavePanel.DIR} && docker compose up -d remnawave >/dev/null 2>&1; true"),
             Step("restore-copy", "Восстановить копию в новый каталог PostgreSQL",
                 "cp -a $src $tmp && chmod 600 $tmp && $swap && docker start remnawave-db && for i in \$(seq 1 30); do docker exec remnawave-db pg_isready -U postgres >/dev/null 2>&1 && break; sleep 2; done && " +
                     "docker exec -i remnawave-db psql -v ON_ERROR_STOP=1 -U postgres postgres < $tmp && docker exec remnawave-db psql -At -U postgres postgres -c 'SELECT 1' | grep -qx 1 && " +
                     "cd ${RemnawavePanel.DIR} && docker compose stop remnawave-db && rm -f $tmp",
-                rollback = "cd ${RemnawavePanel.DIR}; docker compose stop remnawave remnawave-db >/dev/null 2>&1; rm -rf $data; test ! -e $data && mv $old $data; rm -f $tmp; true",
+                // Идемпотентный откат (0.8.7, аудит): прежний каталог возвращается, только пока страховка на месте. Installer
+                // откатывает выполненные шаги и после неудачного restore-start, который уже вернул прежний том сам: второй
+                // откат делал rm -rf возвращённого тома, а mv страховки (её уже нет) молча пропускал — том оставался пустым.
+                rollback = "cd ${RemnawavePanel.DIR}; docker compose stop remnawave remnawave-db >/dev/null 2>&1; if [ -d $old ]; then rm -rf $data && mv $old $data; fi; rm -f $tmp; true",
                 failHint = "PostgreSQL не принял копию — прежний каталог базы будет возвращён"),
             Step("restore-start", "Запустить панель", "cd ${RemnawavePanel.DIR} && docker compose up -d; sleep 8; if curl -s -o /dev/null --max-time 10 ${RemnawaveApi.HEADERS} http://127.0.0.1:${RemnawavePanel.API_PORT}/api/auth/status; then " +
-                "rm -rf $old; echo restore-ok; else docker compose stop remnawave remnawave-db; rm -rf $data; mv $old $data; docker compose up -d; echo restore-rolled-back; fi",
-                rollback = "cd ${RemnawavePanel.DIR}; docker compose stop remnawave remnawave-db >/dev/null 2>&1; rm -rf $data; test ! -e $data && mv $old $data; docker compose up -d >/dev/null 2>&1; true",
+                "rm -rf $old; echo restore-ok; else docker compose stop remnawave remnawave-db; " +
+                // прежний каталог возвращается до удаления непринятого: mv страхуется, rm -rf идёт последним
+                "if mv $data $data.rejected && mv $old $data; then rm -rf $data.rejected; else rm -rf $data.rejected 2>/dev/null; fi; docker compose up -d; echo restore-rolled-back; fi",
+                rollback = "cd ${RemnawavePanel.DIR}; docker compose stop remnawave remnawave-db >/dev/null 2>&1; if [ -d $old ]; then rm -rf $data && mv $old $data; fi; docker compose up -d >/dev/null 2>&1; true",
                 accept = { r -> r.out.lineSequence().any { it.trim() == "restore-ok" } },
-                failHint = "Панель не запустилась с этой копией — прежняя база возвращена"),
+                failHint = "Панель не запустилась с этой копией — прежняя база возвращена; если панель не отвечает, прежний каталог лежит в $old"),
         )
     }
 }
