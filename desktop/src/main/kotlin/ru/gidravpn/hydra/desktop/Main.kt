@@ -25,7 +25,8 @@ import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
     // hydra://crypt1/… из зарегистрированной схемы ОС (0.8.4-rc1): ссылку забирает запущенный экземпляр.
-    val deepLink = args.firstOrNull { it.startsWith("hydra://", ignoreCase = true) }
+    // ОС передаёт аргумент в кавычках — нормализация (LinkText.hydraFromArg) снимает их и регистр схемы.
+    val deepLink = args.firstNotNullOfOrNull { ru.gidravpn.hydra.data.subscription.LinkText.hydraFromArg(it) }
     // «Удалить Hydra» из меню приложений (0.8.6-a2): отдельное окно деинсталлятора, без ядра и настроек.
     if (ru.gidravpn.hydra.desktop.core.Uninstall.ARG in args) return runUninstaller(purge = ru.gidravpn.hydra.desktop.core.Uninstall.PURGE_ARG in args)
     // Второй экземпляр запустил бы второе ядро на тех же портах.

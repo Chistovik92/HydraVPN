@@ -56,6 +56,7 @@ import ru.gidravpn.hydra.data.model.Subscription
 import ru.gidravpn.hydra.data.subscription.LinkBuilder
 import ru.gidravpn.hydra.data.subscription.HydraLink
 import ru.gidravpn.hydra.data.subscription.LinkParser
+import ru.gidravpn.hydra.data.subscription.LinkText
 import ru.gidravpn.hydra.data.subscription.OlcRtcConfigBuilder
 import ru.gidravpn.hydra.data.subscription.OpenFluxArgs
 import ru.gidravpn.hydra.data.subscription.OpenFluxLink
@@ -572,13 +573,15 @@ class AppController internal constructor(
      */
     /** [name] — имя, заданное пользователем (ручной ввод, «Мои серверы»): для одного сервера главнее имени из ссылки/.conf. */
     fun import(text: String, name: String? = null) {
-        val t = text.trim()
+        // Единая нормализация (LinkText) — как в ImportDetector на Android и в HydraKit на iOS: буфер,
+        // поле ввода, аргумент hydra:// из ОС и файл LinkHandoff проходят через одни правила.
+        val t = LinkText.normalize(text)
         if (t.isEmpty()) return toast("Буфер обмена пуст")
         if (t.length > Subscriptions.MAX_BYTES) return toast("Слишком большой текст для импорта")
         // hydra://… — единый вход (HydraLink): crypt1 — зашифрованная подписка (0.8.4-rc1), node1 — сервер
         // (0.8.6). Повреждённая — отдельное сообщение, а не «нет ссылок».
         var hydraServer: ServerProfile? = null
-        if (t.startsWith("hydra://", true)) {
+        if (LinkText.isHydra(t)) {
             when (val d = HydraLink.decode(t)) {
                 is HydraLink.Subscription -> return addSubscription(d.url, name?.takeIf { it.isNotBlank() } ?: d.name.orEmpty())
                 is HydraLink.Server -> hydraServer = d.profile

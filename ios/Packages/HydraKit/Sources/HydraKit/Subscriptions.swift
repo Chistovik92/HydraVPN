@@ -134,12 +134,13 @@ public enum ImportDetector {
     ]
 
     public static func classify(_ raw: String) -> Result {
-        var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
+        // Единая нормализация (LinkText): пробелы, BOM, обёртки <…>/«…», схема в нижнем регистре —
+        // те же правила, что в ImportDetector.kt (Android) и AppController.import (ПК).
+        let text = LinkText.normalize(raw)
         if text.isEmpty { return .empty }
         // 0. hydra://… — единый вход: crypt1 (подписка) или node1 (сервер). Повреждённая — отдельная причина,
         // а не общее «не распознано» (пользователь явно ожидал импорт).
-        if text.lowercased().hasPrefix("hydra://") {
+        if LinkText.isHydra(text) {
             switch HydraLink.decode(text) {
             case .subscription(let url, let name): return .subscriptionURL(url: url, nameHint: name ?? nameFrom(url))
             case .server(let p): return .servers([p])
@@ -147,6 +148,7 @@ public enum ImportDetector {
             }
         }
         if let url = unwrapDeepLink(text) { return .subscriptionURL(url: url, nameHint: nameFrom(text)) }
+        // Схема уже в нижнем регистре (LinkText): `HTTPS://…` раньше не распознавался (проверка была регистрозависимой).
         if (text.hasPrefix("http://") || text.hasPrefix("https://")) && !text.contains(where: \.isWhitespace) {
             return .subscriptionURL(url: text.components(separatedBy: "#")[0], nameHint: nameFrom(text))
         }

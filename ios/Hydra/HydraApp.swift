@@ -10,6 +10,8 @@ struct HydraApp: App {
     @Environment(\.scenePhase) private var phase
     @State private var unlocked = false
     @State private var backgroundedAt: Date?
+    /** Ссылка, пришедшая пока включена блокировка; выполняется после разблокировки (как pendingIntent на Android). */
+    @State private var pendingURL: URL?
     static let refreshTask = "ru.gidravpn.hydra.subscriptions"
 
     init() {
@@ -37,6 +39,8 @@ struct HydraApp: App {
                     LockView(onUnlock: authenticate)
                 } else {
                     RootView()
+                        // Ссылка, ждавшая разблокировки, обрабатывается один раз — когда RootView уже показан.
+                        .onAppear { flushPendingURL() }
                 }
             }
             .environmentObject(model)
@@ -45,10 +49,10 @@ struct HydraApp: App {
             // hydra://open — тап по виджету: просто открыть приложение; остальное — импорт ссылки.
             // hydravpn-router://… — ссылка сопряжения роутера: добавить его на вкладку «Роутеры».
             .onOpenURL { url in
-                if url.scheme == RouterLink.scheme { routers.add(link: url.absoluteString, token: "", name: "") }
-                // hydra://open — виджет: просто открыть; hydra://crypt1/… — зашифрованная подписка (0.8.4-rc1).
-                else if url.scheme == "hydra" { if url.host != "open" { model.importText(url.absoluteString) } }
-                else { model.importText(url.absoluteString) }
+                // Как на Android (MainActivity.pendingIntent): при включённой блокировке ссылка ждёт
+                // разблокировки, а не импортируется поверх LockScreen (0.8.7 — раньше импортировалась сразу).
+                guard !(model.state.app.appLock && !unlocked) else { pendingURL = url; return }
+                openURL(url)
             }
             // При включённой блокировке содержимое не показывается в переключателе приложений.
             .overlay { if model.state.app.appLock && phase != .active { LockView(onUnlock: nil) } }
@@ -81,6 +85,24 @@ struct HydraApp: App {
         ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: L("lock_prompt_subtitle")) { ok, _ in
             DispatchQueue.main.async { if ok { unlocked = true } }
         }
+    }
+
+    // MARK: - ссылки извне
+
+    /// Ссылка, принятая через `onOpenURL`. Текст проходит через ту же нормализацию (LinkText), что камера,
+    /// QR из фото и буфер: обёртки/кавычки и `HYDRA://CRYPT1/…` открываются так же, как чистая ссылка.
+    private func openURL(_ url: URL) {
+        // hydravpn-router://… — ссылка сопряжения роутера: добавить его на вкладку «Роутеры».
+        if url.scheme?.lowercased() == RouterLink.scheme { routers.add(link: url.absoluteString, token: "", name: ""); return }
+        // hydra://open (хост — без учёта регистра: виджет может отдать и `hydra://OPEN`) — просто открыть.
+        if url.scheme?.lowercased() == HydraCryptLink.scheme, url.host?.lowercased() == "open" { return }
+        model.importText(url.absoluteString)
+    }
+
+    private func flushPendingURL() {
+        guard !(model.state.app.appLock && !unlocked), let url = pendingURL else { return }
+        pendingURL = nil
+        openURL(url)
     }
 }
 

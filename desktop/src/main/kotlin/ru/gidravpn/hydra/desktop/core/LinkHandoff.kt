@@ -55,11 +55,11 @@ internal object LinkHandoff {
         }.apply { isDaemon = true; name = "hydra-link-handoff" }.start()
     }
 
-    /** Читает и удаляет файл; null — файла нет, он пуст или это не hydra://-ссылка. */
+    /** Читает и удаляет файл; null — файла нет, он пуст или это не hydra://-ссылка (аргумент — в кавычках или с регистром схемы). */
     private fun drain(): String? {
         val f = file()
-        val link = runCatching { if (f.isFile) f.readText().trim() else null }.getOrNull() ?: return null
+        val raw = runCatching { if (f.isFile) f.readText() else null }.getOrNull() ?: return null
         runCatching { f.delete() }
-        return link.takeIf { it.startsWith("hydra://", ignoreCase = true) }
+        return ru.gidravpn.hydra.data.subscription.LinkText.hydraFromArg(raw)
     }
 }
