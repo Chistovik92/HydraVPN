@@ -230,9 +230,9 @@
     <!-- 0.8.7: AdGuard Home（屏蔽广告的 DNS 服务器；服务器上独立的 GPL-3.0 程序） -->
     <string name="panel_adguard_install">安装 AdGuard Home</string>
     <string name="panel_adguard_hint">Hydra 将从 GitHub 下载 AdGuard Home v1.0.3（独立程序，采用 GPL-3.0 许可证，在您的服务器上单独运行），校验压缩包的 SHA-256 并将其安装为服务。53 端口将被释放（系统的 DNS 存根会关闭）；初始设置无需浏览器即可完成，不会启用 DHCP。面板网站通过 Hydra 的安全隧道打开；管理员账号和密码由 Hydra 生成——显示在服务器卡片上。安装后，请在设备的网络设置中将服务器地址填为 DNS。需要一到两分钟。</string>
-    <!-- 0.8.6: сервер Slipstream (подключение — только ПК на Linux) -->
+    <!-- 0.8.7: сервер Slipstream (подключение — ПК на Linux, Android) -->
     <string name="ms_kind_slipstream">Slipstream 服务器</string>
-    <string name="ms_slipstream_none">未安装。通过 DNS 的隧道服务器；请从 Linux 电脑连接。</string>
+    <string name="ms_slipstream_none">未安装。通过 DNS 的隧道服务器；请从 Linux 电脑或 Android 上的 Hydra 连接。</string>
     <string name="ms_slipstream_install">安装 Slipstream 服务器</string>
     <string name="ms_install_slipstream_title">正在安装 Slipstream 服务器</string>
     <string name="ms_slipstream_line">域名“%1$s” · SOCKS5 端口 %2$d · 服务：%3$s</string>

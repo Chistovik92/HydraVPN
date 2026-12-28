@@ -230,9 +230,9 @@
     <!-- 0.8.7: AdGuard Home (سرور DNS با مسدودسازی تبلیغ‌ها؛ برنامه جداگانه با GPL-3.0 روی سرور) -->
     <string name="panel_adguard_install">نصب AdGuard Home</string>
     <string name="panel_adguard_hint">Hydra نسخهٔ v1.0.3 برنامهٔ AdGuard Home (برنامه‌ای جداگانه با مجوز GPL-3.0 که مستقل روی سرور شما اجرا می‌شود) را از GitHub دانلود می‌کند، SHA-256 بایگانی را بررسی می‌کند و آن را به‌صورت سرویس نصب می‌کند. پورت 53 آزاد می‌شود (stub سیستم DNS خاموش می‌شود)؛ راه‌اندازی اولیه بدون مرورگر انجام می‌شود و DHCP روشن نمی‌شود. وب‌سایت پنل از داخل Hydra از طریق تونل امن باز می‌شود؛ Hydra نام کاربری و رمز مدیر را خودش انتخاب می‌کند — آن‌ها روی کارت سرور نمایش داده می‌شوند. پس از نصب، آدرس سرور را به‌عنوان DNS در تنظیمات دستگاه‌هایتان وارد کنید. یکی دو دقیقه طول می‌کشد.</string>
-    <!-- 0.8.6: сервер Slipstream (подключение — только ПК на Linux) -->
+    <!-- 0.8.7: сервер Slipstream (подключение — ПК на Linux, Android) -->
     <string name="ms_kind_slipstream">سرور Slipstream</string>
-    <string name="ms_slipstream_none">نصب نشده است. سرور تونل از طریق DNS؛ از رایانه با Linux متصل شوید.</string>
+    <string name="ms_slipstream_none">نصب نشده است. سرور تونل از طریق DNS؛ از Hydra روی رایانه با Linux یا Android متصل شوید.</string>
     <string name="ms_slipstream_install">نصب سرور Slipstream</string>
     <string name="ms_install_slipstream_title">در حال نصب سرور Slipstream</string>
     <string name="ms_slipstream_line">دامنه «%1$s» · پورت SOCKS5 %2$d · سرویس: %3$s</string>

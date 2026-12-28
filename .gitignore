@@ -54,6 +54,8 @@ keystore.properties
 /app/libs/wdtt/
 # TrustTunnel: executable trusttunnel_client по ABI (scripts/build-trusttunnel.sh)
 /app/libs/trusttunnel/
+# Slipstream: libslipstream.so по ABI (scripts/build-slipstream-mobile.sh android)
+/app/libs/slipstream/
 
 # Build-артефакты новых модулей
 /shared/build

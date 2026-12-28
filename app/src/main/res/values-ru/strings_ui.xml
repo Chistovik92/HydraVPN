@@ -342,6 +342,8 @@
     <string name="eng_olcrtc_desc">TCP поверх WebRTC через сервисы видеозвонков (Jitsi, Телемост, WB Stream). Нужен свой сервер olcrtc.</string>
     <string name="eng_openflux">OpenFlux</string>
     <string name="eng_openflux_desc">TCP-туннель через сервисы документов и мессенджеров (Яндекс, MAX, Mail.ru, Cups). Нужен свой узел выхода.</string>
+    <string name="slip_engine">Slipstream</string>
+    <string name="slip_engine_desc">Скрытый канал поверх DNS на QUIC multipath. Нужен свой сервер. Клиент собран для Android в составе Hydra из исходников апстрима v0.1.1; авторы его на телефонах не проверяли.</string>
     <string name="eng_wdtt">WDTT</string>
     <string name="eng_wdtt_desc">WireGuard поверх TURN-релеев ВКонтакте. Подключается через гостевой аккаунт VK Teams (аккаунт VK и капча не нужны). Нужен свой сервер wdtt-server.</string>
     <string name="srv_engine_off">ядро выключено</string>

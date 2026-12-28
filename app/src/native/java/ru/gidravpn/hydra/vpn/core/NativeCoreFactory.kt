@@ -32,9 +32,8 @@ class NativeCoreFactory : CoreFactory {
             Protocol.OPENFLUX -> OpenFluxCore()
             Protocol.BYEDPI -> ByeDpiCore()
             Protocol.TRUSTTUNNEL -> TrustTunnelCore()
-            // 0.8.6: Slipstream — только ПК на Linux (готовый бинарник апстрима); на Android клиента нет и в SingBoxCore
-            // такой профиль не должен попадать (иначе sing-box молча взял бы его как direct).
-            Protocol.SLIPSTREAM -> error("Slipstream недоступен на Android — подключайтесь с компьютера на Linux")
+            // 0.8.7: Slipstream — клиент подпроцессом (libslipstream.so, scripts/build-slipstream-mobile.sh android), как OpenFlux.
+            Protocol.SLIPSTREAM -> SlipstreamCore()
             else -> when {
                 proto?.engine == Engine.AWG -> AmneziaWgCore()
                 // 0.8.2-b: обычный WireGuard — тоже amneziawg-go (EngineToggles), sing-box — запасной

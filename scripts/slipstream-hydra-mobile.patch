@@ -1,0 +1,299 @@
+diff --git a/include/slipstream.h b/include/slipstream.h
+index 03fe794..f1aaf87 100644
+--- a/include/slipstream.h
++++ b/include/slipstream.h
+@@ -28,6 +28,16 @@ int picoquic_slipstream_client(int listen_port, struct st_address_t* server_addr
+ int picoquic_slipstream_server(int server_port, bool listen_ipv6, const char* pem_cert, const char* pem_key,
+                                struct sockaddr_storage* target_address, const char* domain_name);
+ 
++/* Hydra additions (0.8.7), see scripts/slipstream-hydra.patch */
++/* Address of the TCP listener, "0.0.0.0" unless changed (the behaviour before the patch). */
++void slipstream_client_set_listen_address(const char* listen_address);
++/* Stops the client from another thread or after a signal; idempotent. */
++void slipstream_client_request_stop(void);
++/* 1 once the TCP listener is bound and accepting, 0 while starting or after an error. */
++extern int slipstream_client_listening;
++/* Physical interface index (IP_BOUND_IF) for the QUIC socket; 0 — the system default route. */
++extern int slipstream_bound_if_index;
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/src/slipstream_client.c b/src/slipstream_client.c
+index 482b963..f828930 100644
+--- a/src/slipstream_client.c
++++ b/src/slipstream_client.c
+@@ -16,6 +16,7 @@
+ #include <sys/ioctl.h>
+ #include <sys/param.h>
+ #include <sys/poll.h>
++#include <time.h>
+ 
+ #include "lua-resty-base-encoding-base32.h"
+ #include "picoquic_config.h"
+@@ -27,6 +28,42 @@
+ 
+ volatile sig_atomic_t should_shutdown = 0;
+ 
++/* Hydra (0.8.7): listener address, stop from another thread, interface binding — see slipstream.h */
++static char client_listen_address[64] = "0.0.0.0";
++int slipstream_client_listening = 0;
++static pthread_t client_accepter_thread;
++static int client_accepter_started = 0;
++static pthread_mutex_t client_pollers_lock = PTHREAD_MUTEX_INITIALIZER;
++static int client_pollers_alive = 0;
++/* The socket and the network thread of a running client: only for stopping it from another thread. */
++static int client_listen_sock_fd = -1;
++static picoquic_network_thread_ctx_t* client_network_thread = NULL;
++
++void slipstream_client_set_listen_address(const char* listen_address) {
++    if (listen_address == NULL || listen_address[0] == '\0') {
++        return;
++    }
++    strncpy(client_listen_address, listen_address, sizeof(client_listen_address) - 1);
++    client_listen_address[sizeof(client_listen_address) - 1] = '\0';
++}
++
++void slipstream_client_request_stop(void) {
++    should_shutdown = 1;
++    /* The accepter is blocked in accept(): close() alone does not wake it on Linux, shutdown() does. */
++    int fd = client_listen_sock_fd;
++    if (fd >= 0) {
++        shutdown(fd, SHUT_RDWR);
++    }
++    /* The network thread waits in select() for up to ten seconds: a wake-up makes it check should_shutdown now.
++     * Under the same lock as the pipe closing in the client's exit path, so the byte never goes to a closed fd. */
++    pthread_mutex_lock(&client_pollers_lock);
++    picoquic_network_thread_ctx_t* thread_ctx = client_network_thread;
++    if (thread_ctx != NULL) {
++        (void)picoquic_wake_up_network_thread(thread_ctx);
++    }
++    pthread_mutex_unlock(&client_pollers_lock);
++}
++
+ void client_sighandler(int signum) {
+     DBG_PRINTF("Signal %d received", signum);
+     should_shutdown = 1;
+@@ -397,6 +434,10 @@ void* slipstream_client_poller(void* arg) {
+             continue;
+         }
+ 
++        if (should_shutdown) {
++            break;
++        }
++
+         args->stream_ctx->set_active = 1;
+ 
+         ret = picoquic_wake_up_network_thread(args->client_ctx->thread_ctx);
+@@ -408,6 +449,10 @@ void* slipstream_client_poller(void* arg) {
+         break;
+     }
+ 
++    pthread_mutex_lock(&client_pollers_lock);
++    client_pollers_alive--;
++    pthread_mutex_unlock(&client_pollers_lock);
++
+     free(args);
+     pthread_exit(NULL);
+ }
+@@ -582,9 +627,16 @@ int slipstream_client_callback(picoquic_cnx_t* cnx,
+                     args->stream_ctx = stream_ctx;
+ 
+                     pthread_t thread;
++                    /* Hydra: the poller is counted before it starts, so that the client can wait for all of them before returning */
++                    pthread_mutex_lock(&client_pollers_lock);
++                    client_pollers_alive++;
++                    pthread_mutex_unlock(&client_pollers_lock);
+                     if (pthread_create(&thread, NULL, slipstream_client_poller, args) != 0) {
+                         perror("pthread_create() failed for thread1");
+                         free(args);
++                        pthread_mutex_lock(&client_pollers_lock);
++                        client_pollers_alive--;
++                        pthread_mutex_unlock(&client_pollers_lock);
+                     }
+ #ifdef __APPLE__
+                     pthread_setname_np("slipstream_server_poller");
+@@ -713,6 +765,9 @@ int picoquic_slipstream_client(int listen_port, struct st_address_t* server_addr
+     /* Create config */
+     picoquic_quic_config_t config;
+     picoquic_config_init(&config);
++    /* Hydra: the client can be started again in the same process (as a library); a stop requested for the previous run
++     * must not stop the new one. In the CLI nothing changes: no signal arrives before this point. */
++    should_shutdown = 0;
+     config.nb_connections = 8;
+     // config.log_file = "-";
+ #ifdef BUILD_LOGLIB
+@@ -772,7 +827,7 @@ int picoquic_slipstream_client(int listen_port, struct st_address_t* server_addr
+     client_ctx.listen_sock = socket(AF_INET, SOCK_STREAM, 0);
+     if (client_ctx.listen_sock < 0) {
+         perror("socket() failed");
+-        exit(EXIT_FAILURE);
++        return -1;
+     }
+ 
+     int optval = 1;
+@@ -781,21 +836,32 @@ int picoquic_slipstream_client(int listen_port, struct st_address_t* server_addr
+     struct sockaddr_in listen_addr = {0};
+     listen_addr.sin_family = AF_INET;
+     listen_addr.sin_addr.s_addr = INADDR_ANY;
++    /* Hydra: by default 0.0.0.0 as before the patch; --tcp-listen-address=127.0.0.1 keeps the listener off the LAN */
++    if (inet_pton(AF_INET, client_listen_address, &listen_addr.sin_addr) != 1) {
++        fprintf(stderr, "Invalid listen address: %s\n", client_listen_address);
++        close(client_ctx.listen_sock);
++        client_ctx.listen_sock = -1;
++        return -1;
++    }
+     listen_addr.sin_port = htons(listen_port);
+ 
+     if (bind(client_ctx.listen_sock, (struct sockaddr*)&listen_addr, sizeof(listen_addr)) < 0) {
+         perror("bind() failed");
+         close(client_ctx.listen_sock);
+-        exit(EXIT_FAILURE);
++        client_ctx.listen_sock = -1;
++        return -1;
+     }
+ 
+     if (listen(client_ctx.listen_sock, 5) < 0) {
+         perror("listen() failed");
+         close(client_ctx.listen_sock);
+-        exit(EXIT_FAILURE);
++        client_ctx.listen_sock = -1;
++        return -1;
+     }
+ 
+-    printf("Listening on port %d...\n", listen_port);
++    printf("Listening on %s:%d...\n", client_listen_address, listen_port);
++    slipstream_client_listening = 1;
++    client_listen_sock_fd = client_ctx.listen_sock;
+ 
+     picoquic_packet_loop_param_t param = {0};
+     param.local_af = client_ctx.server_addresses[0].server_address.ss_family;
+@@ -821,6 +887,7 @@ int picoquic_slipstream_client(int listen_port, struct st_address_t* server_addr
+     picoquic_open_network_wake_up(&thread_ctx, &ret);
+ 
+     client_ctx.thread_ctx = &thread_ctx;
++    client_network_thread = &thread_ctx;
+ 
+     slipstream_client_accepter_args* args = malloc(sizeof(slipstream_client_accepter_args));
+     args->fd = client_ctx.listen_sock;
+@@ -832,13 +899,56 @@ int picoquic_slipstream_client(int listen_port, struct st_address_t* server_addr
+     if (pthread_create(&thread, NULL, slipstream_client_accepter, args) != 0) {
+         perror("pthread_create() failed for thread");
+         free(args);
++    } else {
++        client_accepter_thread = thread;
++        client_accepter_started = 1;
+     }
+ 
++#ifndef SLIPSTREAM_NO_SIGNAL
+     signal(SIGTERM, client_sighandler);
++#endif
+     // picoquic_packet_loop_v3(&thread_ctx);
+     slipstream_packet_loop(&thread_ctx);
+     ret = thread_ctx.return_code;
+ 
++    /* Hydra: the process does not exit here when the client runs as a library, so everything is closed by hand:
++     * the listener (the accepter thread then fails in accept() and leaves), the poller threads (they poll with a 1 s
++     * timeout and leave as soon as should_shutdown is set), the wake-up pipe. In the CLI the same code just
++     * replaces the exit that used to follow. */
++    slipstream_client_listening = 0;
++    should_shutdown = 1;
++    if (client_ctx.listen_sock >= 0) {
++        shutdown(client_ctx.listen_sock, SHUT_RDWR);
++        close(client_ctx.listen_sock);
++        client_ctx.listen_sock = -1;
++    }
++    client_listen_sock_fd = -1;
++    if (client_accepter_started) {
++        pthread_join(client_accepter_thread, NULL);
++        client_accepter_started = 0;
++    }
++    for (int waited_ms = 0; waited_ms < 3000; waited_ms += 50) {
++        pthread_mutex_lock(&client_pollers_lock);
++        int alive = client_pollers_alive;
++        pthread_mutex_unlock(&client_pollers_lock);
++        if (alive == 0) {
++            break;
++        }
++        struct timespec pause = { 0, 50 * 1000 * 1000 };
++        nanosleep(&pause, NULL);
++    }
++    if (thread_ctx.wake_up_defined) {
++        pthread_mutex_lock(&client_pollers_lock);
++        client_network_thread = NULL;
++        close(thread_ctx.wake_up_pipe_fd[0]);
++        close(thread_ctx.wake_up_pipe_fd[1]);
++        thread_ctx.wake_up_defined = 0;
++        pthread_mutex_unlock(&client_pollers_lock);
++    }
++    else {
++        client_network_thread = NULL;
++    }
++
+     /* And finish. */
+     printf("Client exit, ret = %d\n", ret);
+ 
+diff --git a/src/slipstream_client_cli.cpp b/src/slipstream_client_cli.cpp
+index 96b6cc5..4c486ae 100644
+--- a/src/slipstream_client_cli.cpp
++++ b/src/slipstream_client_cli.cpp
+@@ -9,6 +9,7 @@ struct ClientArgs : MainArguments<ClientArgs> {
+     using MainArguments<ClientArgs>::MainArguments;
+ 
+     int listen_port = option("tcp-listen-port", 'l', "Listen port (default: 5201)") = 5201;
++    std::string listen_address = option("tcp-listen-address", 'a', "Listen address (default: 0.0.0.0)") = "0.0.0.0";
+     std::vector<std::string> resolver = option("resolver", 'r', "Slipstream server resolver address (e.g., 1.1.1.1, 8.8.8.8:53, or [2001:db8::1]:53 for IPv6). Can be specified multiple times. (Required)");
+     std::string congestion_control = option("congestion-control", 'c', "Congestion control algorithm (bbr, dcubic) (default: dcubic)") = "dcubic";
+     bool gso = option('g', "GSO enabled (true/false) (default: false). Use --gso or --gso=true to enable.");
+@@ -107,6 +108,7 @@ int main(int argc, char** argv) {
+         exit(1);
+     }
+ 
++    slipstream_client_set_listen_address(args.listen_address.c_str());
+     exit_code = picoquic_slipstream_client(
+         args.listen_port,
+         resolver_addresses.data(),
+diff --git a/src/slipstream_sockloop.c b/src/slipstream_sockloop.c
+index 21aba94..7f06264 100644
+--- a/src/slipstream_sockloop.c
++++ b/src/slipstream_sockloop.c
+@@ -42,6 +42,10 @@
+ #include "picoquic_internal.h"
+ #include "picoquic_packet_loop.h"
+ #include "slipstream_slot.h"
++#include "slipstream.h"
++
++/* Hydra: 0 — the system default route; see slipstream.h */
++int slipstream_bound_if_index = 0;
+ 
+ # if defined(UDP_SEGMENT)
+ static int udp_gso_available = 1;
+@@ -338,6 +342,28 @@ void* slipstream_packet_loop(picoquic_network_thread_ctx_t* thread_ctx) {
+         return NULL;
+     }
+ 
++    /* Hydra: on iOS the tunnel must not carry the QUIC packets of this very client (that would be a loop),
++     * so the socket is bound to the physical interface. Other platforms leave the index at zero. */
++    if (slipstream_bound_if_index > 0) {
++#if defined(__APPLE__)
++        unsigned int if_index = (unsigned int)slipstream_bound_if_index;
++        int bound = -1;
++        if (param->local_af == AF_INET6) {
++            bound = setsockopt(s_ctx.fd, IPPROTO_IPV6, IPV6_BOUND_IF, &if_index, sizeof(if_index));
++        } else {
++            bound = setsockopt(s_ctx.fd, IPPROTO_IP, IP_BOUND_IF, &if_index, sizeof(if_index));
++        }
++        if (bound != 0) {
++            perror("setsockopt(IP_BOUND_IF) failed");
++            picoquic_packet_loop_close_socket(&s_ctx);
++            thread_ctx->return_code = PICOQUIC_ERROR_UNEXPECTED_ERROR;
++            return NULL;
++        }
++#else
++        (void)0;
++#endif
++    }
++
+     thread_ctx->thread_is_ready = 1;
+     thread_ctx->return_code = slipstream_packet_loop_(thread_ctx, &s_ctx);
+     thread_ctx->thread_is_ready = 0;

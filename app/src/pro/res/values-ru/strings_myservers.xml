@@ -231,9 +231,9 @@
     <!-- 0.8.7: AdGuard Home (DNS-сервер с блокировкой рекламы; отдельная программа GPL-3.0 на сервере) -->
     <string name="panel_adguard_install">Установить AdGuard Home</string>
     <string name="panel_adguard_hint">Hydra скачает AdGuard Home v1.0.3 (отдельная программа с лицензией GPL-3.0, работает на сервере сама по себе) с GitHub, сверит SHA-256 архива и поставит её службой. Порт 53 освободится (системная DNS-заглушка выключается); мастер установки пройдёт без браузера, DHCP не включается. Сайт панели открывается из Hydra через защищённый туннель; логин и пароль администратора Hydra придумает сама — они на карточке сервера. После установки укажите адрес сервера как DNS в настройках устройств. Занимает одну-две минуты.</string>
-    <!-- 0.8.6: сервер Slipstream (подключение — только ПК на Linux) -->
+    <!-- 0.8.7: сервер Slipstream (подключение — ПК на Linux, Android) -->
     <string name="ms_kind_slipstream">Сервер Slipstream</string>
-    <string name="ms_slipstream_none">Не установлен. Сервер туннеля через DNS; подключаться с компьютера на Linux.</string>
+    <string name="ms_slipstream_none">Не установлен. Сервер туннеля через DNS; подключайтесь из Hydra на компьютере с Linux или на Android.</string>
     <string name="ms_slipstream_install">Установить сервер Slipstream</string>
     <string name="ms_install_slipstream_title">Установка сервера Slipstream</string>
     <string name="ms_slipstream_line">Домен «%1$s» · порт SOCKS5 %2$d · служба: %3$s</string>

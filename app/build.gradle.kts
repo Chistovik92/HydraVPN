@@ -110,12 +110,16 @@ android {
             dimension = "engine"
             versionNameSuffix = "-stub"
             buildConfigField("boolean", "XRAY_AVAILABLE", "false")
+            // Slipstream (0.8.7): в stub клиента нет — тумблер скрыт, ядро всегда выключено.
+            buildConfigField("boolean", "SLIPSTREAM_AVAILABLE", "false")
         }
         // Реальная интеграция с libbox.aar (sing-box) и libXray.aar (Xray).
         // Требует положить .aar в app/libs (см. docs/BUILD.md).
         create("native") {
             dimension = "engine"
             buildConfigField("boolean", "XRAY_AVAILABLE", file("libs/libXray.aar").exists().toString())
+            // Slipstream (0.8.7): клиент есть только когда собран (app/libs/slipstream, scripts/build-slipstream-mobile.sh).
+            buildConfigField("boolean", "SLIPSTREAM_AVAILABLE", file("libs/slipstream").isDirectory.toString())
         }
     }
 
@@ -149,6 +153,8 @@ android {
             if (file("libs/wdtt").isDirectory) jniLibs.srcDir("libs/wdtt")
             // TrustTunnel: исполняемый libtrusttunnel.so по ABI — app/libs/trusttunnel/<abi>/.
             if (file("libs/trusttunnel").isDirectory) jniLibs.srcDir("libs/trusttunnel")
+            // Slipstream (0.8.7): libslipstream.so по ABI - app/libs/slipstream/<abi>/ (scripts/build-slipstream-mobile.sh android).
+            if (file("libs/slipstream").isDirectory) jniLibs.srcDir("libs/slipstream")
         }
     }
 
