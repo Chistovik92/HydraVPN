@@ -77,7 +77,6 @@ object VpnState {
     @Synchronized
     fun clearTelegramProxy(owner: Any? = null) {
         if (owner != null && telegramProxyOwner !== owner) return
-        if (owner == null) adBlockActive.value = false   // полный сброс сессии: правила в работающем туннеле больше нет
         telegramProxyOwner = null
         telegramProxyError.value = null
         telegramProxy.value = TelegramProxyEndpoints()
@@ -96,7 +95,8 @@ object VpnState {
         stats.value = s
     }
 
-    fun resetSpeed() { speedMeter.reset(); speed.value = Speed() }
+    /** Вызывается только на путях остановки туннеля (HydraVpnService) — вместе с ней сбрасывается и факт правила блокировки. */
+    fun resetSpeed() { speedMeter.reset(); speed.value = Speed(); adBlockActive.value = false }
 
     /**
      * Системный Always-on VPN (Фаза 8): (включён, «Блокировать соединения без VPN»). Узнать это
@@ -108,7 +108,7 @@ object VpnState {
     /**
      * Блокировка рекламы (0.8.7): true — только пока работает туннель, в конфиге которого есть правило
      * списка (выставляет SingBoxCore/мосты после сборки конфига). Сбрасывается вместе с остальным
-     * состоянием сессии в [clearTelegramProxy] — экран никогда не показывает «работает» без правила.
+     * состоянием сессии в [resetSpeed] (пути остановки туннеля) — экран никогда не показывает «работает» без правила.
      */
     val adBlockActive = MutableStateFlow(false)
 

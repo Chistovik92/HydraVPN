@@ -1,5 +1,7 @@
 package ru.gidravpn.hydra.vpn.core
 
+import ru.gidravpn.hydra.vpn.VpnState
+
 import android.content.Context
 import android.os.ParcelFileDescriptor
 import kotlinx.coroutines.flow.firstOrNull
