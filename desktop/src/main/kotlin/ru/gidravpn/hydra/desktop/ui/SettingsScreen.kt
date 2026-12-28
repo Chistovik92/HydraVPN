@@ -181,7 +181,12 @@ internal fun SettingsScreen(c: AppController, ui: UiState) {
                 var dns by remember(r.dns) { mutableStateOf(r.dns) }
                 var invalid by remember { mutableStateOf(false) }
                 ChipRow {
-                    (listOf("1.1.1.1" to "Cloudflare", "8.8.8.8" to "Google", "9.9.9.9" to "Quad9", "94.140.14.14" to "AdGuard", "system" to "Системный") +
+                    (listOf("1.1.1.1" to "Cloudflare", "8.8.8.8" to "Google", "9.9.9.9" to "Quad9",
+                        // AdGuard DNS (0.8.7): пресеты по DoH-имени из официальной документации; запросы уходят стороннему сервису.
+                        ru.gidravpn.hydra.data.model.DnsProvider.ADGUARD.endpoint!! to "AdGuard",
+                        ru.gidravpn.hydra.data.model.DnsProvider.ADGUARD_FAMILY.endpoint!! to "AdGuard Family",
+                        ru.gidravpn.hydra.data.model.DnsProvider.ADGUARD_UNFILTERED.endpoint!! to "AdGuard Non-filtering",
+                        "system" to "Системный") +
                         // Приватный DNS проекта — только вошедшим через бота (адрес с токеном в настройки не пишется).
                         if (c.hydraDnsAvailable) listOf(ru.gidravpn.hydra.desktop.HYDRA_DNS to "Hydra VPN (приватный)") else emptyList())
                         .forEach { (v, label) ->
@@ -195,9 +200,35 @@ internal fun SettingsScreen(c: AppController, ui: UiState) {
                 }
                 if (invalid) Text("Не похоже на адрес DNS-сервера", color = Danger, fontSize = 12.sp)
                 if (DnsEndpoint.parse(r.dns)?.type == DnsEndpoint.TYPE_TLS) {
-                    Text("DoT Xray не поддерживает — при движке Xray имя сервера разрешит резолвер ОС (DNS приложений всё равно идёт через туннель).",
+                    Text("DoT Xray не поддерживает — при движке Xray тот же сервер используется в виде DoH (DNS приложений всё равно идёт через туннель).",
                         fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+            }
+        }
+
+        item {
+            // Блокировка рекламы (0.8.7): правила AdGuard DNS Filter внутри конфига sing-box. Статус — по факту
+            // запущенного соединения (ui.adBlockActive), а не по переключателю.
+            Section("Блокировка рекламы") {
+                ToggleRow("Блокировать рекламу и трекеры", r.dnsAdblock, "Действует, только пока соединение Hydra установлено") { v -> c.setDnsAdblock(v) }
+                val singBoxEngine = ui.engine in setOf(ru.gidravpn.hydra.data.model.EngineToggles.Kind.SINGBOX, ru.gidravpn.hydra.data.model.EngineToggles.Kind.XRAY)
+                val listOk = ru.gidravpn.hydra.desktop.core.DesktopConfig.adBlockDomains() != null
+                val (text, warn) = when {
+                    !r.dnsAdblock -> "Выключено" to false
+                    !listOk -> "Недоступно в этой сборке: список блокировки не читается" to true
+                    !ui.active -> "Включено, но соединение не установлено — блокировка пока не действует" to false
+                    ui.engine != null && !singBoxEngine -> "Недоступно с этим ядром: правила работают только с движком sing-box (и Xray поверх него)" to true
+                    !ui.adBlockActive -> "Включено, но в работающем соединении правил ещё нет — идёт переподключение" to false
+                    else -> "Работает: правила есть в конфиге подключённого соединения" to false
+                }
+                Text(text, fontSize = 13.sp, color = if (warn) Danger else MaterialTheme.colorScheme.primary)
+                Text("Что блокируется: домены рекламы и трекеров из AdGuard DNS Filter ${ru.gidravpn.hydra.data.model.AdGuardDnsFilter.VERSION} " +
+                    "(${ru.gidravpn.hydra.data.model.AdGuardDnsFilter.LAST_MODIFIED}), ${ru.gidravpn.hydra.data.model.AdGuardDnsFilter.DOMAIN_COUNT} доменов. " +
+                    "Список обновляется только вместе с приложением; ничего не скачивается и не отправляется, телеметрии нет.",
+                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Правила живут внутри соединения Hydra, а не в отдельном VPN. Приложения, исключённые из туннеля, не блокируются. " +
+                    "Пресеты AdGuard выше — другое: с ними DNS-запросы уходят серверам AdGuard.",
+                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 

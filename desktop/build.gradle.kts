@@ -735,6 +735,8 @@ tasks.matching { it.name.startsWith("compileKotlin") || it.name.endsWith("Source
 
 tasks.processResources {
     from(iconSource) { rename { "hydra-icon.png" } }
+    // Список блокировки рекламы (0.8.7) — тот же файл, что в Android assets; читает DesktopConfig.adBlockDomains().
+    from(rootProject.file("app/src/main/assets/adguard-dns-filter.txt"))
 }
 
 tasks.test {
@@ -856,6 +858,7 @@ tasks.named<ProcessResources>("processLiteResources") {
     from(rootProject.file("ios/Hydra/Assets.xcassets/AppIcon.appiconset/icon-1024.png")) { rename { "hydra-icon.png" } }
     // Иконки тем (0.7.9) — общие с обычной Hydra.
     from("src/main/resources/icons") { into("icons") }
+    from(rootProject.file("app/src/main/assets/adguard-dns-filter.txt"))
 }
 
 // ---- Загрузки ------------------------------------------------------------------------------------------------

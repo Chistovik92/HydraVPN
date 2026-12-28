@@ -142,6 +142,8 @@ data class UiState(
     /** Настройки, реально использованные активным/заблокированным сеансом; edits в data ждут reconnect. */
     val operationalSettings: DesktopSettings? = null,
     val status: Status = Status.DISCONNECTED,
+    /** Блокировка рекламы (0.8.7): правило реально есть в конфиге запущенного соединения (не только переключатель). */
+    val adBlockActive: Boolean = false,
     val statusText: String = "Не подключено",
     val connectedId: Long? = null,
     /** Движок текущего/последнего подключения. */
@@ -934,6 +936,12 @@ class AppController internal constructor(
         return ok
     }
 
+    /** Блокировка рекламы (0.8.7): при активном соединении — переподключение тем же путём, что и правки split tunneling. */
+    fun setDnsAdblock(enabled: Boolean) {
+        updateRouting { it.copy(dnsAdblock = enabled) }
+        if (_ui.value.active) reconnectSoon("Блокировка рекламы: переподключение")
+    }
+
     fun toggleGeoCountry(code: String) = updateRouting { r ->
         val c = code.lowercase()
         r.copy(geoCountries = if (c in r.geoCountries) r.geoCountries - c else Rules.countries(r.geoCountries + c))
@@ -1204,6 +1212,9 @@ class AppController internal constructor(
             val config = DesktopConfig.build(profile, settings, Platform.os, api, Platform.geoDir(), bridge, bypass, plan, Platform.geoStore,
                 trustTunnelAvailable = trustTunnelAvailable) { appendLog("Маршрутизация: $it") }
             runner.start(sessionId, config.toString(2), settings.mode, xrayConfig, bridge?.port ?: 0, sidecar, extras)
+            // Блокировка рекламы: true только если правило действительно попало в конфиг (переключатель + sing-box + читаемый список).
+            _ui.update { if (session != sessionId) it else it.copy(adBlockActive = settings.routing.dnsAdblock &&
+                engine in setOf(EngineToggles.Kind.SINGBOX, EngineToggles.Kind.XRAY) && DesktopConfig.adBlockDomains() != null) }
             if (session != sessionId) {   // пока ядро поднималось, нажали «Отключить»
                 val stopped = runner.stop()
                 if (!stopped.isComplete || hasOwnedResources()) {
@@ -1517,7 +1528,7 @@ class AppController internal constructor(
         _ui.update {
             if (sessionId != null && session != sessionId) it
             else it.copy(status = Status.DISCONNECTED, statusText = "Не подключено", connectedId = null, operationalSettings = null,
-                upSpeed = 0, downSpeed = 0, delayMs = null, serverPingMs = null, blocked = false, telegramProxy = TelegramProxyState())
+                upSpeed = 0, downSpeed = 0, delayMs = null, serverPingMs = null, blocked = false, telegramProxy = TelegramProxyState(), adBlockActive = false)
         }
     }
 

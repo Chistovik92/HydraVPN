@@ -125,15 +125,19 @@ object DesktopConfig {
         val r = settings.routing
 
         val split = SplitTunnel(netMode = r.netMode, netRules = r.netRules)
+        // Блокировка рекламы (0.8.7): только при включённом переключателе; список — ресурс приложения.
+        val adBlock = if (r.dnsAdblock) adBlockDomains() ?: run { onWarn("Блокировка рекламы: список не читается из этой сборки — правила не добавлены"); null } else null
         val root = if (bridge != null) {
             SingBoxConfigBuilder.buildXrayBridge(
                 socksPort = bridge.port, splitTunnel = split, dns = dnsEndpoint(settings),
                 geoRouting = geoRouting(settings, geoDir, geoStore), mtu = r.mtu.value, socksAuth = bridge.auth,
+                adBlockDomains = adBlock,
             )
         } else {
             SingBoxConfigBuilder.build(
                 profile = profile, splitTunnel = split, dns = dnsEndpoint(settings),
                 geoRouting = geoRouting(settings, geoDir, geoStore), mtu = r.mtu.value, tlsFragment = r.tlsFragment,
+                adBlockDomains = adBlock,
             )
         }
 
@@ -195,6 +199,13 @@ object DesktopConfig {
         return if (dns.equals("system", ignoreCase = true)) null
         else DnsEndpoint.parse(dns) ?: DnsEndpoint.doh("1.1.1.1")
     }
+
+    /** Список блокировки из ресурсов приложения ( тот же файл, что в Android assets и iOS). */
+    fun adBlockDomains(): List<String>? = runCatching {
+        DesktopConfig::class.java.getResourceAsStream("/${ru.gidravpn.hydra.data.model.AdGuardDnsFilter.ASSET}")?.bufferedReader()?.use { r ->
+            ru.gidravpn.hydra.data.model.AdGuardDnsFilter.parseShipped(r.readText())
+        }
+    }.getOrNull()?.takeIf { it.isNotEmpty() }
 
     private fun tunInbound(os: Os, settings: DesktopSettings): JSONObject = JSONObject().apply {
         put("type", "tun")
