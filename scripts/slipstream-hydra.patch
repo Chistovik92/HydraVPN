@@ -1,0 +1,432 @@
+diff --git a/hydra-wincompat.cmake b/hydra-wincompat.cmake
+new file mode 100644
+index 0000000..ee091d9
+--- /dev/null
++++ b/hydra-wincompat.cmake
+@@ -0,0 +1,4 @@
++# Hydra (Slipstream for Windows, scripts/build-slipstream.sh): included right after picotls' project() call
++# via CMAKE_PROJECT_picotls_INCLUDE. picotls.h includes "wincompat.h" when _WINDOWS is defined (picoquic does that),
++# but picotls ships the header only in picotlsvs/ (Visual Studio project), so the CMake build needs the path.
++include_directories("${CMAKE_CURRENT_SOURCE_DIR}/picotlsvs/picotls")
+diff --git a/meson.build b/meson.build
+index 0223d55..e2a5008 100644
+--- a/meson.build
++++ b/meson.build
+@@ -30,9 +30,13 @@ common_sources = files(
+   lua_resty / 'base32.c',
+   spcdns / 'codec.c',
+   spcdns / 'mappings.c',
+-  spcdns / 'netsimple.c',
+   spcdns / 'output.c',
+ )
++# Hydra (Windows build): netsimple.c is a POSIX-only helper (poll.h) that the client does not call.
++spcdns_posix_sources = files(spcdns / 'netsimple.c')
++if host_machine.system() != 'windows'
++  common_sources += spcdns_posix_sources
++endif
+ 
+ # Various directories with headers for the sources
+ include_dirs = include_directories('include', extern, quick_args, spcdns, lua_resty)
+@@ -54,6 +58,19 @@ cmake = import('cmake')
+ 
+ # Get the cmake options objects
+ picoquic_opts = cmake.subproject_options()
++if host_machine.system() == 'windows'
++  add_project_arguments('-D_WINDOWS', '-DNOMINMAX', '-D_CRT_SECURE_NO_WARNINGS', language: ['c', 'cpp'])
++  add_project_arguments('-D__restrict__=__restrict', language: 'c')
++  add_project_arguments('-FI' + (meson.current_source_dir() / 'src' / 'slipstream_win_msvc.h'), language: 'c')
++  # picotls' CMakeLists.txt replaces CMAKE_C_FLAGS, so the static CRT is requested through CMP0091 too.
++  picoquic_opts.add_cmake_defines({'CMAKE_POLICY_DEFAULT_CMP0091': 'NEW', 'CMAKE_MSVC_RUNTIME_LIBRARY': 'MultiThreaded'})
++  link_args += ['-lws2_32', '-lbcrypt'] # Winsock + BCryptGenRandom (picotls-minicrypto, slipstream_win_compat.h)
++  picoquic_opts.add_cmake_defines({'WITH_OPENSSL': 'OFF'})
++  # picotls requires FindPackage(PkgConfig) unconditionally; without OpenSSL nothing is asked of it, so a stand-in
++  # that only answers --version is enough (src/hydra_pkg_config_shim.cmd).
++  picoquic_opts.add_cmake_defines({'PKG_CONFIG_EXECUTABLE': meson.current_source_dir() / 'src' / 'hydra_pkg_config_shim.cmd'})
++  picoquic_opts.add_cmake_defines({'CMAKE_PROJECT_picotls_INCLUDE': meson.current_source_dir() / 'hydra-wincompat.cmake'})
++endif
+ 
+ # Add necessary CMake defines
+ picoquic_opts.add_cmake_defines(
+diff --git a/src/hydra_pkg_config_shim.cmd b/src/hydra_pkg_config_shim.cmd
+new file mode 100644
+index 0000000..6ad2b39
+--- /dev/null
++++ b/src/hydra_pkg_config_shim.cmd
+@@ -0,0 +1,9 @@
++@echo off
++rem Hydra stand-in for pkg-config (scripts/build-slipstream.sh, Slipstream for Windows).
++rem picotls' CMakeLists.txt requires FindPackage(PkgConfig) unconditionally, but without OpenSSL it never asks
++rem for a module. Only --version is answered; every module query reports "not found".
++if "%1"=="--version" (
++  echo 0.0.0-hydra-shim
++  exit /b 0
++)
++exit /b 1
+diff --git a/src/slipstream_client.c b/src/slipstream_client.c
+index 482b963..3df012b 100644
+--- a/src/slipstream_client.c
++++ b/src/slipstream_client.c
+@@ -9,13 +9,18 @@
+ #endif
+ #include <assert.h>
+ #include <picoquic_internal.h>
++/* Hydra (Windows build): pthread.h and the other POSIX headers exist only on POSIX systems. */
++#ifndef _WINDOWS
+ #include <pthread.h>
++#endif
+ #include <slipstream_sockloop.h>
+ #include <stdbool.h>
++#ifndef _WINDOWS
+ #include <arpa/nameser.h>
+ #include <sys/ioctl.h>
+ #include <sys/param.h>
+ #include <sys/poll.h>
++#endif
+ 
+ #include "lua-resty-base-encoding-base32.h"
+ #include "picoquic_config.h"
+@@ -24,6 +29,9 @@
+ #include "slipstream_utils.h"
+ #include "SPCDNS/src/dns.h"
+ #include "SPCDNS/src/mappings.h"
++#ifdef _WINDOWS
++#include "slipstream_win_compat.h" /* Hydra: POSIX socket/thread names for MSVC, after every other header */
++#endif
+ 
+ volatile sig_atomic_t should_shutdown = 0;
+ 
+@@ -567,7 +575,12 @@ int slipstream_client_callback(picoquic_cnx_t* cnx,
+             int length_to_read = MIN(length, length_available);
+             if (length_to_read == 0) {
+                 char a;
++#ifdef _WINDOWS
++                /* Hydra (Windows build): no MSG_DONTWAIT on blocking sockets, see slipstream_win_compat.h. */
++                ssize_t bytes_read = slipstream_win_peek(stream_ctx->fd);
++#else
+                 ssize_t bytes_read = recv(stream_ctx->fd, &a, 1, MSG_PEEK | MSG_DONTWAIT);
++#endif
+                 // printf("[%lu:%d] recv->quic_send empty read %d bytes\n", stream_id, stream_ctx->fd, bytes_read);
+                 if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                     // printf("[%lu:%d] recv->quic_send empty errno set: %s\n", stream_id, stream_ctx->fd, strerror(errno));
+@@ -781,6 +794,16 @@ int picoquic_slipstream_client(int listen_port, struct st_address_t* server_addr
+     struct sockaddr_in listen_addr = {0};
+     listen_addr.sin_family = AF_INET;
+     listen_addr.sin_addr.s_addr = INADDR_ANY;
++    /* Hydra builds (Windows/macOS): the listener can be restricted to one IPv4 address through the
++     * SLIPSTREAM_LISTEN_ADDRESS environment variable (Hydra sets 127.0.0.1, so the port is not reachable
++     * from the local network and Windows Firewall does not ask about it). Default is unchanged: all interfaces. */
++    {
++        const char* listen_address = getenv("SLIPSTREAM_LISTEN_ADDRESS");
++        if (listen_address != NULL && inet_pton(AF_INET, listen_address, &listen_addr.sin_addr) != 1) {
++            fprintf(stderr, "Invalid SLIPSTREAM_LISTEN_ADDRESS: %s\n", listen_address);
++            exit(EXIT_FAILURE);
++        }
++    }
+     listen_addr.sin_port = htons(listen_port);
+ 
+     if (bind(client_ctx.listen_sock, (struct sockaddr*)&listen_addr, sizeof(listen_addr)) < 0) {
+diff --git a/src/slipstream_sockloop.c b/src/slipstream_sockloop.c
+index 21aba94..487d697 100644
+--- a/src/slipstream_sockloop.c
++++ b/src/slipstream_sockloop.c
+@@ -4,8 +4,10 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <assert.h>
++#ifndef _WINDOWS
+ #include <sys/socket.h>
+ #include <sys/types.h>
++#endif
+ 
+ #ifndef __USE_XOPEN2K
+ #define __USE_XOPEN2K
+@@ -13,7 +15,9 @@
+ #ifndef __USE_POSIX
+ #define __USE_POSIX
+ #endif
++#ifndef _WINDOWS
+ #include <netdb.h>
++#endif
+ 
+ #ifndef __APPLE__
+ #ifdef __LINUX__
+@@ -22,7 +26,9 @@
+ #endif
+ #endif
+ 
++#ifndef _WINDOWS
+ #include <pthread.h>
++#endif
+ 
+ #ifndef SOCKET_TYPE
+ #define SOCKET_TYPE int
+@@ -42,6 +48,13 @@
+ #include "picoquic_internal.h"
+ #include "picoquic_packet_loop.h"
+ #include "slipstream_slot.h"
++#ifdef _WINDOWS
++/* Hydra (Windows build): the POSIX socket and thread headers are replaced by slipstream_win_compat.h,
++ * included after every other header so that its macros do not touch them. This translation unit also
++ * provides wintimeofday(), which picotls declares but does not implement. */
++#define SLIPSTREAM_WIN_COMPAT_IMPLEMENTATION
++#include "slipstream_win_compat.h"
++#endif
+ 
+ # if defined(UDP_SEGMENT)
+ static int udp_gso_available = 1;
+@@ -75,6 +88,18 @@ int slipstream_packet_loop_(picoquic_network_thread_ctx_t* thread_ctx, picoquic_
+         buffer_size = MAX_DNS_QUERY_SIZE;
+     }
+ 
++#ifdef _WINDOWS
++    /* Hydra (Windows build): MSVC has no variable-length arrays; the two buffers that the POSIX build
++     * declares inside the loop are allocated here once and freed when the loop ends. */
++    uint8_t* buffer = (uint8_t*)malloc(buffer_size);
++    uint8_t* send_buffer = (uint8_t*)malloc(send_buffer_size);
++    if (buffer == NULL || send_buffer == NULL) {
++        free(buffer);
++        free(send_buffer);
++        return PICOQUIC_ERROR_MEMORY;
++    }
++#endif
++
+     while (!thread_ctx->thread_should_close) {
+         if (loop_callback) {
+             int ret = loop_callback(quic, picoquic_packet_loop_before_select, loop_callback_ctx, s_ctx);
+@@ -103,7 +128,9 @@ int slipstream_packet_loop_(picoquic_network_thread_ctx_t* thread_ctx, picoquic_
+             struct sockaddr_storage local_addr;
+             int if_index_to = 0;
+             uint8_t received_ecn;
++#ifndef _WINDOWS
+             uint8_t buffer[buffer_size];
++#endif
+             int is_wake_up_event;
+             int socket_rank = -1;
+             int bytes_recv = picoquic_packet_loop_select(s_ctx, 1, &peer_addr, &local_addr, &if_index_to, &received_ecn,
+@@ -174,7 +201,9 @@ int slipstream_packet_loop_(picoquic_network_thread_ctx_t* thread_ctx, picoquic_
+         size_t nb_slots_read = 0;
+         const size_t max_slots = param->is_client ? PICOQUIC_PACKET_LOOP_SEND_MAX : nb_slots_written;
+         while (nb_slots_read < max_slots) {
++#ifndef _WINDOWS
+             uint8_t send_buffer[send_buffer_size];
++#endif
+             slot_t* slot = &slots[nb_slots_read];
+             assert(slot != NULL);
+             nb_slots_read++;
+@@ -252,7 +281,9 @@ int slipstream_packet_loop_(picoquic_network_thread_ctx_t* thread_ctx, picoquic_
+         size_t nb_polls_sent = 0;
+         nb_slots_read = 0;
+         while (nb_slots_read < nb_slots_written) {
++#ifndef _WINDOWS
+             uint8_t send_buffer[send_buffer_size];
++#endif
+             slot_t* slot = &slots[nb_slots_read];
+             assert(slot != NULL);
+             nb_slots_read++;
+@@ -321,6 +352,10 @@ int slipstream_packet_loop_(picoquic_network_thread_ctx_t* thread_ctx, picoquic_
+         // }
+     }
+ 
++#ifdef _WINDOWS
++    free(buffer);
++    free(send_buffer);
++#endif
+     return thread_ctx->return_code;
+ }
+ 
+diff --git a/src/slipstream_win_compat.h b/src/slipstream_win_compat.h
+new file mode 100644
+index 0000000..99dbbe0
+--- /dev/null
++++ b/src/slipstream_win_compat.h
+@@ -0,0 +1,165 @@
++/*
++ * HydraVPN addition (scripts/build-slipstream.sh, patch scripts/slipstream-windows-compat.patch).
++ *
++ * Upstream slipstream v0.1.1 is written for POSIX sockets (pthread, poll, ioctl, MSG_DONTWAIT,
++ * MSG_NOSIGNAL) and only ships Linux builds. This header gives the client the small set of
++ * POSIX names it uses on Windows (MSVC), so that the same sources build there. It is included
++ * last, after the system and picoquic headers, and every macro below is active only there.
++ *
++ * Linux and macOS do not include this file; their build is byte-for-byte upstream.
++ */
++#ifndef SLIPSTREAM_WIN_COMPAT_H
++#define SLIPSTREAM_WIN_COMPAT_H
++
++#ifdef _WINDOWS
++
++#ifndef WIN32_LEAN_AND_MEAN
++#define WIN32_LEAN_AND_MEAN
++#endif
++#ifndef NOMINMAX
++#define NOMINMAX
++#endif
++#include <winsock2.h>
++#include <ws2tcpip.h>
++#include <windows.h>
++#include <process.h>
++#include <errno.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <signal.h>
++
++/* The client keeps sockets in `int` (as on POSIX). Socket handles are accepted into this type
++ * and widened back on every call. */
++#define slipstream_win_sock(fd) ((SOCKET)(fd))
++
++/* Winsock reports errors through WSAGetLastError(), not errno: the wrappers below map the
++ * codes the client checks (EAGAIN, EINTR, EPIPE) and set errno after a failed call. */
++static __inline int slipstream_win_errno(void) {
++    const int e = WSAGetLastError();
++    switch (e) {
++    case WSAEWOULDBLOCK: return EAGAIN;
++    case WSAEINTR: return EINTR;
++    case WSAECONNRESET:
++    case WSAECONNABORTED:
++    case WSAESHUTDOWN: return EPIPE;
++    default: return e;
++    }
++}
++
++static __inline int slipstream_win_accept(int fd, struct sockaddr* addr, int* len) {
++    const SOCKET s = accept(slipstream_win_sock(fd), addr, len);
++    if (s == INVALID_SOCKET) { errno = slipstream_win_errno(); return -1; }
++    return (int)s;
++}
++
++static __inline int slipstream_win_recv(int fd, void* buf, size_t len, int flags) {
++    const int n = (int)recv(slipstream_win_sock(fd), (char*)buf, (int)len, flags);
++    if (n < 0) errno = slipstream_win_errno();
++    return n;
++}
++
++static __inline int slipstream_win_send(int fd, const void* buf, size_t len, int flags) {
++    const int n = (int)send(slipstream_win_sock(fd), (const char*)buf, (int)len, flags);
++    if (n < 0) errno = slipstream_win_errno();
++    return n;
++}
++
++/* Blocking accept() sockets stay blocking on Windows (as on Linux). The one place where the
++ * client reads without blocking is the "is there data yet?" peek in the QUIC send callback:
++ * on POSIX it is recv(MSG_PEEK | MSG_DONTWAIT), here it is a zero-timeout select().
++ * Returns 1 when data is waiting, 0 when the peer closed, -1 with errno = EAGAIN otherwise. */
++static __inline int slipstream_win_peek(int fd) {
++    fd_set read_set;
++    struct timeval no_wait;
++    u_long pending = 0;
++    FD_ZERO(&read_set);
++    FD_SET(slipstream_win_sock(fd), &read_set);
++    no_wait.tv_sec = 0;
++    no_wait.tv_usec = 0;
++    if (select(1, &read_set, NULL, NULL, &no_wait) <= 0) { errno = EAGAIN; return -1; }
++    if (ioctlsocket(slipstream_win_sock(fd), FIONREAD, &pending) != 0) { errno = slipstream_win_errno(); return -1; }
++    return pending > 0 ? 1 : 0;
++}
++
++/* picotls.h declares wintimeofday() (its wincompat.h) and the library calls it for get_time(),
++ * but the only implementation lives in picotls' Visual Studio project. The one translation unit
++ * compiled with SLIPSTREAM_WIN_COMPAT_IMPLEMENTATION provides it (struct timezone and the
++ * prototype come from picotls' wincompat.h, included through picotls.h). */
++#ifdef SLIPSTREAM_WIN_COMPAT_IMPLEMENTATION
++int wintimeofday(struct timeval* tv, struct timezone* tz)
++{
++    FILETIME ft;
++    ULARGE_INTEGER since_1601;
++    const ULONGLONG ticks_between_1601_and_1970 = 116444736000000000ULL;
++
++    if (tv == NULL) {
++        errno = EINVAL;
++        return -1;
++    }
++    GetSystemTimeAsFileTime(&ft);
++    since_1601.LowPart = ft.dwLowDateTime;
++    since_1601.HighPart = ft.dwHighDateTime;
++    since_1601.QuadPart -= ticks_between_1601_and_1970;
++    tv->tv_sec = (long)(since_1601.QuadPart / 10000000ULL);
++    tv->tv_usec = (long)((since_1601.QuadPart % 10000000ULL) / 10ULL);
++    /* The zone offset is not needed by picotls (it passes NULL); struct timezone may be incomplete here. */
++    (void)tz;
++    return 0;
++}
++#else
++int wintimeofday(struct timeval* tv, struct timezone* tz);
++#endif
++
++/* Threads: the client creates detached worker threads and never uses mutexes. */
++typedef struct st_slipstream_win_thread_start {
++    void* (*fn)(void*);
++    void* arg;
++} slipstream_win_thread_start;
++
++static unsigned __stdcall slipstream_win_thread_entry(void* p) {
++    slipstream_win_thread_start* start = (slipstream_win_thread_start*)p;
++    void* (*fn)(void*) = start->fn;
++    void* arg = start->arg;
++    free(start);
++    (void)fn(arg);
++    return 0;
++}
++
++static __inline int slipstream_win_thread_create(HANDLE* thread, void* (*fn)(void*), void* arg) {
++    slipstream_win_thread_start* start = (slipstream_win_thread_start*)malloc(sizeof(*start));
++    if (start == NULL) { errno = EAGAIN; return EAGAIN; }
++    start->fn = fn;
++    start->arg = arg;
++    *thread = (HANDLE)_beginthreadex(NULL, 0, slipstream_win_thread_entry, start, 0, NULL);
++    if (*thread == NULL) { free(start); errno = EAGAIN; return EAGAIN; }
++    return 0;
++}
++
++#define pthread_t HANDLE
++#define pthread_create(thread, attr, fn, arg) slipstream_win_thread_create((thread), (fn), (arg))
++#define pthread_detach(thread) CloseHandle(thread)
++/* Both forms used by the client: pthread_setname_np(thread, "name") and the macOS one-argument form. */
++#define pthread_setname_np(...) ((void)0)
++/* Every thread function of the client returns void* and ends with pthread_exit(). */
++#define pthread_exit(value) return (void*)(value)
++
++#define poll WSAPoll
++#define ioctl(fd, request, value) ioctlsocket(slipstream_win_sock(fd), (request), (u_long*)(value))
++#define close(fd) closesocket(slipstream_win_sock(fd))
++#define accept(fd, addr, len) slipstream_win_accept((fd), (addr), (len))
++#define recv(fd, buf, len, flags) slipstream_win_recv((fd), (buf), (size_t)(len), (flags))
++#define send(fd, buf, len, flags) slipstream_win_send((fd), (buf), (size_t)(len), (flags))
++
++#define MSG_NOSIGNAL 0
++#define MSG_DONTWAIT 0
++
++#define strdup _strdup
++
++#ifndef MIN
++#define MIN(a, b) (((a) < (b)) ? (a) : (b))
++#endif
++
++#endif /* _WINDOWS */
++
++#endif /* SLIPSTREAM_WIN_COMPAT_H */
+diff --git a/src/slipstream_win_msvc.h b/src/slipstream_win_msvc.h
+new file mode 100644
+index 0000000..f07917f
+--- /dev/null
++++ b/src/slipstream_win_msvc.h
+@@ -0,0 +1,19 @@
++/*
++ * HydraVPN addition (scripts/build-slipstream.sh, patch scripts/slipstream-windows-compat.patch).
++ *
++ * Force-included (/FI) into every C translation unit of the MSVC build, before anything else.
++ * MSVC does not accept function-like macro definitions on the command line, and two upstream
++ * dependencies use GCC builtins that MSVC lacks:
++ *   - __builtin_expect()  extern/lua-resty-base-encoding/base32.c (likely/unlikely)
++ * Only MSVC builds include this file; Linux and macOS builds are byte-for-byte upstream.
++ */
++#ifndef SLIPSTREAM_WIN_MSVC_H
++#define SLIPSTREAM_WIN_MSVC_H
++
++#ifdef _MSC_VER
++#ifndef __builtin_expect
++#define __builtin_expect(expression, value) (expression)
++#endif
++#endif
++
++#endif /* SLIPSTREAM_WIN_MSVC_H */

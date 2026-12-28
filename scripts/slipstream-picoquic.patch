@@ -1,0 +1,183 @@
+# picoquic (подмодуль subprojects/picoquic репозитория slipstream v0.1.1, commit 2ee2ecd189354791e15cc1ff9db86e4e4b8eba10)
+# — правки Hydra для сборки клиентом MSVC. Применяет scripts/build-slipstream.sh после scripts/slipstream-hydra.patch.
+#   - picoquic_packet_loop.h: ssize_t и объявление picoquic_packet_loop_v3 для Windows;
+#   - sockloop.c: picoquic_packet_loop_select() для Windows (тот же контракт, что у версии для POSIX), который
+#     вызывает клиент Slipstream; в апстриме для Windows эта функция не компилируется;
+#   - CMakeLists.txt: OpenSSL необязателен (WITH_OPENSSL=OFF — с MSVC его нет, используется picotls-minicrypto),
+#     picotls-openssl не устанавливается без OpenSSL, путь к wincompat.h picotls для MSVC.
+# Linux-сборка от этого не меняется: WITH_OPENSSL по умолчанию включён, как в апстриме.
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 0cf44486..78b92855 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -322,14 +322,17 @@ message(STATUS "mbedtls/include: ${MBEDTLS_INCLUDE_DIRS}")
+ target_include_directories(picoquic-core
+     PRIVATE
+         ${PTLS_INCLUDE_DIRS}
+-        ${OPENSSL_INCLUDE_DIR}
++        # Hydra: without OpenSSL (WITH_OPENSSL=OFF) the include dir is NOTFOUND and breaks generation.
++        $<$<BOOL:${WITH_OPENSSL}>:${OPENSSL_INCLUDE_DIR}>
++        # Hydra (MSVC): picotls.h includes "wincompat.h" under _WINDOWS, but picotls only ships it in picotlsvs/.
++        $<$<C_COMPILER_ID:MSVC>:${picotls_SOURCE_DIR}/picotlsvs/picotls>
+     PUBLIC
+         ${MBEDTLS_INCLUDE_DIRS}
+         picoquic
+         picoquic_mbedtls)
+ target_link_libraries(picoquic-core
+     PRIVATE
+-        ${OPENSSL_LIBRARIES}
++        $<$<BOOL:${WITH_OPENSSL}>:${OPENSSL_LIBRARIES}>
+         ${MBEDTLS_LIBRARIES}
+     PUBLIC
+         ${PTLS_LIBRARIES}
+@@ -511,6 +514,10 @@ install(TARGETS picoquic-core
+ if(PICOQUIC_FETCH_PTLS)
+     set(LIB_PATH "${CMAKE_INSTALL_LIBDIR}/libpicoquic-core.a;${CMAKE_INSTALL_LIBDIR}/libpicotls-core.a;${CMAKE_INSTALL_LIBDIR}/libpicotls-fusion.a;${CMAKE_INSTALL_LIBDIR}/libpicotls-openssl.a;${CMAKE_INSTALL_LIBDIR}/libpicotls-minicrypto.a" CACHE PATH "Path of library files")
+ 
++    # Hydra: without OpenSSL (WITH_OPENSSL=OFF, e.g. MSVC) picotls-openssl is not built.
++    if(NOT WITH_OPENSSL)
++        list(REMOVE_ITEM PTLS_LIBRARIES picotls-openssl)
++    endif()
+     install(TARGETS ${PTLS_LIBRARIES}
+     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+ else()
+diff --git a/picoquic/picoquic_packet_loop.h b/picoquic/picoquic_packet_loop.h
+index 59b6fe31..c2565f2f 100644
+--- a/picoquic/picoquic_packet_loop.h
++++ b/picoquic/picoquic_packet_loop.h
+@@ -23,6 +23,13 @@
+ #define PICOQUIC_PACKET_LOOP_H
+ 
+ #include "picosocks.h"
++/* Hydra (Slipstream for Windows): the POSIX branch of sockloop.c gets ssize_t from unistd.h;
++ * under MSVC the type does not exist, and sockloop.c includes this header on every platform. */
++#ifdef _WINDOWS
++#ifndef ssize_t
++#define ssize_t int
++#endif
++#endif
+ #include "picoquic.h"
+ #include "picoquic_utils.h"
+ 
+@@ -145,7 +152,11 @@ int picoquic_packet_loop_v2(picoquic_quic_t* quic,
+     picoquic_packet_loop_cb_fn loop_callback,
+     void * loop_callback_ctx);
+ 
++#ifdef _WINDOWS
++DWORD WINAPI picoquic_packet_loop_v3(LPVOID v_ctx);
++#else
+ void* picoquic_packet_loop_v3(void* v_ctx);
++#endif
+ /* Threaded version of packet loop, when running picoquic in a background thread.
+ * 
+ * Thread is started by calling picoquic_start_network_thread, which
+diff --git a/picoquic/sockloop.c b/picoquic/sockloop.c
+index bc938536..17e08471 100644
+--- a/picoquic/sockloop.c
++++ b/picoquic/sockloop.c
+@@ -564,6 +564,105 @@ int picoquic_packet_loop_wait(picoquic_socket_ctx_t* s_ctx,
+     }
+     return bytes_recv;
+ }
++
++/* Hydra (Slipstream for Windows): the POSIX signature of the single-packet wait, on top of the
++ * overlapped receive that picoquic_packet_set_windows_socket() has already posted on the socket.
++ * Same contract as the select() version below: >0 = one packet copied into `buffer`,
++ * 0 = nothing before delta_t or a wake-up event (*is_wake_up_event), -1 = error. */
++int picoquic_packet_loop_select(picoquic_socket_ctx_t* s_ctx,
++    int nb_sockets,
++    struct sockaddr_storage* addr_from,
++    struct sockaddr_storage* addr_dest,
++    int* dest_if,
++    unsigned char * received_ecn,
++    uint8_t* buffer, int buffer_max,
++    int64_t delta_t,
++    int * is_wake_up_event,
++    picoquic_network_thread_ctx_t * thread_ctx,
++    int * socket_rank)
++{
++    HANDLE events[5];
++    DWORD ret_event;
++    DWORD nb_events = 0;
++    int wake_up_event_rank = -1;
++    int bytes_recv = 0;
++    DWORD dwDeltaT = (DWORD)((delta_t <= 0) ? 0 : (delta_t / 1000));
++
++    if (received_ecn != NULL) {
++        *received_ecn = 0;
++    }
++    *is_wake_up_event = 0;
++    *socket_rank = -1;
++
++    for (int i = 0; i < 4 && i < nb_sockets; i++) {
++        events[i] = s_ctx[i].overlap.hEvent;
++        nb_events++;
++    }
++
++    if (thread_ctx->wake_up_defined) {
++        wake_up_event_rank = (int)nb_events;
++        events[nb_events] = thread_ctx->wake_up_event;
++        nb_events++;
++    }
++
++    ret_event = WSAWaitForMultipleEvents(nb_events, events, FALSE, dwDeltaT, FALSE);
++    if (ret_event == WSA_WAIT_FAILED) {
++        DBG_PRINTF("WSAWaitForMultipleEvents fails, error 0x%x", WSAGetLastError());
++        return -1;
++    }
++    if (ret_event == WSA_WAIT_TIMEOUT) {
++        return 0;
++    }
++
++    {
++        const int event_rank = (int)(ret_event - WSA_WAIT_EVENT_0);
++
++        if (event_rank >= nb_sockets) {
++            if (event_rank == wake_up_event_rank) {
++                *is_wake_up_event = 1;
++                if (ResetEvent(thread_ctx->wake_up_event) == 0) {
++                    DBG_PRINTF("Cannot reset network event, error 0x%x", GetLastError());
++                    return -1;
++                }
++            }
++            return 0;
++        }
++
++        *socket_rank = event_rank;
++        if (picoquic_win_recvmsg_async_finish(&s_ctx[event_rank]) != 0) {
++            return -1;
++        }
++        (void)ResetEvent(s_ctx[event_rank].overlap.hEvent);
++
++        if (s_ctx[event_rank].bytes_recv < 0 || s_ctx[event_rank].bytes_recv > buffer_max) {
++            return -1;
++        }
++        if (s_ctx[event_rank].bytes_recv == 0) {
++            /* ICMP "port unreachable": the receive has been posted again by async_finish(). */
++            return 0;
++        }
++
++        bytes_recv = s_ctx[event_rank].bytes_recv;
++        memcpy(buffer, s_ctx[event_rank].recv_buffer, (size_t)bytes_recv);
++        *received_ecn = s_ctx[event_rank].received_ecn;
++        picoquic_store_addr(addr_from, (struct sockaddr*)&s_ctx[event_rank].addr_from);
++        picoquic_store_addr(addr_dest, (struct sockaddr*)&s_ctx[event_rank].addr_dest);
++        *dest_if = s_ctx[event_rank].dest_if;
++        if (addr_dest->ss_family == AF_INET6) {
++            ((struct sockaddr_in6*)addr_dest)->sin6_port = htons(s_ctx[event_rank].port);
++        }
++        else if (addr_dest->ss_family == AF_INET) {
++            ((struct sockaddr_in*)addr_dest)->sin_port = htons(s_ctx[event_rank].port);
++        }
++
++        /* Post the next receive, as the Windows packet loop does after every packet. */
++        if (picoquic_win_recvmsg_async_start(&s_ctx[event_rank]) != 0) {
++            return -1;
++        }
++    }
++
++    return bytes_recv;
++}
+ #else
+ int picoquic_packet_loop_select(picoquic_socket_ctx_t* s_ctx,
+     int nb_sockets,
