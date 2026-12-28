@@ -135,8 +135,8 @@ android {
                 jniLibs.srcDir(layout.buildDirectory.dir("libXrayJni"))
                 assets.srcDir(layout.buildDirectory.dir("libXrayDexAsset"))
             }
-            // AmneziaWG: libwg-go.so по ABI лежит в app/libs/awg/<abi>/ (scripts/build-awg.sh).
-            if (file("libs/awg").isDirectory) jniLibs.srcDir("libs/awg")
+            // AmneziaWG: libwg-go.so по ABI лежит отдельно для Hydra-Pro и Hydra (app/libs/awg и app/libs/awg-lite,
+            // каталог UAPI-сокета прошит в .so под конкретный пакет) — подключается в androidComponents ниже.
             // olcRTC: исполняемый libolcrtc.so по ABI лежит в app/libs/olcrtc/<abi>/ (scripts/build-olcrtc.sh).
             if (file("libs/olcrtc").isDirectory) jniLibs.srcDir("libs/olcrtc")
             // OpenFlux: исполняемый libopenflux.so по ABI — app/libs/openflux/<abi>/ (scripts/build-openflux.sh).
@@ -185,6 +185,42 @@ android {
     }
 }
 
+// AmneziaWG по изданиям (0.8.7). В libwg-go.so линкером прошит каталог UAPI-сокета —
+// /data/data/<пакет>/cache/amneziawg, — и awgTurnOn обязан его создать. К каталогу чужого
+// пакета процесс доступа не получит (EACCES), туннель не поднимется, поэтому один .so
+// не годится для двух приложений: app/libs/awg/ — Hydra-Pro, app/libs/awg-lite/ — Hydra
+// (scripts/build-awg.sh, EDITION=lite). Подключается только к вариантам *Native и только
+// при наличии каталога: CI собирается без AmneziaWG (протокол отказывает при подключении),
+// жёсткий гейт — в scripts/release.sh. android.sourceSets вариантных наборов не знает
+// (proNative появляется позже), поэтому здесь — androidComponents.
+androidComponents {
+    onVariants(selector().withFlavor("engine" to "native")) { variant ->
+        val isLite = variant.flavorName?.contains("lite", ignoreCase = true) == true
+        val awgDir = layout.projectDirectory.dir(if (isLite) "libs/awg-lite" else "libs/awg").asFile
+        if (awgDir.isDirectory) {
+            variant.sources.jniLibs?.addStaticSourceDirectory(awgDir.absolutePath)
+        }
+    }
+}
+
+// ReleaseBuildContractTest читает конфигурацию релиза прямо с диска (этот файл, скрипты, workflows).
+// Gradle об этих чтениях не знает, поэтому после правки build.gradle.kts задача теста оставалась UP-TO-DATE
+// и «зелёный» прогон подтверждал старый файл. Объявляем эти файлы входами unit-тестов.
+val releaseContractInputs = listOf(
+    "build.gradle.kts", "../proservers/build.gradle.kts",
+    "../scripts/release.sh", "../scripts/build-awg.sh", "../scripts/build-trusttunnel.sh", "../scripts/build-libbox.sh",
+    "../scripts/package-desktop.sh", "../scripts/check-linux-packages.sh",
+    "../.github/workflows/android.yml", "../.github/workflows/release.yml", "../.github/workflows/desktop.yml",
+    "../.github/workflows/ios.yml", "../.github/workflows/release-guard.yml",
+)
+tasks.withType<Test>().configureEach {
+    inputs.files(releaseContractInputs.map { file(it) }).withPropertyName("releaseContractInputs")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    // flavor-ресурсы читает flavorStringResourcesDeclareTranslatability
+    inputs.files(fileTree("src/pro/res") { include("**/strings*.xml") }, fileTree("src/lite/res") { include("**/strings*.xml") })
+        .withPropertyName("releaseContractFlavorStrings").withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 /**
  * Предохранитель от «пустых» сборок.
  *
@@ -208,7 +244,7 @@ val checkNativeCores = tasks.register("checkNativeCores") {
             |Что делать:
             |  • положить готовый libbox.aar в app/libs/, либо
             |  • собрать его самому — docs/BUILD.md, раздел 2.1, либо
-            |  • для работы над UI/CI собрать stub:  gradlew :app:assembleStubDebug
+            |  • для работы над UI/CI собрать stub:  gradlew :app:assembleProStubDebug
             |
             |ВАЖНО: stub-сборка симулирует соединение и не годится для релиза.
             |Релиз выпускается только через scripts/release.sh.
@@ -218,8 +254,23 @@ val checkNativeCores = tasks.register("checkNativeCores") {
     }
 }
 
-tasks.matching { it.name.matches(Regex("^preNative.*Build$")) }.configureEach {
+// 0.8.7: AmneziaWG — свой libwg-go.so на каждое издание (каталог UAPI-сокета прошит в .so под пакет
+// приложения). В CI сборка без него допустима (протокол честно отказывает при подключении), поэтому
+// здесь не ошибка, а заметное предупреждение; жёсткий гейт — в scripts/release.sh.
+//
+// Имена задач AGP включают издание: preProNativeDebugBuild / preLiteNativeReleaseBuild.
+tasks.matching { it.name.matches(Regex("^pre(Pro|Lite)Native\\w*Build\$")) }.configureEach {
+    val edition = name.substringAfter("pre").substringBefore("Native")
     dependsOn(checkNativeCores)
+    doFirst {
+        val dir = layout.projectDirectory.dir(if (edition == "Lite") "libs/awg-lite" else "libs/awg").asFile
+        if (!File(dir, "arm64-v8a/libwg-go.so").exists()) {
+            logger.warn(
+                "Нет ${dir.name}/<abi>/libwg-go.so — AmneziaWG и WireGuard в ${edition.lowercase()}Native не поднимутся. " +
+                    "Соберите: " + if (edition == "Lite") "EDITION=lite scripts/build-awg.sh" else "scripts/build-awg.sh",
+            )
+        }
+    }
 }
 
 /**
@@ -318,7 +369,8 @@ val libXrayToDex = tasks.register("libXrayToDex") {
 // `preNative*Build`, что и у checkNativeCores выше: он гарантированно стоит
 // в графе ДО всех остальных задач flavor `native`, так что достаточно
 // одной явной связи здесь.
-tasks.matching { it.name.matches(Regex("^preNative.*Build\$")) }.configureEach {
+// 0.8.7: издание входит в имя варианта — preProNativeDebugBuild / preLiteNativeReleaseBuild.
+tasks.matching { it.name.matches(Regex("^pre(Pro|Lite)Native\\w*Build\$")) }.configureEach {
     dependsOn(extractLibXrayNativeLibs, libXrayToDex)
 }
 

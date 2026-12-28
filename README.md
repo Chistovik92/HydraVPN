@@ -191,13 +191,17 @@ Hydra Classic (Windows 7 / 32-бит) — тот же набор экранов 
 git clone https://github.com/Chistovik92/HydraVPN.git
 cd HydraVPN
 gradle wrapper --gradle-version 8.9             # один раз
-./gradlew :app:assembleStubDebug                # Android без ядер (симуляция), для разработки интерфейса
+./gradlew :app:assembleProStubDebug              # Android без ядер (симуляция), для разработки интерфейса
 ./gradlew :desktop:run                          # ПК (скачает ядро sing-box с проверкой SHA-256)
-./gradlew :app:testStubDebugUnitTest :desktop:test
+./gradlew :app:testProStubDebugUnitTest :desktop:test
 ```
 
+С 0.8.7 Android-приложение — два издания: **Hydra-Pro** (`pro`, `ru.gidravpn.hydra` — «Мои серверы» и установка панелей)
+и **Hydra** (`lite`, `ru.gidravpn.hydralite` — только клиент, ставится рядом). Задачи Gradle включают издание и движок:
+`assembleProStubDebug`, `assembleLiteStubDebug`, `assembleProNativeRelease`, `assembleLiteNativeRelease`.
+
 Реальные Android-туннели: положите `libbox.aar` (и при желании `libXray`, AmneziaWG, olcRTC) в `app/libs/`
-([docs/BUILD.md](docs/BUILD.md)), затем `./gradlew :app:assembleNativeRelease`. iOS собирается на macOS
+([docs/BUILD.md](docs/BUILD.md)), затем `./gradlew :app:assembleProNativeRelease`. iOS собирается на macOS
 ([ios/README.md](ios/README.md)). Релиз всех платформ — `scripts/release.sh`.
 
 Приватный DNS для вошедших через бота — секрет сборки: свойство Gradle `hydraPrivateDns` или переменная окружения

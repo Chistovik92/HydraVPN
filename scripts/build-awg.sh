@@ -8,13 +8,23 @@
 #
 # Нужны: Go (≥ 1.25, в PATH), Android NDK (переменная ANDROID_NDK_HOME или ndk/* в SDK), git.
 # Использование:  scripts/build-awg.sh [каталог-с-клоном]
+#                 EDITION=lite scripts/build-awg.sh   — сборка для Hydra (ru.gidravpn.hydralite)
+#
+# 0.8.7: каталог UAPI-сокета прошивается в .so линкером (ipc.socketDirectory = /data/data/<пакет>/cache/amneziawg),
+# и awgTurnOn обязан его создать — чужой каталог пакету недоступен (EACCES → туннель не поднимется).
+# Поэтому Pro и Lite собираются отдельно: app/libs/awg/ и app/libs/awg-lite/.
 #
 set -euo pipefail
 cd "$(dirname "$0")/.."
 HYDRA_ROOT="$PWD"
 
 WORK="${1:-$(mktemp -d)/amneziawg-android}"
-PKG="ru.gidravpn.hydra"
+EDITION="${EDITION:-pro}"
+case "$EDITION" in
+  pro)  PKG="ru.gidravpn.hydra";     OUT_DIR="awg" ;;
+  lite) PKG="ru.gidravpn.hydralite"; OUT_DIR="awg-lite" ;;
+  *) echo "ОШИБКА: EDITION должен быть pro или lite (получилось: $EDITION)" >&2; exit 1 ;;
+esac
 
 NDK="${ANDROID_NDK_HOME:-}"
 if [[ -z "$NDK" ]]; then
@@ -70,11 +80,13 @@ build() { # abi goarch cc [goarm]
     -o "out/$abi/libwg-go.so" -buildmode c-shared
   # 0.8.2-b: в выпусках до 0.8.2-a4 оказался v3.1.20260814 вместо закреплённого — сверяем версию ядра в самом файле.
   grep -ac "amneziawg-go/v3.$AWG_GO_VERSION" "out/$abi/libwg-go.so" >/dev/null     || { echo "ОШИБКА: в $abi/libwg-go.so не amneziawg-go $AWG_GO_VERSION" >&2; exit 1; }
-  mkdir -p "$HYDRA_ROOT/app/libs/awg/$abi"
-  cp "out/$abi/libwg-go.so" "$HYDRA_ROOT/app/libs/awg/$abi/"
+  # 0.8.7: каталог сокета должен быть прошит ровно для своего пакета — иначе в другом приложении AmneziaWG не поднимется.
+  grep -aqF "/data/data/$PKG/cache/amneziawg" "out/$abi/libwg-go.so" || { echo "ОШИБКА: в $abi/libwg-go.so нет пути /data/data/$PKG/cache/amneziawg" >&2; exit 1; }
+  mkdir -p "$HYDRA_ROOT/app/libs/$OUT_DIR/$abi"
+  cp "out/$abi/libwg-go.so" "$HYDRA_ROOT/app/libs/$OUT_DIR/$abi/"
 }
 build arm64-v8a   arm64 aarch64-linux-android26-clang
 build armeabi-v7a arm   armv7a-linux-androideabi26-clang 7
 build x86_64      amd64 x86_64-linux-android26-clang
 build x86           386   i686-linux-android26-clang
-echo "Готово: app/libs/awg/*/libwg-go.so"
+echo "Готово: app/libs/$OUT_DIR/*/libwg-go.so (пакет $PKG)"

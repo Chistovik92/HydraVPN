@@ -12,10 +12,16 @@
 Собирается сразу, без каких-либо `.aar`. Соединение симулируется (UI полностью
 рабочий) — используйте для разработки интерфейса и в CI.
 
+С 0.8.7 у Android два издания (`edition`): `pro` — **Hydra-Pro** (`ru.gidravpn.hydra`, с «Моими серверами» и панелями)
+и `lite` — **Hydra** (`ru.gidravpn.hydralite`, только клиент). Имя задачи включает издание и движок: `proStub`,
+`proNative`, `liteStub`, `liteNative`. «Нулевой» вариант для проверок — `proStub`.
+
 ```bash
 gradle wrapper --gradle-version 8.9   # один раз, если нет gradlew.jar
-./gradlew :app:assembleStubDebug
-# APK: app/build/outputs/apk/stub/debug/app-stub-debug.apk
+./gradlew :app:assembleProStubDebug
+# APK: app/build/outputs/apk/proStub/debug/app-pro-stub-debug.apk
+./gradlew :app:assembleLiteStubDebug
+# APK: app/build/outputs/apk/liteStub/debug/app-lite-stub-debug.apk
 ```
 
 ## 2. Сборка нативных ядер
@@ -188,18 +194,20 @@ xrayVersion, getXrayState`. Для protect() сокетов — `LibXray.registe
 «две gomobile-сборки» в `app/build.gradle.kts`).
 
 ```bash
-scripts/build-awg.sh          # Go + NDK; результат — app/libs/awg/<abi>/libwg-go.so
+scripts/build-awg.sh            # Hydra-Pro: app/libs/awg/<abi>/libwg-go.so
+EDITION=lite scripts/build-awg.sh   # Hydra: app/libs/awg-lite/<abi>/libwg-go.so  (0.8.7)
 ```
 
-Скрипт клонирует апстрим (без submodule'ей — `wg`-утилиты нам не нужны) и собирает три
+Скрипт клонирует апстрим (без submodule'ей — `wg`-утилиты нам не нужны) и собирает четыре
 ABI. Что важно знать:
 
 - Имя JNI-класса жёстко зашито в библиотеку: `org.amnezia.awg.GoBackend`
   (`app/src/native/java/org/amnezia/awg/GoBackend.kt`) — не переименовывать.
 - В апстриме Go — патченый 1.24.2 (`goruntime-boottime-over-monotonic.diff`, время
   на suspend); мы собираем обычным Go из PATH без патча — на устройстве это не проверялось.
-- Путь UAPI-сокета зашит флагом линковки под `ru.gidravpn.hydra`; при смене
-  applicationId пересоберите.
+- **Путь UAPI-сокета зашит флагом линковки под пакет приложения** (`/data/data/<пакет>/cache/amneziawg`).
+  `awgTurnOn` обязан создать в нём сокет, поэтому `.so` от чужого пакета собирается, но туннель не поднимается
+  (`EACCES`). Отсюда два каталога — по одному на издание; скрипт и `scripts/release.sh` сверяют пакет в бинарнике.
 - `HydraVpnService.establishTun` для AWG берёт адрес/DNS/MTU/маршруты из конфига (WireGuard
   не делает NAT — заглушка 172.19.0.1 не годится).
 
@@ -330,8 +338,13 @@ scripts/build-spoofdpi.sh     # → app/libs/spoofdpi/<abi>/libspoofdpi.so (Go +
 ### 2.6 Сборка приложения с ядрами (flavor `native`)
 
 ```bash
-./gradlew :app:assembleNativeDebug
+./gradlew :app:assembleProNativeDebug     # Hydra-Pro
+./gradlew :app:assembleLiteNativeDebug    # Hydra (клиент без панелей)
 ```
+
+AmneziaWG подключается из своего каталога на издание: `app/libs/awg/` для Pro и `app/libs/awg-lite/` для Lite
+(`EDITION=lite scripts/build-awg.sh`, см. 2.3). Если каталога нет, сборка проходит с предупреждением, а AmneziaWG
+и WireGuard в этом APK не подключатся — жёстко это проверяет только `scripts/release.sh`.
 
 При обновлении `.aar` компилятор может указать на несоответствие сигнатур
 `PlatformInterface` — доопределите недостающие методы под новую версию libbox

@@ -117,11 +117,23 @@ for abi in arm64-v8a armeabi-v7a x86_64 x86; do
   bash scripts/check-trusttunnel-elf.sh "$abi" "app/libs/trusttunnel/$abi/libtrusttunnel.so" || err \
 "app/libs/trusttunnel/$abi/libtrusttunnel.so — не executable trusttunnel_client нужного ABI.
        Пересоберите: scripts/build-trusttunnel.sh"
-  grep -ac "amneziawg-go/v3.$AWG_GO" "app/libs/awg/$abi/libwg-go.so" >/dev/null 2>&1 || err \
-"в app/libs/awg/$abi/libwg-go.so не amneziawg-go $AWG_GO — ядро AmneziaWG устарело.
-       Пересоберите: scripts/build-awg.sh"
+  # 0.8.7: AmneziaWG — отдельный libwg-go.so на каждое издание. Каталог UAPI-сокета прошит в .so линкером
+  # (/data/data/<пакет>/cache/amneziawg), и awgTurnOn обязан его создать: бинарник от чужого пакета собирается
+  # без ошибок, но туннель не поднимается (EACCES). Поэтому сверяем и версию ядра, и пакет.
+  for edition in "awg|ru.gidravpn.hydra|Hydra-Pro|scripts/build-awg.sh" "awg-lite|ru.gidravpn.hydralite|Hydra|EDITION=lite scripts/build-awg.sh"; do
+    IFS='|' read -r dir pkg label build <<<"$edition"
+    [[ -f "app/libs/$dir/$abi/libwg-go.so" ]] || err \
+"нет app/libs/$dir/$abi/libwg-go.so — AmneziaWG не попадёт в full-APK ($label).
+        Соберите: $build"
+    grep -ac "amneziawg-go/v3.$AWG_GO" "app/libs/$dir/$abi/libwg-go.so" >/dev/null 2>&1 || err \
+"в app/libs/$dir/$abi/libwg-go.so не amneziawg-go $AWG_GO — ядро AmneziaWG устарело ($label).
+        Пересоберите: $build"
+    grep -aqF "/data/data/$pkg/cache/amneziawg" "app/libs/$dir/$abi/libwg-go.so" || err \
+"в app/libs/$dir/$abi/libwg-go.so каталог сокета прошит не для $pkg — это бинарник другого издания ($label).
+        В таком APK AmneziaWG и WireGuard не подключатся. Пересоберите: $build"
+  done
 done
-echo "    AmneziaWG: amneziawg-go $AWG_GO"
+echo "    AmneziaWG: amneziawg-go $AWG_GO (свои libwg-go.so для Hydra-Pro и Hydra)"
 
 [[ -f keystore.properties ]] || err \
 "нет keystore.properties в корне проекта — без него release-сборка уйдёт
@@ -244,40 +256,48 @@ for i in "${!ABIS[@]}"; do
     [[ "$(apk_list "$src" | grep -cE "^lib/$abi/libbox\.so$" || true)" -ge 1 ]] || err \
 "внутри $src нет lib/$abi/libbox.so.
        Это НЕ рабочая сборка — публикация отменена."
-  [[ "$(apk_list "$src" | grep -cE '^assets/libxray\.dex$' || true)" -ge 1 ]] || err \
+    [[ "$(apk_list "$src" | grep -cE '^assets/libxray\.dex$' || true)" -ge 1 ]] || err \
 "внутри $src нет assets/libxray.dex — ядро Xray не встроено (нужен app/libs/libXray.aar).
        Это неполная сборка — публикация отменена."
-  # 0.8.0-rc4: ядра-подпроцессы и AmneziaWG. ByeDPI (libciadpi.so) молча выпадал из APK с 0.7.17 по 0.8.0-rc3:
-  # каталог app/libs/byedpi в git не хранится, а проверки не было — «Обход DPI» в выпущенных сборках не запускался.
-  for lib in libciadpi.so libspoofdpi.so libopenflux.so libolcrtc.so libwg-go.so libtrusttunnel.so; do
-    [[ "$(apk_list "$src" | grep -cE "^lib/$abi/${lib//./\\.}$" || true)" -ge 1 ]] || err \
+    # 0.8.0-rc4: ядра-подпроцессы и AmneziaWG. ByeDPI (libciadpi.so) молча выпадал из APK с 0.7.17 по 0.8.0-rc3:
+    # каталог app/libs/byedpi в git не хранится, а проверки не было — «Обход DPI» в выпущенных сборках не запускался.
+    for lib in libciadpi.so libspoofdpi.so libopenflux.so libolcrtc.so libwg-go.so libtrusttunnel.so; do
+      [[ "$(apk_list "$src" | grep -cE "^lib/$abi/${lib//./\\.}$" || true)" -ge 1 ]] || err \
 "внутри $src нет lib/$abi/$lib (нужен app/libs/<движок>/$abi/$lib, см. app/libs/README.md).
        Без него часть протоколов не работает — публикация отменена."
-  done
-  # 0.8.6: клиент WDTT — executable под все четыре ABI (scripts/build-wdtt.sh); ELF-структура проверяется как у TrustTunnel.
-  [[ "$(apk_list "$src" | grep -cE "^lib/$abi/libwdtt\.so$" || true)" -ge 1 ]] || err \
+    done
+    # 0.8.6: клиент WDTT — executable под все четыре ABI (scripts/build-wdtt.sh); ELF-структура проверяется как у TrustTunnel.
+    [[ "$(apk_list "$src" | grep -cE "^lib/$abi/libwdtt\.so$" || true)" -ge 1 ]] || err \
 "внутри $src нет lib/$abi/libwdtt.so (нужен app/libs/wdtt/$abi/libwdtt.so, см. scripts/build-wdtt.sh).
         Без него WDTT не работает — публикация отменена."
-  WDTT_ELF="$(mktemp)"
-  zip_entry "$src" "lib/$abi/libwdtt.so" > "$WDTT_ELF"
-  bash scripts/check-trusttunnel-elf.sh "$abi" "$WDTT_ELF" || {
+    WDTT_ELF="$(mktemp)"
+    zip_entry "$src" "lib/$abi/libwdtt.so" > "$WDTT_ELF"
+    bash scripts/check-trusttunnel-elf.sh "$abi" "$WDTT_ELF" || {
+      rm -f "$WDTT_ELF"
+      err "в $src лежит не executable клиента WDTT: lib/$abi/libwdtt.so"
+    }
     rm -f "$WDTT_ELF"
-    err "в $src лежит не executable клиента WDTT: lib/$abi/libwdtt.so"
-  }
-  rm -f "$WDTT_ELF"
-  TT_ELF="$(mktemp)"
-  zip_entry "$src" "lib/$abi/libtrusttunnel.so" > "$TT_ELF"
-  bash scripts/check-trusttunnel-elf.sh "$abi" "$TT_ELF" || {
+    TT_ELF="$(mktemp)"
+    zip_entry "$src" "lib/$abi/libtrusttunnel.so" > "$TT_ELF"
+    bash scripts/check-trusttunnel-elf.sh "$abi" "$TT_ELF" || {
+      rm -f "$TT_ELF"
+      err "в $src лежит shared library вместо executable trusttunnel_client ($abi)"
+    }
     rm -f "$TT_ELF"
-    err "в $src лежит shared library вместо executable trusttunnel_client ($abi)"
-  }
-  rm -f "$TT_ELF"
-  if apk_list "$src" | grep -E '^lib/[^/]+/' | grep -vqE "^lib/$abi/"; then
-    err "в $src есть библиотеки чужой архитектуры — разделение по ABI не сработало"
-  fi
-  size=$(stat -c %s "$src" 2>/dev/null || stat -f %z "$src")
-  [[ "$size" -gt 15000000 ]] || err "$src подозрительно мал ($size Б) — ядро скорее всего не попало внутрь"
-  echo "    $product $abi: ядро на месте, $((size / 1024 / 1024)) МБ"
+    if apk_list "$src" | grep -E '^lib/[^/]+/' | grep -vqE "^lib/$abi/"; then
+      err "в $src есть библиотеки чужой архитектуры — разделение по ABI не сработало"
+    fi
+    # 0.8.7: AmneziaWG — в APK должен лежать libwg-go.so своего издания (каталог сокета прошит под пакет).
+    case "$product" in
+      Hydra-Pro) want_pkg="ru.gidravpn.hydra" ;;
+      *)         want_pkg="ru.gidravpn.hydralite" ;;
+    esac
+    zip_entry "$src" "lib/$abi/libwg-go.so" | grep -aqF "/data/data/$want_pkg/cache/amneziawg" || err \
+"в $src лежит libwg-go.so чужого издания (нет пути /data/data/$want_pkg/cache/amneziawg).
+       В таком APK AmneziaWG и WireGuard не подключатся — публикация отменена."
+    size=$(stat -c %s "$src" 2>/dev/null || stat -f %z "$src")
+    [[ "$size" -gt 15000000 ]] || err "$src подозрительно мал ($size Б) — ядро скорее всего не попало внутрь"
+    echo "    $product $abi: ядро на месте, $((size / 1024 / 1024)) МБ"
   done
 done
 
@@ -287,24 +307,34 @@ fi
 if apk_list "$SRC_LITE_STUB" | grep -q 'libbox\.so'; then
   err "в HydraLite stub-APK оказался libbox.so — артефакты перепутаны, публикация отменена"
 fi
-# 0.8.7: в Hydra (Lite) не должно быть кода установки панелей и JSch — проверяем строки в DEX.
-# (На Windows apk_list работает через python zipfile, но.dex внутри APK не распаковываются в записи.)
-apk_dex_has() { # <apk> <строка> -> 0, если строка найдена в любом classes*.dex
-  local apk="$1" needle="$2" tmp dex
-  tmp="$(mktemp -d)"
-  zip_entry "$apk" "classes.dex" > "$tmp/classes.dex" 2>/dev/null || { rm -rf "$tmp"; return 1; }
-  for dex in "$tmp"/classes*.dex; do
-    if grep -aqF "$needle" "$dex"; then rm -rf "$tmp"; return 0; fi
-  done
-  rm -rf "$tmp"
-  return 1
+# 0.8.7: в Hydra (Lite) не должно быть кода установки панелей и JSch. Строка может оказаться в любом
+# из classes*.dex (в APK их больше двадцати; на debug-сборке proservers лежит в classes8.dex), поэтому
+# проверяем все DEX сразу, без распаковки: unzip -p по маске либо python zipfile.
+apk_dex_has() { # <apk> <строка-ascii> -> 0, если строка есть хотя бы в одном classes*.dex
+  if command -v unzip >/dev/null 2>&1; then
+    unzip -p "$1" 'classes*.dex' 2>/dev/null | grep -aqF -- "$2"
+  else
+    python - "$1" "$2" <<'PYEOF'
+import sys, zipfile
+needle = sys.argv[2].encode()
+with zipfile.ZipFile(sys.argv[1]) as z:
+    hit = any(needle in z.read(n) for n in z.namelist() if n.startswith("classes") and n.endswith(".dex"))
+sys.exit(0 if hit else 1)
+PYEOF
+  fi
 }
 for apk in "$SRC_LITE_STUB" "${SRC_LITE_FULLS[@]}"; do
-  if apk_dex_has "$apk" 'ru/gidravpn/hydra/proservers'; then
-    err "в $apk оказался код «Моих серверов» (:proservers) — разделение нарушено"
-  fi
+  for needle in 'ru/gidravpn/hydra/proservers' 'com/jcraft/jsch'; do
+    if apk_dex_has "$apk" "$needle"; then
+      err "в $apk оказался код «Моих серверов» ($needle) — разделение нарушено"
+    fi
+  done
 done
-echo "    stub чист от ядра (как и ожидалось), Lite чист от панелей"
+# И обратное: в Hydra-Pro панельный код обязан быть — иначе в релиз уехал Lite под чужим именем.
+for apk in "$SRC_STUB" "${SRC_FULLS[@]}"; do
+  apk_dex_has "$apk" 'ru/gidravpn/hydra/proservers' || err "в $apk нет кода «Моих серверов» — это не Hydra-Pro"
+done
+echo "    stub чист от ядра (как и ожидалось), Lite чист от панелей, Pro — с панелями"
 
 # --- 4b. Проверка: подпись — не Android Debug ---------------------------------
 # История: релизы 0.5.1–0.6.1 уходили с автосгенерированным debug-ключом

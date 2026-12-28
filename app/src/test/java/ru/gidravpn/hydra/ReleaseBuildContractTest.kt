@@ -122,4 +122,62 @@ class ReleaseBuildContractTest {
         assertTrue("Release must run migration tests against the release variant", ":app:testProStubReleaseUnitTest" in release)
         assertTrue("CI must run migration tests against the release variant", ":app:testProStubReleaseUnitTest" in workflow)
     }
+
+    @Test fun flavorStringResourcesDeclareTranslatability() {
+        // app_name и заглушка ms_open живут в flavor-ресурсах только в values/. Lint (MissingTranslation — ошибка,
+        // release.sh запускает lintProStubDebug) требует перевод во все resourceConfigurations либо
+        // translatable="false". Имена собственные и невидимые заглушки переводить нечего — поэтому false.
+        val locales = Regex("resourceConfigurations \\+= listOf\\(([^)]+)\\)").find(gradle)?.groupValues?.get(1).orEmpty()
+        val required = Regex("\"([^\"]+)\"").findAll(locales).map { it.groupValues[1] }.filter { it != "en" }.toList()
+        assertTrue("resourceConfigurations must be declared", required.isNotEmpty())
+        for (flavor in listOf("pro", "lite")) {
+            val base = File("src/$flavor/res/values")
+            val files = base.listFiles { f -> f.name.startsWith("strings") && f.extension == "xml" }.orEmpty()
+            for (file in files) {
+                val text = file.readText()
+                for (match in Regex("<string name=\"([^\"]+)\"([^>]*)>").findAll(text)) {
+                    val (name, attrs) = match.destructured
+                    if ("translatable=\"false\"" in attrs) continue
+                    for (locale in required) {
+                        val translated = File("src/$flavor/res/values-$locale/${file.name}")
+                        assertTrue(
+                            "$flavor/${file.name}: '$name' must be translated into $locale or marked translatable=\"false\"",
+                            translated.exists() && "name=\"$name\"" in translated.readText(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun proserversModuleDoesNotLeakItsDependenciesToConsumers() {
+        val build = File("../proservers/build.gradle.kts").readText()
+        // api("org.json") через proImplementation попадал в runtime-classpath unit-тестов flavor pro; у настоящего
+        // org.json.JSONObject есть член toMap(): Map, который перебивал extension в RoutingProfilesRepository
+        // (RoutingProfilesCodecTest). На Android системный org.json такого члена не имеет — релиз не ломался бы,
+        // падали бы только тесты Pro. Расширение переименовано, но и зависимостям модуля лучше оставаться implementation.
+        assertTrue(
+            ":proservers must only declare implementation dependencies",
+            build.lineSequence().filter { it.isNotBlank() && !it.trimStart().startsWith("//") }.none { Regex("\\bapi\\s*\\(").containsMatchIn(it) },
+        )
+    }
+
+    @Test fun nativeVariantHooksMatchRealAgpTaskNames() {
+        // AGP называет задачи с изданием: preProNativeDebugBuild / preLiteNativeReleaseBuild. Шаблон ^preNative.*Build$
+        // не совпадал ни с одной из них — checkNativeCores и extractLibXrayNativeLibs/libXrayToDex не выполнялись,
+        // и full-APK остался бы без .so и dex для Xray.
+        val hooks = Regex("tasks\\.matching \\{ it\\.name\\.matches\\(Regex\\(\"([^\"]+)\"\\)\\) \\}").findAll(gradle).map { it.groupValues[1] }.toList()
+        assertTrue("Both native hooks must exist", hooks.size >= 2)
+        // В файле шаблон записан как Kotlin-строку: "\\w" и "\$" — при чтении получаем \\w и \$; возвращаем к \w и $.
+        for (raw in hooks) {
+            val pattern = raw.replace("\\\\", "\\").replace("\\$", "$")
+            val regex = Regex(pattern)
+            for (task in listOf("preProNativeDebugBuild", "preLiteNativeReleaseBuild", "preProNativeReleaseUnitTestBuild")) {
+                assertTrue("$task must match $pattern", regex.matches(task))
+            }
+            for (task in listOf("preProStubDebugBuild", "preLiteStubReleaseBuild")) {
+                assertTrue("stub task $task must not match $pattern", !regex.matches(task))
+            }
+        }
+    }
 }

@@ -94,9 +94,18 @@ jobs:
                 tt="/tmp/rg/$prefix-libtrusttunnel-$abi.so"
                 unzip -p "$apk" "lib/$abi/libtrusttunnel.so" > "$tt"
                 bash scripts/check-trusttunnel-elf.sh "$abi" "$tt"
-                if [ "$prefix" = HydraLite ] && unzip -p "$apk" "classes.dex" | grep -aqF 'ru/gidravpn/hydra/proservers'; then
-                  echo "::error::в $apk оказался код «Моих серверов» (:proservers)"; exit 1
+                # Строка может лежать в любом classes*.dex (в release-APK их больше двадцати), поэтому — по маске.
+                if [ "$prefix" = HydraLite ] && { unzip -p "$apk" 'classes*.dex' | grep -aqF -e 'ru/gidravpn/hydra/proservers' -e 'com/jcraft/jsch'; }; then
+                  echo "::error::в $apk оказался код «Моих серверов» (:proservers / JSch)"; exit 1
                 fi
+                if [ "$prefix" = Hydra ] && ! { unzip -p "$apk" 'classes*.dex' | grep -aqF 'ru/gidravpn/hydra/proservers'; }; then
+                  echo "::error::в $apk нет кода «Моих серверов» — это не Hydra-Pro"; exit 1
+                fi
+                # AmneziaWG: libwg-go.so прошит под пакет своего издания (каталог UAPI-сокета).
+                case "$prefix" in Hydra) want_pkg=ru.gidravpn.hydra ;; *) want_pkg=ru.gidravpn.hydralite ;; esac
+                unzip -p "$apk" "lib/$abi/libwg-go.so" | grep -aqF "/data/data/$want_pkg/cache/amneziawg" || {
+                  echo "::error::в $apk libwg-go.so чужого издания (ожидался пакет $want_pkg) — AmneziaWG не подключится"; exit 1
+                }
                 echo "  $prefix $abi: полный native payload и executable TrustTunnel на месте"
               done
             done

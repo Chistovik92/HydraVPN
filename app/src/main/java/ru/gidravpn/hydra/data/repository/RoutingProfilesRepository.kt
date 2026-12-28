@@ -76,7 +76,7 @@ class RoutingProfilesRepository(private val context: Context) {
             val arr = JSONArray(json ?: "[]")
             (0 until arr.length()).map { i ->
                 val o = arr.getJSONObject(i)
-                Profile(o.getString("name"), o.optJSONObject("routing").toMap(), o.optJSONObject("split").toMap())
+                Profile(o.getString("name"), o.optJSONObject("routing").toTypedMap(), o.optJSONObject("split").toTypedMap())
             }
         }.getOrDefault(emptyList())
 
@@ -84,7 +84,9 @@ class RoutingProfilesRepository(private val context: Context) {
             forEach { (k, v) -> put(k, BackupCodec.encodeValue(v)) }
         }
 
-        private fun JSONObject?.toMap(): Map<String, Any> =
+        // Имя не toMap: у настоящего org.json (JVM-тесты, если он попадёт в classpath) есть член
+        // JSONObject.toMap(), и он перебивает extension с тем же именем (0.8.7, RoutingProfilesCodecTest).
+        private fun JSONObject?.toTypedMap(): Map<String, Any> =
             if (this == null) emptyMap() else keys().asSequence().associateWith { BackupCodec.decodeValue(getJSONObject(it)) }
     }
 }

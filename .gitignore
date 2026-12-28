@@ -39,8 +39,9 @@ keystore.properties
 # Пакеты desktop (scripts/package-desktop.sh)
 /dist/
 
-# AmneziaWG: libwg-go.so по ABI (scripts/build-awg.sh)
+# AmneziaWG: libwg-go.so по ABI (scripts/build-awg.sh); awg-lite — сборка для Hydra, EDITION=lite
 /app/libs/awg/
+/app/libs/awg-lite/
 # olcRTC: libolcrtc.so по ABI (scripts/build-olcrtc.sh)
 /app/libs/olcrtc/
 # OpenFlux: libopenflux.so по ABI (scripts/build-openflux.sh)

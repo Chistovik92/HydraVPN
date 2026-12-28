@@ -10,7 +10,7 @@
 чужие бинарники (см. `THIRD_PARTY_NOTICES.md`). Flavor `stub` собирается без них.
 
 > **Не путайте «файла нет в git» с «его нельзя собрать».** `libbox.aar` обычно
-> лежит здесь локально, и `assembleNativeDebug` собирается за считанные секунды.
+> лежит здесь локально, и `assembleProNativeDebug` собирается за считанные секунды.
 > Прежде чем решить, что native-сборка невозможна, просто посмотрите `ls app/libs/`.
 > Ровно на этом в 0.6.0 релиз чуть не уехал со stub-сборкой — см.
 > `docs/HANDOFF.md`, «Честные оговорки».
@@ -21,13 +21,19 @@
 
 | Каталог | Файл | Чем собрать |
 |---|---|---|
-| `awg/` | `libwg-go.so` (AmneziaWG) | `scripts/build-awg.sh` |
+| `awg/` | `libwg-go.so` (AmneziaWG) — **Hydra-Pro**, каталог сокета прошит под `ru.gidravpn.hydra` | `scripts/build-awg.sh` |
+| `awg-lite/` | `libwg-go.so` (AmneziaWG) — **Hydra**, прошит под `ru.gidravpn.hydralite` (0.8.7) | `EDITION=lite scripts/build-awg.sh` |
 | `byedpi/` | `libciadpi.so` (обход DPI) | `scripts/build-byedpi.sh` |
 | `spoofdpi/` | `libspoofdpi.so` (обход DPI, второй движок; 0.8.6) | `scripts/build-spoofdpi.sh` |
 | `wdtt/` | `libwdtt.so` (клиент WDTT, исполняемый; 0.8.6) | `scripts/build-wdtt.sh` |
 | `olcrtc/` | `libolcrtc.so` | `scripts/build-olcrtc.sh` |
 | `openflux/` | `libopenflux.so` | `scripts/build-openflux.sh` |
 | `trusttunnel/` | `libtrusttunnel.so` (исполняемый `trusttunnel_client`, не JNI) | `scripts/build-trusttunnel.sh` |
+
+**Почему у AmneziaWG два каталога.** `libwg-go.so` при запуске обязан создать UAPI-сокет в каталоге, который прошит в
+бинарник линкером: `/data/data/<пакет>/cache/amneziawg`. К каталогу чужого пакета процесс доступа не получит
+(`EACCES`) — туннель не поднимется. Поэтому Pro и Lite собираются по отдельности, а `scripts/release.sh` сверяет
+и версию ядра, и пакет внутри каждого `.so`. Остальные ядра от пакета не зависят и общие.
 
 `scripts/release.sh` отказывается публиковать full-APK, в котором нет любого из них. Для TrustTunnel дополнительно
 проверяются ABI и ELF-структура executable (`PT_INTERP`, без `SONAME`), чтобы JNI `libtrusttunnel_android.so`

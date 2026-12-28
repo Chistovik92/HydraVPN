@@ -15,8 +15,8 @@
 
 ## Перед PR
 ```bash
-./gradlew :app:assembleStubDebug     # должно собираться без .aar
-./gradlew :app:lintStubDebug
+./gradlew :app:assembleProStubDebug  :app:assembleLiteStubDebug   # оба издания, без .aar
+./gradlew :app:lintProStubDebug
 ```
 
 ## Куда добавлять протокол

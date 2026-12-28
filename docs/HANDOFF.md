@@ -18,16 +18,16 @@
 ## Быстрый старт
 
 ```bash
-# stub-сборка (симуляция соединения — для UI/логики/CI):
-./gradlew :app:assembleStubDebug
+# stub-сборка (симуляция соединения — для UI/логики/CI); издание + движок: proStub / liteStub / proNative / liteNative
+./gradlew :app:assembleProStubDebug
 # full-сборка (реальный туннель) — нужен app/libs/libbox.aar, см. docs/BUILD.md:
-./gradlew :app:assembleNativeDebug
+./gradlew :app:assembleProNativeDebug
 ```
 `gradle-wrapper.jar` в репозиторий не кладётся (бинарник) — CI генерирует его
 сам (`.github/workflows/android.yml`), локально: `gradle wrapper`.
 
 **Перед тем как решить, что native-сборка невозможна — посмотрите `ls app/libs/`.**
-`.aar` не в git, но локально обычно лежит; `assembleNativeDebug` собирается
+`.aar` не в git, но локально обычно лежит; `assembleProNativeDebug` собирается
 за ~20 с. Почему это предупреждение здесь — см. «Честные оговорки» (0.6.0).
 
 ## 0.8.7 в работе

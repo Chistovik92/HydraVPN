@@ -112,15 +112,26 @@ jobs:
           bash scripts/build-libbox.sh /tmp
       - name: Generate wrapper
         run: gradle wrapper --gradle-version 8.9
-      - name: Assemble native (full) debug
-        run: ./gradlew :app:assembleNativeDebug --stacktrace
-      - name: Core is inside the APK
+      # 0.8.7: два издания — собираем оба (Hydra-Pro и Hydra). AmneziaWG (libwg-go.so) сюда не кладём:
+      # его .so прошиты под пакет и собираются на машине владельца (scripts/build-awg.sh, EDITION=lite),
+      # поэтому здесь flavor честно предупреждает, а AmneziaWG отказывает при подключении.
+      - name: Assemble native (full) debug, both editions
+        run: ./gradlew :app:assembleProNativeDebug :app:assembleLiteNativeDebug --stacktrace
+      - name: Core is inside the APKs
         run: |
-          apk=$(ls app/build/outputs/apk/native/debug/*.apk | head -1)
-          unzip -l "$apk" | awk '{print $NF}' | grep -E '^lib/[^/]+/libbox\.so$' \
-            || { echo "::error::В full-APK нет lib/*/libbox.so"; exit 1; }
+          set -euo pipefail
+          apks=$(ls app/build/outputs/apk/*Native/debug/*.apk)
+          echo "$apks"
+          test "$(echo "$apks" | wc -l)" -eq 2 || { echo "::error::ожидается 2 native-APK (Pro и Lite)"; exit 1; }
+          for apk in $apks; do
+            unzip -l "$apk" | awk '{print $NF}' | grep -E '^lib/[^/]+/libbox\.so$' \
+              || { echo "::error::В $apk нет lib/*/libbox.so"; exit 1; }
+            # Xray: .so процесса :xray и classes.dex подключаются задачами extractLibXrayNativeLibs/libXrayToDex.
+            unzip -l "$apk" | awk '{print $NF}' | grep -qxE 'assets/libxray.dex' \
+              || { echo "::error::В $apk нет assets/libxray.dex — не сработал хук pre<Издание>Native*Build"; exit 1; }
+          done
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: hydra-full-debug
-          path: app/build/outputs/apk/native/debug/*.apk
+          path: app/build/outputs/apk/*Native/debug/*.apk
