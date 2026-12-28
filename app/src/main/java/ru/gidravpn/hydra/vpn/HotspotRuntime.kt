@@ -10,7 +10,7 @@ import java.net.ServerSocket
 /** Проверки LAN-раздачи до establish()/sidecars: включённая, но неработоспособная раздача не должна молча исчезать. */
 internal object HotspotRuntime {
     /** Фиксированные loopback-порты ядер и sidecars; wildcard-listener на них перехватит или сорвёт их запуск. */
-    val RESERVED_PORTS = setOf(10808, 10809, 10810, 10811, 10870, 10880, 10881, 10882, 10883)
+    val RESERVED_PORTS = setOf(10808, 10809, 10810, 10811, 10812, 10813, 10870, 10880, 10881, 10882, 10883)
 
     fun validate(settings: HotspotSettings): HotspotSettings? {
         if (!settings.enabled) return null
@@ -27,8 +27,7 @@ internal object HotspotRuntime {
     fun supports(profile: ServerProfile, toggles: EngineToggles): Boolean = when (profile.protocol) {
         Protocol.SSTP, Protocol.L2TP, Protocol.PPTP, Protocol.AMNEZIAWG, null -> false
         Protocol.WIREGUARD -> toggles.engineFor(profile, true) != EngineToggles.Kind.AWG
-        // 0.8.6: Slipstream на Android не подключается — раздавать нечего
-        Protocol.SLIPSTREAM -> false
+        // Slipstream (0.8.7) — SOCKS5-мост через SocksBridgeCore, как OpenFlux: hotspot-inbound у sing-box работает
         else -> true
     }
 

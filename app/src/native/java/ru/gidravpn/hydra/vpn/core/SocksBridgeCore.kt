@@ -36,6 +36,16 @@ abstract class SocksBridgeCore : VpnCore {
     protected abstract val buildScript: String
     protected open val readyTimeoutMs: Long = 45_000
 
+    /**
+     * Проверка «клиент готов принимать соединения» во время запуска. По умолчанию — порт слушателя открыт.
+     * Клиент, чей слушатель открывается раньше, чем поднимается туннель (Slipstream), переопределяет и проверяет
+     * сам туннель; [alive] — жив ли ещё процесс, чтобы не ждать положенный срок после его выхода.
+     */
+    protected open fun isReady(alive: () -> Boolean): Boolean = socksReady()
+
+    /** Строка журнала клиента, которую видит пользователь; null — пропустить (отладка потоков, приветствия). */
+    protected open fun logLine(line: String): String? = line
+
     /** Готовит запуск: пишет файлы конфигурации (регистрируя их в [secrets]) и возвращает аргументы. */
     protected abstract fun prepare(ctx: Context, profile: ServerProfile, secrets: MutableList<File>): List<String>
 
@@ -72,7 +82,7 @@ abstract class SocksBridgeCore : VpnCore {
             runCatching {
                 proc.inputStream.bufferedReader().forEachLine { line ->
                     synchronized(lastLines) { lastLines.addLast(line); if (lastLines.size > 8) lastLines.removeFirst() }
-                    onLog("$label: $line")
+                    logLine(line)?.let { onLog("$label: $it") }
                 }
             }
         }
@@ -87,10 +97,10 @@ abstract class SocksBridgeCore : VpnCore {
             check(proc.isAlive) {
                 "$label: клиент завершился при запуске: " + synchronized(lastLines) { lastLines.joinToString(" | ") }
             }
-            if (socksReady()) break
+            if (isReady { proc.isAlive }) break
             Thread.sleep(300)
         }
-        check(socksReady()) { "$label: SOCKS5 не поднялся за ${readyTimeoutMs / 1000} с — проверьте параметры" }
+        check(isReady { proc.isAlive }) { "$label: SOCKS5 не поднялся за ${readyTimeoutMs / 1000} с — проверьте параметры" }
         onLog("$label: SOCKS5 127.0.0.1:$socksPort готов")
 
         val split = runBlocking { SplitTunnelRepository(ctx).settings.firstOrNull() } ?: SplitTunnel()

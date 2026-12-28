@@ -179,6 +179,11 @@ private fun TunnelInfoContent(vm: MainViewModel) {
             checked = t.openFlux, beta = true) { vm.setEngineEnabled(ru.gidravpn.hydra.data.model.EngineToggles.Kind.OPENFLUX, it) }
         EngineCard(stringResource(R.string.eng_wdtt), stringResource(R.string.eng_wdtt_desc), AccentViolet,
             checked = t.wdtt, beta = true) { vm.setEngineEnabled(ru.gidravpn.hydra.data.model.EngineToggles.Kind.WDTT, it) }
+        // Slipstream (0.8.7): карточка только в сборке с клиентом (stub — тумблера нет, ядро выключено).
+        if (ru.gidravpn.hydra.BuildConfig.SLIPSTREAM_AVAILABLE) {
+            EngineCard(stringResource(R.string.slip_engine), stringResource(R.string.slip_engine_desc), AccentViolet,
+                checked = t.slipstream, beta = true) { vm.setEngineEnabled(ru.gidravpn.hydra.data.model.EngineToggles.Kind.SLIPSTREAM, it) }
+        }
 
         InfoGroup("PPTP", Danger) {
             Text(stringResource(R.string.tunnel_pptp), color = TextMuted, fontSize = 12.sp)

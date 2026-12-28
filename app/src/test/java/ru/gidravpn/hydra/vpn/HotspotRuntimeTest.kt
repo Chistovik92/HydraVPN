@@ -107,6 +107,8 @@ class HotspotRuntimeTest {
         assertTrue(HotspotRuntime.supports(profile(Protocol.WDTT), EngineToggles()))
         assertFalse(HotspotRuntime.supports(profile(Protocol.WIREGUARD), EngineToggles()))
         assertTrue(HotspotRuntime.supports(profile(Protocol.WIREGUARD), EngineToggles(amneziaWg = false)))
+        // Slipstream (0.8.7) — клиент-подпроцесс + SOCKS5-мост, как WDTT и olcRTC
+        assertTrue(HotspotRuntime.supports(profile(Protocol.SLIPSTREAM), EngineToggles()))
     }
 
     @Test fun hotspotNoteListsUnsupportedProtocolsAndDirectRouting() {
