@@ -14,3 +14,6 @@
 "upd_ios_hint" = "iOS does not let an app install itself. After downloading, open the file in your sideloading tool (AltStore, Sideloadly…).";
 "upd_ios_no_hash" = "GitHub did not provide a checksum for this file, so it could not be verified — the file was not opened.";
 "upd_ios_bad_hash" = "The checksum does not match — the file was not opened.";
+#iOS backup: export is plaintext v1 (no password step on iOS), unlike Android v2 — must not promise encryption.
+"backup_save_desc" = "All servers, subscriptions and settings in one JSON file. The file is not encrypted and contains your access keys: store it as carefully as a password. Encrypted backups from Android cannot be opened on iOS yet.";
+"msg_state_unreadable" = "Could not read the settings file - it was probably saved by a newer version of Hydra. A copy is kept next to it (state.json.broken), changes are not saved. Update Hydra. “Reset settings” starts from an empty file.";

@@ -333,4 +333,20 @@ class DesktopConfigTest {
         assertEquals(HydraState(), store.load())
         assertTrue(File(f.parentFile, f.name + ".broken").exists(), "битый файл откладывается рядом")
     }
+
+    // 0.8.7 (аудит): файл более новой версии не «битый» — он остаётся на месте, сохранение блокируется
+    @Test
+    fun `newer version file is kept and not overwritten`() {
+        val f = File.createTempFile("hydra", ".json").apply { deleteOnExit() }
+        val store = Store(f)
+        val newer = """{"version":${Store.VERSION + 1},"servers":[{"id":1,"name":"n","protocolId":"vless","address":"a","port":1}]}"""
+        f.writeText(newer)
+        assertEquals(HydraState(), store.load())
+        assertTrue(runCatching { store.save(HydraState()) }.exceptionOrNull() is java.io.IOException)
+        assertEquals(newer, f.readText())
+        assertFalse(File(f.parentFile, f.name + ".broken").exists())
+        assertTrue(runCatching { Store.fromJson(org.json.JSONObject(newer)) }.exceptionOrNull() is Store.NewerVersionException)
+        // своя версия — как раньше
+        assertEquals(HydraState(), Store.fromJson(org.json.JSONObject(Store.toJson(HydraState()))))
+    }
 }

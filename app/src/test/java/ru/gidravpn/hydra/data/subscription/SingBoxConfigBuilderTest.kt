@@ -322,4 +322,25 @@ class SingBoxConfigBuilderTest {
         assertEquals(listOf("172.19.0.1/28", "fdfe:dcba:9876::1/126"), (0 until v6.length()).map { v6.getString(it) })
         assertEquals(2, addresses(SingBoxConfigBuilder.buildXrayBridge(10808, ipv6 = true)).length())
     }
+
+    // 0.8.7 (аудит): outbound `proxy` никогда не должен собираться как `direct` — иначе при
+    // `final: proxy` весь трафик уходит мимо туннеля при статусе «Подключено».
+    private fun assertFailsClosed(p: ServerProfile) {
+        val e = runCatching { SingBoxConfigBuilder.build(p) }.exceptionOrNull()
+        assertTrue("ожидался IllegalStateException, получено $e", e is IllegalStateException)
+        val leaked = runCatching { SingBoxConfigBuilder.build(p, socksPort = 1) }.getOrNull()
+        assertTrue("конфиг не должен собраться", leaked == null)
+    }
+
+    @Test fun incompleteForkProfileFailsInsteadOfDirect() {
+        // MIERU без port_bindings: HiddifyLinks.outbound возвращает null
+        assertFailsClosed(ServerProfile(name = "m", protocolId = "mieru", address = "example.com", port = 2000, uuidOrPassword = "p", extra = """{"username":"u"}"""))
+        // BOND без участников
+        assertFailsClosed(ServerProfile(name = "b", protocolId = "bond", address = "example.com", port = 443, uuidOrPassword = "k", extra = "{}"))
+    }
+
+    @Test fun nonSingBoxProtocolNeverBecomesProxy() {
+        // SSTP идёт своим движком (Userspace); если такой профиль дойдёт до сборки sing-box — отказ, не `direct`
+        assertFailsClosed(ServerProfile(name = "s", protocolId = "sstp", address = "vpn.example.com", port = 443, uuidOrPassword = "u"))
+    }
 }

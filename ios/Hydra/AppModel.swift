@@ -23,7 +23,9 @@ final class AppModel: ObservableObject {
     let traffic = TrafficClient()
 
     init() {
-        state = HydraStore.shared().load()
+        state = store.load()
+        // 0.8.7: файл состояния не прочитался — он сохранён рядом (state.json.broken), запись заблокирована
+        if store.loadFailure != nil { message = L("msg_state_unreadable") }
         NotificationCenter.default.addObserver(forName: .NEVPNStatusDidChange, object: nil, queue: .main) { [weak self] n in
             guard let conn = n.object as? NEVPNConnection else { return }
             Task { @MainActor in self?.apply(status: conn.status, since: conn.connectedDate) }
@@ -294,6 +296,8 @@ final class AppModel: ObservableObject {
     }
 
     func resetSettings() {
+        // Не читаемый файл настроек убирается (копия уже рядом) — иначе сброс не смог бы сохраниться
+        store.discardUnreadable()
         mutate { s in
             s.routing = RoutingSettings()
             let last = s.app.lastServerId

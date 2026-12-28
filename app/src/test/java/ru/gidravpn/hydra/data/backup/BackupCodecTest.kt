@@ -26,7 +26,7 @@ class BackupCodecTest {
             ),
             ServerProfile(id = 9, name = "SS", protocolId = "ss", address = "198.51.100.1", port = 8388),
         ),
-        subscriptions = listOf(Subscription(id = 2, name = "Панель", url = "https://panel.example/sub/abc")),
+        subscriptions = listOf(Subscription(id = 2, name = "Панель", url = "https://panel.example/sub/abc", botPanel = "https://radar.example/p/abc")),
     )
 
     @Test fun roundTripKeepsEverythingIncludingTypes() {
@@ -51,16 +51,26 @@ class BackupCodecTest {
 
     @Test fun legacyPlaintextBackupStillImportsWithoutPassword() {
         val legacy = """{"format":"hydra-backup","version":1,"appVersion":"0.8.4","createdAt":1,"servers":[
-            {"id":1,"name":"n","protocolId":"vless","address":"a","port":1,"uuidOrPassword":"legacy-secret"}]}"""
+            {"id":1,"name":"n","protocolId":"vless","address":"a","port":1,"uuidOrPassword":"legacy-secret"}],"subscriptions":[]}"""
 
         assertEquals("legacy-secret", BackupCodec.decode(legacy).servers.single().uuidOrPassword)
     }
 
     @Test fun missingOptionalServerFieldsGetDefaults() {
         val json = """{"format":"hydra-backup","version":1,"servers":[
-            {"id":1,"name":"n","protocolId":"vless","address":"a","port":1}]}"""
+            {"id":1,"name":"n","protocolId":"vless","address":"a","port":1}],"subscriptions":[]}"""
         val s = BackupCodec.decode(json).servers.single()
         assertEquals(ServerProfile(id = 1, name = "n", protocolId = "vless", address = "a", port = 1), s)
+    }
+
+    // 0.8.7 (аудит): botPanel переносится копией; файл без массивов серверов/подписок — повреждённый, а не «пусто»
+    @Test fun botPanelSurvivesRoundTrip() {
+        assertEquals("https://radar.example/p/abc", BackupCodec.decode(BackupCodec.encode(sample, TEST_PASSWORD), TEST_PASSWORD).subscriptions.single().botPanel)
+    }
+
+    @Test fun fileWithoutServerAndSubscriptionArraysIsRejected() {
+        assertMessage("повреждена") { BackupCodec.decode("""{"format":"hydra-backup","version":1,"prefs":{}}""") }
+        assertMessage("повреждена") { BackupCodec.decode("""{"format":"hydra-backup","version":1,"servers":[]}""") }
     }
 
     @Test fun rejectsForeignFiles() {

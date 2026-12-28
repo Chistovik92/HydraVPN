@@ -30,15 +30,55 @@ public final class HydraStore: @unchecked Sendable {
         return HydraStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("Hydra", isDirectory: true))
     }
 
+    /// Файл настроек есть, но не читается или не разбирается (например, записан более новой версией).
+    /// Пустое состояние нельзя сохранять поверх него — пропадут серверы и подписки.
+    public private(set) var loadFailure: String?
+
+    public enum HydraStoreError: Error, LocalizedError {
+        case unreadable(String)
+        public var errorDescription: String? {
+            switch self {
+            case .unreadable(let why):
+                "Файл настроек не удалось прочитать (\(why)) — сохранение отключено, чтобы не потерять серверы и подписки. Обновите Hydra. «Сбросить настройки» начнёт с чистого файла."
+            }
+        }
+    }
+
     public func load() -> HydraState {
         lock.lock(); defer { lock.unlock() }
-        guard let data = try? Data(contentsOf: fileURL),
-              let s = try? JSONDecoder().decode(HydraState.self, from: data) else { return HydraState() }
-        return s
+        guard FileManager.default.fileExists(atPath: fileURL.path) else {
+            loadFailure = nil
+            return HydraState()
+        }
+        do {
+            let state = try JSONDecoder().decode(HydraState.self, from: Data(contentsOf: fileURL))
+            loadFailure = nil
+            return state
+        } catch {
+            // Битый файл не теряем молча: копия рядом, прежние копии не затираем (как на ПК)
+            if loadFailure == nil { try? FileManager.default.copyItem(at: fileURL, to: freeBrokenURL()) }
+            loadFailure = error.localizedDescription
+            return HydraState()
+        }
+    }
+
+    /// Убрать нечитаемый файл (он уже скопирован рядом) и разрешить сохранение — выход из режима «только чтение».
+    public func discardUnreadable() {
+        lock.lock(); defer { lock.unlock() }
+        guard loadFailure != nil else { return }
+        try? FileManager.default.moveItem(at: fileURL, to: freeBrokenURL())
+        loadFailure = nil
+    }
+
+    private func freeBrokenURL() -> URL {
+        let base = directory.appendingPathComponent("state.json.broken")
+        guard FileManager.default.fileExists(atPath: base.path) else { return base }
+        return directory.appendingPathComponent("state.json.broken-\(Int(Date().timeIntervalSince1970))")
     }
 
     public func save(_ state: HydraState) throws {
         lock.lock(); defer { lock.unlock() }
+        if let why = loadFailure { throw HydraStoreError.unreadable(why) }
         let data = try JSONEncoder().encode(state)
         // Атомарная запись: туннель может читать файл в тот же момент.
         #if canImport(Darwin)

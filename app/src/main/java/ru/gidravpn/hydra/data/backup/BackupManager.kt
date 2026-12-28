@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import ru.gidravpn.hydra.BuildConfig
@@ -59,23 +60,51 @@ object BackupManager {
     suspend fun import(context: Context, text: String, password: String? = null): Summary {
         val backup = withContext(Dispatchers.Default) { BackupCodec.decode(text, password) }
         val db = AppDatabase.get(context)
-        db.withTransaction {
-            db.serverDao().deleteAll()
-            db.subscriptionDao().deleteAll()
-            db.subscriptionDao().upsertAll(backup.subscriptions.map { it.toEntity() })
-            db.serverDao().upsertAll(backup.servers.map { it.toEntity() })
-        }
         val stores = context.allStores()
-        var settings = 0
-        backup.prefs.forEach { (name, values) ->
-            val store = stores[name] ?: return@forEach
-            store.edit { p ->
-                p.clear()
-                values.forEach { (k, v) -> p.putTyped(k, v) }
+        // 0.8.7 (аудит): база и шесть хранилищ настроек пишутся по отдельности. Сбой или отмена посреди
+        // записи оставляли смесь старого и нового (а база уже заменена). Снимок до записи, при сбое — откат.
+        val serversBefore = db.serverDao().getAll()
+        val subsBefore = db.subscriptionDao().getAll()
+        val prefsBefore = stores.mapValues { (_, store) -> store.data.first().asMap().entries.associate { (k, v) -> k.name to v } }
+        try {
+            db.withTransaction {
+                db.serverDao().deleteAll()
+                db.subscriptionDao().deleteAll()
+                db.subscriptionDao().upsertAll(backup.subscriptions.map { it.toEntity() })
+                db.serverDao().upsertAll(backup.servers.map { it.toEntity() })
             }
-            settings += values.size
-    }
-        return Summary(backup.servers.size, backup.subscriptions.size, settings)
+            var settings = 0
+            backup.prefs.forEach { (name, values) ->
+                val store = stores[name] ?: return@forEach
+                store.edit { p ->
+                    p.clear()
+                    values.forEach { (k, v) -> p.putTyped(k, v) }
+                }
+                settings += values.size
+            }
+            return Summary(backup.servers.size, backup.subscriptions.size, settings)
+        } catch (t: Throwable) {
+            // Откат не должен падать от отмены, из-за которой он и понадобился
+            withContext(NonCancellable) {
+                runCatching {
+                    db.withTransaction {
+                        db.serverDao().deleteAll()
+                        db.subscriptionDao().deleteAll()
+                        db.subscriptionDao().upsertAll(subsBefore)
+                        db.serverDao().upsertAll(serversBefore)
+                    }
+                }
+                prefsBefore.forEach { (name, values) ->
+                    runCatching {
+                        stores[name]?.edit { p ->
+                            p.clear()
+                            values.forEach { (k, v) -> p.putTyped(k, v) }
+                        }
+                    }
+                }
+            }
+            throw t
+        }
     }
 
     /** Все настройки к значениям по умолчанию. Серверы и подписки не трогаются. */

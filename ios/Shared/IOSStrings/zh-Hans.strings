@@ -14,3 +14,6 @@
 "upd_ios_hint" = "iOS 不允许应用自行安装。下载后请用侧载工具（AltStore、Sideloadly 等）打开该文件。";
 "upd_ios_no_hash" = "GitHub 未提供此文件的校验和，无法校验 — 文件未打开。";
 "upd_ios_bad_hash" = "校验和不匹配 — 文件未打开。";
+#iOS backup: export is plaintext v1 (no password step on iOS), unlike Android v2 — must not promise encryption.
+"backup_save_desc" = "所有服务器、订阅和设置都保存在一个 JSON 文件中。该文件未经加密，包含您的访问密钥：请像保管密码一样妥善保存。来自 Android 的加密备份暂时无法在 iOS 上打开。";
+"msg_state_unreadable" = "设置文件无法读取，可能是由更新版本的 Hydra 保存的。已在旁边保留副本 (state.json.broken)，更改不会保存。请更新 Hydra。“重置设置”将从空文件开始。";

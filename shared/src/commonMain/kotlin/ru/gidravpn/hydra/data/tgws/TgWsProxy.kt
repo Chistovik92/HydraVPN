@@ -18,6 +18,8 @@ import ru.gidravpn.hydra.data.routing.RouteTarget
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
@@ -662,13 +664,14 @@ class TgWsProxy(
 
     // ---- WebSocket --------------------------------------------------------------------------------------------
 
-    internal class WebSocket private constructor(private val sock: Socket, private val inp: InputStream, private val out: OutputStream) {
+    class WebSocket private constructor(private val sock: Socket, private val inp: InputStream, private val out: OutputStream) {
         class Redirect(val code: Int) : IOException("HTTP $code")
         @Volatile private var closed = false
         private val rnd = SecureRandom()
+        /** Блокировка записи (кадры данных и pong). Не `synchronized`: close() не должен ждать её. */
+        private val writeLock = ReentrantLock()
 
-        @Synchronized
-        fun send(data: ByteArray) {
+        fun send(data: ByteArray) = writeLock.withLock {
             if (closed) throw IOException("closed")
             out.write(frame(2, data)); out.flush()
         }
@@ -690,7 +693,7 @@ class TgWsProxy(
                 if (mask != null) for (i in payload.indices) payload[i] = (payload[i].toInt() xor mask[i and 3].toInt()).toByte()
                 when (op) {
                     8 -> { close(); return null }
-                    9 -> synchronized(this) { out.write(frame(10, payload)); out.flush() }
+                    9 -> writeLock.withLock { out.write(frame(10, payload)); out.flush() }
                     10 -> {}
                     else -> {
                         if (fin && frag == null) return payload
@@ -703,10 +706,20 @@ class TgWsProxy(
             return null
         }
 
+        /**
+         * Закрывает сокет всегда и без ожидания. Кадр закрытия — «по возможности»: если [send] держит
+         * блокировку (застрял в `write` с переполненным буфером), ждать её нельзя — раньше close() висел
+         * за ним до TCP-таймаута, удерживая сокет, два потока и слот соединения (0.8.7, аудит).
+         */
         fun close() {
             if (closed) return
             closed = true
-            runCatching { synchronized(this) { out.write(frame(8, ByteArray(0))); out.flush() } }
+            // Страховка: даже с блокировкой в руках запись может стоять на полном буфере — сокет закроется не позднее 2 с.
+            val killer = Thread { runCatching { Thread.sleep(2_000); sock.close() } }
+                .apply { isDaemon = true; name = "hydra-tgws-close"; start() }
+            if (writeLock.tryLock()) {
+                try { runCatching { out.write(frame(8, ByteArray(0))); out.flush() } } finally { writeLock.unlock() }
+            }
             runCatching { sock.close() }
         }
 
@@ -726,6 +739,9 @@ class TgWsProxy(
         }
 
         companion object {
+            /** Обёртка уже установленного соединения — для тестов блокировки и закрытия без TLS (публичная: тесты лежат в других модулях). */
+            fun over(sock: Socket): WebSocket =
+                WebSocket(sock, BufferedInputStream(sock.getInputStream(), 65536), sock.getOutputStream())
             /** TLS до [ip]:443 с SNI/Host [domain], затем апгрейд `GET [path]` (по умолчанию `/apiws`, подпротокол `binary`). */
             fun connect(ip: String, domain: String, timeoutMs: Int, path: String = "/apiws"): WebSocket {
                 val raw = Socket()

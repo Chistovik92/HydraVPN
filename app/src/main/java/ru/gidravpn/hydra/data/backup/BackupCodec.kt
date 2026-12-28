@@ -148,6 +148,10 @@ object BackupCodec {
     }
 
     private fun decodeLegacy(root: JSONObject): Backup = try {
+        // 0.8.7 (аудит): файл без этих массивов («только формат») иначе импортировался как «пусто»
+        // и очищал все серверы и подписки. Открытую копию всегда писали с обоими массивами (Android и iOS).
+        fun JSONArray?.required(name: String): List<JSONObject> =
+            this?.objects() ?: throw JSONException("в копии нет массива '$name'")
         val prefsJson = root.optJSONObject("prefs") ?: JSONObject()
         Backup(
             appVersion = root.optString("appVersion"),
@@ -156,8 +160,8 @@ object BackupCodec {
                 val values = prefsJson.getJSONObject(store)
                 values.keys().asSequence().associateWith { key -> decodeValue(values.getJSONObject(key)) }
             },
-            servers = root.optJSONArray("servers").objects().map(::decodeServer),
-            subscriptions = root.optJSONArray("subscriptions").objects().map(::decodeSubscription),
+            servers = root.optJSONArray("servers").required("servers").map(::decodeServer),
+            subscriptions = root.optJSONArray("subscriptions").required("subscriptions").map(::decodeSubscription),
         )
     } catch (e: JSONException) {
         throw BackupFormatException("Резервная копия повреждена: ${e.message}")
@@ -228,6 +232,9 @@ object BackupCodec {
         put("id", s.id); put("name", s.name); put("url", s.url); put("userAgent", s.userAgent)
         put("lastUpdated", s.lastUpdated); put("autoUpdateHours", s.autoUpdateHours)
         put("serverTitle", s.serverTitle); put("autoUpdate", s.autoUpdate); put("collapsed", s.collapsed)
+        // 0.8.7 (аудит): без botPanel карточка «Радар» после восстановления пропадала до следующей синхронки,
+        // а планировщик мог добавить вторую копию той же подписки
+        if (s.botPanel.isNotEmpty()) put("botPanel", s.botPanel)
     }
 
     private fun decodeSubscription(o: JSONObject): Subscription {
@@ -242,6 +249,7 @@ object BackupCodec {
             serverTitle = o.optString("serverTitle", d.serverTitle),
             autoUpdate = o.optBoolean("autoUpdate", d.autoUpdate),
             collapsed = o.optBoolean("collapsed", d.collapsed),
+            botPanel = o.optString("botPanel", d.botPanel),
         )
     }
 }

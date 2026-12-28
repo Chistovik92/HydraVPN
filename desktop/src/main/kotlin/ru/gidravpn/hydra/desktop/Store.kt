@@ -128,18 +128,29 @@ class Store(val file: File = File(Platform.dataDir, "hydra.json")) {
 
     private val lock = Any()
 
+    /** Файл записан более новой версией Hydra: читать его с умолчаниями и перезаписывать нельзя. */
+    class NewerVersionException : java.io.IOException("Файл настроек сделан более новой версией Hydra — обновите приложение")
+
     /** Файл не удалось ПРОЧИТАТЬ (блокировка антивирусом и т. п.): пустое состояние нельзя записывать поверх рабочего файла. */
     @Volatile private var unreadable = false
+    @Volatile private var unreadableWhy = "Файл настроек Hydra не удалось прочитать при запуске"
 
     fun load(): HydraState = synchronized(lock) {
         if (!file.isFile) return HydraState()
         val text = readWithRetry()
         if (text == null) {
             unreadable = true
+            unreadableWhy = "Файл настроек Hydra не удалось прочитать при запуске"
             return HydraState()
         }
         unreadable = false
         runCatching { fromJson(JSONObject(text)) }.getOrElse {
+            if (it is NewerVersionException) {
+                // Более новая версия — файл не «битый»: оставляем его на месте и не даём затереть пустым состоянием
+                unreadable = true
+                unreadableWhy = it.message ?: "Файл настроек сделан более новой версией Hydra"
+                return HydraState()
+            }
             // Битый файл не теряем молча — откладываем рядом (прежнюю копию не затираем) и начинаем с пустого состояния.
             val keep = File(file.parentFile, file.name + ".broken").let { if (it.exists()) File(file.parentFile, it.name + "-" + System.currentTimeMillis()) else it }
             runCatching { file.copyTo(keep, overwrite = true) }
@@ -160,7 +171,7 @@ class Store(val file: File = File(Platform.dataDir, "hydra.json")) {
     }
 
     fun save(state: HydraState) = synchronized(lock) {
-        if (unreadable) throw java.io.IOException("Файл настроек Hydra не удалось прочитать при запуске — сохранение отключено, чтобы не затереть серверы и подписки. Перезапустите Hydra.")
+        if (unreadable) throw java.io.IOException("$unreadableWhy — сохранение отключено, чтобы не затереть серверы и подписки. Перезапустите Hydra.")
         writePrivateAtomic(file, toJson(state).toString(2))
     }
 
@@ -195,7 +206,14 @@ class Store(val file: File = File(Platform.dataDir, "hydra.json")) {
             .put("myServers", JSONArray(s.myServers.map { it.toJson() }))
             .put("bot", s.bot?.let { JSONObject().put("server", it.server).put("token", it.token).put("username", it.username).put("panels", it.panels ?: JSONObject.NULL) } ?: JSONObject.NULL)
 
-        fun fromJson(o: JSONObject): HydraState = HydraState(
+        fun fromJson(o: JSONObject): HydraState {
+            // 0.8.7 (аудит): файл более новой версии иначе читался с умолчаниями для неизвестных полей
+            // и тут же перезаписывался — как на Android и iOS, его отклоняем (сам файл не трогается)
+            if (o.optInt("version", 1) > VERSION) throw NewerVersionException()
+            return fromJsonChecked(o)
+        }
+
+        private fun fromJsonChecked(o: JSONObject): HydraState = HydraState(
             // 0.8.0-rc4: AmneziaWG, сохранённый раньше как «WireGuard» (параметры обфускации есть), — исправляем тип при чтении
             servers = o.optJSONArray("servers").objects().map(::serverFromJson).map { p ->
                 if (p.protocolId == ru.gidravpn.hydra.data.model.Protocol.WIREGUARD.id &&

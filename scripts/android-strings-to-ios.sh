@@ -30,8 +30,15 @@ for pair in "values:en" "values-ru:ru" "values-uk:uk" "values-fa:fa" "values-zh-
   mkdir -p "$out_root/$lang.lproj"
   out="$out_root/$lang.lproj/Localizable.strings"
   {
+    # Ключ из IOSStrings с именем Android-строки заменяет её: так iOS получает свой текст там, где поведение
+    # отличается (например, backup_save_desc: копия iOS не зашифрована, Android — зашифрована).
+    keys="$(sed -n 's/^"\([^"]*\)" *=.*/\1/p' "ios/Shared/IOSStrings/$lang.strings" | paste -sd'|' -)"
     echo "/* Сгенерировано scripts/android-strings-to-ios.sh из app/src/main/res/$dir — не править вручную. */"
-    cat app/src/main/res/"$dir"/strings*.xml | perl -CSD "$converter"
+    if [ -n "$keys" ]; then
+      cat app/src/main/res/"$dir"/strings*.xml | perl -CSD "$converter" | grep -Ev "^\"($keys)\" = " || true
+    else
+      cat app/src/main/res/"$dir"/strings*.xml | perl -CSD "$converter"
+    fi
     echo "/* iOS-only (ios/Shared/IOSStrings) */"
     cat "ios/Shared/IOSStrings/$lang.strings"
   } > "$out"

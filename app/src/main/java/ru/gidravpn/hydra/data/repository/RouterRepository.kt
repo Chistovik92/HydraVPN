@@ -46,7 +46,11 @@ class RouterRepository(private val context: Context) {
     suspend fun save(list: List<RouterLink>) {
         val arr = JSONArray()
         list.forEach { l ->
-            val enc = encrypt(l.token) ?: return@forEach
+            val enc = encrypt(l.token) ?: run {
+                // Токен не зашифровался (Keystore) — в открытую его не храним; иначе роутер исчез бы молча
+                android.util.Log.w("RouterRepository", "Роутер ${l.host}: токен не зашифрован и не сохранён")
+                return@forEach
+            }
             arr.put(JSONObject().put("host", l.host).put("port", l.port).put("tls", l.tls)
                 .put("fp", l.fingerprint.orEmpty()).put("name", l.name).put("token", enc))
         }

@@ -271,7 +271,11 @@ object SingBoxConfigBuilder {
         val extra = runCatching { JSONObject(p.extra) }.getOrDefault(JSONObject())
         // 0.8.6: протоколы только форка hiddify-sing-box — HiddifyLinks (null = обязательных данных нет)
         if (p.protocol in HiddifyLinks.FORK_ONLY) {
-            val o = HiddifyLinks.outbound(p)?.put("tag", "proxy") ?: JSONObject().put("type", "direct").put("tag", "proxy")
+            // Обязательных данных нет — отказ. Подставлять сюда `direct` нельзя: с `final: proxy` весь
+            // трафик ушёл бы мимо туннеля при статусе «Подключено» (0.8.7, аудит).
+            val o = HiddifyLinks.outbound(p)
+                ?: throw IllegalStateException("В профиле не хватает данных протокола ${p.protocol?.id} — подключение отменено")
+            o.put("tag", "proxy")
             if (p.protocol in DIAL_EXTRAS) HiddifyLinks.applyDialExtras(o, extra)
             return o
         }
@@ -350,7 +354,9 @@ object SingBoxConfigBuilder {
                 }
                 if (extra.optString("host_key").isNotEmpty()) o.put("host_key", JSONArray(listOf(extra.optString("host_key"))))
             }
-            else -> o.put("type", "direct")  // SSTP/L2TP/PPTP/AWG обрабатываются отдельными движками, не sing-box
+            // SSTP/L2TP/PPTP/AWG обрабатываются отдельными движками, не sing-box; сюда им хода нет —
+            // и `direct` под видом `proxy` им подставлять нельзя (трафик ушёл бы мимо туннеля)
+            else -> throw IllegalStateException("Протокол ${p.protocol?.id} не собирается для sing-box — подключение отменено")
         }
         if (p.protocol in DIAL_EXTRAS) HiddifyLinks.applyDialExtras(o, extra)   // мультиплексирование, finalmask
         return o
