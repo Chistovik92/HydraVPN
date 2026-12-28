@@ -387,6 +387,27 @@ object FriendlyI18n {
             "Власний сервер Slipstream: тунель виглядає як звичайні запити DNS. Підключатися можна з комп'ютера з Linux — для цього домен потрібно заздалегідь направити на сервер.",
             "سرور Slipstream خودتان: تونل شبیه درخواست‌های عادی DNS به نظر می‌رسد. از رایانه با Linux متصل شوید — ابتدا دامنه را به سمت سرور ببرید.",
             "自己的 Slipstream 服务器：隧道看起来像普通的 DNS 请求。可从 Linux 电脑连接——需先将域名指向服务器。"),
+        // ------------------------------------------------------------------------------------------------ AdGuard Home (0.8.7)
+        "Download the pinned release from GitHub and verify the archive's SHA-256" to arrayOf(
+            "Завантажимо закріплений випуск з GitHub і перевіримо SHA-256 архіву",
+            "نسخه ثابت را از GitHub دانلود می‌کنیم و SHA-256 بایگانی را بررسی می‌کنیم",
+            "从 GitHub 下载固定版本，并校验压缩包的 SHA-256"),
+        "Free port 53 (turn off the system DNS stub, if any) and start the service" to arrayOf(
+            "Звільнимо порт 53 (вимкнемо системну DNS-заглушку, якщо вона є) і запустимо службу",
+            "پورت 53 را آزاد می‌کنیم (در صورت وجود، stub سیستم DNS را خاموش می‌کنیم) و سرویس را اجرا می‌کنیم",
+            "释放 53 端口（如有系统 DNS 存根则关闭）并启动服务"),
+        "Set up the DNS server without the wizard: no DHCP, website only through Hydra's tunnel; invent the admin login and password" to arrayOf(
+            "Налаштуємо DNS-сервер без майстра: без DHCP, сайт — лише через тунель Hydra; придумаємо логін і пароль адміністратора",
+            "سرور DNS را بدون جادوگر تنظیم می‌کنیم: بدون DHCP، وب‌سایت فقط از طریق تونل Hydra؛ نام کاربری و رمز مدیر را انتخاب می‌کنیم",
+            "无需向导即可设置 DNS 服务器：不启用 DHCP，网站仅通过 Hydra 隧道访问；并生成管理员登录名和密码"),
+        "Set the server address as DNS in your devices' settings — ads and trackers will be blocked" to arrayOf(
+            "Вкажіть адресу сервера як DNS у налаштуваннях пристроїв — реклама і трекери блокуватимуться",
+            "آدرس سرور را به‌عنوان DNS در تنظیمات دستگاه‌هایتان وارد کنید — تبلیغ‌ها و ردیاب‌ها مسدود می‌شوند",
+            "在设备设置中将服务器地址填为 DNS——广告和跟踪器将被屏蔽"),
+        "Your own DNS server that blocks ads and trackers for every device at home. Not a VPN: it runs as a separate service on the server." to arrayOf(
+            "Власний DNS-сервер, який блокує рекламу і трекери для всіх пристроїв удома. Не VPN: працює як окрема служба на сервері.",
+            "سرور DNS خودتان که تبلیغ‌ها و ردیاب‌ها را برای همه دستگاه‌های خانه مسدود می‌کند. VPN نیست: به‌صورت سرویس جداگانه روی سرور اجرا می‌شود.",
+            "您自己的 DNS 服务器，为家中所有设备屏蔽广告和跟踪器。它不是 VPN：作为服务器上的独立服务运行。"),
         // ------------------------------------------------------------------------------------------------ Hiddify-Manager (0.8.6)
         "Check that the server runs Ubuntu 22 or newer — otherwise installation does not start" to arrayOf(
             "Перевіримо, що на сервері Ubuntu 22 або новіша — інакше встановлення не почнеться",

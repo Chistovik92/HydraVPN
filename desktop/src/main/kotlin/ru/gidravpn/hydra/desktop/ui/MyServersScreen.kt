@@ -487,6 +487,7 @@ private fun PanelSection(c: AppController, srv: MyServer, st: ServerStatus?, m: 
             if (st?.nexoraInstalled != true) OutlinedButton(onClick = { onInstall(ServerKind.PANEL_NEXORA) }, enabled = !busy) { Text("Установить Nexora") }
             if (st?.hiddifyInstalled != true) OutlinedButton(onClick = { onInstall(ServerKind.PANEL_HIDDIFY) }, enabled = !busy) { Text("Установить Hiddify") }
             if (st?.wdttInstalled != true) OutlinedButton(onClick = { onInstall(ServerKind.PANEL_WDTT) }, enabled = !busy) { Text("Установить сервер WDTT") }
+            if (st?.adguardInstalled != true) OutlinedButton(onClick = { onInstall(ServerKind.PANEL_ADGUARD) }, enabled = !busy) { Text("Установить AdGuard Home (DNS без рекламы)") }
             if (!srv.hasServices) OutlinedButton(onClick = { pickPanel = true }, enabled = !busy) { Text("Установить ноду") }
         }
         if (pickPanel) {
@@ -862,6 +863,12 @@ private fun InstallForm(kind: ServerKind, busy: Boolean, onCancel: () -> Unit, o
                     "на карточке сервера. Установка занимает одну-две минуты.",
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (kind == ServerKind.PANEL_ADGUARD) {
+                Text("Hydra скачает AdGuard Home v1.0.3 (GPL-3.0 — отдельная программа, работает на сервере сама по себе) с GitHub, сверит SHA-256 архива и поставит её службой. " +
+                    "Порт 53 освободится (системная DNS-заглушка выключается); мастер установки пройдёт без браузера, DHCP не включается. Сайт панели открывается из Hydra через туннель; " +
+                    "логин и пароль администратора Hydra придумает сама — они на карточке сервера. После установки укажите адрес сервера как DNS в настройках устройств. Занимает одну-две минуты.",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             if (kind == ServerKind.SLIPSTREAM) {
                 Text("Hydra скачает сервер Slipstream и исходники microsocks с GitHub, сверит их SHA-256, соберёт SOCKS5-прокси и выпустит собственный сертификат. " +
                     "Нужен root и Debian, Ubuntu, CentOS/RHEL или Arch с systemd; домен должен указывать на сервер (NS-запись). Готовое подключение Slipstream появится " +
@@ -913,7 +920,7 @@ private fun InstallForm(kind: ServerKind, busy: Boolean, onCancel: () -> Unit, o
                 ServerKind.AMNEZIAWG -> aport in 1024..65535
                 ServerKind.OPENFLUX -> OfxNodeSpec.validChannel(channel)
                 ServerKind.PANEL_3XUI -> (accessPort.toIntOrNull() ?: 0) in 1..65535 && (mask != XuiPanel.RealityMask.CUSTOM || XuiPanel.normalizeRealityDomain(customDomain) != null)
-                ServerKind.PANEL_SUI, ServerKind.PANEL_XUI, ServerKind.PANEL_PASARGUARD, ServerKind.PANEL_REMNAWAVE, ServerKind.PANEL_NEXORA, ServerKind.PANEL_HIDDIFY, ServerKind.PANEL_WDTT -> true
+                ServerKind.PANEL_SUI, ServerKind.PANEL_XUI, ServerKind.PANEL_PASARGUARD, ServerKind.PANEL_REMNAWAVE, ServerKind.PANEL_NEXORA, ServerKind.PANEL_HIDDIFY, ServerKind.PANEL_WDTT, ServerKind.PANEL_ADGUARD -> true
                 // 0.8.6: та же проверка, что и в плане установки (домен + порт SOCKS5)
                 ServerKind.SLIPSTREAM -> runCatching { ru.gidravpn.hydra.proservers.SlipstreamServerSpec.create(slipDomain, slipSocks.toIntOrNull() ?: 0) }.isSuccess
             }

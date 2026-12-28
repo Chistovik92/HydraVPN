@@ -20,11 +20,11 @@ object PanelBackups {
     }
 
     /** Файл копии: `<панель>-<ГГГГММДД-ЧЧММСС>.<db|sql>`; у Hiddify — `.json` (имя, под которым копия лежит у панели, — [hiddifyRawName]). */
-    private val NAME = Regex("^(x-ui|s-ui|pasarguard|remnawave|hiddify)-(\\d{8}-\\d{6})\\.(db|sql|json)$")
+    private val NAME = Regex("^(x-ui|s-ui|pasarguard|remnawave|hiddify|adguard)-(\\d{8}-\\d{6})\\.(db|sql|json|tgz)$")
 
     /** Восстановление из Hydra умеет SQLite-панели, PasarGuard (SQLite на общем томе Docker), Remnawave (PostgreSQL) и Hiddify-Manager (JSON-копии панели). */
     fun supports(kind: PanelKind) = kind == PanelKind.XUI3 || kind == PanelKind.XUI || kind == PanelKind.SUI ||
-        kind == PanelKind.PASARGUARD || kind == PanelKind.REMNAWAVE || kind == PanelKind.HIDDIFY
+        kind == PanelKind.PASARGUARD || kind == PanelKind.REMNAWAVE || kind == PanelKind.HIDDIFY || kind == PanelKind.ADGUARD
 
     /** Имя базы в копиях. */
     fun key(kind: PanelKind) = when (kind) {
@@ -34,10 +34,11 @@ object PanelBackups {
         PanelKind.NEXORA -> "nexora"
         PanelKind.HIDDIFY -> "hiddify"
         PanelKind.WDTT -> "wdtt"
+        PanelKind.ADGUARD -> "adguard"
         else -> "x-ui"
     }
 
-    private fun ext(kind: PanelKind) = when (kind) { PanelKind.REMNAWAVE -> "sql"; PanelKind.HIDDIFY -> "json"; else -> "db" }
+    private fun ext(kind: PanelKind) = when (kind) { PanelKind.REMNAWAVE -> "sql"; PanelKind.HIDDIFY -> "json"; PanelKind.ADGUARD -> "tgz"; else -> "db" }
 
     fun listCommand() = "ls -1 ${ServerOps.BACKUP_DIR} 2>/dev/null; true"
 
@@ -88,6 +89,7 @@ object PanelBackups {
             PanelKind.NEXORA -> error("Восстановление NX Panel выполняется из копии каталога /var/opt/nx-panel")
             PanelKind.HIDDIFY -> hiddifySteps(file)
             PanelKind.WDTT -> error("Копии сервера WDTT из Hydra не восстанавливаются")
+            PanelKind.ADGUARD -> adguardSteps(file)
             else -> sqliteSteps(kind, file)
         }
     }
@@ -162,6 +164,52 @@ object PanelBackups {
                 failHint = "Панель не запустилась с этой копией — прежняя база возвращена; если нет (restore-rollback-failed в журнале), она лежит в $safe"),
         )
     }
+
+    /**
+     * AdGuard Home (0.8.7, [AdGuardPanel]): единой базы нет — состояние в `AdGuardHome.yaml` и каталоге `data/`, копия — архив
+     * `adguard-<дата>-<время>.tgz`. Архив проверяется (`tar -tzf`, внутри обязан быть файл настроек) до остановки службы.
+     * Файл настроек подменяется атомарно (временный файл + один `mv`), каталог `data` — переименованием; прежнее состояние
+     * остаётся страховкой `adguard-before-restore.tgz` в [ServerOps.BACKUP_DIR]. Не запустилась — возвращается тут же.
+     */
+    private fun adguardSteps(file: String): List<Step> {
+        val src = "${ServerOps.BACKUP_DIR}/$file"; val safe = "${ServerOps.BACKUP_DIR}/adguard-before-restore.tgz"
+        val d = AdGuardPanel.DIR; val cfg = AdGuardPanel.CONFIG; val data = AdGuardPanel.DATA; val svc = AdGuardPanel.SERVICE
+        // распаковать архив во временный каталог и проверить, что в нём есть и настройки, и данные
+        val stage = "rm -rf $d/.hydra-restore && mkdir -m 700 $d/.hydra-restore && tar -xzf $src -C $d/.hydra-restore && test -s $d/.hydra-restore/AdGuardHome.yaml && test -d $d/.hydra-restore/data && rm -f $d/$OLD_YAML && cp $cfg $d/$OLD_YAML"
+        // прежнее состояние: каталог данных переименовывается, файл настроек копируется рядом (удаляются после успешного запуска)
+        // проверка, что служба ожила; нет — прежние настройки и данные возвращаются (каталог — переименованием, файл — одним mv)
+        val ok = "systemctl is-active --quiet $svc && curl -s -o /dev/null -w '%{http_code}' -m 5 http://127.0.0.1:${AdGuardPanel.WEB_PORT}/control/status | grep -qE '^(200|401)\$'"
+        val start = "systemctl start $svc; ${AdGuardPanel.WAIT_UP}if $ok; then rm -rf $d/$OLD_DATA $d/$OLD_YAML; echo restore-ok; else " +
+            "systemctl stop $svc; rm -rf $data; mv $d/$OLD_DATA $data; tmp=$cfg.hydra-rollback; " +
+            "if cp $d/$OLD_YAML \$tmp && mv -f \$tmp $cfg && rm -f $d/$OLD_YAML; then echo restore-rolled-back; else rm -f \$tmp; echo restore-rollback-failed; fi; " +
+            "systemctl start $svc; fi"
+        return listOf(
+            Step("restore-check", "Проверить копию $file", "test -s $src && tar -tzf $src 2>/dev/null | grep -qx AdGuardHome.yaml",
+                failHint = "Копия повреждена, пуста или это не копия AdGuard Home — восстановление не начато, панель не тронута"),
+            Step("restore-safe", "Сохранить текущие настройки на случай отката",
+                "mkdir -p ${ServerOps.BACKUP_DIR} && rm -f $safe && tar -czf $safe -C $d AdGuardHome.yaml data 2>/dev/null; chmod 600 $safe; test -s $safe",
+                failHint = "Не удалось сохранить текущие настройки (нет места?) — восстановление не начато"),
+            // «Остановить» между шагами: служба запускается снова, настройки ещё не тронуты (0.8.7, аудит).
+            Step("restore-stop", "Остановить AdGuard Home", "systemctl stop $svc", rollback = "systemctl start $svc; true"),
+            Step("restore-stage", "Распаковать копию во временный каталог и проверить её содержимое", stage,
+                rollback = "rm -rf $d/.hydra-restore $d/$OLD_YAML; true", failHint = "Копию не удалось распаковать — прежние настройки не тронуты"),
+            // копия настроек сначала кладётся рядом с файлом (та же файловая система); затем каталог данных переименовывается,
+            // настройки заменяются одним mv, данные — переименованием. Шаг сам возвращает прежнее состояние при сбое
+            // (Installer откатывает только выполненные шаги — сбойный шаг в их число не входит); `false` сохраняет код ошибки.
+            Step("restore-copy", "Подменить настройки и данные копией",
+                "{ tmp=$cfg.hydra-restore && cp $d/.hydra-restore/AdGuardHome.yaml \$tmp && chmod 600 \$tmp && " +
+                    "rm -rf $d/$OLD_DATA && mv $data $d/$OLD_DATA && mv -f \$tmp $cfg && mv $d/.hydra-restore/data $data && rm -rf $d/.hydra-restore; } || " +
+                    "{ rm -rf $d/.hydra-restore; if [ -d $d/$OLD_DATA ] && [ ! -d $data ]; then mv $d/$OLD_DATA $data; fi; false; }",
+                rollback = "rm -rf $d/.hydra-restore; if [ -d $d/$OLD_DATA ] && [ ! -d $data ]; then mv $d/$OLD_DATA $data; fi; true",
+                failHint = "Не удалось подменить настройки — прежние настройки вернутся"),
+            Step("restore-start", "Запустить AdGuard Home и проверить, что она отвечает", start,
+                accept = { r -> r.out.lineSequence().any { it.trim() == "restore-ok" } },
+                failHint = "AdGuard Home не запустилась с этой копией — прежние настройки возвращены; если нет (restore-rollback-failed в журнале), страховка лежит в $safe"),
+        )
+    }
+
+    private const val OLD_DATA = ".hydra-old-data"
+    private const val OLD_YAML = ".hydra-old.yaml"
 
     /** PasarGuard: база лежит на общем томе, поэтому меняется на хосте; контейнер перезапускается после подмены. */
     private fun pasarguardSteps(file: String): List<Step> {

@@ -28,10 +28,16 @@ enum class PanelKind(val title: String, val repo: String) {
      */
     HIDDIFY("Hiddify-Manager", "hiddify/Hiddify-Manager"),
     /** Сервер WDTT для клиента qWDTT (0.8.6-b, [WdttServerPanel]): установка, статус, перезапуск, удаление; admin-API Hydra не вызывает. */
-    WDTT("Сервер WDTT", "SpaceNeuroX/proxy-turn-vk-android");
+    WDTT("Сервер WDTT", "SpaceNeuroX/proxy-turn-vk-android"),
+    /**
+     * AdGuard Home (AdguardTeam/AdGuardHome, GPL-3.0; 0.8.7, [AdGuardPanel]) — блокировка рекламы на уровне DNS. Ставится
+     * закреплённым выпуском как отдельная служба на сервере; сайт — только через туннель Hydra; пользователи и подключения
+     * в ней не заводятся (это не VPN-панель), фильтры и клиенты настраиваются на её сайте.
+     */
+    ADGUARD("AdGuard Home", "AdguardTeam/AdGuardHome");
 
     /** Панель видна только с самого сервера: сайт — через туннель Hydra, без сертификата на IP и «открыть извне». */
-    val tunnelOnly: Boolean get() = this == PASARGUARD || this == REMNAWAVE || this == NEXORA
+    val tunnelOnly: Boolean get() = this == PASARGUARD || this == REMNAWAVE || this == NEXORA || this == ADGUARD
 
     /**
      * Hydra управляет доступом к сайту панели командами самой панели: сертификат на IP ([XuiPanel.certApplySteps]) и
@@ -417,7 +423,7 @@ object XuiPanel {
                 OtherPanels.settingsCommand(kind, mapOf("subCertFile" to crt, "subKeyFile" to key))
             PanelKind.SUI -> OtherPanels.settingsCommand(kind, mapOf("webCertFile" to crt, "webKeyFile" to key, "subCertFile" to crt, "subKeyFile" to key))
             PanelKind.PASARGUARD, PanelKind.REMNAWAVE, PanelKind.NEXORA -> error("${kind.title} в Hydra — только через туннель, без сертификата на IP")
-            PanelKind.HIDDIFY, PanelKind.WDTT -> error("Сертификат и адрес сайта ${kind.title} настраиваются в самой панели — из Hydra не меняются")
+            PanelKind.HIDDIFY, PanelKind.WDTT, PanelKind.ADGUARD -> error("Сертификат и адрес сайта ${kind.title} настраиваются в самой панели — из Hydra не меняются")
         }
         add(Step("cert-panel", "Включить HTTPS у панели и подписки",
             "$cmd && systemctl restart $svc && sleep 2 && systemctl is-active $svc",

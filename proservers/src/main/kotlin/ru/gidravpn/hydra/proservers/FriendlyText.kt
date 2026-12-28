@@ -175,6 +175,12 @@ object FriendlyText {
             t(en, "Установим сервер официальным установщиком и придумаем надёжный пароль подключения", "Install the server with the official installer and invent a strong connection password"),
             t(en, "Добавим готовое подключение WDTT в «Серверы» — останется нажать «Подключить»; адрес админ-панели и токен покажем на карточке сервера", "Add a ready WDTT connection to “Servers” — you only need to tap “Connect”; the admin panel address and token are shown on the server card"),
         )
+        ServerKind.PANEL_ADGUARD -> listOf(
+            t(en, "Скачаем закреплённый выпуск с GitHub и сверим SHA-256 архива", "Download the pinned release from GitHub and verify the archive's SHA-256"),
+            t(en, "Освободим порт 53 (отключим системную DNS-заглушку, если она есть) и запустим службу", "Free port 53 (turn off the system DNS stub, if any) and start the service"),
+            t(en, "Настроим DNS-сервер без мастера: без DHCP, сайт — только через туннель Hydra; придумаем логин и пароль администратора", "Set up the DNS server without the wizard: no DHCP, website only through Hydra's tunnel; invent the admin login and password"),
+            t(en, "Укажите адрес сервера как DNS в настройках устройств — реклама и трекеры будут блокироваться", "Set the server address as DNS in your devices' settings — ads and trackers will be blocked"),
+        )
         ServerKind.SLIPSTREAM -> listOfNotNull(
             t(en, "Проверим, что на сервере Debian, Ubuntu, CentOS/RHEL или Arch с systemd — иначе установка не начнётся", "Check that the server runs Debian, Ubuntu, CentOS/RHEL or Arch with systemd — otherwise installation does not start"),
             t(en, "Скачаем сервер Slipstream и исходники маленького прокси с GitHub и сверим их SHA-256", "Download the Slipstream server and the small proxy sources from GitHub and verify their SHA-256"),
@@ -212,5 +218,6 @@ object FriendlyText {
         ServerKind.PANEL_HIDDIFY -> t(en, "Панель со многими протоколами для телефона и компьютера. Ставится только на Ubuntu 22 или новее; управляется на своём сайте.", "A panel with many protocols for phones and computers. Installs only on Ubuntu 22 or newer; managed on its own website.")
         ServerKind.PANEL_WDTT -> t(en, "Своя звезда WDTT для встроенного клиента qWDTT: готовое подключение появится в «Серверах» сразу после установки.", "Your own WDTT star for the built-in qWDTT client: a ready connection appears in “Servers” right after installation.")
         ServerKind.SLIPSTREAM -> t(en, "Свой сервер Slipstream: туннель выглядит как обычные запросы DNS. Подключаться можно с компьютера на Linux — для этого домен нужно заранее направить на сервер.", "Your own Slipstream server: the tunnel looks like ordinary DNS requests. Connect from a Linux computer — point the domain at the server first.")
+        ServerKind.PANEL_ADGUARD -> t(en, "Свой DNS-сервер, который блокирует рекламу и трекеры для всех устройств дома. Не VPN: работает как отдельная служба на сервере.", "Your own DNS server that blocks ads and trackers for every device at home. Not a VPN: it runs as a separate service on the server.")
     }
 }

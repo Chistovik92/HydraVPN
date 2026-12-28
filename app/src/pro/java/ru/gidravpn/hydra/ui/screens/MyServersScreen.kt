@@ -529,6 +529,7 @@ private fun PanelSection(srv: MyServer, st: ServerStatus?, m: MyServersManager, 
             if (st?.nexoraInstalled != true) MsChip(stringResource(R.string.ms_panel_install_other, "Nexora"), TextSecondary) { if (!busy) onInstall(ServerKind.PANEL_NEXORA) }
             if (st?.hiddifyInstalled != true) MsChip(stringResource(R.string.ms_panel_install_other, "Hiddify"), TextSecondary) { if (!busy) onInstall(ServerKind.PANEL_HIDDIFY) }
             if (st?.wdttInstalled != true) MsChip(stringResource(R.string.ms_panel_install_other, "WDTT"), TextSecondary) { if (!busy) onInstall(ServerKind.PANEL_WDTT) }
+            if (st?.adguardInstalled != true) MsChip(stringResource(R.string.panel_adguard_install), TextSecondary) { if (!busy) onInstall(ServerKind.PANEL_ADGUARD) }
             if (!srv.hasServices) MsChip(stringResource(R.string.ms_node_install), AccentCyan) { if (!busy) pickPanel = true }
         }
         if (pickPanel) {
@@ -879,6 +880,7 @@ private fun InstallForm(kind: ServerKind, busy: Boolean, onCancel: () -> Unit, o
         if (kind == ServerKind.PANEL_PASARGUARD) Text(stringResource(R.string.ms_panel_pg_hint), color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
         if (kind == ServerKind.PANEL_HIDDIFY) Text(stringResource(R.string.ms_panel_hiddify_hint), color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
         if (kind == ServerKind.PANEL_WDTT) Text(stringResource(R.string.ms_panel_wdtt_hint), color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
+        if (kind == ServerKind.PANEL_ADGUARD) Text(stringResource(R.string.panel_adguard_hint), color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
         if (kind == ServerKind.SLIPSTREAM) Text(stringResource(R.string.ms_panel_slipstream_hint), color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
         Spacer(Modifier.height(6.dp))
         if (kind == ServerKind.PANEL_3XUI) {
@@ -936,7 +938,7 @@ private fun InstallForm(kind: ServerKind, busy: Boolean, onCancel: () -> Unit, o
             ServerKind.AMNEZIAWG -> aport in 1024..65535
             ServerKind.OPENFLUX -> OfxNodeSpec.validChannel(channel)
             ServerKind.PANEL_3XUI -> (accessPort.toIntOrNull() ?: 0) in 1..65535 && (mask != XuiPanel.RealityMask.CUSTOM || XuiPanel.normalizeRealityDomain(customDomain) != null)
-            ServerKind.PANEL_SUI, ServerKind.PANEL_XUI, ServerKind.PANEL_PASARGUARD, ServerKind.PANEL_REMNAWAVE, ServerKind.PANEL_NEXORA, ServerKind.PANEL_HIDDIFY, ServerKind.PANEL_WDTT -> true
+            ServerKind.PANEL_SUI, ServerKind.PANEL_XUI, ServerKind.PANEL_PASARGUARD, ServerKind.PANEL_REMNAWAVE, ServerKind.PANEL_NEXORA, ServerKind.PANEL_HIDDIFY, ServerKind.PANEL_WDTT, ServerKind.PANEL_ADGUARD -> true
             // 0.8.6: Slipstream — та же проверка, что и в плане установки (домен + порт SOCKS5)
             ServerKind.SLIPSTREAM -> runCatching { SlipstreamServerSpec.create(slipDomain, slipSocks.toIntOrNull() ?: 0) }.isSuccess
         }

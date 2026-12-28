@@ -54,6 +54,10 @@ data class ServerStatus(
     val wdttInstalled: Boolean = false,
     val wdttByHydra: Boolean = false,
     val wdttState: String = "",
+    /** AdGuard Home (`AdGuardHome`, 0.8.7) и метка «поставила Hydra». */
+    val adguardInstalled: Boolean = false,
+    val adguardByHydra: Boolean = false,
+    val adguardState: String = "",
     /** Сервер Slipstream (`slipstream-server`, 0.8.6) и метка «поставила Hydra». */
     val slipstreamInstalled: Boolean = false,
     val slipstreamByHydra: Boolean = false,
@@ -135,6 +139,9 @@ object ServerOps {
         append("echo WDTT=\$([ -x ${WdttServerPanel.BIN} ] && echo 1 || echo 0); ")
         append("echo WDTT_MARK=\$([ -f ${WdttServerPanel.MARK} ] && echo 1 || echo 0); ")
         append("echo WDTT_STATE=\$(systemctl is-active ${WdttServerPanel.SERVICE} 2>/dev/null); ")
+        append("echo ADGUARD=\$([ -x ${AdGuardPanel.BIN} ] && echo 1 || echo 0); ")
+        append("echo ADGUARD_MARK=\$([ -f ${AdGuardPanel.MARK} ] && echo 1 || echo 0); ")
+        append("echo ADGUARD_STATE=\$(systemctl is-active ${AdGuardPanel.SERVICE} 2>/dev/null); ")
         append("echo SLIPSTREAM=\$([ -f /etc/systemd/system/${SlipstreamServerPanel.SERVICE}.service ] && echo 1 || echo 0); ")
         append("echo SLIPSTREAM_MARK=\$([ -f ${SlipstreamServerPanel.MARK} ] && echo 1 || echo 0); ")
         append("echo SLIPSTREAM_STATE=\$(systemctl is-active ${SlipstreamServerPanel.SERVICE} 2>/dev/null); ")
@@ -178,6 +185,7 @@ object ServerOps {
             nexoraInstalled = kv["NEXORA"] == "1", nexoraByHydra = kv["NEXORA_MARK"] == "1", nexoraState = kv["NEXORA_STATE"].orEmpty(),
             hiddifyInstalled = kv["HIDDIFY"] == "1", hiddifyByHydra = kv["HIDDIFY_MARK"] == "1", hiddifyState = kv["HIDDIFY_STATE"].orEmpty(),
             wdttInstalled = kv["WDTT"] == "1", wdttByHydra = kv["WDTT_MARK"] == "1", wdttState = kv["WDTT_STATE"].orEmpty(),
+            adguardInstalled = kv["ADGUARD"] == "1", adguardByHydra = kv["ADGUARD_MARK"] == "1", adguardState = kv["ADGUARD_STATE"].orEmpty(),
             slipstreamInstalled = kv["SLIPSTREAM"] == "1", slipstreamByHydra = kv["SLIPSTREAM_MARK"] == "1", slipstreamState = kv["SLIPSTREAM_STATE"].orEmpty(),
             slipstreamStateJson = sections["SLIPSTREAMSTATE"].orEmpty().joinToString("\n").trim(),
             panelStateJson = sections["PANELSTATE"].orEmpty().joinToString("\n").trim(),
@@ -285,6 +293,11 @@ object ServerOps {
         Step("wipe-slipstream", "Удалить сервер Slipstream, если его ставила Hydra (службы, бинарники, сертификат, настройки)",
             "if [ -f ${SlipstreamServerPanel.MARK} ]; then { ${SlipstreamServerPanel.uninstallCommand()}; } || exit 1; " +
                 "echo 'Сервер Slipstream: удалён'; else echo 'Сервер Slipstream: не ставился Hydra'; fi; true"),
+        // AdGuard Home: копия настроек — до удаления; без копии программа не удаляется (как у Remnawave)
+        Step("wipe-adguard", "Удалить AdGuard Home, если её ставила Hydra (настройки сначала копируются в ${ServerOps.BACKUP_DIR})",
+            "if [ -f ${AdGuardPanel.MARK} ]; then if { ${AdGuardPanel.backupCommand()}; }; then { ${AdGuardPanel.uninstallCommand()}; } && " +
+                "echo 'AdGuard Home: удалена'; else echo 'AdGuard Home: НЕ удалена — копия настроек не создана'; fi; " +
+                "else echo 'AdGuard Home: не ставилась Hydra'; fi; true"),
         Step("wipe-panels", "Удалить панели s-ui, x-ui, PasarGuard и Remnawave, если их ставила Hydra",
             listOf(OtherPanels.SUI, OtherPanels.XUI).joinToString(" ") { s ->
                 "if [ -f ${s.mark} ]; then ${OtherPanels.uninstallCommand(s)}; echo '${s.kind.title}: удалена'; fi;"
@@ -306,7 +319,7 @@ object ServerOps {
         Step("wipe-check", "Проверить, что ничего не осталось",
             "! systemctl is-active --quiet ${AwgInstallPlan.SERVICE} && [ ! -e /etc/systemd/system/${AwgInstallPlan.SERVICE}.service ] && " +
                 "[ ! -e ${AwgInstallPlan.BIN_DIR}/amneziawg-go ] && [ ! -e /opt/openflux-node ] && [ ! -e $STATE_DIR ] && [ ! -e ${WdttServerPanel.BIN} ] && " +
-                "[ ! -e ${SlipstreamServerPanel.BIN} ] && [ ! -e ${SlipstreamServerPanel.SOCKS_BIN} ]",
+                "[ ! -e ${SlipstreamServerPanel.BIN} ] && [ ! -e ${SlipstreamServerPanel.SOCKS_BIN} ] && [ ! -e ${AdGuardPanel.BIN} ]",
             failHint = "Часть файлов удалить не удалось"),
     )
 }
