@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import ru.gidravpn.hydra.BuildConfig
 import ru.gidravpn.hydra.R
 import ru.gidravpn.hydra.ui.components.clickableNoRipple
+import ru.gidravpn.hydra.ui.components.zola.LoreDockHost
 import ru.gidravpn.hydra.ui.screens.*
 import ru.gidravpn.hydra.ui.theme.*
 import ru.gidravpn.hydra.vpn.core.ConnectionState
@@ -110,6 +111,9 @@ fun HydraRoot(
                     Column(Modifier.fillMaxSize()) {
                         TopBrandBar(vm, themeMode, connectionState, selectedServer)
                         Box(Modifier.weight(1f)) { content() }
+                        // 0.8.7: нижняя док-панель ZOLA-OS (бейдж допуска + журнал наблюдений) — только в теме Zola,
+                        // сама ничего не включает; режим «Hail Hydra» читает из состояния приложения.
+                        LoreDockHost(vm)
                         NavBar(tab) { tab = it }
                     }
                 }

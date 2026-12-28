@@ -5,6 +5,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import ru.gidravpn.hydra.data.model.DnsProvider
+import ru.gidravpn.hydra.data.model.ClearanceFactors
+import ru.gidravpn.hydra.data.model.ShieldClearance
+import ru.gidravpn.hydra.data.model.TlsFragmentMode
 import ru.gidravpn.hydra.data.model.Ipv6Mode
 
 /**
@@ -29,69 +32,42 @@ data class LoreBadgeState(
 )
 
 /**
- * Временный уровень допуска до слияния с `claude/0-8-7-lore`: формула живёт только здесь.
+ * Уровень допуска считается общей формулой `ShieldClearance` (`:shared`, слой 3.3) из **реально включённых** настроек.
  *
- * TODO(merge): replace with ShieldClearance (claude/0-8-7-lore) — удалить эту функцию и её тест,
- * уровень брать из `ShieldClearance` (общая Kotlin-логика в `:shared`).
+ * Android передаёт четыре реальных фактора (Kill Switch, DNS не системный, IPv6 заблокирован, системный
+ * Always-on); фрагментации TLS здесь нет → `false`. Без «Hail Hydra» максимум — 1 + число факторов.
  *
- * Уровень отражает **реально включённые** настройки защиты и monotone: больше защиты — уровень не ниже.
- * База 1 («КУРЬЕР»). Kill Switch, системный Always-on VPN, блокировка IPv6 и AdGuard DNS дают по +1;
- * «Паранойя» (строгий Kill Switch, в нём Kill Switch уже включён) — +2: всё включено = 7, «Совет Щ.И.Т.».
- * `hydra` (Hail Hydra) — всегда 7: в каноне «Радара» это режим «контроль потерян», а не привилегия.
+ * `hydra` (Hail Hydra) — всегда 7 с `controlLost`: в каноне «Радара» это режим «контроль потерян», а не привилегия.
  */
-// TODO(merge): replace with ShieldClearance (claude/0-8-7-lore)
-fun provisionalClearance(
+fun loreBadgeFactors(
     killSwitch: Boolean,
-    paranoia: Boolean,
-    adguardDns: Boolean,
-    ipv6Blocked: Boolean,
+    dnsProvider: DnsProvider,
+    ipv6Mode: Ipv6Mode,
     alwaysOn: Boolean,
     hydra: Boolean,
-): Int {
-    if (hydra) return LORE_MAX_CLEARANCE
-    var level = 1
-    if (killSwitch) level++
-    if (alwaysOn) level++
-    if (ipv6Blocked) level++
-    if (adguardDns) level++
-    if (paranoia) level += 2
-    return level.coerceIn(1, LORE_MAX_CLEARANCE)
-}
-
-const val LORE_MAX_CLEARANCE = 7
-
-/** Семь уровней допуска Щ.И.Т. — те же названия, что в «Радаре» (`HudOverlay.tsx` → CLEARANCE_LABELS). */
-val LORE_CLEARANCE_LABELS: List<String> = listOf(
-    "КУРЬЕР",
-    "АГЕНТ",
-    "ОПЕРАТИВНИК",
-    "АНАЛИТИК",
-    "РУКОВОДИТЕЛЬ СТАНЦИИ",
-    "ДИРЕКТОРАТ",
-    "СОВЕТ Щ.И.Т. // УРОВЕНЬ 7",
+): ClearanceFactors = ClearanceFactors.of(
+    killSwitch = killSwitch, dnsProvider = dnsProvider, ipv6Mode = ipv6Mode,
+    strictGuard = alwaysOn, tlsFragment = TlsFragmentMode.OFF, hydra = hydra,
 )
+
+const val LORE_MAX_CLEARANCE = ShieldClearance.MAX_LEVEL
+
+/** Семь уровней допуска Щ.И.Т. — та же таблица, что в `ShieldClearance` («Радар» → CLEARANCE_LABELS). */
+val LORE_CLEARANCE_LABELS: List<String> = ShieldClearance.LABELS
 
 /** Собрать состояние бейджа из реальных настроек. */
 fun loreBadgeState(
     killSwitch: Boolean,
-    paranoia: Boolean,
     dnsProvider: DnsProvider,
     ipv6Mode: Ipv6Mode,
     alwaysOn: Boolean,
     hydra: Boolean,
 ): LoreBadgeState {
-    val level = provisionalClearance(
-        killSwitch = killSwitch,
-        paranoia = paranoia,
-        adguardDns = dnsProvider == DnsProvider.ADGUARD,
-        ipv6Blocked = ipv6Mode == Ipv6Mode.BLOCK,
-        alwaysOn = alwaysOn,
-        hydra = hydra,
-    )
+    val factors = loreBadgeFactors(killSwitch, dnsProvider, ipv6Mode, alwaysOn, hydra)
     return LoreBadgeState(
-        level = level,
-        label = LORE_CLEARANCE_LABELS[level - 1],
-        controlLost = hydra,
+        level = ShieldClearance.levelOf(factors),
+        label = ShieldClearance.label(ShieldClearance.levelOf(factors)),
+        controlLost = ShieldClearance.controlLost(factors),
     )
 }
 

@@ -59,7 +59,7 @@ import ru.gidravpn.hydra.ui.theme.Danger
 import ru.gidravpn.hydra.ui.theme.SurfaceDim
 import ru.gidravpn.hydra.ui.theme.TextMuted
 import ru.gidravpn.hydra.ui.theme.TextSecondary
-import ru.gidravpn.hydra.ui.theme.ThemeMode
+import ru.gidravpn.hydra.ui.theme.LocalZolaMode
 import ru.gidravpn.hydra.vpn.VpnState
 import ru.gidravpn.hydra.vpn.core.ConnectionState
 
@@ -69,19 +69,17 @@ import ru.gidravpn.hydra.vpn.core.ConnectionState
  *
  * Показывается **только** в теме Zola Ambient: [LoreDockHost] сам проверяет тему и в остальных темах
  * ничего не рисует. Всё содержимое — реальные данные: уровень допуска вычисляется из реальных настроек
- * ([provisionalClearance]), журнал кормится реальными событиями. Док ничего не включает и не выключает.
+ * ([ShieldClearance] через `loreBadgeState`), журнал кормится реальными событиями. Док ничего не включает и не выключает.
  *
  * Вставка (одна строка в `HydraRoot.kt`, перед `NavBar(tab) { tab = it }`): `LoreDockHost(vm)`.
  *
- * [hydra] — режим «Hail Hydra» (багровый бейдж «контроль потерян»). Только отображение: до слияния
- * с `claude/0-8-7-zola` на месте вызова передаётся `false`.
+ * [hydra] — режим «Hail Hydra» (багровый бейдж «контроль потерян»). Только отображение: режим меняется
+ * исключительно диалогом `ZolaHailHydraDialog`, док читает его состояние.
  */
 @Composable
 fun LoreDockHost(vm: MainViewModel, hydra: Boolean = false) {
-    val themeMode by vm.themeMode.collectAsState()
-    // Только Zola Ambient — та же проверка, что ZolaPalette.isZola у остальных элементов ZOLA-OS.
-    // После слияния с claude/0-8-7-zola заменить на: if (LocalZolaMode.current == null) return
-    if (themeMode != ThemeMode.AMBIENT) return
+    // Только Zola Ambient — по CompositionLocal темы, как остальные элементы ZOLA-OS.
+    if (LocalZolaMode.current == null) return
 
     val journal = remember { LoreJournal() }
     val entries by journal.entries.collectAsState()
@@ -98,15 +96,16 @@ fun LoreDockHost(vm: MainViewModel, hydra: Boolean = false) {
     val dns by vm.dnsProvider.collectAsState()
     val ipv6 by vm.ipv6Mode.collectAsState()
     val alwaysOn by VpnState.alwaysOn.collectAsState()
-    // paranoia = false: настройки «Паранойя» на Android пока нет — её приносит Hail Hydra (claude/0-8-7-zola).
-    val badge = remember(killSwitch, dns, ipv6, alwaysOn, hydra) {
+    // Режим «Hail Hydra» читается из состояния приложения — док его только отображает.
+    val hail by vm.hailHydra.collectAsState()
+    val hydraOn = hydra || hail.crimson
+    val badge = remember(killSwitch, dns, ipv6, alwaysOn, hydraOn) {
         loreBadgeState(
             killSwitch = killSwitch,
-            paranoia = false,
             dnsProvider = dns,
             ipv6Mode = ipv6,
             alwaysOn = alwaysOn?.first == true,
-            hydra = hydra,
+            hydra = hydraOn,
         )
     }
 

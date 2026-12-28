@@ -5,12 +5,14 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import ru.gidravpn.hydra.data.model.ClearanceFactors
 import ru.gidravpn.hydra.data.model.DnsProvider
 import ru.gidravpn.hydra.data.model.Ipv6Mode
+import ru.gidravpn.hydra.data.model.ShieldClearance
 
 /**
- * Чистая логика дока ZOLA-OS: журнал наблюдений и временный уровень допуска.
- * TODO(merge): replace with ShieldClearance (claude/0-8-7-lore) — тесты provisionalClearance уйдут вместе с функцией.
+ * Чистая логика дока ZOLA-OS: журнал наблюдений и бейдж допуска.
+ * Уровень считает общая формула `ShieldClearance` (`:shared`, слой 3.3) — здесь только маппинг настроек Android.
  */
 class LoreJournalTest {
 
@@ -58,18 +60,17 @@ class LoreJournalTest {
         assertTrue(j.entries.value.isEmpty())
     }
 
-    // ----- Временный уровень допуска (до ShieldClearance) --------------------------------------
+    // ----- Бейдж допуска: маппинг реальных настроек Android на ShieldClearance --------------------
 
     private fun level(
         killSwitch: Boolean = false,
-        paranoia: Boolean = false,
-        dns: DnsProvider = DnsProvider.CLOUDFLARE,
+        dns: DnsProvider = DnsProvider.SYSTEM,
         ipv6: Ipv6Mode = Ipv6Mode.ENABLE,
         alwaysOn: Boolean = false,
         hydra: Boolean = false,
-    ) = loreBadgeState(killSwitch, paranoia, dns, ipv6, alwaysOn, hydra)
+    ) = loreBadgeState(killSwitch, dns, ipv6, alwaysOn, hydra)
 
-    @Test fun defaultSettingsGiveLevelOneCourier() {
+    @Test fun noHardeningGivesLevelOneCourier() {
         assertEquals(LoreBadgeState(level = 1, label = "КУРЬЕР", controlLost = false), level())
     }
 
@@ -77,49 +78,49 @@ class LoreJournalTest {
         val base = level().level
         assertTrue(level(killSwitch = true).level > base)
         assertTrue(level(ipv6 = Ipv6Mode.BLOCK).level > base)
-        assertTrue(level(dns = DnsProvider.ADGUARD).level > base)
+        assertTrue(level(dns = DnsProvider.CLOUDFLARE).level > base)
         assertTrue(level(alwaysOn = true).level > base)
-        assertTrue(level(paranoia = true).level > base)
     }
 
-    @Test fun eachRealSettingAddsExactlyOneLevelExceptParanoiaWhichIsTheStrictKillSwitch() {
+    @Test fun eachRealAndroidSettingAddsExactlyOneLevel() {
         val base = level().level
         assertEquals(base + 1, level(killSwitch = true).level)
         assertEquals(base + 1, level(alwaysOn = true).level)
         assertEquals(base + 1, level(ipv6 = Ipv6Mode.BLOCK).level)
+        assertEquals(base + 1, level(dns = DnsProvider.CLOUDFLARE).level)
         assertEquals(base + 1, level(dns = DnsProvider.ADGUARD).level)
-        // «Паранойя» — строгий Kill Switch: считается вместе с ним.
-        assertEquals(base + 2, level(paranoia = true).level)
     }
 
-    @Test fun withoutHydraLevelSixIsTheRealMaximumAndSevenNeedsParanoia() {
-        // Четыре «обычные» защиты без Паранои — 5; с Параноей — 7.
-        val four = level(killSwitch = true, dns = DnsProvider.ADGUARD, ipv6 = Ipv6Mode.BLOCK, alwaysOn = true)
-        assertEquals(5, four.level)
-        assertEquals("РУКОВОДИТЕЛЬ СТАНЦИИ", four.label)
+    @Test fun allFourAndroidSettingsGiveLevelFive() {
+        val all = level(killSwitch = true, dns = DnsProvider.CLOUDFLARE, ipv6 = Ipv6Mode.BLOCK, alwaysOn = true)
+        assertEquals(5, all.level)
+        assertEquals("РУКОВОДИТЕЛЬ СТАНЦИИ", all.label)
+        assertFalse(all.controlLost)
     }
 
-    @Test fun everythingOnCapsAtSeven() {
-        val s = level(killSwitch = true, paranoia = true, dns = DnsProvider.ADGUARD, ipv6 = Ipv6Mode.BLOCK, alwaysOn = true)
-        assertEquals(7, s.level)
-        assertEquals("СОВЕТ Щ.И.Т. // УРОВЕНЬ 7", s.label)
+    @Test fun androidMappingNeverPassesTlsFragmentSoSixIsOutOfReachHere() {
+        // На Android нет фактора фрагментации TLS — он всегда выключен, поэтому формула даёт не больше 5.
+        val f = loreBadgeFactors(true, DnsProvider.CLOUDFLARE, Ipv6Mode.BLOCK, true, hydra = false)
+        assertEquals(ClearanceFactors(killSwitch = true, dnsLocked = true, ipv6Blocked = true, strictGuard = true), f)
+        assertEquals(5, ShieldClearance.levelOf(f))
     }
 
     @Test fun hydraIsAlwaysSevenWithControlLostAndNeverChangesSettings() {
         val s = level(hydra = true)
         assertEquals(7, s.level)
+        assertEquals("СОВЕТ Щ.И.Т. // УРОВЕНЬ 7", s.label)
         assertTrue(s.controlLost)
         // Hail Hydra не зависит от настроек: пустые и полные настройки дают один и тот же бейдж.
-        assertEquals(s, level(killSwitch = true, paranoia = true, dns = DnsProvider.ADGUARD, ipv6 = Ipv6Mode.BLOCK, alwaysOn = true, hydra = true))
+        assertEquals(s, level(killSwitch = true, dns = DnsProvider.CLOUDFLARE, ipv6 = Ipv6Mode.BLOCK, alwaysOn = true, hydra = true))
         // А без hydra controlLost никогда не выставляется.
-        assertFalse(level(killSwitch = true, paranoia = true).controlLost)
+        assertFalse(level(killSwitch = true, dns = DnsProvider.CLOUDFLARE, ipv6 = Ipv6Mode.BLOCK, alwaysOn = true).controlLost)
     }
 
     @Test fun levelNeverLeavesOneToSeven() {
         assertTrue(level().level in 1..LORE_MAX_CLEARANCE)
         assertTrue(level(hydra = true).level in 1..LORE_MAX_CLEARANCE)
         assertEquals(7, LORE_CLEARANCE_LABELS.size)
-        assertEquals("СОВЕТ Щ.И.Т. // УРОВЕНЬ 7", LORE_CLEARANCE_LABELS.last())
+        assertEquals(ShieldClearance.LABELS, LORE_CLEARANCE_LABELS)
     }
 
     @Test fun labelsFollowRadarCanon() {
