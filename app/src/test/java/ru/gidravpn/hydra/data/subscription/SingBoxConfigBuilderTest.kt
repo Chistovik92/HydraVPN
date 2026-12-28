@@ -163,6 +163,16 @@ class SingBoxConfigBuilderTest {
         assertEquals("1.1.1.1", servers.single { it.getString("tag") == "bootstrap" }.getString("server"))
     }
 
+    /** 0.8.7 (аудит): пресет с адресом даёт DoH от него, пресет без адреса — Cloudflare вместо NPE. */
+    @Test fun presetWithoutAddressFallsBackToCloudflare() {
+        val r = ru.gidravpn.hydra.data.repository.RoutingRepository
+        assertEquals("94.140.14.14", r.presetEndpoint(ru.gidravpn.hydra.data.model.DnsProvider.ADGUARD).host)
+        assertEquals("https", r.presetEndpoint(ru.gidravpn.hydra.data.model.DnsProvider.ADGUARD).type)
+        assertEquals("1.1.1.1", r.presetEndpoint(ru.gidravpn.hydra.data.model.DnsProvider.HYDRA).host)
+        assertEquals("9.9.9.9", r.presetEndpoint(ru.gidravpn.hydra.data.model.DnsProvider.HYDRA,
+            ru.gidravpn.hydra.data.model.DnsEndpoint.doh("9.9.9.9")).host)
+    }
+
     /** Приватный DNS «Hydra VPN» (0.7.0): токен в пути, хост резолвится через bootstrap; без входа в бота — нет. */
     @Test fun hydraPrivateDnsOnlyForBotAccounts() {
         val url = "https://dns.hydravpn.us/dns-query/0123456789abcdef0123456789abcdef"

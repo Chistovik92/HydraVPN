@@ -48,14 +48,18 @@ data class DnsEndpoint(
                 }
                 val host = s.substringBefore(':')
                 val port = s.substringAfter(':', "").takeIf { it.isNotEmpty() }?.toIntOrNull()
-                if (!HOST.matches(host) || (':' in s && port == null)) return null
+                // 0.8.7 (аудит): порт вне 1..65535 раньше проходил в конфиг sing-box как есть (server_port) — ядро
+                // отказывалось стартовать с невнятной ошибкой. Теперь такая строка — ошибка ввода, как буквенный порт.
+                if (!HOST.matches(host) || (':' in s && (port == null || port !in 1..65535))) return null
                 return DnsEndpoint(TYPE_HTTPS, host, port)
             }
             val uri = runCatching { URI(s) }.getOrNull() ?: return null
             val type = uri.scheme?.lowercase()?.takeIf { it in setOf(TYPE_HTTPS, TYPE_TLS, TYPE_UDP) }
                 ?: return null
             val host = uri.host?.removeSurrounding("[", "]")?.takeIf { it.isNotEmpty() } ?: return null
-            val port = uri.port.takeIf { it > 0 }
+            // 0.8.7 (аудит): URI принимает порт 0 и > 65535 молча — проверяем диапазон и здесь (-1 = порт не задан).
+            if (uri.port != -1 && uri.port !in 1..65535) return null
+            val port = uri.port.takeIf { it in 1..65535 }
             val path = if (type == TYPE_HTTPS) {
                 (uri.rawPath.orEmpty() + uri.rawQuery?.let { "?$it" }.orEmpty())
                     .takeIf { it.isNotEmpty() && it != "/" }

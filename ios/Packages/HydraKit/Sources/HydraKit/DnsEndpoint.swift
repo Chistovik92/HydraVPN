@@ -34,7 +34,8 @@ public struct DnsEndpoint: Hashable, Sendable {
             let host = String(parts[0])
             let port: Int? = parts.count > 1 ? Int(parts[1]) : nil
             guard host.range(of: #"^[A-Za-z0-9.-]+$"#, options: .regularExpression) != nil else { return nil }
-            if parts.count > 1 && port == nil { return nil }
+            // 0.8.7 (аудит, паритет с Kotlin): порт вне 1...65535 — ошибка ввода, а не «порт не задан».
+            if parts.count > 1 && !(port.map { (1...65535).contains($0) } ?? false) { return nil }
             return DnsEndpoint(type: typeHTTPS, host: host, port: port)
         }
         guard let comps = URLComponents(string: s),
@@ -47,6 +48,8 @@ public struct DnsEndpoint: Hashable, Sendable {
             if let q = comps.percentEncodedQuery { p += "?" + q }
             if !p.isEmpty && p != "/" { path = p }
         }
+        // 0.8.7 (аудит, паритет с Kotlin): URLComponents отдаёт порт 0 и > 65535 молча — проверяем диапазон.
+        if let p = comps.port, !(1...65535).contains(p) { return nil }
         return DnsEndpoint(type: scheme, host: host, port: comps.port, path: path)
     }
 }

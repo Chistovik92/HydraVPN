@@ -131,6 +131,23 @@ final class SubscriptionTests: XCTestCase {
         XCTAssertNil(DnsEndpoint.parse("ftp://x"))
         XCTAssertNil(DnsEndpoint.parse("bad host!"))
     }
+
+    /// 0.8.7 (аудит): те же векторы, что `DnsEndpointPortTest` в Kotlin — порт вне 1...65535 отклоняется.
+    func testDnsEndpointPortRange() {
+        XCTAssertEqual(DnsEndpoint.parse("dns.adguard-dns.com:853")?.port, 853)
+        XCTAssertEqual(DnsEndpoint.parse("1.1.1.1:65535")?.port, 65535)
+        XCTAssertEqual(DnsEndpoint.parse("1.1.1.1:1")?.port, 1)
+        XCTAssertNil(DnsEndpoint.parse("1.1.1.1:0"))
+        XCTAssertNil(DnsEndpoint.parse("1.1.1.1:65536"))
+        XCTAssertNil(DnsEndpoint.parse("1.1.1.1:99999"))
+        XCTAssertNil(DnsEndpoint.parse("1.1.1.1:-1"))
+        XCTAssertNil(DnsEndpoint.parse("1.1.1.1:abc"))
+        XCTAssertEqual(DnsEndpoint.parse("tls://dns.adguard-dns.com:853")?.port, 853)
+        XCTAssertNil(DnsEndpoint.parse("https://1.1.1.1:70000/dns-query"))
+        XCTAssertNil(DnsEndpoint.parse("tls://1.1.1.1:0"))
+        XCTAssertNil(DnsEndpoint.parse("udp://1.1.1.1:99999"))
+        XCTAssertEqual(DnsEndpoint.parse("2606:4700:4700::1111")?.host, "2606:4700:4700::1111")
+    }
 }
 
 final class LinkBuilderTests: XCTestCase {

@@ -98,7 +98,7 @@ class RoutingRepository(private val context: Context) {
                     ru.gidravpn.hydra.BuildConfig.HYDRA_PRIVATE_DNS,
                     ru.gidravpn.hydra.data.botaccount.BotAccountStore(context).linked,
                 ) ?: DnsEndpoint.doh(DnsProvider.CLOUDFLARE.address!!)
-                else -> DnsEndpoint.doh(provider.address!!)
+                else -> presetEndpoint(provider)
             }
         }.firstOrNull()
 
@@ -106,5 +106,13 @@ class RoutingRepository(private val context: Context) {
         /** Приватный DoH Hydra VPN: null, если устройство не вошло через бота или адрес не задан сборкой. */
         fun hydraEndpoint(url: String, botLinked: Boolean): DnsEndpoint? =
             if (botLinked && url.isNotBlank()) DnsEndpoint.parse(url) else null
+
+        /**
+         * 0.8.7 (аудит): адрес пресета раньше брался как `provider.address!!` — провайдер без адреса, не разобранный
+         * в [resolveDns] явно, ронял DNS-цепочку NPE. Теперь такой пресет честно откатывается к Cloudflare,
+         * как непривязанный приватный DNS.
+         */
+        fun presetEndpoint(provider: DnsProvider, fallback: DnsEndpoint = DnsEndpoint.doh(DnsProvider.CLOUDFLARE.address!!)): DnsEndpoint =
+            provider.address?.let { DnsEndpoint.doh(it) } ?: fallback
     }
 }
