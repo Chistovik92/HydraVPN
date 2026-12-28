@@ -45,8 +45,8 @@ object DesktopConfig {
      *  все поколения 1.0–3.x. Его нет только в стоковом sing-box 1.14.7 — Hydra Classic для Windows (Windows 7, 32 бита). */
     fun awgInCore(): Boolean = !(Platform.classic && Platform.os == Os.WINDOWS)
 
-    /** На ПК работают протоколы sing-box/Xray (AmneziaWG — эндпоинтом `awg`), olcRTC, OpenFlux, ByeDPI, TrustTunnel и WDTT
-     *  (SOCKS-sidecar + sing-box); Slipstream (0.8.6) — только когда клиент есть в паке (сборка для Linux). */
+    /** На ПК работают протоколы sing-box/Xray (AmneziaWG — эндпоинтом `awg`), olcRTC, OpenFlux, ByeDPI, TrustTunnel и WDTT (SOCKS-sidecar + sing-box);
+     *  Slipstream (0.8.6) — только когда клиент есть в паке (сборки для Linux и Windows). */
     fun isSupported(p: ServerProfile, trustTunnelAvailable: Boolean = Platform.bundledTrustTunnel() != null): Boolean =
         (p.protocol?.engine in SUPPORTED_ENGINES && (p.protocol != Protocol.TRUSTTUNNEL || trustTunnelAvailable)) ||
             (p.protocol == Protocol.AMNEZIAWG && awgInCore()) ||

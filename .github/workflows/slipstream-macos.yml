@@ -1,0 +1,45 @@
+name: Slipstream macOS build
+
+# Клиент Slipstream для macOS собирается из исходников (scripts/build-slipstream.sh), но в пакеты ПК пока не входит:
+# туннель на macOS не проверялся вживую. Ручной запуск (workflow_dispatch) проверяет, что скрипт и патчи собираются
+# на обоих процессорах Apple, и отдаёт бинари архивом (artifacts, 7 дней) — их контрольные суммы нужны, чтобы
+# закрепить сборку и включить macOS в desktop/build.gradle.kts (slipstreamSourceBuilt) и Platform.slipstreamBuiltFor.
+
+on:
+  workflow_dispatch:
+  push:
+    # Проверка сборки при изменении скрипта или патчей (workflow_dispatch работает только из ветки по умолчанию).
+    branches: [ claude/0-8-7-slipdesk ]
+    paths: [ scripts/build-slipstream.sh, scripts/slipstream-*.patch, .github/workflows/slipstream-macos.yml ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # arm64-раннеры (macos-14/15) на тарифе репозитория недоступны («configuration is not supported», 29.12.2026)
+          # — пока проверяется только x64; arm64 собирается тем же скриптом на Mac владельца.
+          - { os: macos-13, arch: x64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build slipstream-client
+        run: scripts/build-slipstream.sh "$RUNNER_TEMP/out" "$RUNNER_TEMP/work"
+      - name: Check binary
+        run: |
+          file "$RUNNER_TEMP/out/slipstream-client"
+          otool -L "$RUNNER_TEMP/out/slipstream-client"
+          "$RUNNER_TEMP/out/slipstream-client" --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slipstream-client-darwin-${{ matrix.arch }}
+          path: ${{ runner.temp }}/out/slipstream-client
+          if-no-files-found: error

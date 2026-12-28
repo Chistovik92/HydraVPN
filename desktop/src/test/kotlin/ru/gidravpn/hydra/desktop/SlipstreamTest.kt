@@ -11,6 +11,7 @@ import ru.gidravpn.hydra.data.subscription.SlipstreamLink
 import ru.gidravpn.hydra.desktop.Platform
 import ru.gidravpn.hydra.desktop.core.DesktopConfig
 import ru.gidravpn.hydra.desktop.core.LoopbackForwarder
+import ru.gidravpn.hydra.desktop.core.SLIPSTREAM_LISTEN_ADDRESS_ENV
 import ru.gidravpn.hydra.desktop.core.slipstreamSidecar
 import ru.gidravpn.hydra.desktop.core.slipstreamTunnelReady
 import ru.gidravpn.hydra.desktop.core.slipstreamUsefulLine
@@ -33,7 +34,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Slipstream (0.8.6): ссылка `slipstream://` и профиль, аргументы клиента и сервера, тумблер, клиент только для Linux,
+ * Slipstream (0.8.6): ссылка `slipstream://` и профиль, аргументы клиента и сервера, тумблер, клиент для Linux и Windows
+ * (0.8.7 — сборка Hydra, слушатель на 127.0.0.1),
  * план установки на своём сервере, петлевой переходник и проверка готовности туннеля (на фейковых локальных сокетах).
  */
 class SlipstreamTest {
@@ -187,13 +189,43 @@ class SlipstreamTest {
     }
 
     @Test
-    fun `client is bundled for Linux only`() {
+    fun `client is bundled for Linux and Windows only`() {
         assertTrue(Platform.slipstreamBuiltFor(Os.LINUX))
-        assertFalse(Platform.slipstreamBuiltFor(Os.WINDOWS))
-        assertFalse(Platform.slipstreamBuiltFor(Os.MACOS))
-        // на этой машине: клиент либо есть (Linux-пакет), либо его нет и движок недоступен
+        assertTrue(Platform.slipstreamBuiltFor(Os.WINDOWS), "0.8.7: сборка из исходников, scripts/build-slipstream.sh")
+        assertFalse(Platform.slipstreamBuiltFor(Os.MACOS), "готового бинаря и сборки для macOS нет")
+        // на этой машине: клиент либо есть (пакет Linux/Windows), либо его нет и движок недоступен
         val bundled = Platform.bundledSlipstream()
-        assertEquals(Platform.os == Os.LINUX && bundled != null, DesktopConfig.isSupported(profile()))
+        assertEquals(Platform.slipstreamBuiltFor(Platform.os) && bundled != null, DesktopConfig.isSupported(profile()))
+    }
+
+    @Test
+    fun `sidecar - the client listens on loopback only (SLIPSTREAM_LISTEN_ADDRESS)`() {
+        val fake = fakeListener()
+        try {
+            val (sc, _) = slipstreamSidecar(profile(), java.io.File("slipstream-client"), fake.localPort, 0) { }
+            assertEquals(mapOf("SLIPSTREAM_LISTEN_ADDRESS" to "127.0.0.1"), sc.env)
+            assertEquals("127.0.0.1", sc.env[SLIPSTREAM_LISTEN_ADDRESS_ENV])
+        } finally {
+            fake.close()
+        }
+    }
+
+    @Test
+    fun `build script and patches are in place`() {
+        val root = java.io.File(java.io.File(Platform::class.java.protectionDomain.codeSource.location.toURI()).path)
+            .let { generateSequence(it) { f -> f?.parentFile } }.firstOrNull { f -> java.io.File(f, "desktop/build.gradle.kts").isFile }
+        val scripts = java.io.File(root, "scripts")
+        for (name in listOf("build-slipstream.sh", "slipstream-hydra.patch", "slipstream-picoquic.patch")) {
+            assertTrue(java.io.File(scripts, name).isFile, "нет scripts/$name")
+        }
+        val build = java.io.File(root, "desktop/build.gradle.kts").readText()
+        assertTrue("windows-x64" in build && "buildSlipstream" in build, "buildSlipstream не подключён к сборке ресурсов")
+        // Linux-бинари апстрима остаются закреплёнными (не заменены сборкой из исходников)
+        assertTrue(build.contains("\"linux-x64\" to (\"slipstream-client-v0.1.1-linux-x86_64\" to \"77e8b639e2429cf5f84e35898eb6f06bd43a81e0637eccdfbb28307b60cbcaa3\")"))
+        assertTrue(build.contains("\"linux-arm64\" to (\"slipstream-client-v0.1.1-linux-arm64\" to \"bdd74b6d619b82c5da56143b4708ab9aaf9769b8cbd435ec3eaf20c3efd197f5\""))
+        // Патч не должен содержать машинных путей
+        val patch = java.io.File(scripts, "slipstream-hydra.patch").readText()
+        assertFalse(patch.contains("E:/Git") || patch.contains("E:\\\\Git"), "в патче остался локальный путь")
     }
 
     // --- свой сервер

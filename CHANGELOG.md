@@ -15,6 +15,10 @@
   DisableCookies; MTU 1380, если в конфиге не задана. Проверено вживую на стенде (WSL, сервер amneziawg-go v3.1.20261116):
   конфиги поколений 1.0, 2.0 и 3.x несут трафик ядром `hiddify-8bbc71e` на Windows (`AwgDesktopLiveTest`, HTTP 204 через туннель).
   Нет только в Hydra Classic для Windows (Windows 7, 32 бита): там стоковый sing-box 1.14.7 без `awg`.
+- **Slipstream на ПК в Windows (BETA).** `slipstream-client` (EndPositive/slipstream v0.1.1) для Windows x64 Hydra собирает сама из
+  исходников того же релиза (`scripts/build-slipstream.sh`, правки совместимости с MSVC — `scripts/slipstream-*.patch`); Linux x64/arm64
+  по-прежнему получают готовые бинари апстрима с закреплёнными SHA-256. Клиент сборки Hydra слушает только `127.0.0.1` (порт недоступен
+  из локальной сети), петлевой переходник перед ним сохранён. В сборках для macOS клиента по-прежнему нет.
 - **ZOLA-OS и отсылки MARVEL (Android, ПК, iOS; только в теме Zola).** Кодовое имя узла (`TESSERACT-GATE`, `SECTOR-LEHIGH-NL`, `BUNKER-KRAUS-DE`,
   `SIBERIA-BASE-FI`, `CAMP-LEHIGH-NJ`, `OUTPOST-616` — одно и то же для одного сервера) в шапке, карточке узла и банке лент «ZOLA TAPE BANKS».
   Живая консоль `[ZOLA-AI]` / `[INSIGHT]` / `[TVA-MONITOR]` показывает только реальные события: строки журнала, число серверов, выбор сервера.
