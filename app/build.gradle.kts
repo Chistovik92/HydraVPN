@@ -189,17 +189,60 @@ android {
 // /data/data/<пакет>/cache/amneziawg, — и awgTurnOn обязан его создать. К каталогу чужого
 // пакета процесс доступа не получит (EACCES), туннель не поднимется, поэтому один .so
 // не годится для двух приложений: app/libs/awg/ — Hydra-Pro, app/libs/awg-lite/ — Hydra
-// (scripts/build-awg.sh, EDITION=lite). Подключается только к вариантам *Native и только
-// при наличии каталога: CI собирается без AmneziaWG (протокол отказывает при подключении),
-// жёсткий гейт — в scripts/release.sh. android.sourceSets вариантных наборов не знает
-// (proNative появляется позже), поэтому здесь — androidComponents.
+// (scripts/build-awg.sh, EDITION=lite). Подключается только к вариантам *Native; CI
+// собирается без AmneziaWG (протокол отказывает при подключении), жёсткий гейт — в
+// scripts/release.sh. android.sourceSets вариантных наборов не знает (proNative появляется
+// позже), поэтому здесь — androidComponents.
+//
+// .so попадают в APK не напрямую из libs/<awg>/, а через задачу prepareAwgJni<Edition>,
+// копирующую их в свой выходной каталог (AGP назначает его сам: build/generated/jniLibs/<задача>/);
+// выход подключается к варианту addGeneratedSourceDirectory. Добавление каталога из libs как
+// static source (addStaticSourceDirectory) не отслеживается up-to-date-проверкой
+// MergeSourceSetFolders: появившиеся после сборки .so не попадали в APK, задача оставалась
+// UP-TO-DATE, пока не удалить её выход (воспроизведено 28.12.2026 на liteNativeDebug; контроль
+// с тем же сценарием на libs/byedpi из sourceSets перезапускался).
+// Задача одна на издание (Debug и Release делят один выход), поэтому регистрируется до onVariants:
+// колбэк вызывается для каждого варианта, и повторная регистрация с тем же именем падает.
+fun prepareAwgJni(edition: String, srcName: String): TaskProvider<PrepareAwgJni> =
+    tasks.register<PrepareAwgJni>("prepareAwgJni$edition") {
+        group = "hydra"
+        description = "Копирует libwg-go.so AmneziaWG (${edition.lowercase()}) из libs/$srcName для упаковки в APK"
+        sourceLibs.from(fileTree(layout.projectDirectory.dir("libs/$srcName")) { include("**/*.so") })
+    }
+val prepareAwgJniPro = prepareAwgJni("Pro", "awg")
+val prepareAwgJniLite = prepareAwgJni("Lite", "awg-lite")
+
 androidComponents {
     onVariants(selector().withFlavor("engine" to "native")) { variant ->
         val isLite = variant.flavorName?.contains("lite", ignoreCase = true) == true
-        val awgDir = layout.projectDirectory.dir(if (isLite) "libs/awg-lite" else "libs/awg").asFile
-        if (awgDir.isDirectory) {
-            variant.sources.jniLibs?.addStaticSourceDirectory(awgDir.absolutePath)
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(if (isLite) prepareAwgJniLite else prepareAwgJniPro, PrepareAwgJni::outputDir)
+    }
+}
+
+/**
+ * Копия libwg-go.so по ABI из app/libs/<awg> в выходной каталог. Вход — файлы, а не каталог:
+ * каталога может не быть (CI без AmneziaWG), а @InputDirectory на несуществующий путь падает
+ * на валидации. Пустой вход — пустой выход с предупреждением, не ошибка.
+ * [outputDir] назначает AGP при подключении через addGeneratedSourceDirectory.
+ */
+abstract class PrepareAwgJni : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    val sourceLibs: ConfigurableFileCollection = project.objects.fileCollection()
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copyLibs() {
+        val out = outputDir.get().asFile
+        out.deleteRecursively()
+        val libs = sourceLibs.files.filter { it.isFile && it.extension == "so" }
+        if (libs.isEmpty()) {
+            logger.warn("${sourceLibs.files.firstOrNull()?.parentFile?.parentFile?.name ?: "libs/<awg>"}: нет .so — AmneziaWG в APK не попадёт (scripts/build-awg.sh)")
+            return
         }
+        libs.forEach { f -> f.copyTo(File(out, "${f.parentFile.name}/${f.name}"), overwrite = true) }
     }
 }
 
