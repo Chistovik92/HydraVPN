@@ -52,4 +52,25 @@
     <string name="external_toggle_confirm_msg">另一个应用或快捷方式要求 Hydra 连接或断开 VPN。仅在您预期此操作时继续。</string>
     <string name="external_import_confirm_title">导入分享的项目？</string>
     <string name="external_import_confirm_msg">另一个应用想向 Hydra 添加分享的服务器或订阅。仅在信任来源时继续。</string>
+
+    <!-- ZOLA-OS 0.8.7（仅 Zola Ambient 主题） -->
+    <string name="zola_two_heads_title">双头 // 节点备用</string>
+    <string name="zola_two_heads_none">没有备用节点。Hydra 不会自行切换到其他服务器：自动重连只会重试当前节点。</string>
+    <string name="zola_two_heads_via">第二个头：%1$s — 此节点通过它接入网络（链路深度 %2$d）。</string>
+    <string name="zola_console_title">ZOLA TAPE BANKS // 实时</string>
+    <string name="zola_console_empty">暂无事件。磁带仅记录真实的连接状态和核心日志行。</string>
+    <string name="zola_console_open_log">完整日志 →</string>
+    <string name="zola_hail_title">Hail Hydra</string>
+    <string name="zola_hail_ask_enable">深红模式已开启。现在启用“偏执”Kill Switch 吗？隧道断开时流量将被阻断。</string>
+    <string name="zola_hail_ask_disable">关闭深红模式并禁用“偏执”Kill Switch 吗？隧道断开时流量可能直接外泄。</string>
+    <string name="zola_hail_enable">启用偏执</string>
+    <string name="zola_hail_keep_ks">保留深红，不动 Kill Switch</string>
+    <string name="zola_hail_disable">关闭并禁用偏执</string>
+    <string name="zola_hail_keep_mode">保留深红</string>
+    <string name="zola_hail_turn_off">关闭</string>
+    <string name="zola_hail_crimson_on">深红模式 // 已激活</string>
+    <string name="zola_hail_hint">连点徽标五次可关闭</string>
+    <string name="zola_hail_setting">Hail Hydra 深红模式</string>
+    <string name="zola_hail_setting_desc">深红版 ZOLA-OS 配色。“偏执”Kill Switch 绝不会被静默切换：启用或禁用前应用都会询问。</string>
+    <string name="zola_node_codename">代号</string>
 </resources>

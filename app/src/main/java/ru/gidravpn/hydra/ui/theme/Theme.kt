@@ -26,7 +26,7 @@ val HydraShapes = Shapes(
 )
 
 @Composable
-fun HydraTheme(themeMode: ThemeMode = ThemeMode.AMBIENT, content: @Composable () -> Unit) {
+fun HydraTheme(themeMode: ThemeMode = ThemeMode.AMBIENT, hailHydra: Boolean = false, content: @Composable () -> Unit) {
     val context = LocalContext.current
     // Material You: цвета берём из системной палитры (обои). Проверка версии —
     // dynamicDarkColorScheme() существует только с Android 12.
@@ -34,17 +34,21 @@ fun HydraTheme(themeMode: ThemeMode = ThemeMode.AMBIENT, content: @Composable ()
         if (themeMode == ThemeMode.MATERIAL_YOU && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
             dynamicDarkColorScheme(context) else null
 
+    // 0.8.7: багровый режим «Hail Hydra» — вариант только Zola Ambient (ZolaPalette.isCrimson — общая чистая логика).
+    val crimson = ru.gidravpn.hydra.data.model.ZolaPalette.isCrimson(themeMode.name, hailHydra)
     val base = when {
         dynamic != null -> paletteFromScheme(dynamic)
         themeMode == ThemeMode.STEALTH -> StealthPalette
         themeMode == ThemeMode.AMOLED -> AmoledPalette
+        crimson -> CrimsonPalette
         else -> AmbientPalette
     }
-    val scheme = remember(themeMode, dynamic) { dynamic ?: tonalScheme(base) }
+    val scheme = remember(themeMode, dynamic, crimson) { dynamic ?: tonalScheme(base) }
     // 0.7.9: карточки всех тем — тональные, как в Material You (поверхность с оттенком акцента),
     // а не полупрозрачное стекло с яркой рамкой.
     val palette = remember(base, scheme) { base.tonal(scheme) }
-    CompositionLocalProvider(LocalHydraPalette provides palette) {
+    val zola = if (ru.gidravpn.hydra.data.model.ZolaPalette.isZola(themeMode.name)) remember(crimson) { ZolaMode(crimson) } else null
+    CompositionLocalProvider(LocalHydraPalette provides palette, LocalZolaMode provides zola) {
         MaterialTheme(
             colorScheme = scheme,
             typography = HydraTypography,

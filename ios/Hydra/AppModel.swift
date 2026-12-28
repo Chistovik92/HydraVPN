@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import HydraKit
 import NetworkExtension
@@ -18,6 +19,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var activeServer: ServerProfile?
     @Published private(set) var telegramProxy = TelegramProxyEndpoints()
     private var telegramRuntimeTask: Task<Void, Never>?
+    private var cancellables = Set<AnyCancellable>()
     /// Растёт после обновления geo-баз: экран «Geo-базы» перечитывает хранилище.
     @Published var geoVersion = 0
     let traffic = TrafficClient()
@@ -26,6 +28,8 @@ final class AppModel: ObservableObject {
         state = store.load()
         // 0.8.7: файл состояния не прочитался — он сохранён рядом (state.json.broken), запись заблокирована
         if store.loadFailure != nil { message = L("msg_state_unreadable") }
+        loadHail()
+        observeZolaEvents()
         NotificationCenter.default.addObserver(forName: .NEVPNStatusDidChange, object: nil, queue: .main) { [weak self] n in
             guard let conn = n.object as? NEVPNConnection else { return }
             Task { @MainActor in self?.apply(status: conn.status, since: conn.connectedDate) }
@@ -77,6 +81,91 @@ final class AppModel: ObservableObject {
     }
 
     var selected: ServerProfile? { state.selectedServer }
+
+    // MARK: - 0.8.7: «Hail Hydra» и живая консоль ZOLA-OS
+
+    /// Состояние автомата «Hail Hydra»: crimson/paranoiaOwned — из хранилища, диалог и счётчик — в памяти.
+    @Published var hail = HailHydra.State()
+    @Published private(set) var zolaConsole: [ZolaConsole.Line] = []
+    private var tapExpiry: Task<Void, Never>?
+
+    private func loadHail() {
+        hail = (state.app.hailHydra ?? .init()).state
+    }
+
+    /// Пять касаний эмблемы: багровый режим включается сразу (оформление), Kill Switch — только после согласия.
+    func onZolaEmblemTap() {
+        let t = HailHydra.reduce(hail, .tap(killSwitchOn: state.app.killSwitch))
+        applyHail(t)
+        tapExpiry?.cancel()
+        if t.state.taps > 0 && t.state.dialog == .none {
+            tapExpiry = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(HailHydra.TAP_WINDOW_MS) * 1_000_000)
+                guard let self else { return }
+                self.applyHail(HailHydra.reduce(self.hail, .tapExpired))
+            }
+        }
+    }
+
+    func confirmHail() {
+        let t = HailHydra.reduce(hail, .confirm)
+        applyHail(t)
+        switch t.effect {
+        case .enableKillSwitch: mutate { $0.app.killSwitch = true; $0.app.hailHydra = t.state.persistent }; applyTunnelSettings()
+        case .disableKillSwitch: mutate { $0.app.killSwitch = false; $0.app.hailHydra = t.state.persistent }; applyTunnelSettings()
+        case .none: break
+        }
+    }
+
+    func declineHail() { applyHail(HailHydra.reduce(hail, .decline)) }
+
+    /// Явное выключение из настроек: Паранойю, включённую режимом, без диалога не гасим.
+    func turnOffHail() { applyHail(HailHydra.reduce(hail, .turnOff)) }
+
+    private func applyHail(_ t: HailHydra.Transition) {
+        hail = t.state
+        if state.app.hailHydra != t.state.persistent {
+            mutate { $0.app.hailHydra = t.state.persistent }
+        }
+    }
+
+    /// Лента консоли — только реальные события: статус NE, реестр серверов, выбор сервера.
+    private func feedConsole(_ event: ZolaConsole.Event) {
+        zolaConsole = (zolaConsole + ZolaConsole.reduce(event)).suffix(ZolaConsole.MAX_LINES)
+    }
+
+    private func observeZolaEvents() {
+        // Смена статуса NE — реальное событие.
+        $status.dropFirst().removeDuplicates().sink { [weak self] s in
+            guard let self else { return }
+            self.feedConsole(.state(Self.zolaStatusName(s), serverName: self.activeServer?.name ?? self.selected?.name))
+        }.store(in: &cancellables)
+        // Реестр серверов: только когда число узлов действительно изменилось.
+        $state.map(\.servers.count).removeDuplicates().dropFirst().sink { [weak self] n in
+            self?.feedConsole(.servers(n))
+        }.store(in: &cancellables)
+        // Выбор сервера пользователем.
+        $state.map(\.app.lastServerId).removeDuplicates().dropFirst().sink { [weak self] id in
+            guard let self else { return }
+            self.feedConsole(.selected(id.flatMap { i in self.state.servers.first { $0.id == i }?.name }))
+        }.store(in: &cancellables)
+        // Пользователь сам выключил Kill Switch в настройках — режим больше им не «владеет».
+        $state.map(\.app.killSwitch).removeDuplicates().dropFirst().sink { [weak self] on in
+            guard let self, !on, self.hail.paranoiaOwned else { return }
+            self.applyHail(HailHydra.Transition(state: HailHydra.State(crimson: self.hail.crimson, paranoiaOwned: false), effect: .none))
+        }.store(in: &cancellables)
+    }
+
+    private static func zolaStatusName(_ s: NEVPNStatus) -> String {
+        switch s {
+        case .connected: "CONNECTED"
+        case .connecting: "CONNECTING"
+        case .disconnecting: "DISCONNECTING"
+        case .reasserting: "RECONNECTING"
+        case .invalid: "ERROR"
+        default: "DISCONNECTED"
+        }
+    }
 
     // MARK: - подключение
 

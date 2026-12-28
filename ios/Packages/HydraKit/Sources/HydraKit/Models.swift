@@ -324,6 +324,8 @@ public struct AppSettings: Codable, Hashable, Sendable {
     public var hotspotPort: Int = 10808
     public var hotspotUser: String = "hydra"
     public var hotspotPassword: String = ""
+    /// 0.8.7: «Hail Hydra» — багровый режим ZOLA-OS. Optional: старое сохранённое состояние без ключа должно читаться.
+    public var hailHydra: HailHydra.Persistent?
     public init() {}
 }
 

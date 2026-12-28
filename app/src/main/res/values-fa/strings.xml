@@ -52,4 +52,25 @@
     <string name="external_toggle_confirm_msg">برنامه یا میان‌بری دیگر از Hydra خواسته است VPN را وصل یا قطع کند. فقط اگر انتظار این کار را داشتید ادامه دهید.</string>
     <string name="external_import_confirm_title">مورد هم‌رسانی‌شده وارد شود؟</string>
     <string name="external_import_confirm_msg">برنامه دیگری می‌خواهد سرور یا اشتراک هم‌رسانی‌شده را به Hydra اضافه کند. فقط در صورت اعتماد به منبع ادامه دهید.</string>
+
+    <!-- ZOLA-OS 0.8.7 (فقط در تم Zola Ambient) -->
+    <string name="zola_two_heads_title">دو سر // گره پشتیبان</string>
+    <string name="zola_two_heads_none">گره پشتیبانی وجود ندارد. Hydra خودش به سرور دیگری سوئیچ نمی‌شود: اتصال مجدد خودکار همین گره را تکرار می‌کند.</string>
+    <string name="zola_two_heads_via">سر دوم: %1$s — این گره از طریق آن به شبکه می‌رود (عمق زنجیره %2$d).</string>
+    <string name="zola_console_title">ZOLA TAPE BANKS // LIVE</string>
+    <string name="zola_console_empty">هنوز رویدادی نیست. نوار فقط بر اساس وضعیت واقعی اتصال و خطوط گزارش هسته نوشته می‌شود.</string>
+    <string name="zola_console_open_log">گزارش کامل →</string>
+    <string name="zola_hail_title">Hail Hydra</string>
+    <string name="zola_hail_ask_enable">حالت قرمز روشن است. Kill Switch «Paranoia» فعال شود؟ در صورت قطع تونل، ترافیک مسدود می‌شود.</string>
+    <string name="zola_hail_ask_disable">حالت قرمز خاموش و Kill Switch «Paranoia» غیرفعال شود؟ در صورت قطع تونل، ترافیک می‌تواند مستقیم خارج شود.</string>
+    <string name="zola_hail_enable">فعال‌سازی Paranoia</string>
+    <string name="zola_hail_keep_ks">حالت قرمز بماند، Kill Switch دست‌نخورده</string>
+    <string name="zola_hail_disable">خاموش کردن و غیرفعال‌سازی Paranoia</string>
+    <string name="zola_hail_keep_mode">حالت قرمز بماند</string>
+    <string name="zola_hail_turn_off">خاموش کردن</string>
+    <string name="zola_hail_crimson_on">حالت قرمز // فعال</string>
+    <string name="zola_hail_hint">پنج بار روی نماه بزنید تا خاموش شود</string>
+    <string name="zola_hail_setting">حالت قرمز Hail Hydra</string>
+    <string name="zola_hail_setting_desc">پالت قرمز ZOLA-OS. Kill Switch «Paranoia» هرگز بی‌صدا تغییر نمی‌کند: برنامه قبل از فعال یا غیرفعال کردن می‌پرسد.</string>
+    <string name="zola_node_codename">نام رمز</string>
 </resources>
