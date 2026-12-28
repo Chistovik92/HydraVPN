@@ -110,6 +110,9 @@ internal fun ZolaHomeScreen(
                     ZolaTelemetryPanel(ui)
                     ZolaTelegramPanel(c, ui)
                     ZolaLogPanel(ui, openLog)
+                    // 0.8.7, слой 3.3: терминал Золы. На ПК режима Hail Hydra нет, поэтому запрос канала остаётся без
+                    // обратного вызова — команда отвечает отказом и ничего не включает.
+                    ZolaTerminalPanel(ui.terminalFacts())
                 }
                 }
             }
@@ -125,6 +128,8 @@ internal fun ZolaHomeScreen(
                 ZolaTelemetryPanel(ui)
                 ZolaTelegramPanel(c, ui)
                 ZolaLogPanel(ui, openLog)
+                // Терминал Золы (слой 3.3); на ПК режима Hail Hydra нет — /hydra отвечает отказом и ничего не включает.
+                ZolaTerminalPanel(ui.terminalFacts())
             }
         }
     }
