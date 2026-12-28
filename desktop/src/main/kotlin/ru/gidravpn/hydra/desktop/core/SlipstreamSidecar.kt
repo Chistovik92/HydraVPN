@@ -12,8 +12,8 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 /**
- * Петлевой переходник клиента Slipstream (0.8.6). Клиент апстрима принимает TCP на `0.0.0.0` (привязать его к `127.0.0.1`
- * нельзя) и без всякой авторизации, поэтому sing-box ходит не в клиент, а в этот слушатель на `127.0.0.1`: каждое
+ * Петлевой переходник клиента Slipstream (0.8.6). Готовый клиент апстрима (Linux) принимает TCP на `0.0.0.0`
+ * (привязать его к `127.0.0.1` нельзя) и без всякой авторизации, поэтому sing-box ходит не в клиент, а в этот слушатель на `127.0.0.1`: каждое
  * соединение пересылается в слушатель клиента байт в байт, а порт переходника живёт ровно столько же, сколько сеанс.
  *
  * Сам слушатель клиента на всех интерфейсах остаётся доступен и из локальной сети — это ограничение апстрима,
@@ -154,6 +154,10 @@ internal fun slipstreamSidecar(
             readyTimeoutMs = SLIPSTREAM_READY_TIMEOUT_MS,
             readyCheck = { port, timeoutMs, alive -> slipstreamTunnelReady(port, timeoutMs, alive) },
             logLine = { line -> line.takeIf(::slipstreamUsefulLine) },
+            // Клиент из сборки Hydra (Windows, macOS) понимает SLIPSTREAM_LISTEN_ADDRESS и слушает только 127.0.0.1:
+            // порт не доступен из локальной сети, и брандмауэр Windows о нём не спрашивает. Готовый бинарь апстрима (Linux)
+            // переменную не знает и слушает все интерфейсы — форвардер на 127.0.0.1 стоит перед ним в обоих случаях.
+            env = mapOf(SLIPSTREAM_LISTEN_ADDRESS_ENV to "127.0.0.1"),
         )
         return sidecar to forwarder
     } catch (e: Exception) {
@@ -165,3 +169,6 @@ internal fun slipstreamSidecar(
 
 /** Сервер недоступен → клиент выходит сам после таймаута рукопожатия; дольше ждём только медленный путь через резолверы. */
 internal const val SLIPSTREAM_READY_TIMEOUT_MS = 60_000L
+
+/** Переменная сборки клиента Hydra (scripts/slipstream-hydra.patch): IPv4-адрес слушателя вместо всех интерфейсов. */
+internal const val SLIPSTREAM_LISTEN_ADDRESS_ENV = "SLIPSTREAM_LISTEN_ADDRESS"

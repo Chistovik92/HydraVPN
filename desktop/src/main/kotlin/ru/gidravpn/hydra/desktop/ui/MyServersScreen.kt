@@ -341,7 +341,7 @@ private fun ServerCard(c: AppController, srv: MyServer, m: MyServersManager, s: 
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
             PanelSection(c, srv, st, m, s, onAddUser, onConfirm) { k -> installKind = k }
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
-            // 0.8.6: сервер Slipstream можно поставить с любой ОС; подключение к нему — только из Hydra для Linux.
+            // 0.8.6: сервер Slipstream можно поставить с любой ОС; подключение к нему — из Hydra для Linux и Windows (0.8.7).
             SlipstreamSection(srv, st, m, busy, onConfirm) { installKind = ServerKind.SLIPSTREAM }
             }
 
@@ -441,7 +441,7 @@ private fun OfxSection(srv: MyServer, st: ServerStatus?, m: MyServersManager, bu
     }
 }
 
-/** Сервер Slipstream (0.8.6): туннель через DNS и SOCKS5 на сервере; ссылка подключения работает только в Hydra для Linux. */
+/** Сервер Slipstream (0.8.6): туннель через DNS и SOCKS5 на сервере; ссылка подключения работает в Hydra для Linux и Windows (0.8.7). */
 @Composable
 private fun SlipstreamSection(srv: MyServer, st: ServerStatus?, m: MyServersManager, busy: Boolean, onConfirm: (Confirm) -> Unit, onInstall: () -> Unit) {
     val slip = srv.slipstream

@@ -41,7 +41,7 @@ object DesktopConfig {
         IllegalArgumentException("Протокол «${profile.protocol?.displayName ?: profile.protocolId}» на ПК пока не поддерживается")
 
     /** На ПК работают протоколы sing-box/Xray, olcRTC, OpenFlux, ByeDPI, TrustTunnel и WDTT (SOCKS-sidecar + sing-box);
-     *  Slipstream (0.8.6) — только когда клиент есть в паке (сборка для Linux). */
+     *  Slipstream (0.8.6) — только когда клиент есть в паке (сборки для Linux и Windows). */
     fun isSupported(p: ServerProfile, trustTunnelAvailable: Boolean = Platform.bundledTrustTunnel() != null): Boolean =
         (p.protocol?.engine in SUPPORTED_ENGINES && (p.protocol != Protocol.TRUSTTUNNEL || trustTunnelAvailable)) ||
             (p.protocol == Protocol.PPTP && WindowsPptp.available) ||

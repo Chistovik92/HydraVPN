@@ -309,7 +309,7 @@ private fun EnginesSection(c: AppController, ui: UiState) {
             else "Клиент WDTT не вошёл в эту сборку.", enabled = c.wdttAvailable) { v -> c.setEngine(EngineToggles.Kind.WDTT, v) }
         ToggleRow("Slipstream (BETA)", s.slipstreamEnabled && c.slipstreamAvailable,
             if (c.slipstreamAvailable) "Туннель через DNS-запросы до своего сервера Slipstream («Мои серверы»): работает там, где закрыт остальной трафик. На конце туннеля — SOCKS5 без пароля, ставится на сервере вместе с ним."
-            else "Клиент Slipstream работает только в Hydra для Linux.", enabled = c.slipstreamAvailable) { v -> c.setEngine(EngineToggles.Kind.SLIPSTREAM, v) }
+            else "Клиент Slipstream не входит в эту сборку Hydra (есть в сборках для Linux и Windows).", enabled = c.slipstreamAvailable) { v -> c.setEngine(EngineToggles.Kind.SLIPSTREAM, v) }
         if (!s.singBoxEnabled && !(s.xrayEnabled && xrayBuilt)) Text("Все движки выключены — подключиться не к чему.", color = Danger, fontSize = 12.sp)
         else if (!s.singBoxEnabled) Text("Hysteria2, TUIC и WireGuard без sing-box недоступны.", color = Warn, fontSize = 12.sp)
     }

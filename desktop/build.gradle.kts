@@ -575,8 +575,10 @@ val downloadZapret by tasks.registering {
 
 // ---- Slipstream (0.8.6): скрытый канал поверх DNS, клиент-подпроцесс (BETA) ------------------------------------
 // `slipstream-client` (github.com/EndPositive/slipstream, Apache-2.0 + LGPL-3.0 SPCDNS, тексты в packaging/licenses/LICENSE-slipstream) — готовый бинарь релиза v0.1.1 апстрима, SHA-256 закреплён.
-// Апстрим публикует сборки только linux-x86_64 и linux-arm64 (ELF: нужны glibc и libcrypto.so.3), поэтому в пакетах для
-// Windows, macOS и Linux на другом процессоре файла нет — там Slipstream в приложении недоступен (Platform.bundledSlipstream).
+// Апстрим публикует сборки только linux-x86_64 и linux-arm64 (ELF: нужны glibc и libcrypto.so.3), они и берутся готовыми.
+// Windows x64 (0.8.7) собирает клиента из исходников того же релиза (buildSlipstream ниже, scripts/build-slipstream.sh).
+// Поэтому в пакетах для macOS и Linux на другом процессоре файла нет — там Slipstream в приложении недоступен
+// (Platform.bundledSlipstream).
 // Текст лицензии — LICENSE-slipstream рядом с бинарем (desktop/packaging/licenses).
 val slipstreamVersion = "v0.1.1"
 val slipstreamAssets = mapOf(
@@ -587,7 +589,7 @@ val slipstreamLicenseFile = File(licenseDir, "LICENSE-slipstream")
 
 val downloadSlipstream by tasks.registering {
     group = "hydra"
-    // На Windows, macOS и в Linux на другом процессоре клиента в пакете нет.
+    // На Windows (сборка из исходников — buildSlipstream), macOS и в Linux на другом процессоре готового бинаря нет.
     onlyIf { hostTarget() in slipstreamAssets }
     val target = hostTarget()
     val outDir = appResourcesDir.map { it.dir(target) }
@@ -609,9 +611,47 @@ val downloadSlipstream by tasks.registering {
     }
 }
 
+// Windows x64 (0.8.7): готового бинаря у апстрима нет — клиент собирается из исходников того же релиза v0.1.1
+// (scripts/build-slipstream.sh: клон коммита + scripts/slipstream-*.patch + MSVC Build Tools). Без git/python/
+// Build Tools клиент в пакет не входит, а Slipstream в приложении недоступен — как olcRTC без go.
+val slipstreamSourceBuilt = setOf("windows-x64")
+val buildSlipstream by tasks.registering {
+    group = "hydra"
+    val target = hostTarget()
+    // На Linux (готовые бинари), macOS и в Windows на другом процессоре клиента так не собирают.
+    onlyIf { target in slipstreamSourceBuilt }
+    val outDir = appResourcesDir.map { it.dir(target) }
+    val workDir = layout.buildDirectory.dir("slipstream-src")
+    outputs.dir(outDir)
+    inputs.property("slipstream", "$slipstreamVersion-src")
+    inputs.files(rootProject.file("scripts/build-slipstream.sh"), rootProject.file("scripts/slipstream-hydra.patch"), rootProject.file("scripts/slipstream-picoquic.patch"), slipstreamLicenseFile)
+    doLast {
+        val bash = System.getenv("HYDRA_BASH") ?: "C:\\Program Files\\Git\\bin\\bash.exe"
+        if (!File(bash).isFile) {
+            logger.warn("buildSlipstream: нет Git Bash ($bash) — клиент Slipstream в пакет не войдёт")
+            return@doLast
+        }
+        val script = rootProject.file("scripts/build-slipstream.sh").absolutePath.replace('\\', '/')
+        val out = outDir.get().asFile.apply { mkdirs() }
+        val work = workDir.get().asFile.apply { mkdirs() }.absolutePath.replace('\\', '/')
+        val pb = ProcessBuilder(bash, script, out.absolutePath, work).redirectErrorStream(true).directory(rootProject.projectDir)
+        val p = pb.start()
+        val log = p.inputStream.bufferedReader().readText()
+        val rc = p.waitFor()
+        // Код 3 — нет инструментов (python, Build Tools Visual Studio): клиент в пакет не входит, сборка продолжается.
+        if (rc == 3) { logger.warn("buildSlipstream: ${log.lines().lastOrNull { it.isNotBlank() ?: false } ?: "нет инструментов"} — клиент Slipstream в пакет не войдёт"); return@doLast }
+        check(rc == 0) { "build-slipstream.sh:\n$log" }
+        logger.lifecycle(log.lines().lastOrNull { it.isNotBlank() } ?: "build-slipstream: готово")
+        val exe = out.resolve("slipstream-client.exe")
+        check(exe.isFile) { "build-slipstream.sh не создал $exe" }
+        exe.setExecutable(true, false)
+        slipstreamLicenseFile.copyTo(File(out, "LICENSE-slipstream"), overwrite = true)
+    }
+}
+
 val hydraAppResources by tasks.registering {
     group = "hydra"
-    dependsOn(downloadSingBox, downloadXray, downloadOpenFlux, downloadTrustTunnel, downloadByeDpi, downloadSpoofDpi, downloadZapret2, downloadZapret, downloadWdtt, downloadSlipstream, buildOlcRtc, syncGeoAssets)
+    dependsOn(downloadSingBox, downloadXray, downloadOpenFlux, downloadTrustTunnel, downloadByeDpi, downloadSpoofDpi, downloadZapret2, downloadZapret, downloadWdtt, downloadSlipstream, buildSlipstream, buildOlcRtc, syncGeoAssets)
 }
 
 // ---- Иконки: PNG/ICO/ICNS из одной 1024px-иконки iOS ---------------------------
@@ -800,7 +840,7 @@ tasks.matching { it.name == "prepareAppResources" }.configureEach {
     dependsOn(hydraAppResources)
     // Compose копирует ресурсы без бита исполнения — ядро в пакете было бы «Permission denied».
     (this as? AbstractCopyTask)?.eachFile {
-        if (name in setOf("sing-box", "xray", "openflux", "olcrtc", "ciadpi", "spoofdpi", "trusttunnel", "winws.exe", "winws2.exe", "slipstream-client")) permissions { unix("rwxr-xr-x") }
+        if (name in setOf("sing-box", "xray", "openflux", "olcrtc", "ciadpi", "spoofdpi", "trusttunnel", "winws.exe", "winws2.exe", "slipstream-client", "slipstream-client.exe")) permissions { unix("rwxr-xr-x") }
     }
 }
 tasks.matching { it.name.startsWith("package") || it.name.startsWith("createDistributable") || it.name.startsWith("createReleaseDistributable") }
@@ -810,7 +850,7 @@ tasks.matching { it.name.startsWith("package") || it.name.startsWith("createDist
 // образе: из него же собираются DEB/RPM (--app-image) и DMG в scripts/package-desktop.sh.
 tasks.matching { it.name == "createDistributable" || it.name == "createReleaseDistributable" }.configureEach {
     doLast {
-        outputs.files.asFileTree.matching { include("**/resources/sing-box", "**/resources/xray", "**/resources/openflux", "**/resources/olcrtc", "**/resources/ciadpi", "**/resources/spoofdpi", "**/resources/trusttunnel", "**/resources/wdtt", "**/resources/slipstream-client", "**/resources/zapret2/winws2.exe", "**/resources/zapret/winws.exe") }.forEach { it.setExecutable(true, false) }
+        outputs.files.asFileTree.matching { include("**/resources/sing-box", "**/resources/xray", "**/resources/openflux", "**/resources/olcrtc", "**/resources/ciadpi", "**/resources/spoofdpi", "**/resources/trusttunnel", "**/resources/wdtt", "**/resources/slipstream-client", "**/resources/slipstream-client.exe", "**/resources/zapret2/winws2.exe", "**/resources/zapret/winws.exe") }.forEach { it.setExecutable(true, false) }
     }
 }
 

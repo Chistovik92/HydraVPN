@@ -72,7 +72,7 @@ data class DesktopSettings(
     val openFluxEnabled: Boolean = true,
     /** WDTT (0.8.6, BETA): клиент-подпроцесс (только VK Teams). */
     val wdttEnabled: Boolean = true,
-    /** Slipstream (0.8.6, BETA): клиент-подпроцесс, есть только в сборке для Linux. */
+    /** Slipstream (0.8.6, BETA): клиент-подпроцесс, есть в сборках для Linux и Windows (0.8.7). */
     val slipstreamEnabled: Boolean = true,
     val preferXray: Boolean = false,
     // Безопасность.

@@ -474,7 +474,7 @@ class AppController internal constructor(
 
     /** Клиент WDTT есть в паке (0.8.6). */
     val wdttAvailable: Boolean by lazy { Platform.bundledWdtt() != null }
-    /** Клиент Slipstream есть в паке (0.8.6): только сборки для Linux. */
+    /** Клиент Slipstream есть в паке (0.8.6): сборки для Linux (готовый бинарь апстрима) и Windows (сборка Hydra, 0.8.7). */
     val slipstreamAvailable: Boolean by lazy { Platform.bundledSlipstream() != null }
     val trustTunnelAvailable: Boolean by lazy { trustTunnelAvailability() }
 
@@ -1819,7 +1819,7 @@ class AppController internal constructor(
      * Сервер недоступен — клиент выходит сам, поэтому готовность ждётся по ответу SOCKS5, а не по открытому порту.
      */
     private fun slipstreamSidecar(profile: ServerProfile, ports: DynamicPortAllocator): Sidecar {
-        val exe = Platform.bundledSlipstream() ?: error("Slipstream работает только в Hydra для Linux — выберите другой сервер")
+        val exe = Platform.bundledSlipstream() ?: error("Клиент Slipstream не входит в эту сборку Hydra — выберите другой сервер")
         return ru.gidravpn.hydra.desktop.core.slipstreamSidecar(profile, exe, ports.next(), ports.next()) { runner.attachInProcess(it) }.first
     }
 
