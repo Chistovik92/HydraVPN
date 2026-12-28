@@ -249,22 +249,48 @@ public enum MtuPreset: String, Codable, CaseIterable, Sendable {
 
 public enum DnsProvider: String, Codable, CaseIterable, Sendable {
     case cloudflare = "CLOUDFLARE", google = "GOOGLE", quad9 = "QUAD9", adguard = "ADGUARD"
+    /// AdGuard DNS «Family» / «Non-filtering» (0.8.7). Идентификатор `ADGUARD` не менялся: это тот же пресет Default.
+    case adguardFamily = "ADGUARD_FAMILY", adguardUnfiltered = "ADGUARD_UNFILTERED"
     case hydra = "HYDRA", system = "SYSTEM", custom = "CUSTOM"
+    /// Справочный адрес обычного DNS (только для подписи); запросы идут по [endpoint].
     public var address: String? {
         switch self {
         case .cloudflare: "1.1.1.1"
         case .google: "8.8.8.8"
         case .quad9: "9.9.9.9"
         case .adguard: "94.140.14.14"
+        case .adguardFamily: "94.140.14.15"
+        case .adguardUnfiltered: "94.140.14.140"
         case .hydra, .system, .custom: nil
         }
     }
+    /// DoH-адрес пресета по имени (adguard-dns.io/en/public-dns.html, проверено 29.12.2026).
+    public var endpoint: String? {
+        switch self {
+        case .adguard: "https://dns.adguard-dns.com/dns-query"
+        case .adguardFamily: "https://family.adguard-dns.com/dns-query"
+        case .adguardUnfiltered: "https://unfiltered.adguard-dns.com/dns-query"
+        default: nil
+        }
+    }
+    /// Честная подпись пресетов AdGuard (0.8.7): запросы уходят стороннему сервису.
+    public var adguardHintKey: String? {
+        switch self {
+        case .adguard: "dns_adguard_hint"
+        case .adguardFamily: "dns_adguard_family_hint"
+        case .adguardUnfiltered: "dns_adguard_unfiltered_hint"
+        default: nil
+        }
+    }
+
     public var label: String {
         switch self {
         case .cloudflare: "Cloudflare"
         case .google: "Google"
         case .quad9: "Quad9"
         case .adguard: "AdGuard"
+        case .adguardFamily: "AdGuard Family"
+        case .adguardUnfiltered: "AdGuard Non-filtering"
         case .hydra: "Hydra VPN"
         case .system: "System"
         case .custom: "Custom"
@@ -284,6 +310,9 @@ public struct RoutingSettings: Codable, Hashable, Sendable {
     public var mtu: MtuPreset = .auto
     public var tlsFragment: TlsFragmentMode = .off
     public var ipv6: Ipv6Mode = .block
+    /// Блокировка рекламы и трекеров (0.8.7): правила AdGuard DNS Filter в конфиге туннеля. Optional — старое состояние читается.
+    public var dnsAdblock: Bool?
+    public var adblock: Bool { dnsAdblock ?? false }
     public var netMode: SplitMode = .off
     public var netRules: [NetworkRule] = []
     /// Правила «что → через какой выход», группы и обход DPI (0.7.13). Optional: состояние, сохранённое старой версией, читается.
@@ -302,7 +331,9 @@ public struct RoutingSettings: Codable, Hashable, Sendable {
         case .system: return nil
         case .custom: return DnsEndpoint.parse(dnsCustomAddress) ?? .doh("1.1.1.1")
         case .hydra: return hydraDnsUrl.flatMap { DnsEndpoint.parse($0) } ?? .doh("1.1.1.1")
-        default: return .doh(dnsProvider.address ?? "1.1.1.1")
+        default:
+            if let e = dnsProvider.endpoint, let parsed = DnsEndpoint.parse(e) { return parsed }
+            return .doh(dnsProvider.address ?? "1.1.1.1")
         }
     }
 }

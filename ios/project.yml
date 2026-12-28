@@ -35,6 +35,8 @@ targets:
       - path: ByeDpi
       - path: Shared
         excludes: ["IOSStrings/**"]
+      - path: ../app/src/main/assets/adguard-dns-filter.txt
+        buildPhase: resources
     dependencies:
       - package: HydraKit
       - package: CiaDPI
@@ -70,6 +72,9 @@ targets:
         buildPhase: resources
       - path: ../app/src/main/assets/geosite
         type: folder
+        buildPhase: resources
+      # Список блокировки рекламы (0.8.7) — тот же файл, что в Android assets; читает AdGuardDnsFilter.shippedDomains().
+      - path: ../app/src/main/assets/adguard-dns-filter.txt
         buildPhase: resources
     dependencies:
       - package: HydraKit

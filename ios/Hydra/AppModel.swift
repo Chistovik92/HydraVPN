@@ -18,6 +18,8 @@ final class AppModel: ObservableObject {
     @Published var connectedSince: Date?
     @Published private(set) var activeServer: ServerProfile?
     @Published private(set) var telegramProxy = TelegramProxyEndpoints()
+    /// Блокировка рекламы (0.8.7): правило реально есть в конфиге работающего туннеля (пишет расширение).
+    @Published private(set) var adBlockActive = false
     private var telegramRuntimeTask: Task<Void, Never>?
     private var cancellables = Set<AnyCancellable>()
     /// Растёт после обновления geo-баз: экран «Geo-базы» перечитывает хранилище.
@@ -54,6 +56,7 @@ final class AppModel: ObservableObject {
 
         telegramRuntimeTask?.cancel()
         telegramProxy = status == .connected ? TelegramProxyRuntime.read(store: store) : TelegramProxyEndpoints()
+        adBlockActive = status == .connected && AdBlockRuntime.read(store: store)
         if status == .connected {
             // NE может сообщить .connected раньше, чем расширение забиндит TG WS и атомарно запишет порты.
             // Читаем фактический runtime-файл до остановки, не подменяя отсутствующий listener сохранённым preset.
@@ -63,6 +66,8 @@ final class AppModel: ObservableObject {
                     guard let self, self.status == .connected else { return }
                     let current = TelegramProxyRuntime.read(store: self.store)
                     if self.telegramProxy != current { self.telegramProxy = current }
+                    let ad = AdBlockRuntime.read(store: self.store)
+                    if self.adBlockActive != ad { self.adBlockActive = ad }
                 }
             }
         }
