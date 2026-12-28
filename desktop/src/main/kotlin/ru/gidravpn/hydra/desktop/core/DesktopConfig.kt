@@ -15,6 +15,7 @@ import ru.gidravpn.hydra.data.model.GeoRoutingMode
 import ru.gidravpn.hydra.data.model.ServerProfile
 import ru.gidravpn.hydra.data.model.SplitTunnel
 import ru.gidravpn.hydra.data.model.SplitTunnelMode
+import ru.gidravpn.hydra.data.subscription.AwgParams
 import ru.gidravpn.hydra.data.subscription.SingBoxConfigBuilder
 import ru.gidravpn.hydra.data.subscription.XrayConfigBuilder
 import ru.gidravpn.hydra.desktop.ConnectionMode
@@ -40,10 +41,15 @@ object DesktopConfig {
     class UnsupportedProtocol(val profile: ServerProfile) :
         IllegalArgumentException("Протокол «${profile.protocol?.displayName ?: profile.protocolId}» на ПК пока не поддерживается")
 
-    /** На ПК работают протоколы sing-box/Xray, olcRTC, OpenFlux, ByeDPI, TrustTunnel и WDTT (SOCKS-sidecar + sing-box);
-     *  Slipstream (0.8.6) — только когда клиент есть в паке (сборка для Linux). */
+    /** AmneziaWG (0.8.7) — эндпоинт `awg` форка hiddify-sing-box (тот же `with_awg`, что в libbox Android/iOS):
+     *  все поколения 1.0–3.x. Его нет только в стоковом sing-box 1.14.7 — Hydra Classic для Windows (Windows 7, 32 бита). */
+    fun awgInCore(): Boolean = !(Platform.classic && Platform.os == Os.WINDOWS)
+
+    /** На ПК работают протоколы sing-box/Xray (AmneziaWG — эндпоинтом `awg`), olcRTC, OpenFlux, ByeDPI, TrustTunnel и WDTT
+     *  (SOCKS-sidecar + sing-box); Slipstream (0.8.6) — только когда клиент есть в паке (сборка для Linux). */
     fun isSupported(p: ServerProfile, trustTunnelAvailable: Boolean = Platform.bundledTrustTunnel() != null): Boolean =
         (p.protocol?.engine in SUPPORTED_ENGINES && (p.protocol != Protocol.TRUSTTUNNEL || trustTunnelAvailable)) ||
+            (p.protocol == Protocol.AMNEZIAWG && awgInCore()) ||
             (p.protocol == Protocol.PPTP && WindowsPptp.available) ||
             (p.protocol == Protocol.SLIPSTREAM && Platform.bundledSlipstream() != null)
 
@@ -58,6 +64,8 @@ object DesktopConfig {
     ): EngineToggles.Kind? = when {
         !isSupported(p, trustTunnelAvailable) || p.protocol == Protocol.PPTP -> null
         p.protocol == Protocol.TRUSTTUNNEL -> EngineToggles.Kind.TRUSTTUNNEL
+        // AmneziaWG на ПК живёт внутри sing-box — отдельного тумблера, как и у TrustTunnel, нет.
+        p.protocol == Protocol.AMNEZIAWG -> EngineToggles.Kind.AWG
         else -> settings.engines.engineFor(p, xrayAvailable)
     }
 
@@ -131,8 +139,11 @@ object DesktopConfig {
                 geoRouting = geoRouting(settings, geoDir, geoStore), mtu = r.mtu.value, socksAuth = bridge.auth,
             )
         } else {
+            // AmneziaWG общий билдер не собирает (это движок amneziawg-go на Android): основа — как WireGuard,
+            // эндпоинт заменяется на `awg` в [convertWireGuard].
+            val base = if (profile.protocol == Protocol.AMNEZIAWG) profile.copy(protocolId = Protocol.WIREGUARD.id) else profile
             SingBoxConfigBuilder.build(
-                profile = profile, splitTunnel = split, dns = dnsEndpoint(settings),
+                profile = base, splitTunnel = split, dns = dnsEndpoint(settings),
                 geoRouting = geoRouting(settings, geoDir, geoStore), mtu = r.mtu.value, tlsFragment = r.tlsFragment,
             )
         }
@@ -174,7 +185,7 @@ object DesktopConfig {
             geoFile(if (kind == RouteKind.GEOSITE) GeoKind.SITE else GeoKind.IP, name, geoDir, geoStore)?.absolutePath
         }.forEach(onWarn)
         addProcessRules(root, settings, bypassPaths)
-        convertWireGuard(root)
+        convertWireGuard(root, if (profile.protocol == Protocol.AMNEZIAWG) profile else null)
         return root
     }
 
@@ -290,12 +301,23 @@ object DesktopConfig {
         return SingBoxConfigBuilder.GeoRouting(r.geoMode, countries).takeIf { it.active }
     }
 
-    /** outbound type=wireguard (удалён в sing-box 1.13) → endpoint wireguard. */
-    internal fun convertWireGuard(root: JSONObject) {
+    /** outbound type=wireguard (удалён в sing-box 1.13) → endpoint wireguard; [awg] не null — эндпоинт `awg` с параметрами обфускации.
+     *  Общий билдер уже переносит WireGuard в `endpoints` (wireGuardToEndpoints) — тогда берётся готовый эндпоинт. */
+    internal fun convertWireGuard(root: JSONObject, awg: ServerProfile? = null) {
         val outbounds = root.getJSONArray("outbounds")
         val idx = (0 until outbounds.length()).firstOrNull {
             outbounds.getJSONObject(it).optString("type") == "wireguard"
-        } ?: return
+        }
+        if (idx == null) {
+            if (awg != null) root.optJSONArray("endpoints")?.let { eps ->
+                for (i in 0 until eps.length()) {
+                    val ep = eps.getJSONObject(i)
+                    if (ep.optString("type") != "wireguard") continue
+                    toAwg(ep, ep.getJSONArray("peers").getJSONObject(0), awg)
+                }
+            }
+            return
+        }
         val wg = outbounds.getJSONObject(idx)
         outbounds.remove(idx)
         val peer = JSONObject()
@@ -310,7 +332,34 @@ object DesktopConfig {
             .put("private_key", wg.optString("private_key"))
             .put("peers", JSONArray().put(peer))
         if (wg.has("mtu")) endpoint.put("mtu", wg.getInt("mtu"))
+        if (awg != null) toAwg(endpoint, peer, awg)
         root.put("endpoints", JSONArray().put(endpoint))
+    }
+
+    /**
+     * AmneziaWG (0.8.7): эндпоинт `awg` форка hiddify-sing-box (option/awg.go): jc/jmin/jmax/s1–s4 — числа;
+     * h1–h4, i1–i5 — строки всегда (и целые 1.0, и диапазоны «a-b» 2.0: числом ядро их не принимает — проверено вживую);
+     * header_protection_key (base64 → hex); диапазоны и таймеры 3.x — число или «a-b»; random_trailers, disable_cookies.
+     */
+    internal fun toAwg(endpoint: JSONObject, peer: JSONObject, p: ServerProfile) {
+        val extra = runCatching { JSONObject(p.extra) }.getOrDefault(JSONObject())
+        val params = JSONObject()
+        AwgParams.ALL.forEach { prm ->
+            val v = extra.optString(prm.conf).trim().takeIf { it.isNotEmpty() } ?: return@forEach
+            val out: Any = when (prm.kind) {
+                // Диапазон 3.x («4-32») оставляем строкой — ядро принимает оба вида
+                AwgParams.Kind.NUMBER -> v.toIntOrNull() ?: v
+                AwgParams.Kind.KEY_B64 -> java.util.Base64.getMimeDecoder().decode(v).joinToString("") { "%02x".format(it) }
+                AwgParams.Kind.BOOL -> AwgParams.uapiBool(v) == "1"
+            }
+            params.put(prm.uapi, if (prm.uapi.first() in "hi") out.toString() else out)
+        }
+        endpoint.put("type", "awg").put("awg", params)
+        // У пира `awg` другие имена полей, чем у wireguard-эндпоинта.
+        if (peer.has("pre_shared_key")) { peer.put("preshared_key", peer.remove("pre_shared_key")) }
+        extra.optString("keepalive").toIntOrNull()?.takeIf { it > 0 }?.let { peer.put("persistent_keepalive_interval", it) }
+        // Обфускация добавляет заголовки — как у движка Android: MTU из конфига, иначе 1380 (не 1408 общего билдера).
+        endpoint.put("mtu", extra.optString("mtu").toIntOrNull()?.takeIf { it in 576..9000 } ?: 1380)
     }
 
     /** sing-box требует префикс: "10.0.0.2" → "10.0.0.2/32", IPv6 → /128. */

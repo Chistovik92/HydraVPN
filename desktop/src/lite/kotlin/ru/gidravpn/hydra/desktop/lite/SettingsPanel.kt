@@ -144,7 +144,7 @@ internal class SettingsPanel(private val c: AppController) : Renderable {
             note("Classic — упрощённая оболочка для 32-битных систем и Windows 7: те же ядра и настройки, что у обычной Hydra. " +
                 "Нет управления роутерами HydraVPN for Router (оно есть в обычной Hydra и на Android). " +
                 "olcRTC и OpenFlux (бета) — кроме Windows 7: их клиенты требуют Windows 8.1 или новее. " +
-                "AmneziaWG, SSTP и L2TP — только на Android."),
+                "AmneziaWG 1.0–3.x — кроме Windows 7 (нужен форк sing-box). SSTP и L2TP — только на Android."),
             checkUpdates, row(button("Проверить обновления сейчас") { c.checkForUpdates(manual = true) })),
     )
     val component: Component get() = root
