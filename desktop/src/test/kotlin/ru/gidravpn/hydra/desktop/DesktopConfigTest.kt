@@ -279,9 +279,9 @@ class DesktopConfigTest {
 
     @Test
     fun `unsupported protocols are rejected`() {
-        val awg = ServerProfile(name = "awg", protocolId = Protocol.AMNEZIAWG.id, address = "x", port = 1)
-        assertFalse(DesktopConfig.isSupported(awg))
-        assertFailsWith<DesktopConfig.UnsupportedProtocol> { DesktopConfig.build(awg, DesktopSettings(), Os.LINUX, api, null) }
+        val sstp = ServerProfile(name = "sstp", protocolId = Protocol.SSTP.id, address = "x", port = 1)
+        assertFalse(DesktopConfig.isSupported(sstp))   // AmneziaWG с 0.8.7 поддержан — AwgDesktopConfigTest
+        assertFailsWith<DesktopConfig.UnsupportedProtocol> { DesktopConfig.build(sstp, DesktopSettings(), Os.LINUX, api, null) }
     }
 
     @Test

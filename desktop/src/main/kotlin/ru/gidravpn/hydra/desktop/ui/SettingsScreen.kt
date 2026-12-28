@@ -239,7 +239,7 @@ internal fun SettingsScreen(c: AppController, ui: UiState) {
                 Text("Hydra ${Platform.version} · sing-box hiddify-8bbc71e · Xray-core 26.11.9 · ${System.getProperty("os.name")} ${System.getProperty("os.arch")}", fontSize = 13.sp)
                 Text("Данные: ${Platform.dataDir.absolutePath}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("На ПК поддерживаются: VLESS (в т.ч. REALITY), VMess, Trojan, Shadowsocks (sing-box или Xray), Hysteria2, TUIC, WireGuard (sing-box), " +
-                    "olcRTC и OpenFlux (бета). AmneziaWG, SSTP и L2TP пока только в Android.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    "olcRTC и OpenFlux (бета), AmneziaWG 1.0–3.x (все — ядро sing-box). SSTP и L2TP пока только в Android.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 ToggleRow("Проверять обновления при запуске", s.checkUpdates, "Запрос к GitHub: есть ли релиз новее. Скачивание — только по кнопке «Обновить».") {
                     v -> c.updateSettings { it.copy(checkUpdates = v) }
                 }

@@ -152,6 +152,7 @@ class TrayController(
 
         fun engineLabel(kind: ru.gidravpn.hydra.data.model.EngineToggles.Kind) = when (kind) {
             ru.gidravpn.hydra.data.model.EngineToggles.Kind.XRAY -> "Xray"
+            ru.gidravpn.hydra.data.model.EngineToggles.Kind.AWG -> "AmneziaWG"
             ru.gidravpn.hydra.data.model.EngineToggles.Kind.SINGBOX -> "sing-box"
             ru.gidravpn.hydra.data.model.EngineToggles.Kind.OLCRTC -> "olcRTC"
             ru.gidravpn.hydra.data.model.EngineToggles.Kind.OPENFLUX -> "OpenFlux"

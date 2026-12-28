@@ -7,6 +7,14 @@
 
 ### Добавлено
 
+- **AmneziaWG 1.0–3.x на ПК (Windows, Linux, macOS).** Раньше протокол был только в Android и iOS, где он идёт отдельным
+  движком (amneziawg-go / WireGuardKit). На ПК Hydra просто не собирала для него конфигурацию: `DesktopConfig` не пропускал
+  протокол, а общий билдер умеет только WireGuard. Между тем ядро ПК — форк hiddify-sing-box (то же, что в Android и iOS)
+  собрано с `with_awg` и содержит эндпоинт `awg` — его и никто не использовал. Теперь профиль AmneziaWG собирается в этот
+  эндпоинт: Jc/Jmin/Jmax, S1–S4, H1–H4, I1–I5, HeaderProtectionKey (base64 → hex), диапазоны и таймеры 3.x, RandomTrailers,
+  DisableCookies; MTU 1380, если в конфиге не задана. Проверено вживую на стенде (WSL, сервер amneziawg-go v3.1.20261116):
+  конфиги поколений 1.0, 2.0 и 3.x несут трафик ядром `hiddify-8bbc71e` на Windows (`AwgDesktopLiveTest`, HTTP 204 через туннель).
+  Нет только в Hydra Classic для Windows (Windows 7, 32 бита): там стоковый sing-box 1.14.7 без `awg`.
 - **ZOLA-OS и отсылки MARVEL (Android, ПК, iOS; только в теме Zola).** Кодовое имя узла (`TESSERACT-GATE`, `SECTOR-LEHIGH-NL`, `BUNKER-KRAUS-DE`,
   `SIBERIA-BASE-FI`, `CAMP-LEHIGH-NJ`, `OUTPOST-616` — одно и то же для одного сервера) в шапке, карточке узла и банке лент «ZOLA TAPE BANKS».
   Живая консоль `[ZOLA-AI]` / `[INSIGHT]` / `[TVA-MONITOR]` показывает только реальные события: строки журнала, число серверов, выбор сервера.
