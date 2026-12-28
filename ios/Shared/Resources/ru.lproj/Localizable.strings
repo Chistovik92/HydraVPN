@@ -829,6 +829,20 @@
 "wdtt_guest_done" = "Гость VK Teams сброшен";
 "wdtt_servers_title" = "Список серверов WDTT";
 "wdtt_engine_off" = "WDTT выключен в «Настройки» → «Движки».";
+"dock_a11y" = "Допуск Щ.И.Т. и журнал наблюдений";
+"dock_a11y_level" = "Уровень допуска Щ.И.Т. %1$ld, %2$@";
+"dock_idle" = "ПРОЕКТ ИНСАЙТ // наблюдение без активации";
+"dock_conn_state" = "канал %1$@ → %2$@";
+"dock_geo_update" = "geo-базы обновлены: %s";
+"dock_update_check" = "проверка обновлений, канал %1$@: %2$@";
+"dock_update_up_to_date" = "актуальная версия";
+"dock_update_available" = "доступна версия %s";
+"dock_update_failed" = "проверка не удалась — %s";
+"dock_state_disconnected" = "отключено";
+"dock_state_connecting" = "подключение";
+"dock_state_connected" = "подключено";
+"dock_state_error" = "ошибка";
+"dock_state_reconnecting" = "переподключение";
 /* iOS-only (ios/Shared/IOSStrings) */
 "ios_protocol_not_on_ios" = "%1$@ на iOS пока недоступен. Работают протоколы sing-box: VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard.";
 "ios_killswitch_desc" = "Пока VPN включён, система не выпускает трафик мимо туннеля (includeAllNetworks). Устройства в локальной сети остаются доступны.";
