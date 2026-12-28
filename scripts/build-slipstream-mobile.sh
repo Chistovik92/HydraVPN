@@ -199,6 +199,8 @@ ios() {
   prepare
   set_sources
   set_includes
+  # Библиотека живёт в процессе расширения: клиент не ставит свои обработчики сигналов (в отличие от CLI на Android).
+  DEFINES+=(-DSLIPSTREAM_NO_SIGNAL)
   local slice sdk arch out
   local -a objs
   for slice in "iphoneos arm64" "iphonesimulator arm64" "iphonesimulator x86_64"; do
