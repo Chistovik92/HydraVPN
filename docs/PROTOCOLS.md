@@ -91,13 +91,13 @@ Go-длительности (`500ms`). Общепринятой ссылки н�
   `local_address`, `mtu`, `dns`); endpoint → `address:port` профиля.
 - sing-box-конфиг собирается в `SingBoxConfigBuilder` (outbound `wireguard`).
 
-### AmneziaWG 1.0 / 1.5 / 2.0 (отдельный движок amneziawg-go)
+### AmneziaWG 1.0 / 1.5 / 2.0 / 3.x (отдельный движок amneziawg-go)
 - Обфускация: **1.0/1.5** — `Jc, Jmin, Jmax, S1, S2, H1–H4` (мусорные пакеты);
-  **2.0** — `I1–I5` (маркеры заголовков). Версия профиля определяется автоматически
+  **2.0** — `I1–I5` (маркеры заголовков); **3.x** — параметры `AwgParams` (с 0.6.22). Версия профиля определяется автоматически
   при импорте (`extra.awg_version`).
 - `WireGuardParser` разбирает оба варианта и ссылки `awg://<base64>`.
 - `WireGuardConfigBuilder` собирает `.conf` и **uapi** (ключи base64 → hex).
-- Запуск туннеля требует `amneziawg-go.aar` (docs/BUILD.md).
+- Запуск туннеля требует `libwg-go.so` (Android, `scripts/build-awg.sh`; docs/BUILD.md, раздел 2.3); на ПК подключение AmneziaWG пока не поддерживается, на iOS — отдельное расширение `HydraAWG` (WireGuardKit).
 
 ## Userspace-PPP: SSTP, L2TP, PPTP
 
@@ -143,7 +143,7 @@ Go-длительности (`500ms`). Общепринятой ссылки н�
 - Исполняемый `libwdtt.so` (режим `-mode socks`, только VK Teams) → локальный
   SOCKS5 → sing-box → tun. Та же схема, что OpenFlux (`SocksBridgeCore`).
 - На ПК — `wdtt`/`wdtt.exe` как подпроцесс-«sidecar» (`AppController.wdttSidecar`);
-  на iOS недоступен. См. docs/SERVICES.md и docs/ECOSYSTEM.md.
+  на iOS (0.8.6) клиент собран библиотекой внутри расширения (мост `hydrawdtt`, порт 10812). См. docs/SERVICES.md и docs/ECOSYSTEM.md.
 
 ### olcRTC — TCP поверх WebRTC
 - Исполняемый `libolcrtc.so` (режим `cnc`) → локальный SOCKS5 → sing-box → tun.
@@ -166,13 +166,12 @@ Go-длительности (`500ms`). Общепринятой ссылки н�
 
 ### Telegram по WebSocket (TG WS, 0.7.14)
 - SOCKS5 на порту 10881; соединения к подсетям Telegram идут не TCP, а WebSocket поверх TLS 1.2 до `kws<N>.web.telegram.org/apiws`, номер ЦОД читается из
-  MTProto-init клиента; прочий трафик проходит напрямую. Выход `tgws`, пресет «Telegram → WebSocket». Android и ПК.
+  MTProto-init клиента; прочий трафик проходит напрямую. Выход `tgws`, пресет «Telegram → WebSocket». Android и ПК (0.7.14), iOS (0.7.20).
 
 ## Лицензии встраиваемых компонентов
 - **sing-box** — GPL-3.0.
 - **Xray-core / libXray** — MPL-2.0.
 - **wireguard-go / amneziawg-go** — MIT (форк wireguard-go).
-- **hev-socks5-tunnel** — MIT (проверьте upstream перед дистрибуцией).
-- **ByeDPI** — MIT; **OpenFlux** — GPL-3.0; **olcRTC** — WTFPL; 60 стратегий и сайты проверки из ByeByeDPI — GPL-3.0.
+- **ByeDPI** — MIT; **SpoofDPI** — Apache-2.0; **OpenFlux** — GPL-3.0; **olcRTC** — WTFPL; 60 стратегий и сайты проверки из ByeByeDPI — GPL-3.0.
 - Из-за GPL-3.0 у sing-box итоговое приложение распространяется под **GPL-3.0**
   (полный список — `THIRD_PARTY_NOTICES.md`).

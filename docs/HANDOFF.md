@@ -11,7 +11,7 @@
 - Стек: Kotlin + Jetpack Compose, minSdk 26, compileSdk 35
 - Лицензия: **GPL-3.0** (`LICENSE`), сторонние компоненты — `THIRD_PARTY_NOTICES.md`
 - Сайт: https://gidravpn.ru · Telegram: https://t.me/+WWJFBZVhxBs4ZmNi
-- Последний стабильный выпуск: **0.8.6** (26.12.2026, versionCode 99, тег `v0.8.6` → `6e50b03` — он же был `master` в момент выпуска; выпущен из `master` полным конвейером, 33 ассета, «Latest»): Hiddify-Manager — протоколы и транспорты форка hiddify-sing-box, установка панели, ноды и копии; все обходы DPI в одном месте (ByeDPI, SpoofDPI, zapret, zapret2); мастер подбора по правилам blockcheck; сервер WDTT и панель WDTT; Slipstream (ПК, Linux); профиль домена сервера; ECH и Naive. Что проверено вживую и что нет — `CHANGELOG` `[0.8.6]` и [`docs/versions/0.8.6.md`](versions/0.8.6.md), раздел «0.8.6: стабильный выпуск». `master` сейчас на `21a4a8d` — после тега в него добавлены только строка истории, исправление `scripts/build-libbox.sh` и выверка документации под 0.8.6. Прежний стабильный — **0.8.5** (05.12.2026, versionCode 95, тег `v0.8.5` → `e77dca3`, на `master`): объём rc1 плюс исправления по логам и скриншотам владельца и TG WS через Cloudflare — что проверено и что нет, в [`docs/versions/0.8.5.md`](versions/0.8.5.md). Ещё раньше — **0.8.4** (28.11.2026, versionCode 90, тег `v0.8.4`). Пре-релизы 0.8.6: **0.8.6-a** (versionCode 96, тег `v0.8.6-a` → `b3f3ef9`, опубликована 13.12.2026, 29 ассетов), **0.8.6-a2** (versionCode 97, тег `v0.8.6-a2` → `218a484`, опубликована 17.12.2026), **0.8.6-b** (versionCode 98, тег `v0.8.6-b` → `121796b`, опубликована 18.12.2026, 33 ассета); `0.8.6-b2` отдельным релизом не выходила — вошла в 0.8.6. Пре-релизы 0.8.5: **0.8.5-a** (versionCode 91) — 29.11.2026 as-is с частичным набором assets; **0.8.5-b** (versionCode 92, тег `v0.8.5-b` → `fe1a597`) — 30.11.2026 вручную as-is: 21 ассет, без Linux x64 и Classic (резолв KSP, issue #58). **0.8.5-b2** (versionCode 93, тег `v0.8.5-b2` → `52e3847`) — 02.12.2026 полным конвейером: 29 ассетов, все платформы (issue #58 исправлен коммитом `9d8fefd`, закрыт 05.12.2026). **0.8.5-rc1** (versionCode 94, тег `v0.8.5-rc1` → `076aec5`) — 05.12.2026: 29 ассетов, все платформы (аудит устойчивости и исправления перед выпуском); честные ограничения — [`docs/versions/0.8.5.md`](versions/0.8.5.md).
+- Последний стабильный выпуск: **0.8.6** (26.12.2026, versionCode 99, тег `v0.8.6` → `6e50b03` — он же был `master` в момент выпуска; выпущен из `master` полным конвейером, 33 ассета, «Latest»): Hiddify-Manager — протоколы и транспорты форка hiddify-sing-box, установка панели, ноды и копии; все обходы DPI в одном месте (ByeDPI, SpoofDPI, zapret, zapret2); мастер подбора по правилам blockcheck; сервер WDTT и панель WDTT; Slipstream (ПК, Linux); профиль домена сервера; ECH и Naive. Что проверено вживую и что нет — `CHANGELOG` `[0.8.6]` и [`docs/versions/0.8.6.md`](versions/0.8.6.md), раздел «0.8.6: стабильный выпуск». `master` сейчас на `88b3d2a` — после тега в него добавлены только строка истории, исправление `scripts/build-libbox.sh` и выверка документации под 0.8.6; код 0.8.7 — в ветке `claude/0-8-7`. Прежний стабильный — **0.8.5** (05.12.2026, versionCode 95, тег `v0.8.5` → `e77dca3`, на `master`): объём rc1 плюс исправления по логам и скриншотам владельца и TG WS через Cloudflare — что проверено и что нет, в [`docs/versions/0.8.5.md`](versions/0.8.5.md). Ещё раньше — **0.8.4** (28.11.2026, versionCode 90, тег `v0.8.4`). Пре-релизы 0.8.6: **0.8.6-a** (versionCode 96, тег `v0.8.6-a` → `b3f3ef9`, опубликована 13.12.2026, 29 ассетов), **0.8.6-a2** (versionCode 97, тег `v0.8.6-a2` → `218a484`, опубликована 17.12.2026), **0.8.6-b** (versionCode 98, тег `v0.8.6-b` → `121796b`, опубликована 18.12.2026, 33 ассета); `0.8.6-b2` отдельным релизом не выходила — вошла в 0.8.6. Пре-релизы 0.8.5: **0.8.5-a** (versionCode 91) — 29.11.2026 as-is с частичным набором assets; **0.8.5-b** (versionCode 92, тег `v0.8.5-b` → `fe1a597`) — 30.11.2026 вручную as-is: 21 ассет, без Linux x64 и Classic (резолв KSP, issue #58). **0.8.5-b2** (versionCode 93, тег `v0.8.5-b2` → `52e3847`) — 02.12.2026 полным конвейером: 29 ассетов, все платформы (issue #58 исправлен коммитом `9d8fefd`, закрыт 05.12.2026). **0.8.5-rc1** (versionCode 94, тег `v0.8.5-rc1` → `076aec5`) — 05.12.2026: 29 ассетов, все платформы (аудит устойчивости и исправления перед выпуском); честные ограничения — [`docs/versions/0.8.5.md`](versions/0.8.5.md).
 - Флейворы сборки: `stub` (симуляция, без нативных `.aar`, собирается и в CI) и
   `native` (реальные ядра, требует `.aar`/`.so`).
 
@@ -126,8 +126,8 @@
    вырезал `[36m`, но не захватывал сам ESC (0x1B), из-за чего тот оставался
    и рисовался в UI «точками» (`.INFO.`).
 10. **AmneziaWG IP/домен split tunneling паритет** (отложено при Фазе 2,
-    см. выше) — делать одним пакетом с TODO №1 (когда появится
-    `amneziawg-go.aar` и `AmneziaWgCore` реально заработает), и только вместе
+    см. выше) — делать одним пакетом с TODO №1 (`AmneziaWgCore` на `libwg-go.so`
+    уже работает), и только вместе
     с правкой `HydraVpnService.establishTun()` под awareness о `netRules`
     (иначе сужение AllowedIPs даёт чёрную дыру, а не bypass). SOCKS5-мост
     SSTP/L2TP в sing-box для той же цели — отдельная, гораздо более крупная
@@ -154,9 +154,9 @@
     транзакция при обновлении подписки, double-checked locking в
     `AppDatabase.get()`). Живьём не проверено ничего, кроме ограничителя
     лога (6 unit-тестов, прогнаны).
-14. **Хвосты 0.7.13–0.7.15 (проверки и iOS)** — `docs/ROUTING.md`, «Ограничения», и `docs/ROADMAP.md`, «Очередь после 0.7.15»: перебор стратегий и TG WS на
-    живых провайдерах/Telegram, `tg://socks` в установленный Telegram, обновление ярлыков на чистой установке Windows/Linux, iOS-паритет (вкладки
-    «Маршрутизации», настройки подбора, TG WS), обновление скриншотов README.
+14. **Хвосты 0.7.13–0.7.15 (проверки)** — `docs/ROUTING.md`, «Ограничения»: перебор стратегий и TG WS на
+    живых провайдерах/Telegram, `tg://socks` в установленный Telegram, обновление ярлыков на чистой установке Windows/Linux, обновление скриншотов README. iOS-паритет (вкладки
+    «Маршрутизации», настройки подбора, TG WS) сделан в 0.7.20 — проверен сборкой в CI, на устройстве — нет.
 
 ## Карта кода
 
@@ -182,7 +182,7 @@ shared/src/commonMain/…/     общий JVM-код Android+ПК: data/{model,s
 desktop/src/main/…           Compose Desktop: AppController, Store, Appearance (темы, значки), core/{CoreRunner, DesktopConfig, LauncherIcon, SelfUpdate …}, ui/{HydraApp, RoutingScreen, DpiRoutesScreen, Dropdowns, SettingsScreen …}, tray/
 desktop/src/lite/…           Hydra Classic (Swing, Windows 7/32-бит, Linux x86/armv7): HomePanel, ServersPanel, RoutingPanel, DpiPanel …
 ios/                         SwiftUI + Network Extension: Hydra/ (экраны), HydraTunnel/, HydraAWG/, Packages/HydraKit (общая логика), Packages/CiaDPI, Bridge/ (gomobile)
-scripts/                     release.sh, build-{awg,olcrtc,openflux,byedpi,spoofdpi}.sh, check-updates.sh, package-*.sh, desktop-e2e.sh
+scripts/                     release.sh, build-{libbox,core,awg,olcrtc,openflux,byedpi,spoofdpi,wdtt,trusttunnel}.sh, build-awg-server.sh, build-wdtt-server.sh, check-updates.sh, package-*.sh, desktop-e2e.sh
 docs/   ROUTING · PROTOCOLS · SECURITY · BUILD · ARCHITECTURE · SERVICES · PANELS · ECOSYSTEM · MULTIPLATFORM · ROADMAP · HISTORY · HANDOFF_ROUTERS …
 CHANGELOG.md   — детальный лог по версиям 0.1.0 → 0.8.6 (главный источник контекста); docs/README.md — карта документации
 ```

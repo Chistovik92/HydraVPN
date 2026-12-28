@@ -7,7 +7,7 @@
 
 | Компонент | Закреплено |
 |---|---|
-| sing-box / Android libbox / iOS Libbox / ПК | **hiddify-sing-box `8bbc71e`** (`hiddify-sing-box` v5; Classic для Windows 7 — stocksings-box **1.14.7**) |
+| sing-box / Android libbox / iOS Libbox / ПК | **hiddify-sing-box `8bbc71e`** (ветка v5; Classic для Windows 7 — стоковый sing-box **1.14.7**) |
 | Xray-core / libXray | **26.11.9** |
 | amneziawg-go / клиент amneziawg-android | **3.1.20261116** / коммит `5c16489` (v3.1.20260814) |
 | OpenFlux (клиент) | **0.17.1** |
@@ -18,7 +18,8 @@
 | Slipstream (ПК, Linux) | **v0.1.1** |
 | TrustTunnel | **1.3.0** |
 | 3x-ui / s-ui / x-ui / NX Panel (Nexora) | **v3.12.0** / **1.6.10** / **v1.16.0** / **v0.3.0** |
-| Hiddify-Manager | **v14.x** (установка из «Моих серверов») |
+| Hiddify-Manager | **v14.2.0** (установка из «Моих серверов») |
+| PasarGuard | скрипты установщика **scripts@v0.1.11** (`pasarguard.sh`, `pg-node.sh`; версия панели — та, что ставит закреплённый скрипт, на стенде проверена v5.4.1) |
 | Remnawave | panel **3.4.11**, node **3.4.6** |
 | Caddy для Remnawave | **2.11.9-alpine** |
 
@@ -27,13 +28,15 @@
 
 ## Исторический аудит движков (05.10.2026, версии — на 0.7.15)
 
-Закреплённые версии сверяет `scripts/check-updates.sh` (запускать перед каждым релизом).
+Закреплённые версии сверяет `scripts/check-updates.sh` (запускать перед каждым релизом). Таблица оставлена как снимок 05.10.2026
+с дописками по ходу выпусков; действующие версии — в таблице «Актуальные pins 0.8.6» выше (с 0.8.6 ядро — форк hiddify-sing-box `8bbc71e`,
+Xray-core 26.11.9, REALITY-фикс #4520 давно в апстриме — Hydra-патч больше не накладывается).
 
 | Движок | Где | Версия в 0.7.15 | Последняя у апстрима (10.10.2026) | Решение |
 |---|---|---|---|---|
 | sing-box | Android (libbox.aar), iOS (Libbox.xcframework), ПК (процесс) | **1.12.25** | 1.14.3 (ветка 1.12 — 1.12.25) | Патч ветки 1.12 — сразу. Ветка 1.13+ меняет API libbox (сервис через gRPC-`CommandServer`, `BoxService` убран; aar 49 → 85 МБ): перенос — отдельный этап 0.8.4. Все 15 Android- и 94 ПК-конфига уже принимает `sing-box check` 1.14.2 **0.8.2-b:** на Android (libbox) и iOS (Bridge) — с правкой `scripts/sing-box-reality-mlkem.patch` (SagerNet/sing-box#4520 открыт; клиент REALITY вырезал X25519MLKEM768): REALITY Vision/gRPC к Xray 26.10.10 и 26.3.27 проходит, без правки к ≥ 26.9.8 — нет (1.14.3 тоже). ПК — готовые бинари апстрима без правки, REALITY там через Xray |
 | Xray-core | Android (libXray.aar), ПК (процесс) | **26.10.10** везде с 0.8.2-b (было 26.9.30) | 26.10.10 (пре-релиз по метке апстрима; стабильный 26.3.27) | Android — официальный `libXray.aar` v26.10.10 (`scripts/fetch-libxray.sh`, SHA-256 закреплён, Xray-core `701af60`; классы те же, AAR 58 МБ вместо 99); ПК — тот же коммит, все 20 Xray-конфигов проходят `xray run -test` 26.10.10. Панели (3x-ui 3.10 ставит 26.10.10) выдают настройки под свежий Xray, поэтому стабильный (отставание полгода) не берём |
-| AmneziaWG | Android (`libwg-go.so`) | amneziawg-go **v3.1.20261116** (клиент `amneziawg-android` тянул v3.1.20260814) | v3.1.20261116 | `scripts/build-awg.sh` закрепляет версию ядра. Профили 1.0 / 1.5 / 2.0 / 3.x — `AwgParams`. На ПК и iOS AWG пока нет (0.8.x) |
+| AmneziaWG | Android (`libwg-go.so`), iOS (`HydraAWG`, WireGuardKit) | amneziawg-go **v3.1.20261116** (клиент `amneziawg-android` тянул v3.1.20260814) | v3.1.20261116 | `scripts/build-awg.sh` закрепляет версию ядра. Профили 1.0 / 1.5 / 2.0 / 3.x — `AwgParams`. На ПК подключение AWG пока нет (сервер ставится и обслуживается; `docs/ROADMAP.md`) |
 | olcRTC | Android, ПК | коммит `f3ad8fb7c0d0` | он же (апстрим заархивирован) | актуально |
 | OpenFlux | Android, ПК, iOS | клиент **v0.7.3** с 0.8.2-b (коммит `f12e981`; было v0.4.2) | v0.7.3 (узел node-v1.4.2) | новые транспорты Telemost и Avito (ссылки, ручной ввод), stripes у cups.online/Avito, Mail.ru через чат документа; клиент 0.7.3 работает со старыми узлами 0.4.2 (`direct`, классика и сессия — проверено); узел из «Моих серверов» ставится node-install.sh того же коммита (ядро node-v1.4.2); пересобирать перед каждым релизом (апстрим перетегирует релизы) |
 | ByeDPI (`ciadpi`) | Android (`libciadpi.so`), ПК (бинарь релиза), iOS (`CiaDPI`) | **v0.17.3** | v0.17.3 | актуально (0.7.13); SHA-256 закреплены в `desktop/build.gradle.kts` |
@@ -53,8 +56,8 @@ hiddify-sing-box (Naive, ECH, AnyTLS, Snell, Mieru и др.), либо оста�
 ## Панели управления (версии на 0.8.6)
 
 Закреплённые установщики в «Моих серверах» (`docs/PANELS.md`): 3x-ui **v3.12.0**, s-ui **1.6.10**, x-ui (alireza0) **v1.16.0**,
-PasarGuard **v5.5.0**, Remnawave **3.4.11** (node 3.4.6, Caddy 2.11.9-alpine), NX Panel / Nexora **v0.3.0**,
-Hiddify-Manager **v14.x**, панель WDTT **1.5.0**. Все установщики закреплены по SHA-256 (`ScriptPins.kt`).
+PasarGuard (скрипты `scripts@v0.1.11`, SHA-256 закреплены; панель на стенде — v5.4.1), Remnawave **3.4.11** (node 3.4.6, Caddy 2.11.9-alpine), NX Panel / Nexora **v0.3.0**,
+Hiddify-Manager **v14.2.0**, панель WDTT **1.5.0**. Все установщики закреплены по SHA-256 (`ScriptPins.kt`).
 Marzban (последний релиз 01.2025) не предлагаем.
 
 ## olcRTC — TCP поверх WebRTC (Jitsi / Телемост / WB Stream)
