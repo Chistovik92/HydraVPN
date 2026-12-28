@@ -89,14 +89,17 @@ internal fun DpiWizardCard(vm: MainViewModel) {
         DropdownField(stringResource(R.string.dpi_wiz_protocol), protoLabel(ps.protocol),
             DpiProbe.Protocol.entries.map { it to protoLabel(it) }, { p -> vm.setProbe { it.copy(protocol = p) } }, selected = ps.protocol)
         Spacer(Modifier.height(10.dp))
-        if (probe.running) Chip(stringResource(R.string.dpi_wiz_stop), false) { vm.cancelProbe() }
-        else Chip(stringResource(R.string.dpi_wiz_start), false) { vm.probeDpi(extra, ps.scan, ps.protocol) }
-
+        // Прогресс — над кнопкой: кнопка стоит у нижнего края экрана, и всё, что рисуется ниже неё, не видно без прокрутки.
+        // В 0.8.6 после «Начать» экран выглядел неизменённым («Остановить» и больше ничего) — живая проверка на hydra35.
         if (probe.running) {
-            Spacer(Modifier.height(10.dp))
             LinearProgressIndicator(progress = { if (probe.total == 0) 0f else probe.done.toFloat() / probe.total },
                 modifier = Modifier.fillMaxWidth(), color = AccentCyan)
-            Text(stringResource(R.string.dpi_wiz_progress, probe.done, probe.total), color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+            Text(if (probe.done >= probe.total && probe.total > 0) stringResource(R.string.dpi_wiz_diag) else stringResource(R.string.dpi_wiz_progress, probe.done, probe.total),
+                color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+            Spacer(Modifier.height(8.dp))
+            Chip(stringResource(R.string.dpi_wiz_stop), false) { vm.cancelProbe() }
+        } else {
+            Chip(stringResource(R.string.dpi_wiz_start), false) { vm.probeDpi(extra, ps.scan, ps.protocol) }
         }
         probe.error?.let { Text(it, color = Danger, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp)) }
         if (probe.finished && probe.ipBlocked.isNotEmpty()) {
@@ -138,9 +141,15 @@ internal fun DpiWizardCard(vm: MainViewModel) {
             // Всё открывается без обхода (quick / standard стратегии не проверяют) — «ничего не помогло» здесь не пишем;
             // и не пишем его, когда выбранного протокола платформа не умеет (об этом — строка выше).
             val allOpen = (probe.baseline?.percent ?: 0) >= 95
-            if ((best != null || !allOpen) && ps.protocol !in probe.unavailable) {
-                Text(if (best == null || best.ok == 0) stringResource(R.string.dpi_wiz_none) else stringResource(R.string.dpi_wiz_done),
-                    color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+            // Ошибка движка — уже красной строкой выше; «ничего не помогло» — про другое.
+            if (ps.protocol !in probe.unavailable && probe.error == null) {
+                val text = when {
+                    best != null && best.ok > 0 -> stringResource(R.string.dpi_wiz_done)
+                    // Раньше при пустых результатах и открытом baseline не писалось ничего — экран выглядел как до нажатия «Начать».
+                    best == null && allOpen -> stringResource(R.string.dpi_wiz_no_bypass)
+                    else -> stringResource(R.string.dpi_wiz_none)
+                }
+                Text(text, color = if (best != null && best.ok > 0) TextMuted else TextSecondary, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
             }
             // Telegram не открылся ни с одной стратегией — предлагаем другой путь.
             val tgFailed = "telegram" in ps.groups && (best == null || best.groups.any { it.name == "telegram" && it.ok < it.total })

@@ -89,7 +89,9 @@
     <string name="dpi_wiz_start">شروع</string>
     <string name="dpi_wiz_stop">توقف</string>
     <string name="dpi_wiz_progress">بررسی‌شده %1$d از %2$d</string>
+    <string name="dpi_wiz_diag">همه راهبردها بررسی شدند، وضعیت سایت‌های بسته را روشن می‌کنیم…</string>
     <string name="dpi_wiz_base_ok">بدون دور زدن، %1$d%% سایت‌ها همین حالا باز می‌شوند — احتمالاً به آن نیاز ندارید.</string>
+    <string name="dpi_wiz_no_bypass">تمام شد. همه‌چیز بدون دور زدن باز می‌شود — چیزی برای انتخاب نیست. اگر سایتی همچنان باز نمی‌شود، مشکل DPI نیست: «اجباری» یا اتصال دیگری را امتحان کنید.</string>
     <string name="dpi_wiz_base">بدون دور زدن فقط %1$d%% سایت‌ها باز می‌شوند.</string>
     <string name="dpi_wiz_variant">گزینه %1$d — %2$d از %3$d باز شد (%4$d%%)</string>
     <string name="dpi_wiz_use">استفاده</string>

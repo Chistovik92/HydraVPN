@@ -634,18 +634,22 @@ object DpiProbe {
         // Как blockcheck2 с IPVS=4 по умолчанию: сначала IPv4-адрес чистого домена.
         val cleanIp = cleanIps.firstOrNull { it is Inet4Address } ?: cleanIps.firstOrNull() ?: return@coroutineScope Substitution(skipped = true)
         if (tlsHandshake(clean.host, clean.port, connectIp = cleanIp, timeoutMs = timeoutMs) != Verdict.OPEN) return@coroutineScope Substitution(skipped = true)
-        val sem = Semaphore(8)
+        // Два семафора, а не один: закрытый сайт на чужом адресе (внешний пермит) и чистый на адресах закрытого (вложенный)
+        // проверяются в одной задаче. С одним семафором 8 внешних задач занимали все пермиты и каждая ждала вложенный —
+        // навсегда (0.8.7, живая проверка 0.8.6: «Остановить» и «15 из 15» без завершения).
+        val outer = Semaphore(8)
+        val inner = Semaphore(8)
         val per = sites.map { (g, list) ->
             async {
                 val states = list.map { s ->
                     async {
-                        sem.withPermit {
+                        outer.withPermit {
                             val t = target(s) ?: return@withPermit null
                             // Сертификат проверяется (как curl): сервер, отвечающий любым сертификатом на чужое имя, «открытием» не считается.
                             val onClean = tlsHandshake(t.host, t.port, connectIp = cleanIp, timeoutMs = timeoutMs, verify = true) == Verdict.OPEN
                             val ips = r.ips(t.host).take(SUBSTITUTION_IPS)
                             val cleanReaches = coroutineScope {
-                                ips.map { ip -> async { sem.withPermit { tlsHandshake(clean.host, clean.port, connectIp = ip, timeoutMs = timeoutMs, verify = true) == Verdict.OPEN } } }.awaitAll().any { it }
+                                ips.map { ip -> async { inner.withPermit { tlsHandshake(clean.host, clean.port, connectIp = ip, timeoutMs = timeoutMs, verify = true) == Verdict.OPEN } } }.awaitAll().any { it }
                             }
                             onClean to cleanReaches
                         }

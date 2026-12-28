@@ -89,7 +89,9 @@
     <string name="dpi_wiz_start">Начать</string>
     <string name="dpi_wiz_stop">Остановить</string>
     <string name="dpi_wiz_progress">Проверено %1$d из %2$d</string>
+    <string name="dpi_wiz_diag">Все стратегии проверены, уточняем, что с закрытыми сайтами…</string>
     <string name="dpi_wiz_base_ok">Без обхода уже открывается %1$d%% сайтов — скорее всего, обход вам не нужен.</string>
+    <string name="dpi_wiz_no_bypass">Готово. Всё открывается без обхода — подбирать нечего. Если какой-то сайт всё же не открывается, дело не в DPI: попробуйте «Принудительно» или другое подключение.</string>
     <string name="dpi_wiz_base">Без обхода открывается только %1$d%% сайтов.</string>
     <string name="dpi_wiz_variant">Вариант %1$d — открылось %2$d из %3$d (%4$d%%)</string>
     <string name="dpi_wiz_use">Использовать</string>

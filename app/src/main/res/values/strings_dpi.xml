@@ -89,7 +89,9 @@
     <string name="dpi_wiz_start">Start</string>
     <string name="dpi_wiz_stop">Stop</string>
     <string name="dpi_wiz_progress">Checked %1$d of %2$d</string>
+    <string name="dpi_wiz_diag">All strategies checked, diagnosing the closed sites…</string>
     <string name="dpi_wiz_base_ok">Without a bypass %1$d%% of the sites already open — you most likely do not need one.</string>
+    <string name="dpi_wiz_no_bypass">Done. Everything opens without a bypass — there is nothing to pick. If a site still does not open, it is not DPI: try «Force» or another connection.</string>
     <string name="dpi_wiz_base">Without a bypass only %1$d%% of the sites open.</string>
     <string name="dpi_wiz_variant">Option %1$d — opened %2$d of %3$d (%4$d%%)</string>
     <string name="dpi_wiz_use">Use it</string>

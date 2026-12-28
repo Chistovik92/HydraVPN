@@ -89,7 +89,9 @@
     <string name="dpi_wiz_start">开始</string>
     <string name="dpi_wiz_stop">停止</string>
     <string name="dpi_wiz_progress">已检查 %1$d / %2$d</string>
+    <string name="dpi_wiz_diag">所有策略已检查完毕，正在确认打不开的网站是什么情况…</string>
     <string name="dpi_wiz_base_ok">不使用绕过时已有 %1$d%% 的网站可打开——你很可能不需要绕过。</string>
+    <string name="dpi_wiz_no_bypass">完成。所有网站不使用绕过即可打开——无需选择策略。如果某个网站仍打不开，问题不在 DPI：请尝试“强制”或更换网络。</string>
     <string name="dpi_wiz_base">不使用绕过时只有 %1$d%% 的网站可打开。</string>
     <string name="dpi_wiz_variant">方案 %1$d — 打开了 %2$d / %3$d（%4$d%%）</string>
     <string name="dpi_wiz_use">使用</string>

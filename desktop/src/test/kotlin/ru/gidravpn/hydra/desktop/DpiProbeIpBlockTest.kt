@@ -355,6 +355,48 @@ class DpiProbeIpBlockTest {
         }
     }
 
+    /**
+     * 0.8.7 (живая проверка 0.8.6 на `hydra35`): при ≥ 8 закрытых без обхода сайтах проверка подмены IP зависала навсегда —
+     * внешний `withPermit` и вложенный `withPermit` брали пермиты одного семафора: 8 внешних задач занимали все пермиты
+     * и каждая ждала внутренний. Мастер оставался с «Остановить» и «Проверено 15 из 15», до `finished` дело не доходило.
+     */
+    @Test fun `ip substitution finishes when eight or more sites are closed`() {
+        val oldFactory = javax.net.ssl.HttpsURLConnection.getDefaultSSLSocketFactory()
+        val oldVerifier = javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier()
+        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(trustAll())
+        javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier { _, _ -> true }
+        val oldTrust = DpiProbe.substitutionTrust
+        DpiProbe.substitutionTrust = object : javax.net.ssl.X509TrustManager {
+            override fun checkClientTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {}
+            override fun checkServerTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {}
+            override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = arrayOf()
+        }
+        try {
+            val port = freePort()
+            // «Чистый» адрес отвечает, адреса закрытых сайтов — нет: подмена IP проверяется, но ничего не открывается.
+            TlsServer("TLSv1.2").use { srv ->
+                val starts = mutableListOf<List<String>>()
+                val diags = mutableListOf<DpiProbe.Diagnostics>()
+                // 3 группы × 4 сайта: IP_CHECK_SITES = 4, поэтому закрытых достаточно, чтобы занять все 8 пермитов.
+                val groups = linkedMapOf("youtube" to List(4) { "https://127.0.0.1:1/" }, "discord" to List(4) { "https://127.0.0.1:1/" },
+                    "telegram" to List(4) { "https://127.0.0.1:1/" })
+                val res = runBlocking {
+                    kotlinx.coroutines.withTimeout(20_000) {
+                        DpiProbe.run(listOf("-o 1"), groups, port, timeoutMs = 300, cleanHost = "127.0.0.1:${srv.port}", level = ru.gidravpn.hydra.data.dpi.DpiScanLevel.QUICK,
+                            start = { args -> starts += args; fakeEngine(port, null) }, onDiagnosed = { diags += it })
+                    }
+                }
+                assertEquals(1, res.size)
+                assertFalse(diags.last().cleanUnavailable)
+                assertEquals(setOf("youtube", "discord", "telegram"), diags.last().ipBlocked)
+            }
+        } finally {
+            DpiProbe.substitutionTrust = oldTrust
+            javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(oldFactory)
+            javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier(oldVerifier)
+        }
+    }
+
     @Test fun `tls 12 and 13 results are reported for sites closed without bypass`() {
         // curl_test_https_tls12 / _tls13 без обхода: сайт, закрытый по обычному HTTPS (здесь — самоподписанный сертификат
         // не проходит проверку у обычного клиента), открывается рукопожатием с принудительной версией TLS (диагностика не проверяет сертификат).
