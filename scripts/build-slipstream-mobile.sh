@@ -92,8 +92,13 @@ done
 PICOTLS_SOURCES+=("$PT/deps/micro-ecc/uECC.c")
 }
 
+# SLIPSTREAM_DEBUG=1 — диагностическая сборка: трассировка picoquic в журнал (DBG_PRINTF), без strip,
+# результат в <рабочий-каталог>/build/libslipstream-debug-<abi>.so, app/libs не трогается.
+DBG="${SLIPSTREAM_DEBUG:-0}"
 INCLUDES=()
-DEFINES=(-DPTLS_WITHOUT_FUSION -DPTLS_WITHOUT_OPENSSL -DDISABLE_DEBUG_PRINTF)
+DEFINES=(-DPTLS_WITHOUT_FUSION -DPTLS_WITHOUT_OPENSSL)
+# В обычной сборке трассировка picoquic вырезана; в диагностической клиент пишет её в stderr.
+[[ "$DBG" != "1" ]] && DEFINES+=(-DDISABLE_DEBUG_PRINTF)
 CFLAGS=""
 UECC_FLAGS=""
 
@@ -144,22 +149,43 @@ android() {
   set_sources
   set_includes
   local entry abi triple out
+  local only="${SLIPSTREAM_ONLY:-}"   # необязательно: один ABI (например x86_64) для диагностической сборки
   local -a objs
   for entry in "arm64-v8a aarch64-linux-android" "armeabi-v7a armv7a-linux-androideabi" \
                "x86_64 x86_64-linux-android" "x86 i686-linux-android"; do
     abi="${entry%% *}"; triple="${entry##* }26"
+    [[ -n "$only" && "$abi" != "$only" ]] && continue
     echo "==> $abi"
-    out="$WORK/build/android-$abi"
+    out="$WORK/build/android-$abi"; [[ "$DBG" == "1" ]] && out="$out-debug"
     # 16 КБ страниц: -fPIC в каждом объекте и max-page-size=16384 у линкера (требование Google Play).
     CFLAGS="-O2 -fPIC -fPIE -fvisibility=hidden -ffunction-sections -fdata-sections -w"
     UECC_FLAGS=""; [[ "$abi" == "armeabi-v7a" ]] && UECC_FLAGS="-DuECC_PLATFORM=uECC_arch_other"
-    mapfile -t objs < <(build_objs "$bin/$triple-clang$ext" "$out/obj" "$S/src/slipstream_client_cli.cpp")
+    local -a extra=("$S/src/slipstream_client_cli.cpp")
+    if [[ "$DBG" == "1" ]]; then
+      # Клиент открывает поток трассировки только под BUILD_LOGLIB (а это вся библиотека qlog). Для диагностики
+      # достаточно конструктора, который направляет трассировку picoquic (DBG_PRINTF) в stderr.
+      printf '%s\n' '#include <stdio.h>' 'extern void debug_printf_push_stream(FILE*);' \
+        '__attribute__((constructor)) static void hydra_trace_init(void) { debug_printf_push_stream(stderr); }' > "$out/hydra-trace.c"
+      extra+=("$out/hydra-trace.c")
+    fi
+    mapfile -t objs < <(build_objs "$bin/$triple-clang$ext" "$out/obj" "${extra[@]}")
     [[ ${#objs[@]} -gt 0 ]]
-    mkdir -p "$REPO/app/libs/slipstream/$abi"
-    "$bin/$triple-clang++$ext" "${objs[@]}" -o "$REPO/app/libs/slipstream/$abi/libslipstream.so" \
+    local dest="$REPO/app/libs/slipstream/$abi/libslipstream.so"
+    if [[ "$DBG" == "1" ]]; then
+      dest="$WORK/build/libslipstream-debug-$abi.so"
+    else
+      mkdir -p "$REPO/app/libs/slipstream/$abi"
+    fi
+    # Список объектов — в response-файл: на Windows компилятор вызывается через .cmd-обёртку NDK, а cmd.exe
+    # ограничивает командную строку 8191 символами (списка из ~75 объектов это почти достигает).
+    printf '%s\n' "${objs[@]}" > "$out/link.rsp"
+    "$bin/$triple-clang++$ext" "@$out/link.rsp" -o "$dest" \
       -pie -static-libstdc++ -Wl,-z,max-page-size=16384 -Wl,--gc-sections -Wl,--build-id=none -lm
-    "$bin/llvm-strip$( [[ -f "$bin/llvm-strip.exe" ]] && echo .exe )" --strip-unneeded "$REPO/app/libs/slipstream/$abi/libslipstream.so"
+    if [[ "$DBG" != "1" ]]; then
+      "$bin/llvm-strip$( [[ -f "$bin/llvm-strip.exe" ]] && echo .exe )" --strip-unneeded "$dest"
+    fi
   done
+  if [[ "$DBG" == "1" ]]; then echo "Диагностическая сборка: $WORK/build/libslipstream-debug-<abi>.so"; return; fi
   (cd "$REPO/app/libs/slipstream" && sha256sum */libslipstream.so > SHA256SUMS)
   echo "Готово: app/libs/slipstream/<abi>/libslipstream.so, суммы — app/libs/slipstream/SHA256SUMS"
 }
