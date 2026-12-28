@@ -1,6 +1,7 @@
 package ru.gidravpn.hydra.ui.screens
 
 import ru.gidravpn.hydra.data.model.descriptionRes
+import ru.gidravpn.hydra.data.model.hintRes
 import ru.gidravpn.hydra.data.model.labelRes
 
 import ru.gidravpn.hydra.ui.launchSafe
@@ -49,7 +50,7 @@ import ru.gidravpn.hydra.vpn.HotspotRuntime
 import ru.gidravpn.hydra.data.model.HotspotSettings
 
 /** Подэкраны Настроек — Split и Логи переехали сюда из верхнего уровня навигации. */
-private enum class SettingsSection { HUB, TUNNEL, SECURITY, ROUTES, ROUTING, GEO, HOTSPOT, LOGS, THEME, LANGUAGE, BACKUP, ABOUT }
+private enum class SettingsSection { HUB, TUNNEL, SECURITY, ROUTES, ROUTING, GEO, HOTSPOT, LOGS, THEME, LANGUAGE, BACKUP, ABOUT, ADBLOCK }
 
 @Composable
 fun SettingsScreen(vm: MainViewModel, openLogs: Boolean = false, onOpenLogsHandled: () -> Unit = {}) {
@@ -69,7 +70,7 @@ fun SettingsScreen(vm: MainViewModel, openLogs: Boolean = false, onOpenLogsHandl
         SettingsSection.HUB -> SettingsHub(onSelect = { section = it })
         SettingsSection.TUNNEL -> SettingsSubScreen(onBack = { section = SettingsSection.HUB }) { TunnelInfoContent(vm) }
         SettingsSection.SECURITY -> SettingsSubScreen(onBack = { section = SettingsSection.HUB }) { SecurityContent(vm) }
-        SettingsSection.ROUTING -> SettingsSubScreen(onBack = { section = SettingsSection.HUB }) { RoutingContent(vm) }
+        SettingsSection.ROUTING -> SettingsSubScreen(onBack = { section = SettingsSection.HUB }) { RoutingContent(vm) { section = SettingsSection.ADBLOCK } }
         SettingsSection.ROUTES -> SettingsSubScreen(onBack = { section = SettingsSection.HUB }) { RoutingHubScreen(vm) }
         SettingsSection.GEO -> SettingsSubScreen(onBack = { section = SettingsSection.HUB }) { GeoScreen(vm) }
         SettingsSection.HOTSPOT -> SettingsSubScreen(onBack = { section = SettingsSection.HUB }) { HotspotContent(vm) }
@@ -78,6 +79,7 @@ fun SettingsScreen(vm: MainViewModel, openLogs: Boolean = false, onOpenLogsHandl
         SettingsSection.THEME -> SettingsSubScreen(onBack = { section = SettingsSection.HUB }) { ThemeContent(vm) }
         SettingsSection.BACKUP -> SettingsSubScreen(onBack = { section = SettingsSection.HUB }) { BackupContent(vm) }
         SettingsSection.ABOUT -> SettingsSubScreen(onBack = { section = SettingsSection.HUB }) { AboutContent(vm) }
+        SettingsSection.ADBLOCK -> SettingsSubScreen(onBack = { section = SettingsSection.HUB }) { AdBlockContent(vm) }
     }
 }
 
@@ -93,6 +95,7 @@ private fun SettingsHub(onSelect: (SettingsSection) -> Unit) {
         HubRow("🛡️", stringResource(R.string.set_security), stringResource(R.string.set_security_sub), Danger) { onSelect(SettingsSection.SECURITY) }
         HubRow("🔀", stringResource(R.string.rh_hub_title), stringResource(R.string.rh_hub_sub), AccentCyan) { onSelect(SettingsSection.ROUTES) }
         HubRow("🧭", stringResource(R.string.set_routing), stringResource(R.string.set_routing_sub), AccentIndigo) { onSelect(SettingsSection.ROUTING) }
+        HubRow("🚫", stringResource(R.string.dns_adguard_title), stringResource(R.string.dns_adguard_hub_sub), AccentCyan) { onSelect(SettingsSection.ADBLOCK) }
         HubRow("🌍", stringResource(R.string.set_geo), stringResource(R.string.set_geo_sub), AccentIndigo) { onSelect(SettingsSection.GEO) }
         HubRow("📡", stringResource(R.string.hotspot_hub_title), stringResource(R.string.hotspot_hub_subtitle), AccentIndigo) { onSelect(SettingsSection.HOTSPOT) }
         HubRow("📋", stringResource(R.string.set_logs), stringResource(R.string.set_logs_sub), TextSecondary) { onSelect(SettingsSection.LOGS) }
@@ -380,7 +383,7 @@ private fun SecurityToggleCard(
 }
 
 @Composable
-private fun RoutingContent(vm: MainViewModel) {
+private fun RoutingContent(vm: MainViewModel, onOpenAdBlock: () -> Unit) {
     val dnsProvider by vm.dnsProvider.collectAsState()
     val dnsCustom by vm.dnsCustomAddress.collectAsState()
     val geoMode by vm.geoRoutingMode.collectAsState()
@@ -403,7 +406,8 @@ private fun RoutingContent(vm: MainViewModel) {
             RoutingOptionCard(
                 title = provider.labelRes?.let { stringResource(it) } ?: provider.label,
                 subtitle = when {
-                    provider.address != null -> "${provider.address} · DoH"
+                    provider.dnsEndpoint != null -> provider.hintRes?.let { stringResource(it) }
+                        ?: "${provider.dnsEndpoint?.host} · DoH"
                     provider == ru.gidravpn.hydra.data.model.DnsProvider.CUSTOM ->
                         if (dnsCustom.isNotBlank()) dnsCustom else stringResource(R.string.dns_custom_hint)
                     provider == ru.gidravpn.hydra.data.model.DnsProvider.HYDRA -> stringResource(R.string.dns_hydra_hint)
@@ -411,6 +415,16 @@ private fun RoutingContent(vm: MainViewModel) {
                 },
                 selected = dnsProvider == provider,
                 onClick = { vm.setDnsProvider(provider) }
+            )
+        }
+        // Ссылка на отдельный экран блокировки рекламы (0.8.7).
+        run {
+            val adblock by vm.dnsAdblock.collectAsState()
+            RoutingOptionCard(
+                title = stringResource(R.string.dns_adguard_title),
+                subtitle = stringResource(if (adblock) R.string.dns_adguard_link_on else R.string.dns_adguard_link_off),
+                selected = false,
+                onClick = onOpenAdBlock,
             )
         }
         if (dnsProvider == ru.gidravpn.hydra.data.model.DnsProvider.CUSTOM) {

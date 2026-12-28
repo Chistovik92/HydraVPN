@@ -21,6 +21,8 @@ public enum SingBoxConfigBuilder {
         public var hotspot: HotspotSettings?
         /// olcRTC / OpenFlux (0.7.10): порт SOCKS5 клиента на 127.0.0.1 — единственный outbound «proxy».
         public var socksBridgePort: Int?
+        /// Домены AdGuard DNS Filter, если включена блокировка рекламы (0.8.7); nil — правил нет.
+        public var adBlockDomains: [String]?
         public init() {}
     }
 
@@ -44,8 +46,12 @@ public enum SingBoxConfigBuilder {
         servers.append(["type": "local", "tag": "local"])
         // IPv6 «Блокировать»: DNS отдаёт только A-записи — приложения сразу идут по IPv4.
         let v4only = o.routing.ipv6 == .block
-        root["dns"] = ["servers": servers, "final": dns != nil ? "remote" : "local",
-                       "strategy": v4only ? "ipv4_only" : "prefer_ipv4"]
+        var dnsDict: [String: Any] = ["servers": servers, "final": dns != nil ? "remote" : "local",
+                                      "strategy": v4only ? "ipv4_only" : "prefer_ipv4"]
+        // Блокировка рекламы (0.8.7): DNS-запросы к доменам списка отклоняются при любом резолвере.
+        let adBlock = o.adBlockDomains.flatMap { $0.isEmpty ? nil : $0 }
+        if adBlock != nil { dnsDict["rules"] = [["rule_set": [AdGuardDnsFilter.tag], "action": "reject"]] }
+        root["dns"] = dnsDict
 
         // IPv6-адрес у tun есть всегда: без него система не отдаёт туннелю IPv6-маршруты, и IPv6
         // шёл бы мимо VPN (а NEIPv6Settings без адресов iOS не принимает — трюк Android с «::/0 без
@@ -79,8 +85,10 @@ public enum SingBoxConfigBuilder {
             }
         }
         var route: [String: Any] = [:]
-        if geoActive {
-            route["rule_set"] = geoTags.map { ["type": "local", "tag": $0.0, "format": $0.1.hasSuffix(".json") ? "source" : "binary", "path": $0.1] }
+        if geoActive || adBlock != nil {
+            var sets: [[String: Any]] = geoTags.map { ["type": "local", "tag": $0.0, "format": $0.1.hasSuffix(".json") ? "source" : "binary", "path": $0.1] }
+            if let adBlock { sets.append(AdGuardDnsFilter.ruleSet(adBlock)) }
+            route["rule_set"] = sets
         }
         var rules: [[String: Any]] = [["action": "sniff"], ["protocol": "dns", "action": "hijack-dns"]]
         if v4only { rules.append(["ip_version": 6, "action": "reject"]) }
@@ -93,6 +101,8 @@ public enum SingBoxConfigBuilder {
             }
             for (type, values) in grouped { rules.append([type.singBoxKey: values, "outbound": target]) }
         }
+        // Блокировка рекламы: соединения с доменами списка отклоняются, не начавшись.
+        if adBlock != nil { rules.append(["rule_set": [AdGuardDnsFilter.tag], "action": "reject"]) }
         rules.append(["ip_is_private": true, "outbound": "direct"])
         if geoActive {
             rules.append(["rule_set": geoTags.map(\.0), "outbound": o.routing.geoMode == .direct ? "direct" : "proxy"])

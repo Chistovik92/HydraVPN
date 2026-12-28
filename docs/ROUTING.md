@@ -45,6 +45,22 @@ Telegram по WebSocket и geo-базы. Для пользователя — р�
 после `sniff` и `hijack-dns`. Если подпроцесс (ByeDPI, TG WS) не запустился, `withoutDpi()` / `withoutTgWs()` убирают всё, что на него
 опирается, — соединение поднимается без него, причина в журнале.
 
+## Блокировка рекламы (0.8.7)
+
+Включается на экране «Блокировка рекламы» (по умолчанию выключена). Список доменов — AdGuard DNS filter, лежит в приложении
+(`app/src/main/assets/adguard-dns-filter.txt`, обновляется только вместе с ним) и превращается в `rule_set` с типом `inline`
+(тег `adguard-dns-filter`, `domain_suffix` частями по 20 000). В конфиг добавляются три вещи: DNS-правило `action: reject`
+по этому набору — домен не разрешается ни одним резолвером, включая «Системный» (запрос всё равно перехватывается `hijack-dns`);
+маршрутное правило `action: reject` по тому же набору; сам набор. Маршрутное правило стоит **после** правил приложений и доменов
+пользователя и **перед** `ip_is_private`, поэтому правило «напрямую» для домена из списка не спасает его от блокировки,
+а локальные адреса не затрагиваются. Файлов, портов и загрузок нет — список читается из ресурсов сборки.
+
+Что блокировка не делает: не блокирует приложения, исключённые из туннеля (их трафик идёт мимо `tun`), не работает без
+подключённого туннеля и недоступна с ядром, которому нельзя передать правила (AmneziaWG, WireGuard и другие не-sing-box ядра).
+Переключение при подключённом туннеле переподключает его. Экран показывает реальное состояние по факту правила в конфиге
+работающего туннеля, а не по переключателю. Пресеты AdGuard в настройках DNS — отдельная функция: они меняют сервер,
+которому уходят DNS-запросы, и на правило блокировки не влияют.
+
 ## Обход DPI (ByeDPI)
 
 Движок — `ciadpi` (hufrea/byedpi, MIT): локальный SOCKS5, который режет и подделывает первые пакеты соединения. Это не VPN: IP он
@@ -186,6 +202,7 @@ Cloudflare и Worker видят только шифротекст. Android и П
 | Стратегии, проверка, настройки подбора | `shared/.../data/dpi/` — `DpiStrategies`, `DpiArgs`, `DpiProbe`, `DpiProbeSettings` (Android берёт их из модуля `:shared`, копий в `app/` нет) |
 | TG WS | `shared/.../data/tgws/` — `TgWsProxy.kt`, `TgWsCloudflare.kt`; тесты `desktop/src/test/.../TgWsProxyTest.kt`, `TgWsCloudflareTest.kt` |
 | Geo-базы | `data/geo/` (Android/shared), `GeoUpdateWorker`, экран `GeoScreen` |
+| Блокировка рекламы | список `app/src/main/assets/adguard-dns-filter.txt`; конвертер `shared/.../data/model/AdGuardDnsFilter.kt` (+ Swift `HydraKit/AdGuardDnsFilter.swift`); вставка правил — `SingBoxConfigBuilder`; экраны `ui/screens/AdBlockScreen.kt`, ПК `ui/SettingsScreen.kt`, iOS `AdBlockSettings` в `SettingsView.swift`; тесты `AdGuardDnsFilterTest.kt`, `AdBlockDesktopTest.kt`, `AdGuardDnsFilterTests.swift` |
 | Android UI | `ui/screens/RoutingHubScreen.kt` (вкладки), `RoutingCards.kt` (карточки), `SplitTunnelScreen.kt` (строки приложений и правил), `ui/components/Common.kt` (`DropdownField`, `PickerDialog`), `ui/TelegramProxy.kt` |
 | Android запуск подпроцессов | `vpn/core/ByeDpiSidecar.kt`, `app/src/native/.../ByeDpi.kt` (готовит маршруты, поднимает ByeDPI, узлы, TG WS) |
 | ПК UI | `desktop/.../ui/RoutingScreen.kt` (вкладки), `DpiRoutesScreen.kt` (секции), `Dropdowns.kt` |

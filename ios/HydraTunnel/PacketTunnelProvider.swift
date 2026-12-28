@@ -16,6 +16,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     private var wdttLogSeen = 0
     private var wdttLogTail = ""
     private var tgWsSession = TelegramProxyRuntime.Session()
+    /// Блокировка рекламы (0.8.7): факт «правило в конфиге сессии» для экрана в приложении.
+    private var adBlockSession = AdBlockRuntime.Session()
     /// In-process TrustTunnel (AutoSetup + SOCKS), не использует packetFlow.
     private var trustTunnel: TrustTunnelRunner?
     // Native callbacks только ставят async-событие, поэтому reentrant cleanup больше не нужен.
@@ -278,6 +280,14 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             return Self.geoFile(gk, name, geoStore)
         }
         do {
+            // Блокировка рекламы (0.8.7): правило попадает в конфиг только при включённом переключателе и читаемом списке;
+            // факт публикуем приложению, чтобы экран не показывал «работает» по одному переключателю.
+            var adBlock = false
+            if state.routing.adblock {
+                if let d = AdGuardDnsFilter.shippedDomains() { o.adBlockDomains = d; adBlock = true }
+                else { store.appendLog("Блокировка рекламы: список не читается из этой сборки — правила не добавлены") }
+            }
+            AdBlockRuntime.publish(active: adBlock, session: adBlockSession, store: store)
             let r = try SingBoxConfigBuilder.buildJSON(server, o, plan: plan, geoPath: geoPath)
             r.warnings.forEach { store.appendLog("Маршрутизация: \($0)") }
             return r.json
@@ -391,11 +401,14 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         tgWs = nil
         platform = nil
         tgWsSession = TelegramProxyRuntime.Session()
+        adBlockSession = AdBlockRuntime.Session()
         let proxySession = tgWsSession
+        let adSession = adBlockSession
         cleanupLock.unlock()
         cleanupExecutionLock.unlock()
         // Новая сессия сразу становится владельцем даже пустого состояния: старая очистка уже не сможет его стереть.
         TelegramProxyRuntime.publish(TelegramProxyEndpoints(), session: proxySession, store: store)
+        AdBlockRuntime.publish(active: false, session: adSession, store: store)
         return session
     }
 
@@ -449,6 +462,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         trustTunnel?.stop()
         tg?.stop()
         TelegramProxyRuntime.clear(session: proxySession, store: store)
+        AdBlockRuntime.clear(session: adBlockSession, store: store)
         HydraolcStop()
         HydrafluxStop()
         wdttLogTimer?.invalidate()

@@ -17,6 +17,7 @@ struct SettingsView: View {
                 link("set_routing", "set_routing_sub", "arrow.triangle.branch") { RoutingSettingsView() }
                 link("set_split", "set_split_sub", "arrow.left.arrow.right") { SplitSettings() }
                 link("set_dpi", "set_dpi_sub", "shield.checkered") { DpiRoutesView() }
+                link("dns_adguard_title", "dns_adguard_hub_sub", "nosign") { AdBlockSettings() }
                 link("set_geo", "set_geo_sub", "globe.europe.africa") { GeoView() }
                 link("hotspot_hub_title", "hotspot_hub_subtitle", "antenna.radiowaves.left.and.right") { HotspotSettings() }
                 link("set_logs", "set_logs_sub", "doc.text") { LogsView() }
@@ -144,10 +145,17 @@ struct RoutingSettingsView: View {
                 Picker(L("dns_label"), selection: set(\.dnsProvider)) {
                     // Приватный DNS Hydra VPN — только вошедшим через бота (адрес с токеном есть только в такой сборке).
                     ForEach(DnsProvider.allCases.filter { $0 != .hydra || (model.state.bot != nil && HydraPrivateDNS.url != nil) }, id: \.self) { p in
-                        Text(p == .system ? L("dns_system") : p == .custom ? L("dns_custom") : p == .hydra ? L("dns_hydra") : "\(p.label) · \(p.address ?? "")").tag(p)
+                        Text(p == .system ? L("dns_system") : p == .custom ? L("dns_custom") : p == .hydra ? L("dns_hydra") : "\(p.label) · \(p.endpoint ?? p.address ?? "")").tag(p)
                     }
                 }
                 .pickerStyle(.inline).labelsHidden()
+                if let hint = r.dnsProvider.adguardHintKey { Text(L(hint)).font(.caption).foregroundStyle(Color.hydraMuted) }
+                NavigationLink { AdBlockSettings() } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L("dns_adguard_title"))
+                        Text(L(r.adblock ? "dns_adguard_link_on" : "dns_adguard_link_off")).font(.caption).foregroundStyle(Color.hydraMuted)
+                    }
+                }
                 if r.dnsProvider == .custom {
                     TextField("https://dns.example/dns-query", text: $customDns)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -243,6 +251,65 @@ struct RoutingSettingsView: View {
 }
 
 /// По IP/доменам — работает через правила sing-box. По приложениям на iOS нельзя (только MDM).
+/// «Блокировка рекламы» (0.8.7): переключатель + честный статус по факту работающего туннеля (AdBlockRuntime),
+/// а не по переключателю. Зеркало AdBlockContent на Android.
+struct AdBlockSettings: View {
+    @EnvironmentObject var model: AppModel
+
+    var status: AdBlockStatus {
+        let r = model.state.routing
+        let server = model.status.isUp ? model.activeServer : model.selected
+        return AdBlockStatus.of(enabled: r.adblock,
+                                coreAvailable: AdGuardDnsFilter.shippedDomains() != nil,
+                                engineSupported: AdGuardDnsFilter.engineSupports(server?.serverProtocol?.engine),
+                                connected: model.status.isUp,
+                                activeInConfig: model.adBlockActive)
+    }
+
+    var body: some View {
+        List {
+            Section {
+                Toggle(L("dns_adguard_switch"), isOn: Binding(
+                    get: { model.state.routing.adblock },
+                    set: { v in
+                        model.mutate { $0.routing.dnsAdblock = v }
+                        model.applyTunnelSettings()
+                    }))
+                Text(L(statusKey)).font(.subheadline).foregroundStyle(statusColor)
+                if status == .notConnected {
+                    Button(L("dns_adguard_connect")) { model.connect() }
+                }
+            } footer: {
+                Text(L("dns_adguard_what", AdGuardDnsFilter.version, AdGuardDnsFilter.lastModified, "\(AdGuardDnsFilter.domainCount)"))
+                + Text("\n\n") + Text(L("dns_adguard_tunnel_note"))
+                + Text("\n\n") + Text(L("dns_adguard_split_note"))
+                + Text("\n\n") + Text(L("dns_adguard_presets_note"))
+            }
+        }
+        .navigationTitle(L("dns_adguard_title"))
+    }
+
+    private var statusKey: String {
+        switch status {
+        case .off: "dns_adguard_status_off"
+        case .unsupportedBuild: "dns_adguard_status_build"
+        case .unsupportedEngine: "dns_adguard_status_engine"
+        case .notConnected: "dns_adguard_status_idle"
+        case .pending: "dns_adguard_status_pending"
+        case .active: "dns_adguard_status_active"
+        }
+    }
+
+    private var statusColor: Color {
+        switch status {
+        case .active: .green
+        case .unsupportedBuild, .unsupportedEngine: Color.hydraDanger
+        case .off: Color.hydraMuted
+        default: .primary
+        }
+    }
+}
+
 struct SplitSettings: View {
     @EnvironmentObject var model: AppModel
     @State private var type: NetRuleType = .domainSuffix

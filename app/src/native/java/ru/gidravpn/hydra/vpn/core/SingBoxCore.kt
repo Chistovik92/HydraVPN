@@ -1,5 +1,7 @@
 package ru.gidravpn.hydra.vpn.core
 
+import ru.gidravpn.hydra.vpn.VpnState
+
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
@@ -67,7 +69,9 @@ class SingBoxCore : VpnCore {
         val config = SingBoxConfigBuilder.build(
             profile, splitTunnel = split, dns = opts.dns, geoRouting = opts.geoRouting,
             mtu = opts.mtu, tlsFragment = opts.tlsFragment, hotspot = resolveHotspot(ctx), ipv6 = opts.ipv6,
+            adBlockDomains = opts.adBlockDomains,
         ).toString(2)
+        VpnState.adBlockActive.value = opts.adBlockDomains != null
         onLog("sing-box: конфиг сгенерирован (${config.length} байт)")
         runConfig(tun, config, onLog, onStats, profile)
     }
@@ -129,7 +133,16 @@ internal data class RoutingOptions(
     val tlsFragment: TlsFragmentMode,
     /** IPv6 в туннеле (Ipv6Mode.ENABLE) — адрес tun в конфиге sing-box. */
     val ipv6: Boolean = false,
+    /** Домены AdGuard DNS Filter, если включена блокировка рекламы; null — правил в конфиге нет. */
+    val adBlockDomains: List<String>? = null,
 )
+
+/** Список блокировки из assets → домены (см. AdGuardDnsFilter.parseShipped). Пустой/битый файл — null: блокировка не включится молча. */
+internal fun loadAdBlockDomains(ctx: android.content.Context): List<String>? = runCatching {
+    ctx.assets.open(ru.gidravpn.hydra.data.model.AdGuardDnsFilter.ASSET).bufferedReader().use { r ->
+        ru.gidravpn.hydra.data.model.AdGuardDnsFilter.parseShipped(r.readText())
+    }
+}.getOrNull()?.takeIf { it.isNotEmpty() }
 
 /** Хотспот-прокси (6f): null, если выключен или нет контекста. */
 internal fun resolveHotspot(ctx: android.content.Context?): ru.gidravpn.hydra.data.model.HotspotSettings? =
@@ -151,6 +164,9 @@ internal fun resolveRouting(ctx: android.content.Context?): RoutingOptions {
             mtu = (routing.mtu.firstOrNull() ?: MtuPreset.AUTO).value,
             tlsFragment = routing.tlsFragment.firstOrNull() ?: TlsFragmentMode.OFF,
             ipv6 = routing.ipv6Mode.firstOrNull() == ru.gidravpn.hydra.data.model.Ipv6Mode.ENABLE,
+            adBlockDomains = if (routing.dnsAdblock.firstOrNull() == true) {
+                loadAdBlockDomains(ctx).also { if (it == null) VpnState.log("Блокировка рекламы: список не читается из этой сборки — правила не добавлены") }
+            } else null,
         )
     }
 }

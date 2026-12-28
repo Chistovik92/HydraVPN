@@ -260,6 +260,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.Eagerly, DnsProvider.CLOUDFLARE)
     fun setDnsProvider(provider: DnsProvider) = safeLaunch { routingRepo.setDnsProvider(provider) }
 
+    // ----- Блокировка рекламы (0.8.7): отдельный экран, см. AdBlockScreen -----
+
+    val dnsAdblock: StateFlow<Boolean> = routingRepo.dnsAdblock.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /**
+     * Переключение при подключённом туннеле пересобирает конфиг и переподключает его тем же путём,
+     * что и правки split tunneling ([reapplySplitIfConnected]). Если переподключение не удалось,
+     * старый туннель продолжает работать без правила — и экран покажет «правил ещё нет
+     * в работающем соединении» (статус берётся из [VpnState.adBlockActive], а не из переключателя).
+     */
+    fun setDnsAdblock(enabled: Boolean) = safeLaunch {
+        val was = routingRepo.dnsAdblock.firstOrNull() ?: false
+        if (was == enabled) return@safeLaunch
+        routingRepo.setDnsAdblock(enabled)
+        VpnState.log(if (enabled) "Блокировка рекламы включена" else "Блокировка рекламы выключена")
+        reapplySplitIfConnected()
+    }
+
+
+
     val dnsCustomAddress: StateFlow<String> = routingRepo.dnsCustomAddress
         .stateIn(viewModelScope, SharingStarted.Eagerly, "")
     fun setDnsCustomAddress(address: String) = safeLaunch { routingRepo.setDnsCustomAddress(address) }
@@ -676,6 +696,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         combine(servers, _selectedId) { list, id ->
             list.firstOrNull { it.id == id } ?: list.firstOrNull()
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** Честный статус блокировки для экрана: по переключателю, сборке, ядру и реально работающему конфигу. */
+    private val adBlockStatusRaw = combine(
+        dnsAdblock, state, VpnState.activeServer, selectedServer, VpnState.adBlockActive,
+    ) { enabled, conn, active, selected, activeInConfig ->
+        val connected = conn == ConnectionState.CONNECTED || conn == ConnectionState.CONNECTING || conn == ConnectionState.RECONNECTING
+        ru.gidravpn.hydra.data.model.AdBlockStatus.of(
+            enabled = enabled,
+            coreAvailable = ru.gidravpn.hydra.vpn.core.CoreRuleSets.AVAILABLE,
+            engineSupported = ru.gidravpn.hydra.data.model.AdGuardDnsFilter.engineSupports((if (connected) active else selected)?.protocol),
+            connected = connected,
+            activeInConfig = activeInConfig,
+        )
+    }
+    val adBlockStatus: StateFlow<ru.gidravpn.hydra.data.model.AdBlockStatus> = adBlockStatusRaw
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ru.gidravpn.hydra.data.model.AdBlockStatus.OFF)
 
     // Событие: нужно системное согласие на VPN. Активити ловит и запускает consent.
     private val _requestPermission = MutableSharedFlow<Unit>(extraBufferCapacity = 1)

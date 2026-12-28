@@ -34,10 +34,12 @@ class DnsEndpointTest {
         )
     }
 
-    @Test fun dotHasNoPathAndNoXrayEquivalent() {
+    @Test fun dotHasNoPathAndBecomesDohForXray() {
         val e = DnsEndpoint.parse("tls://1.1.1.1")!!
         assertEquals(DnsEndpoint("tls", "1.1.1.1"), e)
-        assertNull(e.toXrayAddress())
+        // 0.8.7: Xray не умеет DoT — тот же сервер в виде DoH, а не null (раньше DNS молча брал резолвер ОС)
+        assertEquals("https://1.1.1.1/dns-query", e.toXrayAddress())
+        assertEquals("https://dns.example.net:8443/dns-query", DnsEndpoint.parse("tls://dns.example.net:8443")!!.toXrayAddress())
     }
 
     @Test fun ipv6() {

@@ -41,6 +41,8 @@ data class RoutingSettings(
     val tlsFragment: TlsFragmentMode = TlsFragmentMode.OFF,
     val mtu: MtuPreset = MtuPreset.AUTO,
     val ipv6: Boolean = false,
+    /** Блокировка рекламы и трекеров (0.8.7): правила AdGuard DNS Filter внутри конфига sing-box. Выкл. по умолчанию. */
+    val dnsAdblock: Boolean = false,
     /** По приложениям: имена процессов (chrome.exe, firefox) или полные пути к программам. */
     val appMode: SplitTunnelMode = SplitTunnelMode.OFF,
     val apps: List<String> = emptyList(),
@@ -286,7 +288,7 @@ class Store(val file: File = File(Platform.dataDir, "hydra.json")) {
 
         fun routingToJson(r: RoutingSettings): JSONObject = JSONObject()
             .put("dns", r.dns).put("geoMode", r.geoMode.name).put("geoCountries", JSONArray(r.geoCountries))
-            .put("tlsFragment", r.tlsFragment.name).put("mtu", r.mtu.name).put("ipv6", r.ipv6)
+            .put("tlsFragment", r.tlsFragment.name).put("mtu", r.mtu.name).put("ipv6", r.ipv6).put("dnsAdblock", r.dnsAdblock)
             .put("appMode", r.appMode.name).put("apps", JSONArray(r.apps))
             .put("netMode", r.netMode.name)
             .put("netRules", JSONArray(r.netRules.map { JSONObject().put("type", it.type.name).put("value", it.value) }))
@@ -300,6 +302,7 @@ class Store(val file: File = File(Platform.dataDir, "hydra.json")) {
             tlsFragment = TlsFragmentMode.fromId(o.optString("tlsFragment")),
             mtu = MtuPreset.fromId(o.optString("mtu")),
             ipv6 = o.optBoolean("ipv6", false),
+            dnsAdblock = o.optBoolean("dnsAdblock", false),
             appMode = splitMode(o.optString("appMode")),
             apps = Rules.apps(o.optJSONArray("apps").strings()),
             netMode = splitMode(o.optString("netMode")),

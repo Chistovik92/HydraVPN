@@ -16,6 +16,7 @@ import ru.gidravpn.hydra.data.model.SplitTunnel
 import ru.gidravpn.hydra.data.repository.SplitTunnelRepository
 import ru.gidravpn.hydra.data.subscription.SingBoxConfigBuilder
 import ru.gidravpn.hydra.vpn.SocketGuard
+import ru.gidravpn.hydra.vpn.VpnState
 import ru.gidravpn.hydra.vpn.core.xray.IXrayEngine
 import ru.gidravpn.hydra.vpn.core.xray.IXraySocketProtector
 import ru.gidravpn.hydra.vpn.core.xray.XrayEngineService
@@ -89,9 +90,11 @@ class XrayCore : VpnCore {
         val split = runBlocking { SplitTunnelRepository(ctx).settings.firstOrNull() } ?: SplitTunnel()
         val bridgeConfig = SingBoxConfigBuilder.buildXrayBridge(
             socksPort, split, dns = opts.dns, geoRouting = opts.geoRouting, mtu = opts.mtu,
-            hotspot = resolveHotspot(ctx), ipv6 = opts.ipv6,
+            hotspot = resolveHotspot(ctx), ipv6 = opts.ipv6, adBlockDomains = opts.adBlockDomains,
         ).toString(2)
         onLog("Xray: sing-box-мост, конфиг сгенерирован (${bridgeConfig.length} байт)")
+        // Факт «правило в конфиге сессии» — для экрана блокировки; мост стартует по готовой строке, opts туда не передаются.
+        VpnState.adBlockActive.value = opts.adBlockDomains?.isNotEmpty() == true
 
         val b = SingBoxCore()
         bridge = b

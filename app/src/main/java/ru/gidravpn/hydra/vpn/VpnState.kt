@@ -95,7 +95,8 @@ object VpnState {
         stats.value = s
     }
 
-    fun resetSpeed() { speedMeter.reset(); speed.value = Speed() }
+    /** Вызывается только на путях остановки туннеля (HydraVpnService) — вместе с ней сбрасывается и факт правила блокировки. */
+    fun resetSpeed() { speedMeter.reset(); speed.value = Speed(); adBlockActive.value = false }
 
     /**
      * Системный Always-on VPN (Фаза 8): (включён, «Блокировать соединения без VPN»). Узнать это
@@ -103,6 +104,13 @@ object VpnState {
      * при каждом establish(); null — ещё не подключались в этом процессе или Android < 10.
      */
     val alwaysOn = MutableStateFlow<Pair<Boolean, Boolean>?>(null)
+
+    /**
+     * Блокировка рекламы (0.8.7): true — только пока работает туннель, в конфиге которого есть правило
+     * списка (выставляет SingBoxCore/мосты после сборки конфига). Сбрасывается вместе с остальным
+     * состоянием сессии в [resetSpeed] (пути остановки туннеля) — экран никогда не показывает «работает» без правила.
+     */
+    val adBlockActive = MutableStateFlow(false)
 
     private val fmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
     private fun line(msg: String) = "[${fmt.format(Date())}] $msg"
