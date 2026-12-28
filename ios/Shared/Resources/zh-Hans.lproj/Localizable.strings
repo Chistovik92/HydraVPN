@@ -848,6 +848,20 @@
 "wdtt_guest_done" = "VK Teams 访客已重置";
 "wdtt_servers_title" = "WDTT 服务器列表";
 "wdtt_engine_off" = "WDTT 已在“设置”→“引擎”中关闭。";
+"dock_a11y" = "神盾局权限与观察日志";
+"dock_a11y_level" = "神盾局权限等级 %1$ld，%2$@";
+"dock_idle" = "洞察计划 // 观察而不激活";
+"dock_conn_state" = "链路 %1$@ → %2$@";
+"dock_geo_update" = "geo 数据库已更新：%s";
+"dock_update_check" = "更新检查，通道 %1$@：%2$@";
+"dock_update_up_to_date" = "已是最新";
+"dock_update_available" = "有新版本 %s";
+"dock_update_failed" = "检查失败 — %s";
+"dock_state_disconnected" = "已断开";
+"dock_state_connecting" = "连接中";
+"dock_state_connected" = "已连接";
+"dock_state_error" = "错误";
+"dock_state_reconnecting" = "重新连接中";
 /* iOS-only (ios/Shared/IOSStrings) */
 "ios_protocol_not_on_ios" = "%1$@ 暂不支持 iOS。可用的 sing-box 协议：VLESS、VMess、Trojan、Shadowsocks、Hysteria2、TUIC、WireGuard。";
 "ios_killswitch_desc" = "VPN 开启期间，系统不允许任何流量绕过隧道（includeAllNetworks）。局域网设备仍可访问。";

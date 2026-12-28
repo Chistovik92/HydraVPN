@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 0.8.7: ZOLA-OS bottom dock — clearance badge and observation journal (Zola theme only). -->
+<resources>
+    <!-- Accessibility -->
+    <string name="dock_a11y">SHIELD clearance and observation journal</string>
+    <string name="dock_a11y_level">SHIELD clearance level %1$d, %2$s</string>
+
+    <!-- Journal: idle line until a real event happens (Project Insight: observation without activation) -->
+    <string name="dock_idle">PROJECT INSIGHT // observation without activation</string>
+
+    <!-- Journal: every line is a real event. %s are real values. -->
+    <string name="dock_conn_state">link %1$s → %2$s</string>
+    <string name="dock_geo_update">geo databases updated: %s</string>
+    <string name="dock_update_check">update check on the %1$s channel: %2$s</string>
+    <string name="dock_update_up_to_date">up to date</string>
+    <string name="dock_update_available">version %s available</string>
+    <string name="dock_update_failed">check failed — %s</string>
+
+    <!-- Connection state names for the journal line -->
+    <string name="dock_state_disconnected">disconnected</string>
+    <string name="dock_state_connecting">connecting</string>
+    <string name="dock_state_connected">connected</string>
+    <string name="dock_state_error">error</string>
+    <string name="dock_state_reconnecting">reconnecting</string>
+</resources>

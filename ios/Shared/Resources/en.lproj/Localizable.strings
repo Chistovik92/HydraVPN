@@ -848,6 +848,20 @@
 "wdtt_guest_done" = "VK Teams guest reset";
 "wdtt_servers_title" = "WDTT server list";
 "wdtt_engine_off" = "WDTT is switched off in Settings → Engines.";
+"dock_a11y" = "SHIELD clearance and observation journal";
+"dock_a11y_level" = "SHIELD clearance level %1$ld, %2$@";
+"dock_idle" = "PROJECT INSIGHT // observation without activation";
+"dock_conn_state" = "link %1$@ → %2$@";
+"dock_geo_update" = "geo databases updated: %s";
+"dock_update_check" = "update check on the %1$@ channel: %2$@";
+"dock_update_up_to_date" = "up to date";
+"dock_update_available" = "version %s available";
+"dock_update_failed" = "check failed — %s";
+"dock_state_disconnected" = "disconnected";
+"dock_state_connecting" = "connecting";
+"dock_state_connected" = "connected";
+"dock_state_error" = "error";
+"dock_state_reconnecting" = "reconnecting";
 /* iOS-only (ios/Shared/IOSStrings) */
 "ios_protocol_not_on_ios" = "%1$@ is not available on iOS yet. sing-box protocols work: VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard.";
 "ios_killswitch_desc" = "The system does not let any traffic past the tunnel while the VPN is on (includeAllNetworks). Local network devices stay reachable.";

@@ -848,6 +848,20 @@
 "wdtt_guest_done" = "مهمان VK Teams بازنشانی شد";
 "wdtt_servers_title" = "فهرست سرورهای WDTT";
 "wdtt_engine_off" = "WDTT در «تنظیمات» ← «موتورها» خاموش است.";
+"dock_a11y" = "مجوز S.H.I.E.L.D. و دفتر مشاهده";
+"dock_a11y_level" = "سطح مجوز S.H.I.E.L.D. %1$ld، %2$@";
+"dock_idle" = "پروژه INSIGHT // مشاهده بدون فعال‌سازی";
+"dock_conn_state" = "اتصال %1$@ → %2$@";
+"dock_geo_update" = "پایگاه‌های geo به‌روزرسانی شدند: %s";
+"dock_update_check" = "بررسی به‌روزرسانی، کانال %1$@: %2$@";
+"dock_update_up_to_date" = "به‌روز";
+"dock_update_available" = "نسخه %s در دسترس است";
+"dock_update_failed" = "بررسی ناموفق — %s";
+"dock_state_disconnected" = "قطع";
+"dock_state_connecting" = "در حال اتصال";
+"dock_state_connected" = "متصل";
+"dock_state_error" = "خطا";
+"dock_state_reconnecting" = "اتصال مجدد";
 /* iOS-only (ios/Shared/IOSStrings) */
 "ios_protocol_not_on_ios" = "%1$@ هنوز در iOS در دسترس نیست. پروتکل‌های sing-box کار می‌کنند: VLESS، VMess، Trojan، Shadowsocks، Hysteria2، TUIC، WireGuard.";
 "ios_killswitch_desc" = "تا وقتی VPN روشن است، سیستم هیچ ترافیکی را خارج از تونل عبور نمی‌دهد (includeAllNetworks). دستگاه‌های شبکه محلی در دسترس می‌مانند.";

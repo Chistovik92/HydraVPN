@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 0.8.7: ZOLA-OS 底部停靠栏 — 神盾局权限徽章与观察日志（仅 Zola 主题）。 -->
+<resources>
+    <!-- 无障碍 -->
+    <string name="dock_a11y">神盾局权限与观察日志</string>
+    <string name="dock_a11y_level">神盾局权限等级 %1$d，%2$s</string>
+
+    <!-- 日志：在发生真实事件之前的空闲行（洞察计划：观察而不激活） -->
+    <string name="dock_idle">洞察计划 // 观察而不激活</string>
+
+    <!-- 日志：每一行都是一个真实事件。%s 为真实值。 -->
+    <string name="dock_conn_state">链路 %1$s → %2$s</string>
+    <string name="dock_geo_update">geo 数据库已更新：%s</string>
+    <string name="dock_update_check">更新检查，通道 %1$s：%2$s</string>
+    <string name="dock_update_up_to_date">已是最新</string>
+    <string name="dock_update_available">有新版本 %s</string>
+    <string name="dock_update_failed">检查失败 — %s</string>
+
+    <!-- 日志行用的连接状态名称 -->
+    <string name="dock_state_disconnected">已断开</string>
+    <string name="dock_state_connecting">连接中</string>
+    <string name="dock_state_connected">已连接</string>
+    <string name="dock_state_error">错误</string>
+    <string name="dock_state_reconnecting">重新连接中</string>
+</resources>

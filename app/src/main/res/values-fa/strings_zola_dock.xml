@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 0.8.7: داک پایین ZOLA-OS — نشان مجوز و دفتر مشاهده (فقط در تم Zola). -->
+<resources>
+    <!-- دسترسی‌پذیری -->
+    <string name="dock_a11y">مجوز S.H.I.E.L.D. و دفتر مشاهده</string>
+    <string name="dock_a11y_level">سطح مجوز S.H.I.E.L.D. %1$d، %2$s</string>
+
+    <!-- دفتر: خط انتظار تا وقتی یک رویداد واقعی رخ دهد (پروژه Insight: مشاهده بدون فعال‌سازی) -->
+    <string name="dock_idle">پروژه INSIGHT // مشاهده بدون فعال‌سازی</string>
+
+    <!-- دفتر: هر خط یک رویداد واقعی است. %s مقادیر واقعی هستند. -->
+    <string name="dock_conn_state">اتصال %1$s → %2$s</string>
+    <string name="dock_geo_update">پایگاه‌های geo به‌روزرسانی شدند: %s</string>
+    <string name="dock_update_check">بررسی به‌روزرسانی، کانال %1$s: %2$s</string>
+    <string name="dock_update_up_to_date">به‌روز</string>
+    <string name="dock_update_available">نسخه %s در دسترس است</string>
+    <string name="dock_update_failed">بررسی ناموفق — %s</string>
+
+    <!-- نام وضعیت‌های اتصال برای خط دفتر -->
+    <string name="dock_state_disconnected">قطع</string>
+    <string name="dock_state_connecting">در حال اتصال</string>
+    <string name="dock_state_connected">متصل</string>
+    <string name="dock_state_error">خطا</string>
+    <string name="dock_state_reconnecting">اتصال مجدد</string>
+</resources>

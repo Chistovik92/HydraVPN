@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 0.8.7: нижній док ZOLA-OS — значок допуску та журнал спостережень (лише тема Zola). -->
+<resources>
+    <!-- Доступність -->
+    <string name="dock_a11y">Допуск Щ.И.Т. та журнал спостережень</string>
+    <string name="dock_a11y_level">Рівень допуску Щ.И.Т. %1$d, %2$s</string>
+
+    <!-- Журнал: рядок простою, доки не сталося реальна подія (Проєкт «Інсайт»: спостереження без активації) -->
+    <string name="dock_idle">ПРОЕКТ ІНСАЙТ // спостереження без активації</string>
+
+    <!-- Журнал: кожен рядок — реальна подія. %s — реальні значення. -->
+    <string name="dock_conn_state">канал %1$s → %2$s</string>
+    <string name="dock_geo_update">geo-бази оновлено: %s</string>
+    <string name="dock_update_check">перевірка оновлень, канал %1$s: %2$s</string>
+    <string name="dock_update_up_to_date">актуальна версія</string>
+    <string name="dock_update_available">доступна версія %s</string>
+    <string name="dock_update_failed">перевірка не вдалася — %s</string>
+
+    <!-- Назви станів з'єднання для рядка журналу -->
+    <string name="dock_state_disconnected">відключено</string>
+    <string name="dock_state_connecting">підключення</string>
+    <string name="dock_state_connected">підключено</string>
+    <string name="dock_state_error">помилка</string>
+    <string name="dock_state_reconnecting">перепідключення</string>
+</resources>
