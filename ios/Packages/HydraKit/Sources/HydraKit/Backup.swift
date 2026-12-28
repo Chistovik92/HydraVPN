@@ -57,7 +57,9 @@ public enum BackupCodec {
         var s = base
         guard let servers = root["servers"] as? [[String: Any]] else { throw BackupError.corrupted("нет списка серверов") }
         s.servers = try servers.map(decodeServer)
-        s.subscriptions = ((root["subscriptions"] as? [[String: Any]]) ?? []).compactMap(decodeSubscription)
+        // 0.8.7 (аудит): подписки, как и серверы, либо читаются целиком, либо копия отклоняется — тихая потеря запрещена
+        guard let subs = root["subscriptions"] as? [[String: Any]] else { throw BackupError.corrupted("нет списка подписок") }
+        s.subscriptions = try subs.map(decodeSubscription)
 
         let prefs = root["prefs"] as? [String: [String: Any]] ?? [:]
         func v(_ store: String, _ key: String) -> Any? { (prefs[store]?[key] as? [String: Any])?["v"] }
@@ -84,6 +86,8 @@ public enum BackupCodec {
         }
         if let x = v("vpn_settings", "kill_switch") as? Bool { s.app.killSwitch = x }
         if let x = v("vpn_settings", "hide_secrets") as? Bool { s.app.hideSecrets = x }
+        // 0.8.7 (аудит): блокировка приложения переносилась Android, но на iOS молча терялась
+        if let x = v("vpn_settings", "app_lock") as? Bool { s.app.appLock = x }
         if let x = v("vpn_settings", "last_server_id") as? NSNumber { s.app.lastServerId = x.int64Value }
         return s
     }
@@ -98,6 +102,7 @@ public enum BackupCodec {
             "transportPath": p.transportPath, "security": p.security, "alpn": p.alpn, "fingerprint": p.fingerprint,
             "extra": p.extra, "subscriptionId": p.subscriptionId.map { $0 as Any } ?? NSNull(),
             "pingMs": p.pingMs, "flag": p.flag,
+            "sortIndex": p.sortIndex ?? 0,
         ]
     }
 
@@ -114,24 +119,44 @@ public enum BackupCodec {
             transportPath: o["transportPath"] as? String ?? d.transportPath, security: o["security"] as? String ?? d.security,
             alpn: o["alpn"] as? String ?? d.alpn, fingerprint: o["fingerprint"] as? String ?? d.fingerprint,
             extra: o["extra"] as? String ?? d.extra, subscriptionId: (o["subscriptionId"] as? NSNumber)?.int64Value,
-            pingMs: (o["pingMs"] as? NSNumber)?.intValue ?? d.pingMs, flag: o["flag"] as? String ?? d.flag)
+            pingMs: (o["pingMs"] as? NSNumber)?.intValue ?? d.pingMs, flag: o["flag"] as? String ?? d.flag,
+            sortIndex: (o["sortIndex"] as? NSNumber)?.intValue ?? 0)
     }
 
     static func encodeSubscription(_ s: Subscription) -> [String: Any] {
-        [
+        var o: [String: Any] = [
             "id": s.id, "name": s.name, "url": s.url, "userAgent": s.userAgent, "lastUpdated": s.lastUpdated,
             "autoUpdateHours": s.autoUpdateHours, "serverTitle": s.serverTitle, "autoUpdate": s.autoUpdate,
             "collapsed": s.collapsed,
+            "uploadBytes": s.uploadBytes, "downloadBytes": s.downloadBytes, "totalBytes": s.totalBytes,
+            "expireAt": s.expireAt, "supportUrl": s.supportUrl,
         ]
+        // 0.8.7 (аудит): карточка «Радар» (бот) должна пережить пересылку копии через iOS
+        if let p = s.botPanel, !p.isEmpty { o["botPanel"] = p }
+        return o
     }
 
-    static func decodeSubscription(_ o: [String: Any]) -> Subscription? {
-        guard let name = o["name"] as? String, let url = o["url"] as? String else { return nil }
+    static func decodeSubscription(_ o: [String: Any]) throws -> Subscription {
+        guard let name = o["name"] as? String, let url = o["url"] as? String, !url.isEmpty else {
+            throw BackupError.corrupted("подписка без имени или адреса")
+        }
+        let botPanel = (o["botPanel"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        // Типы — явно: длинный список аргументов с ?? не выводится за разумное время
+        let userAgent: String = o["userAgent"] as? String ?? ""
+        let lastUpdated: Int64 = (o["lastUpdated"] as? NSNumber)?.int64Value ?? 0
+        let autoUpdateHours: Int = (o["autoUpdateHours"] as? NSNumber)?.intValue ?? 12
+        let serverTitle: String = o["serverTitle"] as? String ?? ""
+        let autoUpdate: Bool = o["autoUpdate"] as? Bool ?? true
+        let collapsed: Bool = o["collapsed"] as? Bool ?? false
+        let upload: Int64 = (o["uploadBytes"] as? NSNumber)?.int64Value ?? 0
+        let download: Int64 = (o["downloadBytes"] as? NSNumber)?.int64Value ?? 0
+        let total: Int64 = (o["totalBytes"] as? NSNumber)?.int64Value ?? 0
+        let expireAt: Int64 = (o["expireAt"] as? NSNumber)?.int64Value ?? 0
+        let supportUrl: String = o["supportUrl"] as? String ?? ""
         return Subscription(
             id: (o["id"] as? NSNumber)?.int64Value ?? 0, name: name, url: url,
-            userAgent: o["userAgent"] as? String ?? "", lastUpdated: (o["lastUpdated"] as? NSNumber)?.int64Value ?? 0,
-            autoUpdateHours: (o["autoUpdateHours"] as? NSNumber)?.intValue ?? 12,
-            serverTitle: o["serverTitle"] as? String ?? "", autoUpdate: o["autoUpdate"] as? Bool ?? true,
-            collapsed: o["collapsed"] as? Bool ?? false)
+            userAgent: userAgent, lastUpdated: lastUpdated, autoUpdateHours: autoUpdateHours, serverTitle: serverTitle,
+            uploadBytes: upload, downloadBytes: download, totalBytes: total, expireAt: expireAt, supportUrl: supportUrl,
+            autoUpdate: autoUpdate, collapsed: collapsed, botPanel: botPanel)
     }
 }

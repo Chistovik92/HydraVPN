@@ -294,7 +294,9 @@ class TgWsProxy(
             val splitter = MsgSplitter(init)
             ws.send(init)
             bridge(client, inp, out, ws, splitter)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            // 0.8.7 (аудит): неожиданная ошибка обработчика раньше глохла молча — пользователь видел лишь обрыв сессии.
+            if (!stopped.get()) log("TG WS: ошибка обработчика (клиент ${client.port}): ${e::class.simpleName}: ${e.message}")
         } finally {
             runCatching { client.close() }
         }
@@ -416,15 +418,27 @@ class TgWsProxy(
                 try {
                     // недоступные недавно — чуть позже: если живой адрес ответит сразу, к ним даже не подключаемся
                     if ((badIp[ip] ?: 0L) > now) Thread.sleep(400L + 100L * i)
-                    if (result.isDone) return@execute
+                    // 0.8.7 (аудит): после stop() новые соединения до ЦОД не открываем — обработчик всё равно закрывается
+                    if (result.isDone || stopped.get()) return@execute
                     val ws = WebSocket.connect(ip, domain, timeout, c.path)
-                    if (result.complete(ws)) goodWs[key] = domain to ip else ws.close()
+                    if (!stopped.get() && result.complete(ws)) goodWs[key] = domain to ip else ws.close()
                 } catch (e: WebSocket.Redirect) { redirects.incrementAndGet(); log("TG WS: ЦОД$dc $domain ($ip) → редирект ${e.code}") }
                 catch (e: Exception) { badIp[ip] = System.currentTimeMillis() + 300_000; log("TG WS: ЦОД$dc $domain ($ip): ${e.message}") }
                 finally { if (left.decrementAndGet() == 0) result.complete(null) }
             }
         }
-        val ws = runCatching { result.get(timeout + 3_000L, java.util.concurrent.TimeUnit.MILLISECONDS) }.getOrNull()
+        // 0.8.7 (аудит): ждём не дольше остановки прокси — раньше stop() не прерывал начатое подключение (до timeout + 3 с),
+        // и обработчики жили дольше отключения, открывая соединения до ЦОД уже после него.
+        val deadline = System.currentTimeMillis() + timeout + 3_000L
+        var ws: WebSocket? = null
+        // Шаг ≤ 200 мс: future сам не завершается по таймауту, поэтому ограничение держим здесь. Если все кандидаты
+        // отказались быстро, future завершается null — выходим сразу, а не ждём дедлайн до конца.
+        while (!result.isDone) {
+            val leftMs = deadline - System.currentTimeMillis()
+            if (leftMs <= 0 || stopped.get()) break
+            runCatching { result.get(minOf(leftMs, 200L), java.util.concurrent.TimeUnit.MILLISECONDS) }
+        }
+        ws = result.getNow(null)
         if (ws == null) {
             // Таймаут get() не завершает future. Завершаем его null сами; если candidate успел победить в этот
             // промежуток, получателя у его сокета уже нет — закрываем здесь. Более поздние candidates закроют себя сами.
@@ -498,16 +512,22 @@ class TgWsProxy(
     }
 
     private fun tcpFallback(client: Socket, inp: InputStream, out: OutputStream, dst: String, port: Int, init: ByteArray, why: String) {
+        // 0.8.7 (аудит): после stop() обработчик не уходит в запасной прямой TCP — иначе он жил бы ещё до 10 с
+        // и открывал соединение до ЦОД уже после «Отключить».
+        if (stopped.get()) { runCatching { client.close() }; return }
         log("TG WS: $why → прямой TCP до $dst:$port")
         tcpFallbacks++
         passthrough(client, inp, out, dst, port, init, reply = false)
     }
 
     private fun passthrough(client: Socket, inp: InputStream, out: OutputStream, dst: String, port: Int, first: ByteArray?, reply: Boolean = true) {
+        if (stopped.get()) { runCatching { client.close() }; return }
         val remote = Socket()
         try {
             remote.connect(InetSocketAddress(dst, port), 10_000)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            // 0.8.7 (аудит): причина прямого отказа (таймаут, отказ ЦОД, блокировка) раньше не попадала в журнал.
+            if (!stopped.get()) log("TG WS: прямой TCP до $dst:$port не удался: ${e::class.simpleName}: ${e.message}")
             if (reply) out.write(reply(5))
             return
         }

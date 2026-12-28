@@ -69,6 +69,10 @@ public struct RouteConfig: Codable, Hashable, Sendable {
     public var rules: [RouteRule] = []
     public var groups: [RouteGroup] = []
     public var dpi = DpiSettings()
+    /// Ключи Android-формата, у которых на iOS нет аналога (0.8.7, аудит: `tgws` — «Telegram через WebSocket»
+    /// через Cloudflare). Значение — исходный JSON текстом; не интерпретируется, но и не теряется: копия,
+    /// прошедшая через iOS, должна остаться читаемой на Android без потери настройки. В iOS-state сериализуется как есть.
+    public var androidExtras: [String: String] = [:]
     public init() {}
 }
 

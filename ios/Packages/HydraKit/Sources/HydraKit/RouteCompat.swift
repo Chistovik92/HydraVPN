@@ -16,13 +16,21 @@ extension RouteConfig {
         var dpi: [String: Any] = ["enabled": self.dpi.enabled, "strategy": self.dpi.strategy, "port": self.dpi.port, "direct_via_dpi": self.dpi.directViaDpi,
                                   "fake_sni": self.dpi.fakeSni, "probe": self.dpi.probe.androidObject()]
         if self.dpi.engine != .byedpi { dpi["engine"] = self.dpi.engine.id }   // движок по умолчанию не пишется (как на Android)
-        let root: [String: Any] = ["rules": rules, "groups": groups, "dpi": dpi]
+        var root: [String: Any] = ["rules": rules, "groups": groups, "dpi": dpi]
+        // Чужие ключи Android (tgws и т. п.) — обратно в копию как есть
+        for (k, json) in self.androidExtras {
+            if let d = json.data(using: .utf8), let v = try? JSONSerialization.jsonObject(with: d) { root[k] = v }
+        }
         return (try? JSONSerialization.data(withJSONObject: root, options: [.sortedKeys])).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
     }
 
     public init(androidJSON json: String) {
         self.init()
         guard let d = json.data(using: .utf8), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return }
+        // Ключи, которые iOS не интерпретирует, запоминаем как есть — не терять при экспорте (0.8.7, аудит)
+        androidExtras = o.filter { !["rules", "groups", "dpi"].contains($0.key) }.compactMapValues { v in
+            JSONSerialization.isValidJSONObject(v) ? (try? JSONSerialization.data(withJSONObject: v)).flatMap { String(data: $0, encoding: .utf8) } : nil
+        }
         rules = (o["rules"] as? [[String: Any]] ?? []).compactMap { r in
             guard let k = (r["kind"] as? String).flatMap(RouteConfig.kind(fromAndroid:)) else { return nil }
             return RouteRule(kind: k, value: r["value"] as? String ?? "", target: r["target"] as? String ?? RouteTarget.proxy,

@@ -194,4 +194,80 @@ final class BackupTests: XCTestCase {
         XCTAssertThrowsError(try BackupCodec.import(Data("{}".utf8), into: HydraState()))
         XCTAssertThrowsError(try BackupCodec.import(Data(#"{"format":"hydra-backup","version":99,"servers":[]}"#.utf8), into: HydraState()))
     }
+
+    // MARK: 0.8.7 (аудит): поля, которые Android переносил, а iOS теряла
+
+    /// Блокировка приложения и порядок серверов в подписке — читаются и пишутся, как в BackupCodec.kt.
+    func testAppLockAndSortIndexRoundTrip() throws {
+        let json = #"""
+        {"format":"hydra-backup","version":1,"appVersion":"0.8.6","createdAt":1,
+         "prefs":{"vpn_settings":{"app_lock":{"t":"b","v":true},"hide_secrets":{"t":"b","v":true}}},
+         "servers":[{"id":7,"name":"B","protocolId":"vless","address":"b.example","port":443,"sortIndex":2},
+                    {"id":8,"name":"A","protocolId":"vless","address":"a.example","port":443,"sortIndex":1}],
+         "subscriptions":[]}
+        """#
+        let s = try BackupCodec.import(Data(json.utf8), into: HydraState())
+        XCTAssertTrue(s.app.appLock, "app_lock с Android должен переноситься")
+        XCTAssertEqual(s.app.hideSecrets, true)
+        XCTAssertEqual(s.servers.map(\.sortIndex), [2, 1])
+
+        let out = try JSONSerialization.jsonObject(with: BackupCodec.export(s, appVersion: "t")) as? [String: Any]
+        let vpn = ((out?["prefs"] as? [String: Any])?["vpn_settings"] as? [String: Any])
+        XCTAssertEqual(((vpn?["app_lock"] as? [String: Any])?["v"] as? Bool), true, "экспорт пишет app_lock, как Android")
+        let servers = out?["servers"] as? [[String: Any]] ?? []
+        XCTAssertEqual(servers.map { ($0["sortIndex"] as? NSNumber)?.intValue }, [2, 1], "Kotlin пишет sortIndex всегда (по умолчанию 0)")
+    }
+
+    /// Копия без списка подписок — повреждена, а не «подписок нет» (иначе iOS молча вычищала бы их у пользователя).
+    func testMissingSubscriptionsArrayIsCorrupted() {
+        let json = #"{"format":"hydra-backup","version":1,"servers":[]}"#
+        XCTAssertThrowsError(try BackupCodec.import(Data(json.utf8), into: HydraState())) { e in
+            XCTAssertEqual(e as? BackupCodec.BackupError, .corrupted("нет списка подписок"))
+        }
+        let withBroken = #"{"format":"hydra-backup","version":1,"servers":[],"subscriptions":[{"id":1}]}"#
+        XCTAssertThrowsError(try BackupCodec.import(Data(withBroken.utf8), into: HydraState()))
+    }
+
+    /// Подписка с карточкой бота (botPanel) и трафиком панели проходит через iOS и возвращается на Android целой.
+    func testSubscriptionBotPanelAndTrafficSurviveRoundTrip() throws {
+        let json = #"""
+        {"format":"hydra-backup","version":1,"servers":[],
+         "subscriptions":[{"id":3,"name":"Radar","url":"https://sub.example/s","uploadBytes":10,"downloadBytes":20,
+                           "totalBytes":100,"expireAt":1700000000000,"supportUrl":"https://t.me/radar","botPanel":"radar"}]}
+        """#
+        let s = try BackupCodec.import(Data(json.utf8), into: HydraState())
+        XCTAssertEqual(s.subscriptions.first?.botPanel, "radar")
+        XCTAssertEqual(s.subscriptions.first?.usedBytes, 30)
+        XCTAssertEqual(s.subscriptions.first?.totalBytes, 100)
+
+        let again = try BackupCodec.import(try BackupCodec.export(s, appVersion: "t"), into: HydraState())
+        XCTAssertEqual(again.subscriptions.first?.botPanel, "radar")
+        XCTAssertEqual(again.subscriptions.first?.supportUrl, "https://t.me/radar")
+        XCTAssertEqual(again.subscriptions.first?.expireAt, 1700000000000)
+    }
+
+    /// Блок `tgws` Android (на iOS его нет) не должен теряться, когда копия проходит через iOS.
+    func testAndroidOnlyKeysInRouteConfigSurviveRoundTrip() throws {
+        // Копию строим как Android: route_config — JSON-строка внутри DataStore-значения
+        let routeConfig: [String: Any] = ["rules": [[String: Any]](), "groups": [[String: Any]](),
+                                          "dpi": ["enabled": false], "tgws": ["enabled": true, "worker": "w.example"]]
+        let root: [String: Any] = ["format": BackupCodec.format, "version": 1, "servers": [[String: Any]](), "subscriptions": [[String: Any]](),
+                                    "prefs": ["routing_settings": ["route_config": ["t": "s", "v": String(data: try JSONSerialization.data(withJSONObject: routeConfig), encoding: .utf8)!]]]]
+        /// Разобрать значение JSON (порядок ключей в строке не гарантирован — сравниваем как объект)
+        func object(_ json: String?) throws -> [String: Any] {
+            try JSONSerialization.jsonObject(with: Data((json ?? "").utf8)) as? [String: Any] ?? [:]
+        }
+        let s = try BackupCodec.import(try JSONSerialization.data(withJSONObject: root), into: HydraState())
+        let tgws = try object(s.routing.routes?.androidExtras["tgws"])
+        XCTAssertEqual(tgws["enabled"] as? Bool, true, "чужой ключ запомнен")
+        XCTAssertEqual(tgws["worker"] as? String, "w.example")
+
+        let out = try JSONSerialization.jsonObject(with: BackupCodec.export(s, appVersion: "t")) as? [String: Any]
+        let rp = (out?["prefs"] as? [String: Any])?["routing_settings"] as? [String: Any]
+        let written = RouteConfig(androidJSON: ((rp?["route_config"] as? [String: Any])?["v"] as? String) ?? "")
+        let back = try object(written.androidExtras["tgws"])
+        XCTAssertEqual(back["enabled"] as? Bool, true, "блок tgws вернулся в копию")
+        XCTAssertEqual(back["worker"] as? String, "w.example")
+        XCTAssertNil(written.androidExtras["dpi"], "известные ключи не попадают в extras")
+    }
 }

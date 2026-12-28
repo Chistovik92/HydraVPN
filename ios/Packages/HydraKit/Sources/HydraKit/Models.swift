@@ -145,18 +145,21 @@ public struct ServerProfile: Codable, Identifiable, Hashable, Sendable {
     public var subscriptionId: Int64?
     public var pingMs: Int
     public var flag: String
+    /// Порядок в подписке (Android: `ORDER BY sortIndex`). Optional — старые state.json без поля читаются; в копии — 0.
+    public var sortIndex: Int?
 
     public init(
         id: Int64 = 0, name: String, protocolId: String, address: String, port: Int,
         uuidOrPassword: String = "", flow: String = "", sni: String = "", transport: String = "tcp",
         transportPath: String = "", security: String = "none", alpn: String = "", fingerprint: String = "chrome",
-        extra: String = "{}", subscriptionId: Int64? = nil, pingMs: Int = -1, flag: String = "🌐"
+        extra: String = "{}", subscriptionId: Int64? = nil, pingMs: Int = -1, flag: String = "🌐",
+        sortIndex: Int? = nil
     ) {
         self.id = id; self.name = name; self.protocolId = protocolId; self.address = address; self.port = port
         self.uuidOrPassword = uuidOrPassword; self.flow = flow; self.sni = sni; self.transport = transport
         self.transportPath = transportPath; self.security = security; self.alpn = alpn
         self.fingerprint = fingerprint; self.extra = extra; self.subscriptionId = subscriptionId
-        self.pingMs = pingMs; self.flag = flag
+        self.pingMs = pingMs; self.flag = flag; self.sortIndex = sortIndex
     }
 
     public var serverProtocol: ServerProtocol? { ServerProtocol(rawValue: protocolId) }

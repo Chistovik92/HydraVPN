@@ -64,6 +64,7 @@ final class HydraStoreTests: XCTestCase {
         let store = try makeStore()
         defer { try? FileManager.default.removeItem(at: store.directory) }
         try write("not json", to: file(store))
+        _ = store.load()
         XCTAssertNotNil(store.loadFailure)
 
         // Файл стал читаемым (пользователь обновил приложение) — блокировка снимается, данные возвращаются
