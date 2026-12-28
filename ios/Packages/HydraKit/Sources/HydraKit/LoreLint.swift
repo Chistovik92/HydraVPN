@@ -41,14 +41,19 @@ public enum LoreLint {
         return c < 0x80 || (0x0400...0x04FF).contains(c) || ALLOWED_RUNES.contains(ch) || ALLOWED_PUNCT.contains(ch)
     }
 
-    /// Все строки лора слоя 3.3 — константы и строки, которые терминал собирает из реальных фактов.
+    /// Все строки лора слоя 3.3 — константы и каждая ветка строк, которые терминал собирает из реальных фактов.
     public static func loreSources() -> [String] {
-        let facts = ZolaTerminal.TerminalFacts(
-            appVersion: "0.8.7", edition: "Pro", connectionState: "Подключено", clearanceLevel: 3,
-            universe: "616", activeNodeCodename: "HELICARRIER", updateChannel: "stable", hydraMode: false
-        )
-        let samples = ZolaTerminal.COMMANDS.flatMap { ZolaTerminal.respond($0, facts).lines } + ZolaTerminal.respond("/nope", facts).lines
-        return ShieldClearance.LABELS + [ShieldClearance.CONTROL_LOST, ShieldClearance.badge(1), ShieldClearance.title(1)] +
-            LorePhrases.allLoreStrings() + LoreCodenames.NAMES + ObservationLog.allLoreStrings() + samples
+        func facts(_ level: Int, _ hydra: Bool, _ node: String?) -> ZolaTerminal.TerminalFacts {
+            ZolaTerminal.TerminalFacts(appVersion: "0.8.7", edition: "Pro", connectionState: "Подключено", clearanceLevel: level,
+                                       universe: "616", activeNodeCodename: node, updateChannel: "stable", hydraMode: hydra)
+        }
+        let states = [facts(3, false, "HELICARRIER"), facts(1, false, nil), facts(7, true, "TRISKELION")]
+        let samples = states.flatMap { f in
+            (ZolaTerminal.COMMANDS + ["/nope", "hello", "hail hydra", "ржавый"]).flatMap { ZolaTerminal.respond($0, f).lines }
+        }
+        return ShieldClearance.LABELS + [
+            ShieldClearance.CONTROL_LOST, ShieldClearance.badge(1), ShieldClearance.title(1),
+            ShieldClearance.titleWithControl(ClearanceFactors(hydra: true)),
+        ] + LorePhrases.allLoreStrings() + LoreCodenames.NAMES + ObservationLog.allLoreStrings() + samples
     }
 }

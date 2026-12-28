@@ -1,7 +1,10 @@
 package ru.gidravpn.hydra.data
 
 import ru.gidravpn.hydra.data.model.ClearanceFactors
+import ru.gidravpn.hydra.data.model.DnsProvider
+import ru.gidravpn.hydra.data.model.Ipv6Mode
 import ru.gidravpn.hydra.data.model.ShieldClearance
+import ru.gidravpn.hydra.data.model.TlsFragmentMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -92,5 +95,20 @@ class ShieldClearanceTest {
         assertEquals("базовая защита", ShieldClearance.factorsLine(ClearanceFactors()))
         assertEquals("Kill Switch · IPv6 заблокирован", ShieldClearance.factorsLine(ClearanceFactors(killSwitch = true, ipv6Blocked = true)))
         assertEquals(5, ClearanceFactors(killSwitch = true, dnsLocked = true, ipv6Blocked = true, strictGuard = true, tlsFragment = true).enabledNames().size)
+    }
+
+    @Test
+    fun factoryReadsRealSettingEnums() {
+        // Android/shared: факторы собираются из настоящих enum настроек, без ручных сравнений в UI.
+        assertEquals(ClearanceFactors(), ClearanceFactors.of(false, DnsProvider.SYSTEM, Ipv6Mode.ENABLE, false, TlsFragmentMode.OFF))
+        assertEquals(
+            ClearanceFactors(killSwitch = true, dnsLocked = true, ipv6Blocked = true, strictGuard = true, tlsFragment = true),
+            ClearanceFactors.of(true, DnsProvider.CLOUDFLARE, Ipv6Mode.BLOCK, true, TlsFragmentMode.TCP),
+        )
+        assertEquals(
+            ClearanceFactors(dnsLocked = true, tlsFragment = true),
+            ClearanceFactors.of(false, DnsProvider.CUSTOM, Ipv6Mode.ENABLE, false, TlsFragmentMode.RECORD),
+        )
+        assertEquals(7, ShieldClearance.levelOf(ClearanceFactors.of(false, DnsProvider.SYSTEM, Ipv6Mode.ENABLE, false, TlsFragmentMode.OFF, hydra = true)))
     }
 }

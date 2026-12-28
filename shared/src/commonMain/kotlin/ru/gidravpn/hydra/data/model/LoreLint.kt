@@ -5,8 +5,8 @@ package ru.gidravpn.hydra.data.model
  * HydraVPN: в строках лора не должно быть вымышленных метрик и «следящих» формулировок.
  *
  * Чистая функция над списком строк: [check] возвращает список нарушений (пусто — чисто). Ей передаются все строковые
- * константы лора ([loreSources]); тест `LoreLintTest` гоняет её на каждом прогоне, а [RADAR_FORBIDDEN_SAMPLES]
- * (строки из `HYDRA_LOGS` «Радара») — контроль, что линтер действительно ловит запретное.
+ * константы лора ([loreSources]); тест `LoreLintTest` гоняет её на каждом прогоне, а строки из `HYDRA_LOGS` «Радара»
+ * (они лежат только в тесте, не в сборке) — контроль, что линтер действительно ловит запретное.
  */
 object LoreLint {
     /** Слова-маркеры вымышленных метрик/слежки из `HYDRA_LOGS` «Радара» — в VPN-клиенте не переносятся. */
@@ -52,15 +52,22 @@ object LoreLint {
         return bad.distinct()
     }
 
-    /** Все строки лора слоя 3.3 — константы и строки, которые терминал собирает из реальных фактов. */
+    /**
+     * Все строки лора слоя 3.3 — константы и каждая ветка строк, которые терминал собирает из реальных фактов:
+     * обычное состояние, без узла, уровень 7, режим Hail Hydra, отказ `/hydra`, активационные фразы.
+     */
     fun loreSources(): List<String> {
-        val facts = ZolaTerminal.TerminalFacts(
-            appVersion = "0.8.7", edition = "Pro", connectionState = "Подключено", clearanceLevel = 3,
-            universe = "616", activeNodeCodename = "HELICARRIER", updateChannel = "stable", hydraMode = false,
+        fun facts(level: Int, hydra: Boolean, node: String?) = ZolaTerminal.TerminalFacts(
+            appVersion = "0.8.7", edition = "Pro", connectionState = "Подключено", clearanceLevel = level,
+            universe = "616", activeNodeCodename = node, updateChannel = "stable", hydraMode = hydra,
         )
-        val samples = ZolaTerminal.COMMANDS.flatMap { ZolaTerminal.respond(it, facts).lines } +
-            ZolaTerminal.respond("/nope", facts).lines
-        return ShieldClearance.LABELS + listOf(ShieldClearance.CONTROL_LOST, ShieldClearance.badge(1), ShieldClearance.title(1)) +
-            LorePhrases.allLoreStrings() + LoreCodenames.NAMES + ObservationLog.allLoreStrings() + samples
+        val states = listOf(facts(3, false, "HELICARRIER"), facts(1, false, null), facts(7, true, "TRISKELION"))
+        val samples = states.flatMap { f ->
+            (ZolaTerminal.COMMANDS + listOf("/nope", "hello", "hail hydra", "ржавый")).flatMap { ZolaTerminal.respond(it, f).lines }
+        }
+        return ShieldClearance.LABELS + listOf(
+            ShieldClearance.CONTROL_LOST, ShieldClearance.badge(1), ShieldClearance.title(1),
+            ShieldClearance.titleWithControl(ClearanceFactors(hydra = true)),
+        ) + LorePhrases.allLoreStrings() + LoreCodenames.NAMES + ObservationLog.allLoreStrings() + samples
     }
 }

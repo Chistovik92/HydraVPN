@@ -90,4 +90,21 @@ public struct ClearanceFactors: Hashable, Sendable {
         if tlsFragment { out.append("Фрагментация TLS") }
         return out
     }
+
+    /// Сборка из реальных типов настроек iOS (`RoutingSettings` / `AppSettings`) без ручных сравнений с enum.
+    public static func of(killSwitch: Bool, dnsProvider: DnsProvider, ipv6Mode: Ipv6Mode, strictGuard: Bool,
+                          tlsFragment: TlsFragmentMode, hydra: Bool = false) -> ClearanceFactors {
+        ClearanceFactors(killSwitch: killSwitch,
+                         dnsLocked: dnsProvider != .system,
+                         ipv6Blocked: ipv6Mode == .block,
+                         strictGuard: strictGuard,
+                         tlsFragment: tlsFragment != .off,
+                         hydra: hydra)
+    }
+
+    /// Из сохранённого состояния iOS: `app` — `AppSettings` (`killSwitch`, `onDemand` → `strictGuard`), `routing` — `RoutingSettings`.
+    public static func of(app: AppSettings, routing: RoutingSettings, hydra: Bool = false) -> ClearanceFactors {
+        of(killSwitch: app.killSwitch, dnsProvider: routing.dnsProvider, ipv6Mode: routing.ipv6,
+           strictGuard: app.onDemand, tlsFragment: routing.tlsFragment, hydra: hydra)
+    }
 }

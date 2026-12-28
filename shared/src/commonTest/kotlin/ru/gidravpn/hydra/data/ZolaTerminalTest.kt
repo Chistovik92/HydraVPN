@@ -86,6 +86,30 @@ class ZolaTerminalTest {
         assertTrue(reply.hydraRequest, "хост должен показать явный диалог подтверждения")
         // Уровень 6 — всё ещё отказ.
         assertTrue(ZolaTerminal.respond("/hydra", facts.copy(clearanceLevel = 6)).hydraRequest)
+        // Уровень 7 в HydraVPN даёт только Hail Hydra; если хост передал 7 без режима — всё равно отказ и запрос,
+        // а не «уже активен»: терминал не может «увидеть» режим, которого нет.
+        val inconsistent = ZolaTerminal.respond("/hydra", facts.copy(clearanceLevel = 7, hydraMode = false))
+        assertEquals(ZolaTerminal.HYDRA_REFUSED, inconsistent.lines)
+        assertTrue(inconsistent.hydraRequest)
+    }
+
+    @Test
+    fun factsOfDerivesLevelAndModeFromFactors() {
+        val hardened = ZolaTerminal.TerminalFacts.of(
+            appVersion = "0.8.7", edition = "Pro", connectionState = "Подключено", universe = "616",
+            activeNodeCodename = null, updateChannel = "stable",
+            factors = ClearanceFactors(killSwitch = true, dnsLocked = true),
+        )
+        assertEquals(3, hardened.clearanceLevel)
+        assertFalse(hardened.hydraMode)
+        assertEquals(ClearanceFactors(killSwitch = true, dnsLocked = true), hardened.factors)
+        val hydra = ZolaTerminal.TerminalFacts.of(
+            appVersion = "0.8.7", edition = "Pro", connectionState = "Подключено", universe = "616",
+            activeNodeCodename = null, updateChannel = "stable", factors = ClearanceFactors(hydra = true),
+        )
+        assertEquals(7, hydra.clearanceLevel)
+        assertTrue(hydra.hydraMode)
+        assertEquals(ZolaTerminal.HYDRA_ALREADY, ZolaTerminal.respond("/hydra", hydra).lines)
     }
 
     @Test
