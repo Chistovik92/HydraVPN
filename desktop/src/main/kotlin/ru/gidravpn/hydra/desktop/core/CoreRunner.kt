@@ -93,6 +93,8 @@ internal class CoreRunner(
     @Volatile private var singBox: Handle? = null
     @Volatile private var xray: Handle? = null
     @Volatile private var sidecarSecrets: List<File> = emptyList()
+    /** Переменные окружения для следующего запуска sidecar (0.8.7: SLIPSTREAM_LISTEN_ADDRESS); действует только внутри [spawn] этого sidecar. */
+    @Volatile private var sidecarEnv: Map<String, String> = emptyMap()
     /** Дополнительные клиенты (0.7.13): ByeDPI и узлы маршрутизации на OpenFlux/olcRTC — каждому свой процесс и порт. */
     private val extra = mutableListOf<Handle>()
 
@@ -143,11 +145,13 @@ internal class CoreRunner(
 
         if (sidecar != null) {
             val lastLine = java.util.concurrent.atomic.AtomicReference("")   // пишет поток журнала клиента
-            val h = spawn(session, sidecar.name, listOf(sidecar.exe.absolutePath) + sidecar.args, SIDECAR_PID, dir, env = sidecar.env) {
-                if (it.isNotBlank()) lastLine.set(it.trim())
-                val line = if (sidecar.logLine != null) sidecar.logLine.invoke(it) else it
-                line?.let { l -> "[${sidecar.name}] $l" }
+            sidecarEnv = sidecar.env
+            val h = spawn(session, sidecar.name, listOf(sidecar.exe.absolutePath) + sidecar.args, SIDECAR_PID, dir) { line ->
+                if (line.isNotBlank()) lastLine.set(line.trim())
+                val l = if (sidecar.logLine != null) sidecar.logLine.invoke(line) else line
+                l?.let { "[${sidecar.name}] $it" }
             }
+            sidecarEnv = emptyMap()
             xray = h
             sidecarSecrets = sidecar.secrets
             // Клиент сначала устанавливает сессию с транспортом, и лишь потом открывает SOCKS5 — ждём долго.
@@ -544,9 +548,9 @@ internal class CoreRunner(
         }
     }
 
-    private fun spawn(session: Int, name: String, cmd: List<String>, pidName: String, dir: File, env: Map<String, String> = emptyMap(), tag: (String) -> String? = { it }): Handle {
+    private fun spawn(session: Int, name: String, cmd: List<String>, pidName: String, dir: File, tag: (String) -> String? = { it }): Handle {
         val pb = ProcessBuilder(cmd).redirectErrorStream(true).directory(dir)
-        pb.environment().putAll(env)
+        pb.environment().putAll(sidecarEnv)   // 0.8.7: окружение sidecar (SLIPSTREAM_LISTEN_ADDRESS), см. startSidecar
         // Своих geo-баз Xray не даём (маршрутизация — в sing-box), но ищет он их здесь.
         pb.environment()["XRAY_LOCATION_ASSET"] = dir.absolutePath
         val p = pb.start()
