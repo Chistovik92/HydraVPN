@@ -7,6 +7,10 @@ name: Slipstream macOS build
 
 on:
   workflow_dispatch:
+  push:
+    # Проверка сборки при изменении скрипта или патчей (workflow_dispatch работает только из ветки по умолчанию).
+    branches: [ claude/0-8-7-slipdesk ]
+    paths: [ scripts/build-slipstream.sh, scripts/slipstream-*.patch, .github/workflows/slipstream-macos.yml ]
 
 permissions:
   contents: read
