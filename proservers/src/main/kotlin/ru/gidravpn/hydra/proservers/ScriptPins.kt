@@ -38,6 +38,10 @@ object ScriptPins {
         "EndPositive/slipstream@v0.1.1/slipstream-server-v0.1.1-linux-x86_64" to "505f1809bc9feb682d2eb5716232c5aed0fcd34344ea1194b684629f1b7cbab8",
         "EndPositive/slipstream@v0.1.1/slipstream-server-v0.1.1-linux-arm64" to "03a7e2b1fba5428f3bfee4b7a0c6ef58b044ea89b221cc8d13d72482a2bb586e",
         "rofl0r/microsocks@98421a21c4adc4c77c0cf3a5d650cc28ad3e0107/microsocks-98421a21c4adc4c77c0cf3a5d650cc28ad3e0107.tar.gz" to "ce66b1977fecfe6fb11d4b1faffc185a2fc4b98c36093fe15b72042338f59a65",
+        // AdGuard Home (0.8.7): архивы выпуска v1.0.3 с github.com/…/releases/download ([AdGuardPanel]); хеши — из checksums.txt
+        // выпуска, совпадают с полем digest ассетов GitHub.
+        "AdguardTeam/AdGuardHome@v1.0.3/AdGuardHome_linux_amd64.tar.gz" to "a0c599480f511178abec1fe1c05a7a7656a9772611618f1968243bd62ccabd2e",
+        "AdguardTeam/AdGuardHome@v1.0.3/AdGuardHome_linux_arm64.tar.gz" to "87ccc0d235f4d6b1746ca173d4df9e6badda0a03ff91c499c4bf6d2df78cee45",
     )
 
     fun sha256(repo: String, ref: String, file: String): String? = SHA256["$repo@$ref/$file"]

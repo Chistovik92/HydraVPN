@@ -19,14 +19,16 @@ class ServerForm(
 /** Служба, которую можно поставить на свой сервер. */
 enum class ServerKind {
     AMNEZIAWG, OPENFLUX, PANEL_3XUI, PANEL_SUI, PANEL_XUI, PANEL_PASARGUARD, PANEL_REMNAWAVE, PANEL_NEXORA, PANEL_HIDDIFY, PANEL_WDTT,
+    /** AdGuard Home (0.8.7, [AdGuardPanel]): DNS-сервер с блокировкой рекламы; сайт — через туннель Hydra. */
+    PANEL_ADGUARD,
     /** Сервер Slipstream (0.8.6): не панель — ставится [SlipstreamServerPanel], домен вводит пользователь. */
     SLIPSTREAM;
 
     /** Вид панели для служб-панелей; null — не панель. */
-    val panel: PanelKind? get() = when (this) { PANEL_3XUI -> PanelKind.XUI3; PANEL_SUI -> PanelKind.SUI; PANEL_XUI -> PanelKind.XUI; PANEL_PASARGUARD -> PanelKind.PASARGUARD; PANEL_REMNAWAVE -> PanelKind.REMNAWAVE; PANEL_NEXORA -> PanelKind.NEXORA; PANEL_HIDDIFY -> PanelKind.HIDDIFY; PANEL_WDTT -> PanelKind.WDTT; else -> null }
+    val panel: PanelKind? get() = when (this) { PANEL_3XUI -> PanelKind.XUI3; PANEL_SUI -> PanelKind.SUI; PANEL_XUI -> PanelKind.XUI; PANEL_PASARGUARD -> PanelKind.PASARGUARD; PANEL_REMNAWAVE -> PanelKind.REMNAWAVE; PANEL_NEXORA -> PanelKind.NEXORA; PANEL_HIDDIFY -> PanelKind.HIDDIFY; PANEL_WDTT -> PanelKind.WDTT; PANEL_ADGUARD -> PanelKind.ADGUARD; else -> null }
 
     companion object {
-        fun ofPanel(k: PanelKind) = when (k) { PanelKind.XUI3 -> PANEL_3XUI; PanelKind.SUI -> PANEL_SUI; PanelKind.XUI -> PANEL_XUI; PanelKind.PASARGUARD -> PANEL_PASARGUARD; PanelKind.REMNAWAVE -> PANEL_REMNAWAVE; PanelKind.NEXORA -> PANEL_NEXORA; PanelKind.HIDDIFY -> PANEL_HIDDIFY; PanelKind.WDTT -> PANEL_WDTT }
+        fun ofPanel(k: PanelKind) = when (k) { PanelKind.XUI3 -> PANEL_3XUI; PanelKind.SUI -> PANEL_SUI; PanelKind.XUI -> PANEL_XUI; PanelKind.PASARGUARD -> PANEL_PASARGUARD; PanelKind.REMNAWAVE -> PANEL_REMNAWAVE; PanelKind.NEXORA -> PANEL_NEXORA; PanelKind.HIDDIFY -> PANEL_HIDDIFY; PanelKind.WDTT -> PANEL_WDTT; PanelKind.ADGUARD -> PANEL_ADGUARD }
     }
 }
 
@@ -348,6 +350,7 @@ class MyServersManager(
                 ServerKind.PANEL_NEXORA -> service.planPreviewNexora()
                 ServerKind.PANEL_HIDDIFY -> service.planPreviewHiddify()
                 ServerKind.PANEL_WDTT -> service.planPreviewWdtt(pre.arch, pre.firewall, srv.sshPort)
+                ServerKind.PANEL_ADGUARD -> service.planPreviewAdGuard(pre.arch, if (f.openFirewall) pre.firewall else "")
                 ServerKind.SLIPSTREAM -> service.planPreviewSlipstream(pre.arch, srv.sshPort, if (f.openFirewall) pre.firewall else "", f.slipstreamDomain, f.slipstreamSocksPort)
             }
             update(srv.copy(osName = pre.osName.ifBlank { srv.osName }, arch = pre.arch))
@@ -379,6 +382,7 @@ class MyServersManager(
                 ServerKind.PANEL_NEXORA -> service.deployNexora(ssh, srv, inst, ::log)
                 ServerKind.PANEL_HIDDIFY -> service.deployHiddify(ssh, srv, inst, ::log)
                 ServerKind.PANEL_WDTT -> service.deployWdtt(ssh, srv, inst, f.openFirewall, pre, ::log)
+                ServerKind.PANEL_ADGUARD -> service.deployAdGuard(ssh, srv, inst, f.openFirewall, pre, ::log)
                 ServerKind.SLIPSTREAM -> service.deploySlipstream(srv, inst, f.openFirewall, pre, f.slipstreamDomain, f.slipstreamSocksPort, ::log)
             }
             when (res) {
@@ -419,7 +423,7 @@ class MyServersManager(
             ServerKind.AMNEZIAWG -> service.restartAwg(inst)
             ServerKind.OPENFLUX -> service.restartOfx(srv, inst)
             ServerKind.PANEL_3XUI -> service.restartXui(inst)
-            ServerKind.PANEL_SUI, ServerKind.PANEL_XUI, ServerKind.PANEL_PASARGUARD, ServerKind.PANEL_REMNAWAVE, ServerKind.PANEL_NEXORA, ServerKind.PANEL_HIDDIFY, ServerKind.PANEL_WDTT -> service.restartPanel(kind.panel!!, inst)
+            ServerKind.PANEL_SUI, ServerKind.PANEL_XUI, ServerKind.PANEL_PASARGUARD, ServerKind.PANEL_REMNAWAVE, ServerKind.PANEL_NEXORA, ServerKind.PANEL_HIDDIFY, ServerKind.PANEL_WDTT, ServerKind.PANEL_ADGUARD -> service.restartPanel(kind.panel!!, inst)
             ServerKind.SLIPSTREAM -> service.restartSlipstream(inst)
         }
         if (!ok) throw OpFailed(_ui.value.error ?: "Служба не перезапустилась")
@@ -1320,7 +1324,8 @@ class MyServersManager(
                     inst.addSecret(site); update(s.copy(panel = s.panel?.copy(baseUrl = site)))
                 }
                 log("Готово: панель запущена с данными из копии $file. Предыдущее состояние панели сохранено как ${ServerOps.BACKUP_DIR}/hiddify-before-restore.json")
-            } else log("Готово: панель запущена с базой из копии $file. Предыдущая база сохранена как ${ServerOps.BACKUP_DIR}/${PanelBackups.key(kind)}-before-restore.${if (kind == PanelKind.REMNAWAVE) "sql" else "db"}")
+            } else if (kind == PanelKind.ADGUARD) log("Готово: AdGuard Home запущена с настройками из копии $file. Прежнее состояние сохранено как ${ServerOps.BACKUP_DIR}/adguard-before-restore.tgz; логин и пароль администратора — как в копии (если они менялись после неё — на карточке сервера их нужно обновить)")
+            else log("Готово: панель запущена с базой из копии $file. Предыдущая база сохранена как ${ServerOps.BACKUP_DIR}/${PanelBackups.key(kind)}-before-restore.${if (kind == PanelKind.REMNAWAVE) "sql" else "db"}")
             _ui.update { it.copy(panelClients = it.panelClients - s.id) }
         }
     }

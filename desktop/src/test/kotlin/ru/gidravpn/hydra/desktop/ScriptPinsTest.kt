@@ -36,6 +36,9 @@ class ScriptPinsTest {
         val wdtt = WdttServerPanel.installSteps("amd64", 22, "none", WdttServerPanel.PREVIEW_PASSWORD).first { it.id == "wdtt-script" }.command!!
         assertTrue("sha256sum -c" in wdtt && ScriptPins.sha256(WdttServerPanel.REPO, WdttServerPanel.UPSTREAM_REF, WdttServerPanel.SCRIPT)!! in wdtt, wdtt)
         assertNotNull(ScriptPins.sha256(WdttServerPanel.REPO, WdttServerPanel.UPSTREAM_REF, WdttServerPanel.SCRIPT), "deploy.sh WDTT")
+        val ag = AdGuardPanel.installSteps("amd64", "none", "hyabc123", "p" + "x".repeat(39)).first { it.id == "ag-fetch" }.command!!
+        assertTrue("sha256sum -c" in ag && AdGuardPanel.pinnedSha256("amd64")!! in ag, ag)
+        assertNotNull(ScriptPins.sha256(AdGuardPanel.REPO, AdGuardPanel.VERSION, "AdGuardHome_linux_arm64.tar.gz"), "AdGuard Home arm64")
     }
 
     @Test fun pinsAreSha256HexOfRawFileNotGitBlobSha() {

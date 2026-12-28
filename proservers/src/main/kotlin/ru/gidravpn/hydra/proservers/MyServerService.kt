@@ -50,13 +50,13 @@ class MyServerService(private val bundleFor: (arch: String) -> AwgBundle) {
 
         // панель, поставленная по SSH, исчезла с сервера — убираем; подключённую без SSH (panelOnly) не трогаем
         if (s.panel != null && !s.panelOnly) {
-            val present = when (s.panel.kind) { PanelKind.SUI -> st.suiInstalled; PanelKind.PASARGUARD -> st.pgInstalled; PanelKind.REMNAWAVE -> st.rwInstalled; PanelKind.NEXORA -> st.nexoraInstalled; PanelKind.HIDDIFY -> st.hiddifyInstalled; PanelKind.WDTT -> st.wdttInstalled; else -> st.xuiInstalled }
+            val present = when (s.panel.kind) { PanelKind.SUI -> st.suiInstalled; PanelKind.PASARGUARD -> st.pgInstalled; PanelKind.REMNAWAVE -> st.rwInstalled; PanelKind.NEXORA -> st.nexoraInstalled; PanelKind.HIDDIFY -> st.hiddifyInstalled; PanelKind.WDTT -> st.wdttInstalled; PanelKind.ADGUARD -> st.adguardInstalled; else -> st.xuiInstalled }
             if (!present) r = r.copy(panel = null)
         }
         // копия записи панели на сервере (любой вид) — второе устройство берёт панель под управление
         if (r.panel == null && st.panelStateJson.trim().startsWith("{")) {
             runCatching { PanelInstance.fromJson(org.json.JSONObject(st.panelStateJson)) }.getOrNull()
-                ?.takeIf { when (it.kind) { PanelKind.SUI -> st.suiInstalled; PanelKind.PASARGUARD -> st.pgInstalled; PanelKind.REMNAWAVE -> st.rwInstalled; PanelKind.NEXORA -> st.nexoraInstalled; PanelKind.HIDDIFY -> st.hiddifyInstalled; PanelKind.WDTT -> st.wdttInstalled; else -> st.xuiInstalled } }
+                ?.takeIf { when (it.kind) { PanelKind.SUI -> st.suiInstalled; PanelKind.PASARGUARD -> st.pgInstalled; PanelKind.REMNAWAVE -> st.rwInstalled; PanelKind.NEXORA -> st.nexoraInstalled; PanelKind.HIDDIFY -> st.hiddifyInstalled; PanelKind.WDTT -> st.wdttInstalled; PanelKind.ADGUARD -> st.adguardInstalled; else -> st.xuiInstalled } }
                 ?.let { r = r.copy(panel = it) }
         }
         // панель поставлена Hydra с другого устройства — берём под управление по её install-result.env
@@ -486,11 +486,32 @@ class MyServerService(private val bundleFor: (arch: String) -> AwgBundle) {
         return DeployResult.Ok(srv.copy(panel = panel), listOfNotNull(WdttServerPanel.clientLink(srv.name, srv.host, password)))
     }
 
+    /** AdGuard Home: план до запуска — с логином и паролем-заглушками (настоящие придумываются в момент установки). */
+    fun planPreviewAdGuard(arch: String, firewall: String): List<Step> =
+        AdGuardPanel.installSteps(arch, firewall, AdGuardPanel.PREVIEW_USER, AdGuardPanel.PREVIEW_PASSWORD)
+
+    /**
+     * AdGuard Home v1.0.3 ([AdGuardPanel], 0.8.7): выпуск GitHub закреплён хешем, служба — штатной командой программы, первая
+     * настройка — без мастера. Логин и пароль администратора придумывает Hydra (пароль показывается один раз, в журнале
+     * установки); копия записи — `/etc/hydra/panel.json`. Сайт — через туннель; подключений в «Серверы» не добавляется.
+     */
+    fun deployAdGuard(ssh: SshSession, srv: MyServer, installer: Installer, openFirewall: Boolean, pre: Preflight, onLog: (String) -> Unit = {}): DeployResult {
+        val user = AdGuardPanel.newUser(); val password = AdGuardPanel.newPassword()
+        installer.addSecret(password)
+        if (!installer.run(AdGuardPanel.installSteps(pre.arch, if (openFirewall) pre.firewall else "", user, password)))
+            return DeployResult.Failed("Установка остановлена")
+        val panel = PanelInstance(PanelKind.ADGUARD, AdGuardPanel.siteUrl(srv.host), user, password, "", AdGuardPanel.VERSION)
+        installer.run(OtherPanels.stateSteps(panel))
+        onLog("AdGuard Home установлена: DNS-сервер на порту 53, сайт — кнопкой «Открыть панель» (через туннель). Логин и пароль администратора — на карточке сервера")
+        return DeployResult.Ok(srv.copy(panel = panel), emptyList())
+    }
+
     /** Удалить панель любого вида с сервера; порт панели закрывается, если его открывала Hydra. */
     fun uninstallPanel(s: MyServer, installer: Installer): MyServer? {
         val panel = s.panel ?: return null
         if (panel.kind == PanelKind.HIDDIFY) return if (installer.run(HiddifyPanel.uninstallSteps())) s.copy(panel = null) else null
         if (panel.kind == PanelKind.WDTT) return if (installer.run(WdttServerPanel.uninstallSteps())) s.copy(panel = null) else null
+        if (panel.kind == PanelKind.ADGUARD) return if (installer.run(AdGuardPanel.uninstallSteps())) s.copy(panel = null) else null
         if (panel.kind == PanelKind.XUI3) return uninstallXui(s, installer)?.also { installer.run(listOf(Step("panel-state-rm", "Удалить копию данных панели", "rm -f ${OtherPanels.PANEL_STATE}"))) }
         if (panel.kind == PanelKind.PASARGUARD) return if (installer.run(listOf(ServerOps.backupPanelsStep(),
                 Step("panel-remove", "Удалить PasarGuard (панель и ноду) с сервера", PasarGuardPanel.uninstallCommand() + "; test ! -e ${PasarGuardPanel.DIR}", failHint = "Панель удалить не удалось"),
@@ -527,6 +548,8 @@ class MyServerService(private val bundleFor: (arch: String) -> AwgBundle) {
             accept = { it.out.trim().lines().lastOrNull() == "active" }, failHint = "Панель не запустилась (journalctl -u ${HiddifyPanel.SERVICE})")))
         if (kind == PanelKind.WDTT) return installer.run(listOf(Step("restart", "Перезапустить сервер WDTT", WdttServerPanel.restartCommand(),
             accept = { it.out.trim().lines().lastOrNull() == "active" }, failHint = "Сервер WDTT не запустился (journalctl -u ${WdttServerPanel.SERVICE})")))
+        if (kind == PanelKind.ADGUARD) return installer.run(listOf(Step("restart", "Перезапустить AdGuard Home", AdGuardPanel.restartCommand(),
+            accept = { it.out.trim().lines().lastOrNull() == "active" }, failHint = "AdGuard Home не запустилась (journalctl -u ${AdGuardPanel.SERVICE})")))
         val svc = OtherPanels.spec(kind)?.service ?: "x-ui"
         return installer.run(listOf(Step("restart", "Перезапустить панель", "systemctl restart $svc && systemctl is-active $svc", failHint = "Панель не запустилась (journalctl -u $svc)")))
     }

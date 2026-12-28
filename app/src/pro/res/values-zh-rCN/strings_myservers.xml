@@ -227,6 +227,9 @@
     <string name="ms_wdtt_pin">管理面板证书指纹：%1$s——浏览器会提示未知证书，请将指纹与此值核对。</string>
     <string name="ms_panel_wdtt_hint">Hydra 从自己的发布下载 WDTT 服务器和固定的 qWDTT 安装脚本，校验两者的 SHA-256，并以强连接密码安装服务器。需要 root，系统为 Debian、Ubuntu、CentOS/RHEL 或 Arch 且带有 systemd。现成的 WDTT 连接会出现在“服务器”中；管理面板地址、令牌和证书指纹显示在服务器卡片上。需要一到两分钟。</string>
     <string name="ms_panel_hiddify_hint">Hydra 将通过官方发布包安装固定版本的 Hiddify-Manager，并关闭其自动更新。服务器必须运行 Ubuntu 22 或更新版本——在其他系统上不会开始安装。面板网站地址会显示在服务器卡片上；用户和连接在面板网站上创建。安装需要几分钟。</string>
+    <!-- 0.8.7: AdGuard Home（屏蔽广告的 DNS 服务器；服务器上独立的 GPL-3.0 程序） -->
+    <string name="panel_adguard_install">安装 AdGuard Home</string>
+    <string name="panel_adguard_hint">Hydra 将从 GitHub 下载 AdGuard Home v1.0.3（独立程序，采用 GPL-3.0 许可证，在您的服务器上单独运行），校验压缩包的 SHA-256 并将其安装为服务。53 端口将被释放（系统的 DNS 存根会关闭）；初始设置无需浏览器即可完成，不会启用 DHCP。面板网站通过 Hydra 的安全隧道打开；管理员账号和密码由 Hydra 生成——显示在服务器卡片上。安装后，请在设备的网络设置中将服务器地址填为 DNS。需要一到两分钟。</string>
     <!-- 0.8.6: сервер Slipstream (подключение — только ПК на Linux) -->
     <string name="ms_kind_slipstream">Slipstream 服务器</string>
     <string name="ms_slipstream_none">未安装。通过 DNS 的隧道服务器；请从 Linux 电脑连接。</string>

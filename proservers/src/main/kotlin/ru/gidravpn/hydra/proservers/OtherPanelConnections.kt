@@ -36,6 +36,8 @@ object OtherPanelConnections {
         PanelKind.HIDDIFY -> emptyList()
         // admin-API сервера WDTT Hydra не вызывает (нужны хэши звонков VK) — доступы заведут в панели qWDTT.
         PanelKind.WDTT -> emptyList()
+        // AdGuard Home — DNS-сервер, а не VPN-панель: подключений в ней нет.
+        PanelKind.ADGUARD -> emptyList()
     }
 
     // ------------------------------------------------------------------------------------------ s-ui (sing-box)
