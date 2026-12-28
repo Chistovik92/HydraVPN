@@ -1,0 +1,109 @@
+package ru.gidravpn.hydra.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ru.gidravpn.hydra.R
+import ru.gidravpn.hydra.data.model.AdBlockStatus
+import ru.gidravpn.hydra.data.model.AdGuardDnsFilter
+import ru.gidravpn.hydra.ui.MainViewModel
+import ru.gidravpn.hydra.ui.components.Card
+import ru.gidravpn.hydra.ui.components.clickableNoRipple
+import ru.gidravpn.hydra.ui.theme.AccentCyan
+import ru.gidravpn.hydra.ui.theme.Border
+import ru.gidravpn.hydra.ui.theme.Danger
+import ru.gidravpn.hydra.ui.theme.TextMuted
+import ru.gidravpn.hydra.ui.theme.TextPrimary
+import ru.gidravpn.hydra.ui.theme.TextSecondary
+
+/**
+ * «Блокировка рекламы» (0.8.7): экран включения блокировки рекламы и трекеров внутри туннеля Hydra.
+ * Переключатель сохраняет желание пользователя; строка статуса — только правду о работающем туннеле
+ * ([MainViewModel.adBlockStatus]): «работает» показывается, лишь когда правило есть в его конфиге.
+ */
+@Composable
+internal fun AdBlockContent(vm: MainViewModel) {
+    val enabled by vm.dnsAdblock.collectAsState()
+    val status by vm.adBlockStatus.collectAsState()
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(stringResource(R.string.dns_adguard_title), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+
+        Card(Modifier.fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth().clickableNoRipple { vm.setDnsAdblock(!enabled) }.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.dns_adguard_switch), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
+                    Text(stringResource(R.string.dns_adguard_switch_sub), color = TextMuted, fontSize = 11.sp)
+                }
+                Switch(checked = enabled, onCheckedChange = null, colors = SwitchDefaults.colors(checkedTrackColor = AccentCyan))
+            }
+        }
+
+        val statusRes = when (status) {
+            AdBlockStatus.OFF -> R.string.dns_adguard_status_off
+            AdBlockStatus.UNSUPPORTED_BUILD -> R.string.dns_adguard_status_build
+            AdBlockStatus.UNSUPPORTED_ENGINE -> R.string.dns_adguard_status_engine
+            AdBlockStatus.NOT_CONNECTED -> R.string.dns_adguard_status_idle
+            AdBlockStatus.PENDING -> R.string.dns_adguard_status_pending
+            AdBlockStatus.ACTIVE -> R.string.dns_adguard_status_active
+        }
+        val statusColor = when (status) {
+            AdBlockStatus.ACTIVE -> AccentCyan
+            AdBlockStatus.OFF -> TextSecondary
+            AdBlockStatus.UNSUPPORTED_BUILD, AdBlockStatus.UNSUPPORTED_ENGINE -> Danger
+            else -> TextPrimary
+        }
+        Text(stringResource(statusRes), color = statusColor, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+
+        // Без туннеля блокировка не действует — предлагаем обычное подключение (оно уже будет с правилами).
+        if (status == AdBlockStatus.NOT_CONNECTED) {
+            Button(
+                onClick = { vm.toggle() },
+                colors = ButtonDefaults.buttonColors(containerColor = AccentCyan)
+            ) { Text(stringResource(R.string.dns_adguard_connect), color = androidx.compose.ui.graphics.Color.Black) }
+        }
+
+        Text(
+            stringResource(
+                R.string.dns_adguard_what, AdGuardDnsFilter.VERSION, AdGuardDnsFilter.LAST_MODIFIED, AdGuardDnsFilter.DOMAIN_COUNT,
+            ),
+            color = TextMuted, fontSize = 12.sp
+        )
+        Text(stringResource(R.string.dns_adguard_tunnel_note), color = TextMuted, fontSize = 12.sp)
+        Text(stringResource(R.string.dns_adguard_split_note), color = TextMuted, fontSize = 12.sp)
+        Text(stringResource(R.string.dns_adguard_presets_note), color = TextMuted, fontSize = 12.sp)
+    }
+}

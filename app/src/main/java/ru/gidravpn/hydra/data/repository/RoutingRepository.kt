@@ -2,6 +2,7 @@ package ru.gidravpn.hydra.data.repository
 
 import android.content.Context
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -28,6 +29,7 @@ class RoutingRepository(private val context: Context) {
     private val KEY_IPV6 = stringPreferencesKey("ipv6_mode")
     private val KEY_ROUTE_CONFIG = stringPreferencesKey("route_config")
     private val KEY_GEO_CONFIG = stringPreferencesKey("geo_config")
+    private val KEY_DNS_ADBLOCK = booleanPreferencesKey("dns_adblock")
 
     /** Источники и расписание geo-баз (0.7.13). */
     val geoSettings: Flow<GeoSettings> = context.routingStore.data.map { GeoSettings.fromJson(it[KEY_GEO_CONFIG]) }
@@ -67,6 +69,12 @@ class RoutingRepository(private val context: Context) {
         .map { it[KEY_DNS_CUSTOM] ?: "" }
     suspend fun setDnsCustomAddress(address: String) {
         context.routingStore.edit { it[KEY_DNS_CUSTOM] = address.trim() }
+    }
+
+    /** Блокировка рекламы (0.8.7): выкл. по умолчанию. Лежит в routing_settings — входит в профили маршрутизации. */
+    val dnsAdblock: Flow<Boolean> = context.routingStore.data.map { it[KEY_DNS_ADBLOCK] ?: false }
+    suspend fun setDnsAdblock(enabled: Boolean) {
+        context.routingStore.edit { it[KEY_DNS_ADBLOCK] = enabled }
     }
 
     val geoRoutingMode: Flow<GeoRoutingMode> = context.routingStore.data
@@ -113,6 +121,6 @@ class RoutingRepository(private val context: Context) {
          * как непривязанный приватный DNS.
          */
         fun presetEndpoint(provider: DnsProvider, fallback: DnsEndpoint = DnsEndpoint.doh(DnsProvider.CLOUDFLARE.address!!)): DnsEndpoint =
-            provider.address?.let { DnsEndpoint.doh(it) } ?: fallback
+            provider.dnsEndpoint ?: fallback
     }
 }

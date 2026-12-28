@@ -163,10 +163,10 @@ class SingBoxConfigBuilderTest {
         assertEquals("1.1.1.1", servers.single { it.getString("tag") == "bootstrap" }.getString("server"))
     }
 
-    /** 0.8.7 (аудит): пресет с адресом даёт DoH от него, пресет без адреса — Cloudflare вместо NPE. */
+    /** 0.8.7: пресет AdGuard — DoH по имени (не по IP), пресет без адреса — Cloudflare вместо NPE. */
     @Test fun presetWithoutAddressFallsBackToCloudflare() {
         val r = ru.gidravpn.hydra.data.repository.RoutingRepository
-        assertEquals("94.140.14.14", r.presetEndpoint(ru.gidravpn.hydra.data.model.DnsProvider.ADGUARD).host)
+        assertEquals("dns.adguard-dns.com", r.presetEndpoint(ru.gidravpn.hydra.data.model.DnsProvider.ADGUARD).host)
         assertEquals("https", r.presetEndpoint(ru.gidravpn.hydra.data.model.DnsProvider.ADGUARD).type)
         assertEquals("1.1.1.1", r.presetEndpoint(ru.gidravpn.hydra.data.model.DnsProvider.HYDRA).host)
         assertEquals("9.9.9.9", r.presetEndpoint(ru.gidravpn.hydra.data.model.DnsProvider.HYDRA,

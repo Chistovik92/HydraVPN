@@ -77,6 +77,7 @@ object VpnState {
     @Synchronized
     fun clearTelegramProxy(owner: Any? = null) {
         if (owner != null && telegramProxyOwner !== owner) return
+        if (owner == null) adBlockActive.value = false   // полный сброс сессии: правила в работающем туннеле больше нет
         telegramProxyOwner = null
         telegramProxyError.value = null
         telegramProxy.value = TelegramProxyEndpoints()
@@ -103,6 +104,13 @@ object VpnState {
      * при каждом establish(); null — ещё не подключались в этом процессе или Android < 10.
      */
     val alwaysOn = MutableStateFlow<Pair<Boolean, Boolean>?>(null)
+
+    /**
+     * Блокировка рекламы (0.8.7): true — только пока работает туннель, в конфиге которого есть правило
+     * списка (выставляет SingBoxCore/мосты после сборки конфига). Сбрасывается вместе с остальным
+     * состоянием сессии в [clearTelegramProxy] — экран никогда не показывает «работает» без правила.
+     */
+    val adBlockActive = MutableStateFlow(false)
 
     private val fmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
     private fun line(msg: String) = "[${fmt.format(Date())}] $msg"

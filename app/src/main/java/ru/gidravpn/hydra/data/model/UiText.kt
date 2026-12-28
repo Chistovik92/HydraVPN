@@ -8,6 +8,17 @@ val DnsProvider.labelRes: Int?
         DnsProvider.HYDRA -> R.string.dns_hydra
         DnsProvider.SYSTEM -> R.string.dns_system
         DnsProvider.CUSTOM -> R.string.dns_custom
+        DnsProvider.ADGUARD_FAMILY -> R.string.dns_adguard_family
+        DnsProvider.ADGUARD_UNFILTERED -> R.string.dns_adguard_unfiltered
+        else -> null
+    }
+
+/** Честная подпись пресетов AdGuard (0.8.7): запросы уходят стороннему сервису. */
+val DnsProvider.hintRes: Int?
+    get() = when (this) {
+        DnsProvider.ADGUARD -> R.string.dns_adguard_hint
+        DnsProvider.ADGUARD_FAMILY -> R.string.dns_adguard_family_hint
+        DnsProvider.ADGUARD_UNFILTERED -> R.string.dns_adguard_unfiltered_hint
         else -> null
     }
 

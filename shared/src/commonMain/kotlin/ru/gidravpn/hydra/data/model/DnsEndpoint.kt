@@ -16,13 +16,17 @@ data class DnsEndpoint(
     /** IP не нужно резолвить; для хоста sing-box 1.12 требует domain_resolver. */
     val isIp: Boolean get() = IPV4.matches(host) || ':' in host
 
-    /** Адрес для внутреннего DNS Xray-core; null — Xray не умеет этот транспорт (DoT). */
+    /** Адрес для внутреннего DNS Xray-core; null — Xray не умеет этот транспорт. */
     fun toXrayAddress(): String? {
         val h = if (':' in host) "[$host]" else host
         val p = port?.let { ":$it" }.orEmpty()
         return when (type) {
             TYPE_HTTPS -> "https://$h$p${path ?: DEFAULT_DOH_PATH}"
             TYPE_UDP -> if (port == null) host else "udp://$h$p"
+            // 0.8.7: DoT Xray не умеет. Раньше возвращался null — и DNS молча брал резолвер ОС. Теперь
+            // тот же сервер в виде DoH (у AdGuard, Cloudflare, Google имя обслуживает оба транспорта);
+            // нестандартный порт сохраняется, 853 (только DoT) — нет.
+            TYPE_TLS -> "https://$h${port?.takeIf { it != 853 }?.let { ":$it" }.orEmpty()}${DEFAULT_DOH_PATH}"
             else -> null
         }
     }

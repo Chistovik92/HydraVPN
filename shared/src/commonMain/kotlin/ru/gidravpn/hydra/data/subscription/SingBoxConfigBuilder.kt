@@ -41,8 +41,9 @@ object SingBoxConfigBuilder {
         tlsFragment: TlsFragmentMode = TlsFragmentMode.OFF,
         hotspot: HotspotSettings? = null,
         ipv6: Boolean = false,
+        adBlockDomains: List<String>? = null,
     ): JSONObject = baseConfig(outboundFor(profile, tlsFragment), splitTunnel, dns, geoRouting, mtu, hotspot, ipv6,
-        companions = HiddifyLinks.companions(profile))
+        companions = HiddifyLinks.companions(profile), adBlockDomains = adBlockDomains)
 
     /**
      * Мост Xray → tun (см. `XrayCore` в native-flavor): Xray сам tun не
@@ -59,11 +60,12 @@ object SingBoxConfigBuilder {
         hotspot: HotspotSettings? = null,
         ipv6: Boolean = false,
         socksAuth: XrayConfigBuilder.SocksAuth? = null,
+        adBlockDomains: List<String>? = null,
     ): JSONObject {
         val outbound = JSONObject().put("type", "socks").put("tag", "proxy")
             .put("server", "127.0.0.1").put("server_port", socksPort)
         socksAuth?.let { outbound.put("username", it.user).put("password", it.pass) }
-        return baseConfig(outbound, splitTunnel, dns, geoRouting, mtu, hotspot, ipv6)
+        return baseConfig(outbound, splitTunnel, dns, geoRouting, mtu, hotspot, ipv6, adBlockDomains = adBlockDomains)
     }
 
     private fun baseConfig(
@@ -75,8 +77,10 @@ object SingBoxConfigBuilder {
         hotspot: HotspotSettings?,
         ipv6: Boolean = false,
         companions: List<JSONObject> = emptyList(),
+        adBlockDomains: List<String>? = null,
     ): JSONObject {
         val root = JSONObject()
+        val adBlock = adBlockDomains?.takeIf { it.isNotEmpty() }
 
         root.put("log", JSONObject().put("level", "warn").put("timestamp", true))
 
@@ -113,6 +117,10 @@ object SingBoxConfigBuilder {
             })
             put("final", if (dns != null) "remote" else "local")
             put("strategy", "prefer_ipv4")
+            // Блокировка рекламы (0.8.7): запросы к доменам из AdGuard DNS Filter отклоняются здесь,
+            // при любом резолвере — в том числе при «Системном» (запросы всё равно перехватывает hijack-dns).
+            if (adBlock != null) put("rules", JSONArray().put(
+                JSONObject().put("rule_set", JSONArray().put(ru.gidravpn.hydra.data.model.AdGuardDnsFilter.TAG)).put("action", "reject")))
         })
 
         // inbound: tun (пакеты берёт наш VpnService через файловый дескриптор;
@@ -163,12 +171,14 @@ object SingBoxConfigBuilder {
             listOfNotNull("geoip-${c.code}" to c.geoipPath, c.geositePath?.let { "geosite-${c.code}" to it })
         }
         root.put("route", JSONObject().apply {
-            if (geo != null) {
+            if (geo != null || adBlock != null) {
                 put("rule_set", JSONArray().apply {
                     geoTags.forEach { (tag, path) ->
                         put(JSONObject().put("type", "local").put("tag", tag)
                             .put("format", if (path.endsWith(".json")) "source" else "binary").put("path", path))
                     }
+                    // Список блокировки — inline, без файла и без новых портов.
+                    adBlock?.let { put(ru.gidravpn.hydra.data.model.AdGuardDnsFilter.ruleSet(it)) }
                 })
             }
             put("rules", JSONArray().apply {
@@ -184,6 +194,8 @@ object SingBoxConfigBuilder {
                         put(JSONObject().put(type.singBoxKey, JSONArray(values)).put("outbound", ruleOutbound))
                     }
                 }
+                // Блокировка рекламы: соединения с доменами из списка тоже отклоняются, не начавшись.
+                adBlock?.let { put(JSONObject().put("rule_set", JSONArray().put(ru.gidravpn.hydra.data.model.AdGuardDnsFilter.TAG)).put("action", "reject")) }
                 put(JSONObject().put("ip_is_private", true).put("outbound", "direct"))
                 // Любой из rule_set выбранных стран (OR внутри одного правила —
                 // стандартная семантика sing-box для массива в одном поле): DIRECT

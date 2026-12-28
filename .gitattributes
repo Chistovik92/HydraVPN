@@ -9,3 +9,6 @@
 # iOS .strings: LF always. scripts/android-strings-to-ios.sh adds IOSStrings/*.strings to Localizable.strings as is,
 # so CR characters from a CRLF checkout would end up in the generated file.
 *.strings text eol=lf
+
+# Shipped ad-blocking list (0.8.7): its SHA-256 is pinned in AdGuardDnsFilter tests, so LF always.
+app/src/main/assets/adguard-dns-filter.txt text eol=lf
