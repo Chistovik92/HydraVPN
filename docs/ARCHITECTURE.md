@@ -30,16 +30,19 @@
 │    ── tun (split tunneling правила из DataStore)            │
 │    ── SocketGuard (protect: SSTP-TLS / L2TP-UDP сокеты)     │
 │  VpnCore (interface, по Protocol.engine)                    │
-│    ├─ SingBoxCore   (native, libbox.aar; HydraPlatformInterface) │
-│    ├─ XrayCore      (native, libXray.aar + tun2socks)       │
-│    ├─ AmneziaWgCore (native, amneziawg-go.aar)              │
-│    ├─ SstpCore / L2tpCore (native, userspace PPP)           │
-│    ├─ PptpCore      (native, PPP + GRE через root-помощник) │
-│    ├─ WdttCore / OlcRtcCore (native, BETA-каркасы)          │
-│    └─ NoopCore      (flavor stub — симуляция)               │
-│  vpn/ppp: Md4, MsChapV2, Ppp, PppSession (+CCP/MPPE), TunBridge │
-│  vpn/pptp (из :shared): PptpProtocol, Mppe, PptpClient      │
-│  VpnState — общая шина состояния (StateFlow)                │
+│    ├─ SingBoxCore   (native, libbox.aar; HydraPlatformInterface)  │
+│    ├─ XrayCore      (nativeXrayReal, libXray.aar; отдельный      │
+│    │                 процесс :xray, мост — sing-box)             │
+│    ├─ AmneziaWgCore (native, libwg-go.so)                        │
+│    ├─ SstpCore / L2tpCore (native, userspace PPP)                │
+│    ├─ PptpCore      (native, PPP + GRE через root-помощник)      │
+│    ├─ WdttCore / OlcRtcCore / OpenFluxCore / TrustTunnelCore     │
+│    │                 (native, подпроцесс → SOCKS5 → sing-box,    │
+│    │                 SocksBridgeCore; Wdtt и OlcRtc — BETA)      │
+│    └─ NoopCore      (flavor stub — симуляция)                    │
+│  vpn/ppp: Md4, MsChapV2, Ppp, PppSession (+CCP/MPPE), TunBridge  │
+│  vpn/pptp (из :shared): PptpProtocol, Mppe, PptpClient           │
+│  VpnState — общая шина состояния (StateFlow)                     │
 └───────────────────────────────────────────────────────────┘
 ```
 
@@ -105,7 +108,7 @@ PPTP (0.7.19) требует raw-сокета для GRE: на Android он от
 - Реализовать полный `PlatformInterface` под целевую версию libbox
   (reference: `SagerNet/sing-box-for-android`).
 - Реальный опрос статистики через libbox `CommandClient`.
-- tun2socks-мост для `XrayCore`/`OlcRtcCore` (например, `hev-socks5-tunnel`).
+- ~~tun2socks-мост для `XrayCore`/`OlcRtcCore` (например, `hev-socks5-tunnel`)~~ — не нужен: sing-box сам служит мостом (tun/прокси → SOCKS5 ядра, `SingBoxConfigBuilder.buildXrayBridge()`, `SocksBridgeCore`); `hev-socks5-tunnel` в проекте не используется.
 - On-device тесты SSTP/L2TP против SoftEther/Mikrotik (см. HANDOFF).
 - Измерение пинга, авто-обновление подписок в WorkManager.
-- Хранение секретов в EncryptedSharedPreferences / Keystore.
+- Хранение секретов: токен бота и токены роутеров — в Android Keystore (`BotAccountStore`, `RouterRepository`), резервная копия Android — v2, AES-256-GCM с ключом из пароля (0.8.5-a); секреты профилей в Room — по-прежнему открытым текстом (docs/SECURITY.md).

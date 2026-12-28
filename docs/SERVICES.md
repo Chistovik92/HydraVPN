@@ -13,8 +13,8 @@
 
 ### WireGuard / AmneziaWG
 - Импорт `.conf` от любого WG-сервиса (в т.ч. генераторы конфигов AmneziaVPN).
-- AmneziaWG 1.0/1.5 (Jc/Jmin/Jmax/S1/S2/H1–H4) и 2.0 (I1–I5) распознаются
-  автоматически; движок — amneziawg-go.
+- AmneziaWG 1.0/1.5 (Jc/Jmin/Jmax/S1/S2/H1–H4), 2.0 (I1–I5, S3/S4) и 3.x (HeaderProtectionKey, ContentPaddingAddition и др.)
+  распознаются автоматически; движок — amneziawg-go.
 
 ### SoftEther / Mikrotik / RRAS (SSTP, L2TP)
 - **SSTP**: Windows RRAS, SoftEther VPN Server, Mikrotik (включить SSTP-server).
@@ -42,8 +42,8 @@
   (псевдоним `qwdtt:config`), JSON-профиль (сырой или base64). Ссылки на звонок
   (`hashes`) не используются и не хранятся. Экспорт — `qwdtt://config` без `hashes`
   (`WdttLink.kt`).
-- **Статус:** BETA. Включён на ПК и Android, сервер WDTT и панель WDTT проверены на стенде WSL (туннель из приложения ещё не проверен);
-  на iOS недоступен (нет подпроцессов). Тумблер — в списке движков в Настройках.
+- **Статус:** BETA. Включён на ПК и Android (подпроцесс), на iOS (0.8.6) — клиент библиотекой внутри расширения; сервер WDTT и панель WDTT проверены на стенде WSL (туннель из приложения ещё не проверен).
+  Тумблер — в списке движков в Настройках.
 - В UI помечен плашкой BETA (`Protocol.beta = true` → `BetaBadge`).
 
 ### olcRTC — TCP поверх WebRTC
@@ -78,7 +78,7 @@
   который провайдеры душат. Свой сервер не нужен.
 - **Как включить:** пресет «Telegram → WebSocket» (Обход DPI) или правило «подсети Telegram → Telegram по WebSocket»; кнопка «Подключить Telegram к прокси»
   (0.7.15) передаёт приложению Telegram адрес прокси.
-- **Статус:** Android и ПК; iOS — в очереди. Рукопожатие WebSocket проверено вживую, сессия Telegram на телефоне — нет.
+- **Статус:** Android и ПК (0.7.14), iOS (0.7.20). Рукопожатие WebSocket проверено вживую, сессия Telegram на телефоне — нет.
 
 ## Честные ограничения (для поддержки)
 
@@ -90,4 +90,4 @@
 | WDTT | Интегрирован в 0.8.6 (BETA, только режим VK Teams без капчи; нужен свой `wdtt-server`) | AmneziaWG / WireGuard на своём сервере |
 | olcRTC / OpenFlux | Нужен свой сервер (`olcrtc srv` / `openflux --role exit`); BETA | См. docs/ECOSYSTEM.md |
 | Обход DPI (ByeDPI) | Помогает не везде: зависит от провайдера; на включённом VPN подбор идёт через VPN | «Подобрать обход за меня» с отключённым VPN; своя стратегия |
-| Telegram по WebSocket | Только Android и ПК; прокси живёт, пока Hydra подключена; звонки (UDP) идут как обычно | ByeDPI или VPN на своём сервере |
+| Telegram по WebSocket | Все платформы (iOS — с 0.7.20); прокси живёт, пока Hydra подключена; звонки (UDP) идут как обычно | ByeDPI или VPN на своём сервере |

@@ -1,6 +1,6 @@
 # Мультиплатформенность
 
-Статус на 0.7.2: **Android, Windows, Linux, macOS — рабочие клиенты; iOS — собирается в CI
+Статус на 0.8.6: **Android, Windows, Linux, macOS — рабочие клиенты; iOS — собирается в CI
 без подписи.** Каждый релиз публикуется только со всеми платформами (`.github/workflows/release.yml`).
 
 | Платформа | Клиент | Ядро | Сборка / проверка |
@@ -36,8 +36,8 @@ HydraVPN/
   `find_process`; INCLUDE — логическое правило с `invert`, ограниченное локальным inbound, чтобы
   не задеть раздачу в LAN), по сайтам/IP (те же `netRules`, что на Android), по странам, профили.
   Все значения проходят `core/Rules.kt` (валидация) — и из UI, и из `hydra.json`/резервной копии.
-- **Ядра** — официальные бинарники sing-box (той же версии, что libbox в Android/iOS) и Xray-core.
-  Gradle-задача `downloadSingBox` берёт архив с GitHub SagerNet, **сверяет SHA-256**
+- **Ядра** — sing-box (форк hiddify-sing-box `8bbc71e`, та же сборка, что libbox в Android/iOS; для Classic под Windows 7 — стоковый 1.14.7) и Xray-core 26.11.9.
+  Архивы форка собирает `scripts/build-core.sh` и публикует в релиз `deps`; Gradle-задача `downloadSingBox` скачивает их с зеркала, **сверяет SHA-256**
   (закреплены в `desktop/build.gradle.kts`) и кладёт в ресурсы пакета своей ОС/архитектуры.
 - **Конфиг** — `DesktopConfig` поверх общего `SingBoxConfigBuilder`: outbound, DNS,
   sniff/hijack-dns, geo-правила — те же, что в Android; платформенная часть заменяется:
@@ -81,7 +81,7 @@ Android-специфичные Room-сущности и `VpnCore` находят
 
 - На ПК доступны протоколы ядер sing-box и Xray: VLESS/REALITY, VMess, Trojan, Shadowsocks,
   Hysteria2, TUIC, WireGuard, а также TrustTunnel, olcRTC/OpenFlux/ByeDPI, SpoofDPI, zapret и zapret2 (ПК, Windows 10+) и PPTP на Windows.
-  AmneziaWG, SSTP, L2TP — только Android; WDTT — Android и ПК (0.8.6); iOS TrustTunnel работает через in-process
+  AmneziaWG, SSTP, L2TP — только Android (на ПК сервер AmneziaWG ставится и обслуживается, подключение — нет); WDTT — Android, ПК (0.8.6) и iOS (0.8.6, внутри расширения); iOS TrustTunnel работает через in-process
   dynamic VpnClientFramework и SOCKS5-мост, без подпроцесса.
 - Kill switch на ПК — только в режиме «Системный прокси» (прокси ОС остаётся на мёртвый порт).
   В TUN блокировки на уровне брандмауэра нет: при обрыве до переподключения трафик идёт напрямую.
