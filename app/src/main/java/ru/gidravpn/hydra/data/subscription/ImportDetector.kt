@@ -38,12 +38,14 @@ object ImportDetector {
     )
 
     fun classify(raw: String): Result {
-        val text = raw.trim().removePrefix("\uFEFF").trim()
+        // Единая нормализация (LinkText): пробелы, BOM, обёртки <…>/«…», схема в нижнем регистре —
+        // одинаковые правила для камеры, QR из картинки, «Поделиться», буфера и поля ввода.
+        val text = LinkText.normalize(raw)
         if (text.isEmpty()) return Result.Empty
 
         // 0. hydra://… — единый вход: crypt1 (подписка) или node1 (сервер). Повреждённая — отдельная
         //    причина, а не общее «не распознано» (пользователь явно ожидал импорт).
-        if (text.startsWith("hydra://", ignoreCase = true)) {
+        if (LinkText.isHydra(text)) {
             return when (val d = HydraLink.decode(text)) {
                 is HydraLink.Subscription -> Result.SubscriptionUrl(d.url, d.name ?: nameFrom(d.url))
                 is HydraLink.Server -> Result.Servers(listOf(d.profile))
@@ -54,7 +56,8 @@ object ImportDetector {
         // 1. Обёртки deep-link'ов панелей и клиентов → внутри URL подписки.
         unwrapDeepLink(text)?.let { return Result.SubscriptionUrl(it, nameFrom(text)) }
 
-        // 2. Голый URL подписки: одна строка, http/https.
+        // 2. Голый URL подписки: одна строка, http/https. Схема уже в нижнем регистре (LinkText):
+        //    `HTTPS://…` раньше не распознавался (проверка была регистрозависимой).
         if ((text.startsWith("http://") || text.startsWith("https://")) && text.none { it.isWhitespace() }) {
             return Result.SubscriptionUrl(text.substringBefore('#'), nameFrom(text))
         }

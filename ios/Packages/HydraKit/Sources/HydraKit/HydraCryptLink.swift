@@ -14,6 +14,8 @@ import Foundation
 /// Модель угроз — как у апстрима, честно: ключ зашит в клиенты, это защита от автоматических
 /// сканеров и ботов модерации, а не от реверсера. При компрометации появится `crypt2/`.
 public enum HydraCryptLink {
+    /// Схема ссылки — как `SCHEME` в `HydraCryptLink.kt`; `LinkText` сверяется с ней.
+    public static let scheme = "hydra"
     public static let prefix = "hydra://crypt1/"
     /// SHA-256(K1) — сверяется тестом; меняется вместе с ключом при `crypt2/`.
     public static let keyFingerprint = "f02a091bc99fb112f9d3395dde9ab6dfbf549d557f7ce969be16d9ebdd6a7d13"

@@ -27,7 +27,8 @@ fun main(args: Array<String>) {
     runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }
 
     // hydra://crypt1/… из зарегистрированной схемы ОС (0.8.4-rc1): ссылку забирает запущенный экземпляр.
-    val deepLink = args.firstOrNull { it.startsWith("hydra://", ignoreCase = true) }
+    // ОС передаёт аргумент в кавычках — нормализация (LinkText.hydraFromArg) снимает их и регистр схемы.
+    val deepLink = args.firstNotNullOfOrNull { ru.gidravpn.hydra.data.subscription.LinkText.hydraFromArg(it) }
     // Второй экземпляр запустил бы второе ядро на тех же портах.
     if (!SingleInstance.acquire(deepLink != null)) {
         val failure = SingleInstance.lastError
@@ -45,7 +46,7 @@ fun main(args: Array<String>) {
 
 private fun start(args: Array<String>) {
     // hydra://crypt1/… из аргументов запуска: main() уже отбросил второй экземпляр — ссылка наша.
-    val deepLink = args.firstOrNull { it.startsWith("hydra://", ignoreCase = true) }
+    val deepLink = args.firstNotNullOfOrNull { ru.gidravpn.hydra.data.subscription.LinkText.hydraFromArg(it) }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Swing)
     val controller = AppController(scope)
     val iconBytes = AppController::class.java.getResourceAsStream("/hydra-icon.png")!!.use { it.readBytes() }

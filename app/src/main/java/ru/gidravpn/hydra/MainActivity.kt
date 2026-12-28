@@ -215,7 +215,9 @@ class MainActivity : FragmentActivity() {
             ExternalConfirmation.NONE -> Unit
         }
         if (intent?.action == ACTION_SERVERS) return
-        val data = intent?.data?.toString() ?: return
+        // Ссылка из чужого приложения: нормализация (LinkText) та же, что у камеры, QR из картинки и буфера —
+        // обёртки <…>/кавычки и `HYDRA://` не должны проходить мимо подтверждения или теряться.
+        val data = intent?.data?.toString()?.let { ru.gidravpn.hydra.data.subscription.LinkText.normalize(it) } ?: return
         if ("://" in data) {
             // Ссылка из браузера или чужого приложения: без подтверждения любая страница могла бы подсунуть сервер или подписку.
             val scheme = data.substringBefore("://")
@@ -239,7 +241,8 @@ class MainActivity : FragmentActivity() {
         }.onFailure { /* окно недоступно — действие не выполняем молча */ }
     }
 
-    /** «Поделиться» (0.6.18): вызывается только после подтверждения внешнего импорта. */
+    /** «Поделиться» (0.6.18): вызывается только после подтверждения внешнего импорта. Текст проходит через
+     *  ImportDetector (нормализация LinkText) — тот же путь, что буфер и камера. */
     private fun importShared(intent: Intent) {
         intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }?.let {
             vm.importAuto(listOf(it)); return

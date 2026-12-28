@@ -142,7 +142,8 @@ private fun AddRouter(m: RouterManager) {
     val prompt = stringResource(R.string.rt_scan_prompt)
     val ctxAdd = LocalContext.current
     val scan = androidx.activity.compose.rememberLauncherForActivityResult(com.journeyapps.barcodescanner.ScanContract()) { res ->
-        res.contents?.let { link = it }
+        // Нормализация (LinkText) — та же, что у импорта серверов: обёртки/кавычки из QR не мешают полю.
+        res.contents?.let { link = ru.gidravpn.hydra.data.subscription.LinkText.normalize(it) }
     }
     Card {
         Field(stringResource(R.string.rt_link_hint), link) { link = it }

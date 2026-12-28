@@ -51,7 +51,8 @@ struct RoutersView: View {
                 }
             }
             .sheet(isPresented: $showScanner) {
-                QRScannerView { text in link = text; showScanner = false }
+                // Нормализация (LinkText) — та же, что у импорта серверов: обёртки/кавычки из QR не мешают полю.
+                QRScannerView { text in link = LinkText.normalize(text); showScanner = false }
             }
             .alert(L("rt_restart_q"), isPresented: $confirmRestart) {
                 Button(L("rt_yes"), role: .destructive) { Task { await model.restart() } }
