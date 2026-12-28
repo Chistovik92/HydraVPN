@@ -113,8 +113,10 @@ class MainActivity : FragmentActivity() {
 
         setContent {
             val themeMode by vm.themeMode.collectAsState()
+            // 0.8.7: багровый режим «Hail Hydra» — палитра меняется только в теме Zola (внутри HydraTheme).
+            val hailHydra by vm.hailHydra.collectAsState()
             val lock by vm.appLock.collectAsState()
-            HydraTheme(themeMode) {
+            HydraTheme(themeMode, hailHydra = hailHydra.crimson) {
                 when {
                     lock == null -> LockScreen(onUnlock = null)          // настройка ещё читается
                     lock == true && !unlocked -> LockScreen(onUnlock = ::authenticate)

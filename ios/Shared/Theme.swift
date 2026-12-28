@@ -76,6 +76,20 @@ enum HydraTheme: String, CaseIterable, Identifiable {
         }
     }
     var descriptionKey: String { "\(labelKey)_desc" }
+
+    /// 0.8.7: багровый режим «Hail Hydra» — вариант только Ambient (Zola); остальные темы он не перекрашивает.
+    func crimson(_ on: Bool) -> HydraTheme? { on && self == .ambient ? .ambient : nil }
+}
+
+/// Палитра багрового режима ZOLA-OS (0.8.7) — те же значения, что `ZolaPalette.CRIMSON_*` в Kotlin.
+enum ZolaCrimson {
+    static let bg = Color(red: 10.0 / 255.0, green: 3.0 / 255.0, blue: 5.0 / 255.0) // #0A0305
+    static let card = Color(red: 26.0 / 255.0, green: 10.0 / 255.0, blue: 14.0 / 255.0).opacity(0.85) // #1A0A0E
+    static let accent = Color(red: 1, green: 42.0 / 255.0, blue: 60.0 / 255.0) // #FF2A3C
+    static let secondary = Color(red: 0, green: 229.0 / 255.0, blue: 1) // #00E5FF
+    static let dim = Color(red: 0, green: 168.0 / 255.0, blue: 67.0 / 255.0) // #00A843
+    static let border = accent.opacity(0.28)
+    static let input = Color(red: 13.0 / 255.0, green: 4.0 / 255.0, blue: 6.0 / 255.0)
 }
 
 extension Color {

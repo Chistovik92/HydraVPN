@@ -52,4 +52,25 @@
     <string name="external_toggle_confirm_msg">Інший застосунок або ярлик попросив Hydra підключити або відключити VPN. Продовжуйте, лише якщо ви очікували цієї дії.</string>
     <string name="external_import_confirm_title">Імпортувати надісланий елемент?</string>
     <string name="external_import_confirm_msg">Інший застосунок хоче додати в Hydra надісланий сервер або підписку. Продовжуйте, лише якщо довіряєте джерелу.</string>
+
+    <!-- ZOLA-OS 0.8.7 (лише в темі Zola Ambient) -->
+    <string name="zola_two_heads_title">ДВІ ГОЛОВИ // РЕЗЕРВ ВУЗЛА</string>
+    <string name="zola_two_heads_none">Резерву немає. Hydra сама не перемикається на інший сервер: автоперепідключення повторює цей самий вузол.</string>
+    <string name="zola_two_heads_via">Друга голова: %1$s — цей вузол виходить у мережу через нього (глибина ланцюжка %2$d).</string>
+    <string name="zola_console_title">ZOLA TAPE BANKS // LIVE</string>
+    <string name="zola_console_empty">Подій поки немає. Стрічка пишеться лише за реальними станами з\'єднання та рядками журналу ядра.</string>
+    <string name="zola_console_open_log">Весь журнал →</string>
+    <string name="zola_hail_title">Hail Hydra</string>
+    <string name="zola_hail_ask_enable">Багровий режим увімкнено. Увімкнути Kill Switch «Параноя»? При розриві тунелю трафік буде заблоковано.</string>
+    <string name="zola_hail_ask_disable">Вимкнути багровий режим і відключити Kill Switch «Параноя»? При розриві тунелю трафік зможе йти напряму.</string>
+    <string name="zola_hail_enable">Увімкнути Параною</string>
+    <string name="zola_hail_keep_ks">Залишити багровий, захист не чіпати</string>
+    <string name="zola_hail_disable">Вимкнути й відключити Параною</string>
+    <string name="zola_hail_keep_mode">Залишити багровий</string>
+    <string name="zola_hail_turn_off">Вимкнути</string>
+    <string name="zola_hail_crimson_on">БАГРОВИЙ РЕЖИМ // АКТИВНИЙ</string>
+    <string name="zola_hail_hint">П\'ять дотиків емблеми — вимкнути</string>
+    <string name="zola_hail_setting">Багровий режим Hail Hydra</string>
+    <string name="zola_hail_setting_desc">Багрова палітра ZOLA-OS. Kill Switch «Параноя» ніколи не перемикається мовчки: застосунок питає і перед увімкненням, і перед вимкненням.</string>
+    <string name="zola_node_codename">КОДОВА НАЗВА</string>
 </resources>

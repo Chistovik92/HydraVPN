@@ -67,6 +67,14 @@ val StealthPalette = HydraPalette(
 
 val LocalHydraPalette = compositionLocalOf { AmbientPalette }
 
+/**
+ * ZOLA-OS (0.8.7): в каком режиме рисуется Zola-терминал. `null` — тема не Zola (Red Skull, Winter Soldier,
+ * Material You): lore-подписи 0.8.7, «две головы», консоль и Hail Hydra в них не показываются.
+ */
+data class ZolaMode(val crimson: Boolean)
+
+val LocalZolaMode = compositionLocalOf<ZolaMode?> { null }
+
 // Пороговые цвета пинга — одинаковы в обеих темах (как в макетах).
 val PingFast = Color(0xFF00E599)
 val PingMed = Color(0xFFEAB308)
@@ -106,4 +114,23 @@ val AmoledPalette = AmbientPalette.copy(
     surfaceDim = Color(0xCC000000),
     cardBg = Color(0x660A0F11),
     inputBg = Color(0xFF000000),
+)
+
+/**
+ * Zola Crimson — багровый режим «Hail Hydra» (0.8.7): тот же Zola Ambient, но с багровым ядром
+ * (`#FF2A3C` из палитры Marvel-HYDRA) вместо изумрудного. Только оформление: значения — `ZolaPalette.CRIMSON_*`
+ * из общего модуля, чтобы Android, ПК и iOS показывали один и тот же багровый режим.
+ */
+val CrimsonPalette = AmbientPalette.copy(
+    bg = Color(0xFF0A0305),
+    surface = Color(0xFF1A0A0E),
+    surfaceDim = Color(0xCC1A0A0E),
+    cardBg = Color(0x661A0A0E),
+    inputBg = Color(0xCC0A0305),
+    border = Color(0x47FF2A3C),
+    accent = Color(0xFFFF2A3C),
+    accentSecondary = Color(0xFF00E5FF),
+    betaAccent = Color(0xFF00A843),
+    success = Color(0xFF00E599),
+    danger = Color(0xFFFF2A3C),
 )

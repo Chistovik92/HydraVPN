@@ -99,13 +99,16 @@ import ru.gidravpn.hydra.ui.theme.mobileIdentity
 import ru.gidravpn.hydra.vpn.core.ConnectionState
 import ru.gidravpn.hydra.vpn.core.TrafficStats
 import ru.gidravpn.hydra.vpn.TelegramProxyEndpoints
+import ru.gidravpn.hydra.ui.ZolaConsoleCard
+import ru.gidravpn.hydra.ui.ZolaCrimsonBanner
+import ru.gidravpn.hydra.ui.ZolaTwoHeadsCard
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.sin
 
 /** Мобильный тактический скролл Zola: только реальные состояния и счётчики MainViewModel. */
 @Composable
-fun MainScreen(vm: MainViewModel, onGoServers: () -> Unit) {
+fun MainScreen(vm: MainViewModel, onGoServers: () -> Unit = {}, onOpenLog: () -> Unit = {}) {
     val state by vm.state.collectAsState()
     val server by vm.selectedServer.collectAsState()
     val activeServer by vm.activeServer.collectAsState()
@@ -145,6 +148,11 @@ fun MainScreen(vm: MainViewModel, onGoServers: () -> Unit) {
         MobileNodeAndProtocolCard(server, servers, toggles, split, vm, onGoServers)
         MobileTelegramCard(vm, state, routeCfg, telegramProxy, identity, tgError = tgWsErrorText(vm))
         MobileMultiverseTicker(identity, state, if (state == ConnectionState.CONNECTED) activeServer else server)
+        // 0.8.7: ZOLA-OS — «две головы», живая консоль и плашка багрового режима. Только в теме Zola
+        // (внутри каждой карточки проверка LocalZolaMode), кормятся только реальными данными.
+        ZolaCrimsonBanner(vm)
+        ZolaTwoHeadsCard(if (state == ConnectionState.CONNECTED) activeServer else server, servers)
+        ZolaConsoleCard(vm, onOpenLog = onOpenLog)
         Spacer(Modifier.height(8.dp))
     }
 }
@@ -398,6 +406,13 @@ private fun MobileNodeAndProtocolCard(
                     if (kind != null) {
                         val name = engineName(kind) + if (toggles.isRealityViaXray(server, ru.gidravpn.hydra.BuildConfig.XRAY_AVAILABLE)) " (REALITY)" else ""
                         Text(stringResource(R.string.main_engine, name), color = TextMuted, fontSize = 10.sp)
+                    }
+                    // 0.8.7: кодовое имя узла ZOLA-OS — устойчивое (от того же ключа, что Earth-xxx), только украшение.
+                    if (ru.gidravpn.hydra.ui.theme.LocalZolaMode.current != null) {
+                        Text(
+                            "${stringResource(R.string.zola_node_codename)} · ${ru.gidravpn.hydra.data.model.ZolaLore.codeNameOf(server)}",
+                            color = AccentIndigo, fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 1,
+                        )
                     }
                 }
             }

@@ -52,4 +52,25 @@
     <string name="external_toggle_confirm_msg">Another app or a shortcut asked Hydra to connect or disconnect the VPN. Continue only if you expected this action.</string>
     <string name="external_import_confirm_title">Import shared item?</string>
     <string name="external_import_confirm_msg">Another app wants to add a shared server or subscription to Hydra. Continue only if you trust the source.</string>
+
+    <!-- ZOLA-OS 0.8.7 (only in the Zola Ambient theme) -->
+    <string name="zola_two_heads_title">TWO HEADS // NODE RESERVE</string>
+    <string name="zola_two_heads_none">No backup node. Hydra does not switch to another server on its own: automatic reconnect retries this same node.</string>
+    <string name="zola_two_heads_via">Second head: %1$s — this node goes online through it (chain depth %2$d).</string>
+    <string name="zola_console_title">ZOLA TAPE BANKS // LIVE</string>
+    <string name="zola_console_empty">No events yet. The tape records real connection state and core log lines.</string>
+    <string name="zola_console_open_log">Full log →</string>
+    <string name="zola_hail_title">Hail Hydra</string>
+    <string name="zola_hail_ask_enable">Crimson mode is on. Enable Kill Switch “Paranoia” now? Traffic will be blocked if the tunnel drops.</string>
+    <string name="zola_hail_ask_disable">Turn off crimson mode and disable Kill Switch “Paranoia”? Traffic will be able to leave the tunnel if it drops.</string>
+    <string name="zola_hail_enable">Enable Paranoia</string>
+    <string name="zola_hail_keep_ks">Keep crimson, leave Kill Switch as is</string>
+    <string name="zola_hail_disable">Turn off and disable Paranoia</string>
+    <string name="zola_hail_keep_mode">Keep crimson</string>
+    <string name="zola_hail_turn_off">Turn off</string>
+    <string name="zola_hail_crimson_on">CRIMSON MODE // ACTIVE</string>
+    <string name="zola_hail_hint">Tap the emblem five times to turn it off</string>
+    <string name="zola_hail_setting">Hail Hydra crimson mode</string>
+    <string name="zola_hail_setting_desc">Crimson Zola-OS palette. Kill Switch “Paranoia” is never switched silently: the app asks before enabling or disabling it.</string>
+    <string name="zola_node_codename">CODENAME</string>
 </resources>

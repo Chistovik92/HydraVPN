@@ -6,6 +6,8 @@ import android.net.VpnService
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import ru.gidravpn.hydra.data.model.DnsProvider
+import ru.gidravpn.hydra.data.model.HailHydra
+import ru.gidravpn.hydra.data.model.ZolaConsole
 import ru.gidravpn.hydra.data.model.Engine
 import ru.gidravpn.hydra.data.model.GeoRoutingMode
 import ru.gidravpn.hydra.data.model.NetworkRule
@@ -77,6 +79,120 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val themeMode: StateFlow<ThemeMode> = themeRepo.mode
         .stateIn(viewModelScope, SharingStarted.Eagerly, ThemeMode.AMBIENT)
+
+    // ----- 0.8.7: «Hail Hydra» (ZOLA-OS) -----
+
+    private val _hailHydra = MutableStateFlow(HailHydra.State())
+    val hailHydra: StateFlow<HailHydra.State> = _hailHydra.asStateFlow()
+    private var tapExpiryJob: kotlinx.coroutines.Job? = null
+
+    /** init-блок — в конце класса (после объявлений killSwitch/logs/state/servers): см. initHailHydra(). */
+    private fun initHailHydra() {
+        // 1) Сохранённое состояние «Hail Hydra» (кримсон + владение Паранойей); диалог и счётчик — только в памяти.
+        safeLaunch {
+            themeRepo.hailHydra.collect { saved ->
+                val cur = _hailHydra.value
+                val next = saved.toState().copy(dialog = cur.dialog, taps = cur.taps)
+                if (next != cur) _hailHydra.value = next
+            }
+        }
+        // 2) Пользователь сам выключил Kill Switch в настройках (реальный переход true → false по данным DataStore,
+        //    а не синтетическое начальное значение StateFlow) — режим больше Паранойей не «владеет».
+        safeLaunch {
+            var prev: Boolean? = null
+            vpnSettingsRepo.killSwitch.collect { on ->
+                val before = prev
+                prev = on
+                if (before == true && !on && _hailHydra.value.paranoiaOwned) {
+                    _hailHydra.value = _hailHydra.value.copy(paranoiaOwned = false)
+                    themeRepo.setHailHydra(_hailHydra.value.toPersistent())
+                }
+            }
+        }
+    }
+
+    /** Пять касаний эмблемы ZOLA-OS: багровый режим + явное предложение включить Kill Switch «Паранойя». */
+    fun onZolaEmblemTap() {
+        val before = _hailHydra.value.crimson
+        val t = HailHydra.reduce(_hailHydra.value, HailHydra.Action.Tap(killSwitch.value))
+        applyHailHydra(t)
+        tapExpiryJob?.cancel()
+        if (t.state.taps > 0 && t.state.dialog == HailHydra.Dialog.NONE) {
+            tapExpiryJob = safeLaunch {
+                kotlinx.coroutines.delay(HailHydra.TAP_WINDOW_MS)
+                applyHailHydra(HailHydra.reduce(_hailHydra.value, HailHydra.Action.TapExpired))
+            }
+        }
+        // В журнал — только реальная смена режима (включён/выключен), а не каждое касание.
+        if (t.state.crimson != before) {
+            VpnState.log(if (t.state.crimson) "ZOLA-OS: Hail Hydra — багровый режим включён" else "ZOLA-OS: Hail Hydra — багровый режим выключен")
+        }
+    }
+
+    fun confirmHailHydra() {
+        val t = HailHydra.reduce(_hailHydra.value, HailHydra.Action.Confirm)
+        applyHailHydra(t)
+        if (t.effect == HailHydra.Effect.EnableKillSwitch) {
+            setKillSwitch(true)
+            VpnState.log("ZOLA-OS: Kill Switch «Паранойя» включён пользователем")
+        } else if (t.effect == HailHydra.Effect.DisableKillSwitch) {
+            setKillSwitch(false)
+            VpnState.log("ZOLA-OS: Kill Switch «Паранойя» отключён пользователем")
+        }
+    }
+
+    fun declineHailHydra() = applyHailHydra(HailHydra.reduce(_hailHydra.value, HailHydra.Action.Decline))
+
+    /** Явное выключение багрового режима из настроек или с главного экрана; Паранойю без спроса не трогает. */
+    fun turnOffHailHydra() = applyHailHydra(HailHydra.reduce(_hailHydra.value, HailHydra.Action.TurnOff))
+
+    private fun applyHailHydra(t: HailHydra.Transition) {
+        _hailHydra.value = t.state
+        safeLaunch { themeRepo.setHailHydra(t.state.toPersistent()) }
+    }
+
+    // ----- 0.8.7: живая консоль ZOLA-OS (только реальные события) -----
+
+    private val _zolaConsole = MutableStateFlow<List<ZolaConsole.Line>>(emptyList())
+    val zolaConsole: StateFlow<List<ZolaConsole.Line>> = _zolaConsole.asStateFlow()
+
+    /** init-блок — в конце класса: см. initZolaConsole(). */
+    private fun initZolaConsole() {
+        // Лента консоли кормится только реальными потоками: журналом VpnState, сменой состояния и списком серверов.
+        // Новые строки журнала ищем по содержимому, а не по размеру: журнал ограничен 500 строк и может быть очищен.
+        safeLaunch {
+            var prev: List<String> = emptyList()
+            logs.collect { list ->
+                val fresh = when {
+                    prev.isEmpty() -> emptyList() // первый снимок — не событие, а история
+                    list.size >= prev.size && list.subList(0, prev.size) == prev -> list.subList(prev.size, list.size)
+                    else -> emptyList() // журнал очищен или усечён — новых строк нет
+                }
+                prev = list
+                if (fresh.isNotEmpty()) {
+                    _zolaConsole.update { cur -> fresh.fold(cur) { acc, line -> ZolaConsole.reduce(acc, ZolaConsole.Event.Log(line)) } }
+                }
+            }
+        }
+        safeLaunch {
+            var prev: ConnectionState? = null
+            state.collect { s ->
+                if (prev != null && prev != s) {
+                    _zolaConsole.update { ZolaConsole.reduce(it, ZolaConsole.Event.State(s.name, activeServer.value?.name)) }
+                }
+                prev = s
+            }
+        }
+        safeLaunch {
+            var prevCount = -1
+            servers.collect { list ->
+                if (prevCount >= 0 && list.size != prevCount) {
+                    _zolaConsole.update { ZolaConsole.reduce(it, ZolaConsole.Event.Servers(list.size)) }
+                }
+                prevCount = list.size
+            }
+        }
+    }
 
     /** Выбранный ярлык рабочего стола: по умолчанию базовый, либо «следовать за темой», либо один из вариантов. */
     val launcherIcon: StateFlow<LauncherIconChoice> = themeRepo.launcherIcon
@@ -540,6 +656,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val selectedId = _selectedId.asStateFlow()
 
     init {
+        initHailHydra()
+        initZolaConsole()
         // Восстанавливаем выбор сервера между запусками — нужно и UI (чтобы
         // "Подключить" на первом экране сразу знал сервер), и autoConnectIfEnabled()
         // ниже; BootReceiver/HydraQsTileService читают то же значение напрямую

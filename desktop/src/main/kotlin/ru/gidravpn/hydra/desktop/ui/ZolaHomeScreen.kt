@@ -44,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,6 +72,8 @@ import com.sun.jna.win32.StdCallLibrary
 import ru.gidravpn.hydra.data.model.Protocol
 import ru.gidravpn.hydra.data.model.ServerLocation
 import ru.gidravpn.hydra.data.model.ServerProfile
+import ru.gidravpn.hydra.data.model.ZolaConsole
+import ru.gidravpn.hydra.data.model.ZolaLore
 import ru.gidravpn.hydra.data.tgws.TgWsPreset
 import ru.gidravpn.hydra.desktop.AppController
 import ru.gidravpn.hydra.desktop.ConnectionMode
@@ -334,6 +337,14 @@ private fun ZolaNodePanel(
                 }
                 Text("${server.address}:${server.port} · ${protocolName(server)}", color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                // 0.8.7: кодовое имя узла ZOLA-OS (устойчивое) и «две головы» — только реальная цепочка, иначе честное «резерва нет».
+                val head = ru.gidravpn.hydra.data.model.ZolaLore.secondHeadOf(server, ui.data.servers)
+                Text(
+                    "CODENAME · ${ru.gidravpn.hydra.data.model.ZolaLore.codeNameOf(server)}  //  " +
+                        (if (head.exists) "ВТОРАЯ ГОЛОВА: ${head.node?.name} (глубина ${head.chainDepth})" else "ДВЕ ГОЛОВЫ: РЕЗЕРВА НЕТ"),
+                    color = if (head.exists) MaterialTheme.colorScheme.secondary else ZolaDim,
+                    fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
                 val noEngine = server.protocol != Protocol.PPTP &&
                     DesktopConfig.engineFor(server, settings, c.xrayAvailable, c.trustTunnelAvailable) == null
                 Text(actualEngineText(c, ui, server), color = if (noEngine) Danger else ZolaDim, fontSize = 11.sp)
@@ -491,16 +502,35 @@ private fun ZolaTelegramPanel(c: AppController, ui: UiState) {
 private fun ZolaLogPanel(ui: UiState, openLog: () -> Unit) {
     ZolaPanel {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("КАНАЛ TVA // ЖУРНАЛ ЯДРА", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant,
+            // 0.8.7: терминал «ZOLA TAPE BANKS» — живая консоль по тому же редьюсеру, что на Android и iOS.
+            Text("${ZolaLore.TAPE_TITLE} // КАНАЛ TVA", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontFamily = FontFamily.Monospace, fontSize = 10.sp)
             TextButton(onClick = openLog) { Text("Весь журнал →", fontSize = 11.sp) }
         }
-        val lines = ui.log.takeLast(4)
-        if (lines.isEmpty()) {
+        // Лента кормится только реальными событиями: строками журнала ядра и сменой состояния соединения.
+        // Первый снимок журнала — история, а не событие; новые строки ищутся по содержимому (журнал ограничен 400 строк).
+        var tape by remember { mutableStateOf(emptyList<ZolaConsole.Line>()) }
+        LaunchedEffect(ui) {
+            var prevLog = ui.log
+            var prevStatus = ui.status
+            snapshotFlow { ui.log to ui.status }.collect { (log, status) ->
+                val fresh = if (log.size >= prevLog.size && log.subList(0, prevLog.size) == prevLog) log.subList(prevLog.size, log.size) else emptyList()
+                if (status != prevStatus) tape = ZolaConsole.reduce(tape, ZolaConsole.Event.State(status.name, ui.selected?.name))
+                fresh.forEach { tape = ZolaConsole.reduce(tape, ZolaConsole.Event.Log(it)) }
+                prevLog = log
+                prevStatus = status
+            }
+        }
+        if (tape.isEmpty()) {
             Text("Записей пока нет.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
         } else {
-            lines.forEach { line ->
-                Text("> $line", color = ZolaDim, fontFamily = FontFamily.Monospace, fontSize = 10.sp,
+            tape.takeLast(5).forEach { line ->
+                val color = when (line.tag) {
+                    ZolaConsole.Tag.INSIGHT -> Danger
+                    ZolaConsole.Tag.ZOLA_AI -> ZolaDim
+                    ZolaConsole.Tag.TVA_MONITOR -> MaterialTheme.colorScheme.secondary
+                }
+                Text("> ${ZolaConsole.label(line.tag)} ${line.text}", color = color, fontFamily = FontFamily.Monospace, fontSize = 10.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

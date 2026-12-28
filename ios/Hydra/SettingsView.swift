@@ -452,6 +452,30 @@ struct ThemeSettings: View {
                     }.foregroundStyle(.primary)
                 }
             } header: { Text(L("icon_title")) }
+            // 0.8.7: «Hail Hydra» — явный выключатель багрового режима (только в теме Zola).
+            if theme == .ambient {
+                Section {
+                    let crimson = model.hail.crimson
+                    let ks = model.state.app.killSwitch
+                    Button {
+                        if crimson { model.turnOffHail() }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(L("zola_hail_setting") + (crimson ? " · \(L("zola_hail_crimson_on"))" : ""))
+                                Spacer()
+                                if crimson { Image(systemName: "checkmark").foregroundStyle(ZolaCrimson.accent) }
+                            }
+                            Text(L("zola_hail_setting_desc") + (crimson && ks ? "\nKill Switch: ON" : ""))
+                                .font(.caption)
+                                .foregroundStyle(Color.hydraMuted)
+                        }
+                    }.foregroundStyle(.primary)
+                    if crimson {
+                        Text(L("zola_hail_hint")).font(.caption).foregroundStyle(Color.hydraMuted)
+                    }
+                }
+            }
         }
         .navigationTitle(L("theme_title"))
     }

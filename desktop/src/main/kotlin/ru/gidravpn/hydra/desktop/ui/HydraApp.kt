@@ -207,7 +207,7 @@ private fun ZolaTopStatusBar(ui: UiState) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(statusColor))
             Spacer(Modifier.width(10.dp))
             Text(
-                "HYDRA // ZOLA-OS v${Platform.version} [CAMP LEHIGH NODE]",
+                "HYDRA // ZOLA-OS v${Platform.version} [${ru.gidravpn.hydra.data.model.ZolaLore.codeNameOf(ui.selected)}]",
                 color = Accent,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
@@ -218,7 +218,7 @@ private fun ZolaTopStatusBar(ui: UiState) {
         }
         Text(
             // 0.8.6-a2: номер вселенной — у каждого сервера свой (устойчивый), без выбранного сервера — Earth-616.
-            "TIMELINE: ${ru.gidravpn.hydra.data.model.MarvelTimeline.labelOf(ui.selected)}  ·  CORE: ${ui.selected?.protocol?.displayName?.substringBefore(" (") ?: "—"}",
+            "NODE: ${ru.gidravpn.hydra.data.model.ZolaLore.codeNameOf(ui.selected)}  ·  TIMELINE: ${ru.gidravpn.hydra.data.model.MarvelTimeline.labelOf(ui.selected)}  ·  CORE: ${ui.selected?.protocol?.displayName?.substringBefore(" (") ?: "—"}",
             color = MaterialTheme.colorScheme.secondary,
             fontFamily = FontFamily.Monospace,
             fontSize = 11.sp,

@@ -52,8 +52,13 @@ import ru.gidravpn.hydra.data.model.HotspotSettings
 private enum class SettingsSection { HUB, TUNNEL, SECURITY, ROUTES, ROUTING, GEO, HOTSPOT, LOGS, THEME, LANGUAGE, BACKUP, ABOUT }
 
 @Composable
-fun SettingsScreen(vm: MainViewModel) {
+fun SettingsScreen(vm: MainViewModel, openLogs: Boolean = false, onOpenLogsHandled: () -> Unit = {}) {
     var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(SettingsSection.HUB) }
+
+    // 0.8.7: «Весь журнал →» из консоли ZOLA-OS на Главной открывает раздел «Логи» напрямую.
+    androidx.compose.runtime.LaunchedEffect(openLogs) {
+        if (openLogs) { section = SettingsSection.LOGS; onOpenLogsHandled() }
+    }
 
     // Системная «Назад» (и кнопка Back пульта TV) из подэкрана возвращает в хаб, а не
     // закрывает приложение (Фаза 8).
@@ -731,6 +736,23 @@ private fun ThemeContent(vm: MainViewModel) {
                 selected = iconChoice == choice,
                 onClick = { vm.setLauncherIcon(choice) }
             )
+        }
+        // 0.8.7: «Hail Hydra» — явный выключатель багрового режима (только в теме Zola). Включается режим
+        // пятью касаниями эмблемы; здесь его можно увидеть и выключить. Паранойю без диалога не гасим.
+        if (current == ru.gidravpn.hydra.ui.theme.ThemeMode.AMBIENT) {
+            Spacer(Modifier.height(16.dp))
+            val hail by vm.hailHydra.collectAsState()
+            val ks by vm.killSwitch.collectAsState()
+            RoutingOptionCard(
+                title = stringResource(R.string.zola_hail_setting) + if (hail.crimson) " · " + stringResource(R.string.zola_hail_crimson_on) else "",
+                subtitle = stringResource(R.string.zola_hail_setting_desc) +
+                    if (hail.crimson && ks) "\nKill Switch: ON" else "",
+                selected = hail.crimson,
+                onClick = { if (hail.crimson) vm.turnOffHailHydra() },
+            )
+            if (hail.crimson) {
+                Text(stringResource(R.string.zola_hail_hint), color = TextMuted, fontSize = 11.sp)
+            }
         }
     }
 }

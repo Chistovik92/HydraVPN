@@ -33,6 +33,11 @@ private struct HomeContent: View {
         _traffic = ObservedObject(wrappedValue: model.traffic)
     }
 
+    private var zola: Bool { theme == .ambient }
+    private var crimson: Bool { zola && model.hail.crimson }
+    private var paletteAccent: Color { crimson ? ZolaCrimson.accent : theme.accent }
+    private var paletteSecondary: Color { crimson ? ZolaCrimson.secondary : theme.secondary }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -44,6 +49,12 @@ private struct HomeContent: View {
                     nodeCard
                     telegramCard
                     tickerCard
+                    // 0.8.7: ZOLA-OS — плашка багрового режима, «две головы» и живая консоль (только в теме Zola).
+                    if zola {
+                        crimsonBanner
+                        twoHeadsCard
+                        consoleCard
+                    }
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
@@ -52,23 +63,47 @@ private struct HomeContent: View {
             }
             .background {
                 ZStack {
-                    theme.bg.ignoresSafeArea()
-                    TacticalGrid(accent: theme.secondary).allowsHitTesting(false)
+                    (crimson ? ZolaCrimson.bg : theme.bg).ignoresSafeArea()
+                    TacticalGrid(accent: paletteSecondary).allowsHitTesting(false)
                 }
             }
             .navigationTitle(theme.osName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    // 0.8.6-a2: Earth-616 — только без выбранного сервера; иначе вселенная зависит от сервера.
-                    Text(MarvelTimeline.labelOf(model.selected))
-                        .font(.caption2.monospaced().bold())
-                        .foregroundStyle(theme.secondary)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 4)
-                        .background(theme.secondary.opacity(0.10), in: RoundedRectangle(cornerRadius: 4))
-                        .accessibilityHidden(true)
+                    HStack(spacing: 6) {
+                        if zola {
+                            // Кодовое имя узла ZOLA-OS (устойчивое, от того же ключа, что Earth-xxx).
+                            Text(ZolaLore.codeNameOf(model.selected))
+                                .font(.caption2.monospaced().bold())
+                                .foregroundStyle(crimson ? ZolaCrimson.accent : theme.secondary)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 4)
+                                .background((crimson ? ZolaCrimson.accent : theme.secondary).opacity(0.12), in: RoundedRectangle(cornerRadius: 4))
+                                .onTapGesture(count: 5) { model.onZolaEmblemTap() }
+                                .accessibilityHidden(true)
+                        }
+                        // 0.8.6-a2: Earth-616 — только без выбранного сервера; иначе вселенная зависит от сервера.
+                        Text(MarvelTimeline.labelOf(model.selected))
+                            .font(.caption2.monospaced().bold())
+                            .foregroundStyle(theme.secondary)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 4)
+                            .background(theme.secondary.opacity(0.10), in: RoundedRectangle(cornerRadius: 4))
+                            .accessibilityHidden(true)
+                    }
                 }
+            }
+            .alert(L("zola_hail_title"), isPresented: Binding(get: { model.hail.dialog != .none }, set: { if !$0 { model.declineHail() } })) {
+                if model.hail.dialog == .askEnable {
+                    Button(L("zola_hail_enable")) { model.confirmHail() }
+                    Button(L("zola_hail_keep_ks"), role: .cancel) { model.declineHail() }
+                } else if model.hail.dialog == .askDisable {
+                    Button(L("zola_hail_disable"), role: .destructive) { model.confirmHail() }
+                    Button(L("zola_hail_keep_mode"), role: .cancel) { model.declineHail() }
+                }
+            } message: {
+                Text(L(model.hail.dialog == .askDisable ? "zola_hail_ask_disable" : "zola_hail_ask_enable"))
             }
             .task { await updates.checkIfDue() }
         }
@@ -173,6 +208,13 @@ private struct HomeContent: View {
                                 .font(.caption2.monospaced())
                                 .foregroundStyle(Color.hydraMuted)
                                 .multilineTextAlignment(.leading)
+                            if zola {
+                                // 0.8.7: кодовое имя узла ZOLA-OS — только украшение, устойчивое.
+                                Text("\(L("zola_node_codename")) · \(ZolaLore.codeNameOf(server))")
+                                    .font(.caption2.monospaced())
+                                    .foregroundStyle(crimson ? ZolaCrimson.accent : theme.secondary)
+                                    .lineLimit(1)
+                            }
                         }
                     }
                     Spacer(minLength: 4)
@@ -203,6 +245,83 @@ private struct HomeContent: View {
             .padding(11)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(theme.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
+        }
+    }
+
+    // MARK: - 0.8.7: ZOLA-OS
+
+    /// Плашка активного багрового режима: состояние видно; выключение — явная кнопка (Паранойю без диалога не гасим).
+    private var crimsonBanner: some View {
+        TacticalCard(theme: theme, prominent: true) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(L("zola_hail_crimson_on"))
+                        .font(.caption2.monospaced().bold())
+                        .foregroundStyle(ZolaCrimson.accent)
+                    Text(model.state.app.killSwitch ? "\(L("zola_hail_hint")) · Kill Switch: ON" : L("zola_hail_hint"))
+                        .font(.caption2)
+                        .foregroundStyle(Color.hydraMuted)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: 8)
+                Button(L("zola_hail_turn_off")) { model.turnOffHail() }
+                    .font(.caption.bold())
+                    .foregroundStyle(ZolaCrimson.accent)
+                    .buttonStyle(.plain)
+            }
+        }
+    }
+
+    /// «Две головы»: только реальная цепочка (`extra.via`), иначе честное «резерва нет».
+    private var twoHeadsCard: some View {
+        let server = model.status == .connected ? model.activeServer : model.selected
+        let head = ZolaLore.secondHeadOf(server, model.state.servers)
+        return TacticalCard(theme: theme) {
+            Text(L("zola_two_heads_title"))
+                .font(.caption2.monospaced().bold())
+                .foregroundStyle(Color.hydraMuted)
+            if head.exists, let node = head.node {
+                Text(String(format: L("zola_two_heads_via"), node.name, head.chainDepth))
+                    .font(.caption)
+                    .foregroundStyle(theme.terminalText)
+                    .lineLimit(3)
+                Text("\(ZolaLore.codeNameOf(node)) · \(MarvelTimeline.labelOf(node))")
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(paletteSecondary)
+            } else {
+                Text(L("zola_two_heads_none"))
+                    .font(.caption)
+                    .foregroundStyle(Color.hydraMuted)
+            }
+        }
+    }
+
+    /// «ZOLA TAPE BANKS // LIVE»: лента по реальным событиям (статус NE, реестр, выбор сервера).
+    private var consoleCard: some View {
+        TacticalCard(theme: theme) {
+            HStack {
+                Text(L("zola_console_title"))
+                    .font(.caption2.monospaced().bold())
+                    .foregroundStyle(Color.hydraMuted)
+                    .lineLimit(1)
+                Spacer()
+                Button(action: onGoServers) { Text(L("zola_console_open_log")) }
+                    .font(.caption2)
+                    .foregroundStyle(paletteSecondary)
+                    .buttonStyle(.plain)
+            }
+            if model.zolaConsole.isEmpty {
+                Text(L("zola_console_empty"))
+                    .font(.caption2)
+                    .foregroundStyle(Color.hydraMuted)
+            } else {
+                ForEach(Array(model.zolaConsole.suffix(6).enumerated()), id: \.offset) { _, line in
+                    Text("> \(ZolaConsole.label(line.tag)) \(line.text)")
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(line.tag == .insight ? Color.hydraDanger : (line.tag == .tvaMonitor ? paletteSecondary : Color.hydraMuted))
+                        .lineLimit(1)
+                }
+            }
         }
     }
 

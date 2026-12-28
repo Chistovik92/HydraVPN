@@ -3,6 +3,7 @@ package ru.gidravpn.hydra.data.repository
 import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import ru.gidravpn.hydra.data.model.HailHydra
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import ru.gidravpn.hydra.ui.LauncherIconChoice
@@ -15,9 +16,26 @@ class ThemeRepository(private val context: Context) {
     // чтобы у обновившегося включённый тумблер стал выбором FOLLOW_THEME.
     private val KEY_DYNAMIC_ICON = stringPreferencesKey("dynamic_launcher_icon")
     private val KEY_ICON_CHOICE = stringPreferencesKey("launcher_icon_choice")
+    // 0.8.7: багровый режим «Hail Hydra» — только оформление; Kill Switch «Паранойя» включается отдельным согласием.
+    // paranoiaOwned запоминает, что Паранойю включил сам режим: тогда выключать её можно только через диалог.
+    private val KEY_HAIL_HYDRA = stringPreferencesKey("hail_hydra_crimson")
+    private val KEY_PARANOIA_OWNED = stringPreferencesKey("hail_hydra_paranoia_owned")
 
     val mode: Flow<ThemeMode> = context.themeStore.data.map { prefs ->
         parseMode(prefs[KEY_MODE])
+    }
+
+    /** Состояние «Hail Hydra»: багровый режим и «владение» Паранойей (см. [HailHydra.Persistent]). */
+    val hailHydra: Flow<HailHydra.Persistent> = context.themeStore.data.map { prefs ->
+        HailHydra.Persistent(crimson = prefs[KEY_HAIL_HYDRA] == "true", paranoiaOwned = prefs[KEY_PARANOIA_OWNED] == "true")
+    }
+
+    /** Сохранить состояние автомата (только атмосферные поля — диалог и счётчик касаний живут в памяти). */
+    suspend fun setHailHydra(s: HailHydra.Persistent) {
+        context.themeStore.edit {
+            it[KEY_HAIL_HYDRA] = s.crimson.toString()
+            it[KEY_PARANOIA_OWNED] = s.paranoiaOwned.toString()
+        }
     }
 
     /** Выбранный ярлык рабочего стола (по умолчанию — базовый Ambient, как и раньше). */

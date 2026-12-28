@@ -61,6 +61,9 @@ fun HydraRoot(
     var tab by rememberSaveable { mutableStateOf(Tab.MAIN) }
     // «Мои серверы» (0.8.0) открываются поверх вкладки «Серверы» и не занимают место в нижней навигации.
     var myServers by rememberSaveable { mutableStateOf(false) }
+    // 0.8.7: «Весь журнал →» из консоли ZOLA-OS — открывает Настройки → Логи (одноразовый запрос).
+    var openLogs by rememberSaveable { mutableStateOf(false) }
+    val openLog: () -> Unit = { openLogs = true; tab = Tab.SETTINGS }
     // «Назад» с любой вкладки возвращает на Главную, а не закрывает приложение.
     androidx.activity.compose.BackHandler(enabled = tab != Tab.MAIN) { tab = Tab.MAIN }
     val themeMode by vm.themeMode.collectAsState()
@@ -85,12 +88,12 @@ fun HydraRoot(
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                         Box(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
                             when (tab) {
-                                Tab.MAIN -> MainScreen(vm, onGoServers = { tab = Tab.SERVERS })
+                                Tab.MAIN -> MainScreen(vm, onGoServers = { tab = Tab.SERVERS }, onOpenLog = openLog)
                                 Tab.SERVERS -> ServersScreen(vm, onSelected = { tab = Tab.MAIN }, onMyServers = { if (BuildConfig.HYDRA_PRO) myServers = true })
                                 Tab.WDTT -> WdttScreen(vm)
                                 Tab.PROFILE -> ProfileScreen(vm)
                                 Tab.ROUTERS -> RoutersScreen(vm)
-                                Tab.SETTINGS -> SettingsScreen(vm)
+                                Tab.SETTINGS -> SettingsScreen(vm, openLogs = openLogs, onOpenLogsHandled = { openLogs = false })
                             }
                         }
                     }
@@ -99,18 +102,20 @@ fun HydraRoot(
                     Row(Modifier.fillMaxSize()) {
                         NavRail(tab) { tab = it }
                         Column(Modifier.weight(1f)) {
-                            TopBrandBar(themeMode, connectionState, selectedServer)
+                            TopBrandBar(vm, themeMode, connectionState, selectedServer)
                             Box(Modifier.weight(1f).navigationBarsPadding()) { content() }
                         }
                     }
                 } else {
                     Column(Modifier.fillMaxSize()) {
-                        TopBrandBar(themeMode, connectionState, selectedServer)
+                        TopBrandBar(vm, themeMode, connectionState, selectedServer)
                         Box(Modifier.weight(1f)) { content() }
                         NavBar(tab) { tab = it }
                     }
                 }
             }
+            // 0.8.7: диалоги «Hail Hydra» — поверх любой вкладки, но только в теме Zola.
+            ZolaHailHydraDialog(vm)
         }
     }
 }
@@ -162,7 +167,12 @@ private fun NavRail(current: Tab, onSelect: (Tab) -> Unit) {
 }
 
 @Composable
-private fun TopBrandBar(themeMode: ThemeMode, state: ConnectionState, selectedServer: ru.gidravpn.hydra.data.model.ServerProfile?) {
+private fun TopBrandBar(
+    vm: MainViewModel,
+    themeMode: ThemeMode,
+    state: ConnectionState,
+    selectedServer: ru.gidravpn.hydra.data.model.ServerProfile?,
+) {
     val mark = if (themeMode == ThemeMode.STEALTH) R.drawable.ic_hydra_stealth
     else R.drawable.ic_hydra_ambient
     val statusColor = when (state) {
@@ -171,40 +181,91 @@ private fun TopBrandBar(themeMode: ThemeMode, state: ConnectionState, selectedSe
         ConnectionState.ERROR -> Danger
         ConnectionState.DISCONNECTED -> TextMuted
     }
-    Row(
-        Modifier.fillMaxWidth().background(SurfaceDim).border(1.dp, Border)
-            .statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Image(
-            painter = painterResource(mark),
-            contentDescription = null,
-            modifier = Modifier.size(28.dp).clip(RoundedCornerShape(7.dp)),
-        )
-        Spacer(Modifier.width(10.dp))
-        Box(Modifier.size(8.dp).background(statusColor, androidx.compose.foundation.shape.CircleShape))
-        Spacer(Modifier.width(8.dp))
-        Text(
-            themeMode.mobileIdentity.osName,
-            color = AccentCyan,
-            fontSize = 12.sp,
-            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(Modifier.width(8.dp))
-        Box(
-            Modifier.background(AccentIndigo.copy(alpha = 0.12f), RoundedCornerShape(4.dp))
-                .border(1.dp, AccentIndigo.copy(alpha = 0.45f), RoundedCornerShape(4.dp))
-                .padding(horizontal = 7.dp, vertical = 3.dp),
+    // 0.8.7: ZOLA-OS — кодовое имя узла и «Hail Hydra» по пяти касаниям эмблемы; в остальных темах полоса как была.
+    val zola = LocalZolaMode.current
+    val hail by vm.hailHydra.collectAsState()
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().background(SurfaceDim).border(1.dp, Border)
+                .statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            // 0.8.6-a2: Earth-616 — только без выбранного сервера; иначе вселенная зависит от сервера.
-            Text(ru.gidravpn.hydra.data.model.MarvelTimeline.labelOf(selectedServer), color = AccentIndigo, fontSize = 9.sp,
-                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontWeight = FontWeight.Bold)
+            Image(
+                painter = painterResource(mark),
+                contentDescription = null,
+                modifier = Modifier.size(28.dp).clip(RoundedCornerShape(7.dp))
+                    .then(if (zola != null) Modifier.clickableNoRipple { vm.onZolaEmblemTap() } else Modifier),
+            )
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.size(8.dp).background(statusColor, androidx.compose.foundation.shape.CircleShape))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                themeMode.mobileIdentity.osName,
+                color = AccentCyan,
+                fontSize = 12.sp,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (zola != null) {
+                // Кодовое имя узла ZOLA-OS (устойчиво: от того же ключа, что Earth-xxx) — только в теме Zola.
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier.background(Danger.copy(alpha = if (zola.crimson) 0.22f else 0.10f), RoundedCornerShape(4.dp))
+                        .border(1.dp, Danger.copy(alpha = if (zola.crimson) 0.7f else 0.35f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                ) {
+                    Text(
+                        ru.gidravpn.hydra.data.model.ZolaLore.codeNameOf(selectedServer),
+                        color = if (zola.crimson) Danger else AccentIndigo, fontSize = 9.sp,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontWeight = FontWeight.Bold,
+                        maxLines = 1, softWrap = false,
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier.background(AccentIndigo.copy(alpha = 0.12f), RoundedCornerShape(4.dp))
+                    .border(1.dp, AccentIndigo.copy(alpha = 0.45f), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 7.dp, vertical = 3.dp),
+            ) {
+                // 0.8.6-a2: Earth-616 — только без выбранного сервера; иначе вселенная зависит от сервера.
+                Text(ru.gidravpn.hydra.data.model.MarvelTimeline.labelOf(selectedServer), color = AccentIndigo, fontSize = 9.sp,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontWeight = FontWeight.Bold)
+            }
         }
+        // Тактическая полоса ZOLA-OS (0.8.7): реальный статус, реальный аптайм и реальный резерв — без вымышленных метрик.
+        if (zola != null) ZolaTacticalStrip(vm, state, selectedServer, crimson = zola.crimson, taps = hail.taps)
     }
+}
+
+/** Тактическая полоса ZOLA-OS: одна строка моноширинного текста под бренд-баром; кормится только реальными данными. */
+@Composable
+private fun ZolaTacticalStrip(
+    vm: MainViewModel,
+    state: ConnectionState,
+    selectedServer: ru.gidravpn.hydra.data.model.ServerProfile?,
+    crimson: Boolean,
+    taps: Int,
+) {
+    val servers by vm.servers.collectAsState()
+    val head = remember(selectedServer, servers) { ru.gidravpn.hydra.data.model.ZolaLore.secondHeadOf(selectedServer, servers) }
+    val accent = if (crimson) Danger else AccentIndigo
+    // Всё в полосе — реальные данные: имя состояния соединения, число узлов в реестре, реальный резерв.
+    val parts = buildList {
+        add(state.name)
+        add("REGISTRY · ${servers.size}")
+        add(if (head.exists) "TWO-HEADS: ${head.chainDepth}" else "TWO-HEADS: —")
+        if (taps > 0) add("HAIL ×$taps")
+    }
+    Text(
+        parts.joinToString("  //  "),
+        color = accent, fontSize = 9.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+        maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        modifier = Modifier.fillMaxWidth().background(SurfaceDim.copy(alpha = 0.6f)).padding(horizontal = 16.dp, vertical = 3.dp),
+    )
 }
 
 @Composable
