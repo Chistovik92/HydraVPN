@@ -191,7 +191,7 @@ object ManualLink {
             Field("tls_profile", "Отпечаток TLS", "TLS fingerprint", Kind.CHOICE, default = "chrome", choices = listOf("chrome", "chrome_canary", "safari", "firefox", "okhttp", "openssl", "boringssl")),
             INSECURE,
         )
-        // 0.8.6: Slipstream — свой формат Hydra (slipstream://домен@резолвер[:порт]); клиент только на ПК с Linux
+        // 0.8.6: Slipstream — свой формат Hydra (slipstream://домен@резолвер[:порт]); клиент на ПК с Linux (0.8.6) и в Android (0.8.7)
         "slipstream" -> listOf(
             Field("domain", "Домен туннеля", "Tunnel domain", required = true,
                 hintRu = "Имя, для которого сервер Slipstream отвечает как DNS: например, tunnel.example.com", hintEn = "Name the Slipstream server answers for as DNS, e.g. tunnel.example.com"),
