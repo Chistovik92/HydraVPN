@@ -1,0 +1,8 @@
+/* Модуль для `import SlipstreamNative` в Swift: расширение HydraTunnel линкует статическую библиотеку
+ * Frameworks/SlipstreamNative.xcframework (scripts/build-slipstream-mobile.sh ios кладёт сюда заголовки),
+ * Xcode передаёт module map подключённого xcframework — `canImport(SlipstreamNative)` истинен только в сборке
+ * с библиотекой. Поиск путей заголовков не добавляется: иначе canImport был бы истинен и без библиотеки. */
+module SlipstreamNative {
+    header "HydraSlipstream.h"
+    export *
+}

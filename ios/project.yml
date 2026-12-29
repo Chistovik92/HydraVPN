@@ -1,5 +1,10 @@
 # Проект Xcode генерируется XcodeGen (`cd ios && xcodegen generate`) — .xcodeproj в git не лежит.
 name: Hydra
+# Slipstream (0.8.7): фрагмент project.slipstream.yml (линковка Frameworks/SlipstreamNative.xcframework в HydraTunnel)
+# читается только при HYDRA_SLIPSTREAM=1 — после `scripts/build-slipstream-mobile.sh ios`. Иначе проект без протокола.
+include:
+  - path: project.slipstream.yml
+    enable: ${HYDRA_SLIPSTREAM}
 options:
   bundleIdPrefix: ru.gidravpn
   deploymentTarget:

@@ -48,6 +48,9 @@ public enum LinkParser {
         case "olcrtc": return parseOlcRtc(link)
         case "openflux": return parseOpenFlux(link)
         case "tt", "trusttunnel": return TrustTunnelLink.parse(link)
+        // 0.8.7: Slipstream — формат Hydra `slipstream://домен@резолвер[:порт]?…` (как LinkParser.kt); подключение — только
+        // если в сборке есть библиотека клиента (ServerProtocol.slipstream.engine)
+        case "slipstream": return SlipstreamLink.parse(link)
         case "byedpi": return ByeDpiLink.parse(link)
         // 0.8.6: WDTT/qWDTT (WG поверх TURN ВКонтакте) — устаревшая wdtt:// и qwdtt://config
         case "wdtt": return WdttLink.parseLegacy(link)

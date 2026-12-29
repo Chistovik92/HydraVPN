@@ -13,8 +13,10 @@ final class SlipstreamLinkTests: XCTestCase {
         let p = try parse("  slipstream://tunnel.example.com@192.0.2.53  ")
         XCTAssertEqual(p.name, "Slipstream tunnel.example.com")
         XCTAssertEqual(p.protocolId, "slipstream")
-        XCTAssertEqual(p.serverProtocol, nil, "на iOS у Slipstream пока нет движка: протокол остаётся неизвестным")
-        XCTAssertNil(p.serverProtocol?.engine)
+        XCTAssertEqual(p.serverProtocol, .slipstream)
+        // С библиотекой клиента протокол подключается (мост tun → socks), без неё — скрыт, а не «сломан».
+        XCTAssertEqual(p.serverProtocol?.supportedOnIOS, SlipstreamRuntime.available)
+        XCTAssertEqual(p.serverProtocol?.engine, SlipstreamRuntime.available ? .socksBridge : .notYetOnIOS)
         XCTAssertEqual(p.address, "192.0.2.53")
         XCTAssertEqual(p.port, 53)
         XCTAssertEqual(p.uuidOrPassword, "tunnel.example.com")
@@ -62,9 +64,15 @@ final class SlipstreamLinkTests: XCTestCase {
         XCTAssertNil(SlipstreamLink.parse("wdtt://1.1.1.1:1:2:3:pass"))
     }
 
-    func testNotDispatchedAsSlipstream() {
-        // Ссылка Slipstream не включена в общий разбор: профиль не попадает в список подключаемых серверов.
-        XCTAssertNil(LinkParser.parseLine("slipstream://tunnel.example.com@1.1.1.1"))
+    func testDispatchedByLinkParserAndBuilder() throws {
+        // 0.8.7: ссылка идёт общим разбором (подписки, буфер, ручной ввод) и возвращается общим сборщиком ссылок.
+        let p = try XCTUnwrap(LinkParser.parseLine("slipstream://tunnel.example.com@1.1.1.1:5353?cc=bbr#Node"))
+        XCTAssertEqual(p.serverProtocol, .slipstream)
+        XCTAssertEqual(p.port, 5353)
+        XCTAssertEqual(LinkBuilder.link(p), "slipstream://tunnel.example.com@1.1.1.1:5353?cc=bbr#Node")
+        let sub = LinkParser.parseSubscription("vless://uuid@example.com:443?security=tls#x\nslipstream://tunnel.example.com@1.1.1.1#s\n")
+        XCTAssertEqual(sub.count, 2)
+        XCTAssertEqual(sub.last?.serverProtocol, .slipstream)
     }
 
     func testResolverForms() {

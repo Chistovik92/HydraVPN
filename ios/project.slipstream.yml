@@ -1,0 +1,19 @@
+# Slipstream (0.8.7) в iOS-проекте — включается только вместе с библиотекой.
+#
+# Прочитывается из project.yml (`include: enable: ${HYDRA_SLIPSTREAM}`): после сборки
+# scripts/build-slipstream-mobile.sh ios проект генерируют командой
+#     HYDRA_SLIPSTREAM=1 xcodegen generate
+# Без переменной фрагмент не читается, HydraTunnel собирается как раньше — без протокола
+# (ServerProtocol.slipstream скрыт: HydraKit ставит свой флаг по наличию того же xcframework).
+targets:
+  HydraTunnel:
+    dependencies:
+      # Статическая библиотека SlipstreamNative (upstream slipstream v0.1.1 + scripts/slipstream-hydra-mobile.patch),
+      # заголовок HydraSlipstream.h с module map. Линкуется в расширение, не встраивается.
+      - framework: Frameworks/SlipstreamNative.xcframework
+        embed: false
+    sources:
+      # Лицензии (Apache-2.0, LGPL-3.0 для SPCDNS) — в бандл расширения, тот же файл, что в пакетах ПК.
+      # Решение по LGPL §4 для iOS — THIRD_PARTY_NOTICES.md.
+      - path: ../desktop/packaging/licenses/LICENSE-slipstream
+        buildPhase: resources

@@ -28,6 +28,8 @@ public enum ServerProtocol: String, Codable, CaseIterable, Sendable {
     case amneziaWG = "awg"
     case wdtt, olcrtc, openflux, trusttunnel
     case byedpi
+    /// 0.8.7: туннель поверх DNS на QUIC; на iOS клиент — статическая библиотека в расширении (SlipstreamRuntime).
+    case slipstream
     // 0.8.6: протоколы из самого sing-box 1.14.7
     case anytls, ssh, snell
     // 0.8.6: только форк hiddify-sing-box (см. HiddifyLinks / HydraNodeLink)
@@ -52,6 +54,7 @@ public enum ServerProtocol: String, Codable, CaseIterable, Sendable {
         case .openflux: "OpenFlux"
         case .trusttunnel: "TrustTunnel"
         case .byedpi: "Обход DPI (ByeDPI)"
+        case .slipstream: "Slipstream (DNS/QUIC)"
         case .anytls: "AnyTLS"
         case .ssh: "SSH"
         case .snell: "Snell"
@@ -99,6 +102,7 @@ public enum ServerProtocol: String, Codable, CaseIterable, Sendable {
         case .openflux: "OFX"
         case .trusttunnel: "TT"
         case .byedpi: "DPI"
+        case .slipstream: "SLP"
         default: String(rawValue.prefix(3)).uppercased()
         }
     }
@@ -119,6 +123,9 @@ public enum ServerProtocol: String, Codable, CaseIterable, Sendable {
         case .byedpi: .byeDpi
         // 0.8.6: клиент WDTT внутри расширения (пакет hydrawdtt), sing-box — мост tun → socks.
         case .wdtt: .socksBridge
+        // 0.8.7: Slipstream — клиент внутри расширения, sing-box ходит к его слушателю мостом. Библиотеки в этой
+        // сборке нет (её собирает scripts/build-slipstream-mobile.sh ios) — протокол скрыт, а не «ломает» подключение.
+        case .slipstream: SlipstreamRuntime.available ? .socksBridge : .notYetOnIOS
         case .pptp: .unavailable
         }
     }
