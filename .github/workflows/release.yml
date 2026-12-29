@@ -185,21 +185,24 @@ jobs:
               entries="$(unzip -Z1 "$apk")"
               grep -qxF "lib/$abi/libbox.so" <<<"$entries" || { echo "::error::в $apk нет lib/$abi/libbox.so"; exit 1; }
               grep -qxF "assets/libxray.dex" <<<"$entries" || { echo "::error::в $apk нет assets/libxray.dex"; exit 1; }
-              for lib in libciadpi.so libspoofdpi.so libopenflux.so libolcrtc.so libwg-go.so libtrusttunnel.so libwdtt.so; do
+              for lib in libciadpi.so libspoofdpi.so libopenflux.so libolcrtc.so libwg-go.so libtrusttunnel.so libwdtt.so libdnsproxy.so; do
                 grep -qxF "lib/$abi/$lib" <<<"$entries" || { echo "::error::в $apk нет lib/$abi/$lib"; exit 1; }
               done
               tt="/tmp/apk/$prefix-libtrusttunnel-$abi.so"
               unzip -p "$apk" "lib/$abi/libtrusttunnel.so" > "$tt"
               bash scripts/check-trusttunnel-elf.sh "$abi" "$tt"
-              # Строка может лежать в любом classes*.dex (в release-APK их больше двадцати), поэтому — по маске.
-              if [ "$prefix" = HydraLite ] && { unzip -p "$apk" 'classes*.dex' | grep -aqF -e 'ru/gidravpn/hydra/proservers' -e 'com/jcraft/jsch'; }; then
-                echo "::error::в $apk оказался код «Моих серверов» (:proservers / JSch)"
-                exit 1
-              fi
-              if [ "$prefix" = Hydra ] && ! { unzip -p "$apk" 'classes*.dex' | grep -aqF 'ru/gidravpn/hydra/proservers'; }; then
-                echo "::error::в $apk нет кода «Моих серверов» — это не Hydra-Pro"
-                exit 1
-              fi
+               # Состав кода после R8 (имена классов ru.gidravpn.hydra.proservers.* переименовываются, поэтому по ним
+               # не судим — та же логика, что в scripts/release.sh): JSch (имена сохранены -keep) и строковые
+               # литералы модуля панелей, которые R8 не переименовывает. Строка может лежать в любом classes*.dex.
+               dex_has() { unzip -p "$apk" 'classes*.dex' | grep -aqF -- "$1"; }
+               for m in 'com/jcraft/jsch' '/opt/remnawave' '/panel/api/clients/add' '/opt/hiddify-manager'; do
+                 if [ "$prefix" = HydraLite ] && dex_has "$m"; then
+                   echo "::error::в $apk оказался код «Моих серверов» ($m)"; exit 1
+                 fi
+                 if [ "$prefix" = Hydra ] && ! dex_has "$m"; then
+                   echo "::error::в $apk нет «$m» — модуль панелей выброшен из release-сборки, это не Hydra-Pro"; exit 1
+                 fi
+               done
               # AmneziaWG: libwg-go.so прошит под пакет своего издания (каталог UAPI-сокета).
               case "$prefix" in Hydra) want_pkg=ru.gidravpn.hydra ;; *) want_pkg=ru.gidravpn.hydralite ;; esac
               unzip -p "$apk" "lib/$abi/libwg-go.so" | grep -aqF "/data/data/$want_pkg/cache/amneziawg" || {
