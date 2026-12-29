@@ -52,13 +52,16 @@ class WslSession(private val distro: String, private val container: String?) : S
     override fun close() {}
 
     companion object {
+        /** Имя контейнера второго сервера стенда (по умолчанию `nodeb`); HYDRA_WSL_CONTAINER — другой контейнер того же образа (0.8.7: проверка панелей в своём контейнере, не на общем стенде). */
+        fun container(): String = System.getenv("HYDRA_WSL_CONTAINER") ?: "nodeb"
+
         /** Подменить сеансы SshConnector для адресов стенда; true — режим включён. */
         fun install(): Boolean {
             val distro = System.getenv("HYDRA_WSL_STAND") ?: return false
             val host = System.getenv("HYDRA_WSL_HOST") ?: "172.29.99.246"
             val node = System.getenv("HYDRA_WSL_NODE") ?: "172.29.99.250"
             SshConnector.testSessions = { t: SshTarget ->
-                when (t.host) { host -> WslSession(distro, null); node -> WslSession(distro, "nodeb"); else -> null }
+                when (t.host) { host -> WslSession(distro, null); node -> WslSession(distro, container()); else -> null }
             }
             return true
         }

@@ -462,12 +462,18 @@ class MyServerService(private val bundleFor: (arch: String) -> AwgBundle) {
                         failHint = "nx-panel migrate не удался — посмотрите журнал на сервере"),
                     Step("nexora-ingress", "Перевести панель на 127.0.0.1:$port", NexoraPanel.ingressCommand(port),
                         failHint = "nx-panel ingress reset не удался — панель не слушает петлю"),
+                // `ingress reset` печатает «restart the panel to apply»: без перезапуска панель держит прежний слушатель
+                // (проверено на стенде 30.12.2026, v0.4.2) и проба готовности по новому порту не проходит
+                Step("nexora-restart", "Перезапустить NX Panel", NexoraPanel.restartCommand(),
+                    failHint = "NX Panel не перезапустилась — посмотрите journalctl -u nx-panel"),
                 ))) return DeployResult.Failed("Настройка NX Panel остановлена", partial = srv.copy(panel = bare()))
             onLog("Владелец панели создан; жду перезапуск NX Panel…")
+            // NX v0.3.0/v0.4.2 (проверено на стенде 30.12.2026): `/api/login` принимает только POST — на GET панель отвечает 404,
+            // и проба готовности по нему никогда не проходила. Готовность проверяется GET `/api/v1/me` (401 без токена).
             var ready = false
             repeat(30) {
-                val r = ssh.exec("curl -s -o /dev/null -w '%{http_code}' -m 3 ${Installer.shq("$local/api/login")}")
-                if (r.out.trim() == "200" || r.out.trim() == "401" || r.out.trim() == "405") { ready = true; return@repeat }
+                val r = ssh.exec(NexoraPanel.readyCommand(local))
+                if (NexoraPanel.isReady(r.out.trim())) { ready = true; return@repeat }
                 Thread.sleep(2000)
             }
             if (!ready) throw XuiApiException("Панель не начала отвечать после первичной настройки")
