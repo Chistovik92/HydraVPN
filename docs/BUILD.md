@@ -406,6 +406,25 @@ keyPassword=...
 > Потеряете ключ — обновления уже установленного приложения станут невозможны
 > (Android не примет APK с другой подписью). Храните `.jks` и пароли вне репозитория.
 
+### Ключ Hydra (Lite)
+
+С 0.8.7 у изданий Android **свои ключи**: Hydra-Pro (`ru.gidravpn.hydra`) подписывается
+ключом 0.8.6 (четыре свойства без префикса) — иначе обновление установленного приложения
+станет невозможным. Hydra (`ru.gidravpn.hydralite`) подписывается собственным ключом —
+те же четыре свойства с префиксом `lite.`:
+
+```properties
+lite.storeFile=HydraLite.jks
+lite.storePassword=...
+lite.keyAlias=Hydra
+lite.keyPassword=...
+```
+
+Ключ создаётся той же командой `keytool -genkey` (RSA 4096, 10000 дней), отдельным
+keystore. Без свойств `lite.*` Lite подписывается ключом Pro, как до разделения.
+`scripts/release.sh` сверяет сертификат каждого APK с его keystore и отменяет публикацию,
+если издание подписано чужим ключом.
+
 ## 5. ABI
 
 Ядра собираются под `arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86` (см. `splits.abi`). 32-битные системы ПК и Windows 7 — Hydra Classic, см. [LEGACY.md](LEGACY.md).

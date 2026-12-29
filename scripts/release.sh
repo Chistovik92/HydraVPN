@@ -362,6 +362,44 @@ else
     [[ -n "$CERT_DN" ]] || err "$apk: не удалось определить подпись — файл не подписан?"
   done
   echo "    все сборки подписаны релизным ключом (не Android Debug)"
+
+  # 0.8.7: у изданий свои ключи. Сверяем сертификат каждого APK с его keystore (keytool -exportcert):
+  # Pro — со свойствами без префикса, Lite — с lite.*. Без lite.* Lite подписан ключом Pro (как до разделения)
+  # и сверяется с ним же. Ловит и подмену ключей: Lite под ключом Pro выглядит «не Debug», но обновлять
+  # установленную Hydra им будет нельзя.
+  ks_prop() { sed -n "s/^$1[[:space:]]*=[[:space:]]*//p" keystore.properties | head -1 | tr -d '\r'; }
+  # keytool берём из JAVA_HOME (как и обёртка gradlew): дефолтный java в PATH может быть не тот JDK.
+  KEYTOOL="$(command -v keytool || true)"
+  if [[ -z "$KEYTOOL" && -n "${JAVA_HOME:-}" ]]; then
+    KEYTOOL="$(ls -1 "$JAVA_HOME"/bin/keytool* 2>/dev/null | head -1 || true)"
+  fi
+  [[ -n "$KEYTOOL" ]] || err "keytool не найден — нечем сверить сертификаты APK с keystore (задайте JAVA_HOME на JDK 17)."
+  # keytool -exportcert отдаёт DER-сертификат; его SHA-256 и печатает apksigner в «certificate SHA-256 digest».
+  check_apk_signer() { # <apk> <keystore-путь> <пароль> <alias> -> 0, если сертификат APK = сертификату ключа <alias> из этого хранилища
+    local apk="$1" ks="$2" pw="$3" alias="$4" want got
+    [[ -r "$ks" ]] || { err "$apk: не найден keystore $ks (keystore.properties)"; return 1; }
+    want="$("$KEYTOOL" -exportcert -keystore "$ks" -storepass "$pw" -alias "$alias" 2>/dev/null \
+            | sha256sum | cut -d' ' -f1)"
+    [[ "$want" =~ ^[0-9a-f]{64}$ ]] || { err "$apk: не удалось прочитать ключ из $ks (пароль или keyAlias)"; return 1; }
+    got="$("$APKSIGNER" verify --print-certs "$apk" 2>/dev/null | grep 'certificate SHA-256 digest' | head -1 | awk '{print $NF}')"
+    [[ -n "$got" ]] || { err "$apk: не удалось получить SHA-256 сертификата"; return 1; }
+    if [[ "$got" != "$want" ]]; then
+      err "$apk подписан не тем ключом: сертификат $got, а в $ks — $want.
+       Обновление установленного приложения таким APK станет невозможным — публикация отменена."
+    fi
+  }
+  for apk in "${SRC_FULLS[@]}" "$SRC_STUB"; do
+    check_apk_signer "$apk" "$(ks_prop storeFile)" "$(ks_prop storePassword)" "$(ks_prop keyAlias)" || exit 1
+  done
+  for apk in "${SRC_LITE_FULLS[@]}" "$SRC_LITE_STUB"; do
+    lite_ks="$(ks_prop lite.storeFile)"
+    if [[ -n "$lite_ks" ]]; then
+      check_apk_signer "$apk" "$lite_ks" "$(ks_prop lite.storePassword)" "$(ks_prop lite.keyAlias)" || exit 1
+    else
+      check_apk_signer "$apk" "$(ks_prop storeFile)" "$(ks_prop storePassword)" "$(ks_prop keyAlias)" || exit 1
+    fi
+  done
+  echo "    сертификаты совпадают со своими keystore (Pro — Hydra.jks, Lite — HydraLite.jks)"
 fi
 
 # --- 5. Готовим ассеты --------------------------------------------------------

@@ -15,6 +15,12 @@ plugins {
  *   storeFile=... storePassword=... keyAlias=... keyPassword=...
  * Если файла нет, release собирается как раньше (debug-подпись) — чтобы сборка
  * не ломалась у того, у кого ключа нет.
+ *
+ * 0.8.7: у изданий свои ключи. Hydra-Pro (ru.gidravpn.hydra) продолжает подписываться
+ * ключом 0.8.6 (четыре свойства без префикса) — иначе обновление установленного приложения
+ * станет невозможным. Hydra (ru.gidravpn.hydralite) подписывается своим ключом: те же
+ * четыре свойства с префиксом `lite.` (lite.storeFile, lite.storePassword, lite.keyAlias,
+ * lite.keyPassword). Без `lite.*` Lite подписывается ключом Pro, как раньше.
  */
 val keystorePropsFile = rootProject.file("keystore.properties")
 val keystoreProps = Properties().apply {
@@ -22,6 +28,8 @@ val keystoreProps = Properties().apply {
 }
 val hasReleaseKeystore = keystorePropsFile.exists() &&
     keystoreProps.getProperty("storeFile")?.isNotBlank() == true
+val hasLiteKeystore = keystorePropsFile.exists() &&
+    keystoreProps.getProperty("lite.storeFile")?.isNotBlank() == true
 
 android {
     namespace = "ru.gidravpn.hydra"
@@ -65,6 +73,15 @@ android {
                 storePassword = keystoreProps.getProperty("storePassword")
                 keyAlias = keystoreProps.getProperty("keyAlias")
                 keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+        // 0.8.7: ключ Hydra (Lite) — отдельный, чтобы издания не могли подписать друг друга.
+        if (hasLiteKeystore) {
+            create("releaseLite") {
+                storeFile = rootProject.file(keystoreProps.getProperty("lite.storeFile"))
+                storePassword = keystoreProps.getProperty("lite.storePassword")
+                keyAlias = keystoreProps.getProperty("lite.keyAlias")
+                keyPassword = keystoreProps.getProperty("lite.keyPassword")
             }
         }
     }
@@ -222,6 +239,16 @@ androidComponents {
     onVariants(selector().withFlavor("engine" to "native")) { variant ->
         val isLite = variant.flavorName?.contains("lite", ignoreCase = true) == true
         variant.sources.jniLibs?.addGeneratedSourceDirectory(if (isLite) prepareAwgJniLite else prepareAwgJniPro, PrepareAwgJni::outputDir)
+    }
+    // 0.8.7: Hydra (Lite) в release подписывается своим ключом (signingConfig releaseLite), если он
+    // описан в keystore.properties (lite.*). Pro остаётся на ключе 0.8.6: buildType.release уже назначил его.
+    // Вариантный SigningConfig — val с одними только флагами версий; сам ключ подключается через setConfig.
+    if (hasLiteKeystore) {
+        onVariants(selector().withBuildType("release")) { variant ->
+            if (variant.flavorName?.contains("lite", ignoreCase = true) == true) {
+                variant.signingConfig.setConfig(android.signingConfigs.getByName("releaseLite"))
+            }
+        }
     }
 }
 
