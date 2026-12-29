@@ -24,7 +24,7 @@ env:
 jobs:
   # Переносимая логика: парсеры, конфиг sing-box, резервная копия, маска ключей.
   hydrakit:
-    runs-on: macos-15
+    runs-on: macos-13
     steps:
       - uses: actions/checkout@v4
       - name: swift test
@@ -35,7 +35,7 @@ jobs:
   # Приложение + Network Extension + виджеты. Сборка без подписи: без аккаунта Apple Developer
   # приложение на iPhone не поставить, но компиляция всех трёх таргетов проверяется.
   app:
-    runs-on: macos-15
+    runs-on: macos-13
     needs: hydrakit
     steps:
       - uses: actions/checkout@v4
