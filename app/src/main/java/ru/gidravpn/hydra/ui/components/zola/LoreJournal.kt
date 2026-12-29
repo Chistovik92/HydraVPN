@@ -71,6 +71,14 @@ fun loreBadgeState(
     )
 }
 
+/**
+ * `VpnState.alwaysOn` — `(isAlwaysOn, isLockdownEnabled)` — в фактор `strictGuard` канона: «системный Always-on VPN
+ * **и** „Блокировать соединения без VPN"». Аудит Android 0.8.7: док передавал только первый элемент пары, и уровень
+ * допуска завышался на единицу при включённом Always-on без блокировки. Уровень отражает только реальные настройки,
+ * поэтому без блокировки (или пока значение неизвестно — `null`) строгой защиты нет.
+ */
+fun strictGuardOf(alwaysOn: Pair<Boolean, Boolean>?): Boolean = alwaysOn == (true to true)
+
 /** Тег журнала — декорация канона («Радар» → Journal), содержимое строки всегда реальное. */
 enum class LoreTag(val label: String) {
     SHIELD("[SHIELD]"),

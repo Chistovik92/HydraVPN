@@ -32,6 +32,9 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material3.*
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -166,7 +169,13 @@ fun ServersScreen(vm: MainViewModel, onSelected: () -> Unit, onMyServers: () -> 
         if (searchOpen) {
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
-                value = query, onValueChange = { query = it; vm.onLoreInput(it) },
+                value = query,
+                // Аудит 0.8.7: активационная фраза ZOLA-OS — только по явной отправке (IME Search / Enter),
+                // а не на каждом символе: иначе обычный поиск («Одесса» → префикс «один») открывал диалог
+                // «Hail Hydra» посреди набора. Набор текста просто фильтрует список, как раньше.
+                onValueChange = { query = it },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { if (ru.gidravpn.hydra.ui.LoreInputPolicy.shouldActivate(query, submitted = true)) vm.onLoreInput(query) }),
                 placeholder = { Text(stringResource(R.string.srv_search_hint), color = TextMuted, fontSize = 13.sp) },
                 leadingIcon = { Icon(Icons.Filled.Search, null, tint = TextMuted) },
                 singleLine = true, shape = RoundedCornerShape(14.dp),

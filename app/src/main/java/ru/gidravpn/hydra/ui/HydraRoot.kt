@@ -94,7 +94,7 @@ fun HydraRoot(
                                 Tab.WDTT -> WdttScreen(vm)
                                 Tab.PROFILE -> ProfileScreen(vm)
                                 Tab.ROUTERS -> RoutersScreen(vm)
-                                Tab.SETTINGS -> SettingsScreen(vm, openLogs = openLogs, onOpenLogsHandled = { openLogs = false })
+                                Tab.SETTINGS -> SettingsScreen(vm, openLogs = openLogs, onOpenLogsHandled = { openLogs = false }, onGoServers = { tab = Tab.SERVERS })
                             }
                         }
                     }

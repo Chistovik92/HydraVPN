@@ -207,8 +207,12 @@ class AdGuardDnsFilterTest {
 
     @Test fun enginesThatCannotCarryTheRules() {
         listOf(Protocol.VLESS, Protocol.WIREGUARD).forEach { assertTrue("$it — sing-box", AdGuardDnsFilter.engineSupports(it)) }
-        listOf(Protocol.AMNEZIAWG, Protocol.SSTP, Protocol.L2TP, Protocol.PPTP, Protocol.WDTT, Protocol.OLCRTC,
-            Protocol.OPENFLUX, Protocol.BYEDPI, Protocol.TRUSTTUNNEL, Protocol.SLIPSTREAM)
+        // Мосты над sing-box (клиент → SOCKS5 → sing-box): правило реально попадает в конфиг моста —
+        // аудит 0.8.7, до этого они ошибочно считались «недоступными» (см. AdBlockBridgeEnginesTest).
+        listOf(Protocol.WDTT, Protocol.OLCRTC, Protocol.OPENFLUX, Protocol.BYEDPI, Protocol.TRUSTTUNNEL, Protocol.SLIPSTREAM)
+            .forEach { assertTrue("$it — мост над sing-box", AdGuardDnsFilter.engineSupports(it)) }
+        // Прямые ядра без sing-box — правила вставить некуда.
+        listOf(Protocol.AMNEZIAWG, Protocol.SSTP, Protocol.L2TP, Protocol.PPTP)
             .forEach { assertFalse("$it не sing-box", AdGuardDnsFilter.engineSupports(it)) }
         assertTrue("сервер не выбран — переключатель не прячем", AdGuardDnsFilter.engineSupports(null))
     }
