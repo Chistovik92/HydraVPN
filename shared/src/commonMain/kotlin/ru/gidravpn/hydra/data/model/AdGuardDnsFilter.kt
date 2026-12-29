@@ -94,9 +94,20 @@ object AdGuardDnsFilter {
         return JSONObject().put("type", "inline").put("tag", TAG).put("rules", rules)
     }
 
-    /** Ядра, где туннель обслуживает sing-box (сам или как мост над Xray) — только там правила применимы. */
+    /**
+     * Ядра, где туннель обслуживает sing-box — сам (SINGBOX) или как мост над другим движком (Xray, клиенты-подпроцессы
+     * olcRTC/OpenFlux/ByeDPI/WDTT/TrustTunnel/Slipstream: `SocksBridgeCore` собирает конфиг через
+     * `SingBoxConfigBuilder.buildXrayBridge(…, adBlockDomains)` и выставляет `VpnState.adBlockActive`).
+     *
+     * Аудит Android 0.8.7: раньше здесь были только `SINGBOX` и `XRAY`, поэтому на остальных мостах экран показывал
+     * «недоступно с этим ядром» при реально работающей блокировке (тот же класс ошибки, что в dba5b28 для Xray,
+     * только в обратную сторону). Прямые ядра без sing-box — AmneziaWG (AWG), PPP (USERSPACE) — правила не получают.
+     */
+    private val SING_BOX_SERVED = setOf(Engine.SINGBOX, Engine.XRAY, Engine.OLCRTC, Engine.OPENFLUX, Engine.BYEDPI, Engine.WDTT, Engine.TRUSTTUNNEL, Engine.SLIPSTREAM)
+
+    /** Ядра, где туннель обслуживает sing-box (сам или как мост) — только там правила применимы. */
     fun engineSupports(protocol: Protocol?): Boolean =
-        protocol == null || protocol.engine in setOf(Engine.SINGBOX, Engine.XRAY)
+        protocol == null || protocol.engine in SING_BOX_SERVED
 }
 
 /**

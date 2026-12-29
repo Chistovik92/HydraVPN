@@ -170,7 +170,12 @@ ACTION_DISCONNECT -> { stopTunnel(); return START_NOT_STICKY }
         //
         // Переподключение (7b) — исключение: прежний tun может быть «чёрной дырой»
         // Kill Switch, и закрывать его до появления нового нельзя (окно утечки).
-        if (!reconnecting) releaseTun() else { runCatching { core?.stop() }; core = null }
+        if (!reconnecting) releaseTun() else {
+            runCatching { core?.stop() }
+            core = null
+            // Аудит 0.8.7: прежнего ядра больше нет — до подъёма нового правила блокировки в tun нет.
+            VpnState.onCoreStopped()
+        }
         val oldTun = if (reconnecting) tun else null
         val oldTunFd = if (reconnecting) tunFd else -1
 
@@ -519,6 +524,8 @@ ACTION_DISCONNECT -> { stopTunnel(); return START_NOT_STICKY }
         liveAttempt = null
         runCatching { core?.stop() }
         core = null
+        // Аудит 0.8.7: ядро остановлено — экран блокировки рекламы не показывает «работает» без работающего правила.
+        VpnState.onCoreStopped()
         // Один раз и одним способом: PFD, если он ещё владеет fd, иначе сырой fd (его отдал ядру detachFd()).
         // Раньше шли оба подряд — второе закрытие попадало на уже закрытый или переиспользованный номер.
         closeTun(tun, tunFd)

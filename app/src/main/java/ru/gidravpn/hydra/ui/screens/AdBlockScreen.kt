@@ -42,15 +42,30 @@ import ru.gidravpn.hydra.ui.theme.TextMuted
 import ru.gidravpn.hydra.ui.theme.TextPrimary
 import ru.gidravpn.hydra.ui.theme.TextSecondary
 
+/** Что делает кнопка «Подключить» на экране блокировки. */
+internal enum class AdBlockConnectAction { CONNECT, GO_SERVERS, NONE }
+
+/**
+ * Кнопка показывается только в состоянии «включено, туннеля нет». С выбранным сервером — обычное подключение
+ * (оно поднимется уже с правилами). Без сервера — ведём на список серверов, как главная страница: раньше кнопка
+ * звала `toggle()`, тот без сервера лишь писал в журнал «сервер не выбран», и нажатие выглядело неработающим
+ * (аудит Android 0.8.7).
+ */
+internal fun adBlockConnectAction(status: AdBlockStatus, server: ru.gidravpn.hydra.data.model.ServerProfile?): AdBlockConnectAction =
+    if (status != AdBlockStatus.NOT_CONNECTED) AdBlockConnectAction.NONE
+    else if (server != null) AdBlockConnectAction.CONNECT
+    else AdBlockConnectAction.GO_SERVERS
+
 /**
  * «Блокировка рекламы» (0.8.7): экран включения блокировки рекламы и трекеров внутри туннеля Hydra.
  * Переключатель сохраняет желание пользователя; строка статуса — только правду о работающем туннеле
  * ([MainViewModel.adBlockStatus]): «работает» показывается, лишь когда правило есть в его конфиге.
  */
 @Composable
-internal fun AdBlockContent(vm: MainViewModel) {
+internal fun AdBlockContent(vm: MainViewModel, onGoServers: () -> Unit = {}) {
     val enabled by vm.dnsAdblock.collectAsState()
     val status by vm.adBlockStatus.collectAsState()
+    val server by vm.selectedServer.collectAsState()
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -89,11 +104,17 @@ internal fun AdBlockContent(vm: MainViewModel) {
         Text(stringResource(statusRes), color = statusColor, fontSize = 13.sp, fontWeight = FontWeight.Medium)
 
         // Без туннеля блокировка не действует — предлагаем обычное подключение (оно уже будет с правилами).
-        if (status == AdBlockStatus.NOT_CONNECTED) {
-            Button(
+        // Без выбранного сервера подключаться нечем — ведём на список серверов (как главная страница).
+        when (adBlockConnectAction(status, server)) {
+            AdBlockConnectAction.CONNECT -> Button(
                 onClick = { vm.toggle() },
                 colors = ButtonDefaults.buttonColors(containerColor = AccentCyan)
             ) { Text(stringResource(R.string.dns_adguard_connect), color = androidx.compose.ui.graphics.Color.Black) }
+            AdBlockConnectAction.GO_SERVERS -> Button(
+                onClick = onGoServers,
+                colors = ButtonDefaults.buttonColors(containerColor = AccentCyan)
+            ) { Text(stringResource(R.string.main_no_server), color = androidx.compose.ui.graphics.Color.Black) }
+            AdBlockConnectAction.NONE -> Unit
         }
 
         Text(

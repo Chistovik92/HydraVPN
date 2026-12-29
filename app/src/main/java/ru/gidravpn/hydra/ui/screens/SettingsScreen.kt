@@ -53,7 +53,12 @@ import ru.gidravpn.hydra.data.model.HotspotSettings
 private enum class SettingsSection { HUB, TUNNEL, SECURITY, ROUTES, ROUTING, GEO, HOTSPOT, LOGS, THEME, LANGUAGE, BACKUP, ABOUT, ADBLOCK }
 
 @Composable
-fun SettingsScreen(vm: MainViewModel, openLogs: Boolean = false, onOpenLogsHandled: () -> Unit = {}) {
+fun SettingsScreen(
+    vm: MainViewModel,
+    openLogs: Boolean = false,
+    onOpenLogsHandled: () -> Unit = {},
+    onGoServers: () -> Unit = {},
+) {
     var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(SettingsSection.HUB) }
 
     // 0.8.7: «Весь журнал →» из консоли ZOLA-OS на Главной открывает раздел «Логи» напрямую.
@@ -79,7 +84,7 @@ fun SettingsScreen(vm: MainViewModel, openLogs: Boolean = false, onOpenLogsHandl
         SettingsSection.THEME -> SettingsSubScreen(onBack = { section = SettingsSection.HUB }) { ThemeContent(vm) }
         SettingsSection.BACKUP -> SettingsSubScreen(onBack = { section = SettingsSection.HUB }) { BackupContent(vm) }
         SettingsSection.ABOUT -> SettingsSubScreen(onBack = { section = SettingsSection.HUB }) { AboutContent(vm) }
-        SettingsSection.ADBLOCK -> SettingsSubScreen(onBack = { section = SettingsSection.HUB }) { AdBlockContent(vm) }
+        SettingsSection.ADBLOCK -> SettingsSubScreen(onBack = { section = SettingsSection.HUB }) { AdBlockContent(vm, onGoServers) }
     }
 }
 

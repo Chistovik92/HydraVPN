@@ -104,7 +104,7 @@ fun LoreDockHost(vm: MainViewModel, hydra: Boolean = false) {
             killSwitch = killSwitch,
             dnsProvider = dns,
             ipv6Mode = ipv6,
-            alwaysOn = alwaysOn?.first == true,
+            alwaysOn = strictGuardOf(alwaysOn),
             hydra = hydraOn,
         )
     }
