@@ -1279,7 +1279,7 @@ class AppController internal constructor(
                 } else {
                     val proxy = runCatching { restoreSystemProxy() }.exceptionOrNull()
                     if (proxy != null) failTeardown("системный прокси: ${proxy.message ?: proxy}", sessionId)
-                    else _ui.update { it.copy(status = Status.DISCONNECTED, statusText = "Нужны права администратора", needsElevation = true, connectedId = null, blocked = false, telegramProxy = TelegramProxyState()) }
+                    else _ui.update { it.copy(status = Status.DISCONNECTED, statusText = "Нужны права администратора", needsElevation = true, connectedId = null, blocked = false, telegramProxy = TelegramProxyState(), adBlockActive = false) }
                 }
             }
         } catch (e: Exception) {
@@ -1294,7 +1294,7 @@ class AppController internal constructor(
                 } else {
                     val proxy = if (keepBlocked(settings)) null else runCatching { restoreSystemProxy() }.exceptionOrNull()
                     if (proxy != null) failTeardown("${e.message ?: e}; системный прокси: ${proxy.message ?: proxy}", sessionId)
-                    else _ui.update { it.copy(status = Status.ERROR, statusText = e.message ?: e.toString(), connectedId = null, blocked = keepBlocked(settings), telegramProxy = TelegramProxyState()) }
+                    else _ui.update { it.copy(status = Status.ERROR, statusText = e.message ?: e.toString(), connectedId = null, blocked = keepBlocked(settings), telegramProxy = TelegramProxyState(), adBlockActive = false) }
                 }
             }
         }
@@ -1541,6 +1541,7 @@ class AppController internal constructor(
                 statusText = "$title: $detail. $advice",
                 upSpeed = 0, downSpeed = 0, delayMs = null, serverPingMs = null,
                 blocked = keepBlocked(it.operationalSettings ?: it.data.settings),
+                adBlockActive = false,   // 0.8.7: соединение не работает (сбой/kill switch) — правил в нём нет
             )
         }
     }
@@ -1604,6 +1605,7 @@ class AppController internal constructor(
             }
             _ui.update {
                 if (sessionId != session) it else it.copy(status = Status.ERROR, connectedId = null, upSpeed = 0, downSpeed = 0, blocked = blocked, serverPingMs = null,
+                    adBlockActive = false,   // 0.8.7: соединения нет — правил «в работающем соединении» тоже нет
                     statusText = if (blocked) "$died. Kill switch: интернет заблокирован до отключения" else died)
             }
         }

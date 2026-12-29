@@ -224,6 +224,27 @@ class DesktopControllerLifecycleTest {
         } finally { scope.cancel() }
     }
 
+    /**
+     * 0.8.7, аудит ПК: `adBlockActive` — «правило реально есть в конфиге запущенного соединения». После падения ядра
+     * соединения нет (ERROR, возможно kill switch), а флаг оставался `true`: сбрасывался только штатный disconnect.
+     */
+    @Test fun coreExitClearsAdBlockActive() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val core = FakeCore()
+        val c = controller(scope, core)
+        try {
+            c.connect()
+            assertTrue(core.started.await(5, TimeUnit.SECONDS))
+            // правило блокировки попало в конфиг работающего сеанса (как выставляет launchSession)
+            c.previewState { it.copy(status = Status.CONNECTED, connectedId = 1, adBlockActive = true) }
+            c.onCoreExit(sessionId = 1, code = 1, core = "sing-box")
+            await { c.ui.value.status == Status.ERROR }
+            assertFalse(c.ui.value.adBlockActive, "adBlockActive остался true без работающего соединения")
+            // повторное подключение снова выставляет флаг по факту конфига — не «помнит» старое
+            assertFalse(c.ui.value.active)
+        } finally { scope.cancel() }
+    }
+
     @Test fun failedCoreExitTeardownKeepsOperationalBlockAndAllowsDisconnectRetry() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val core = FakeCore().apply { stopResult = CoreRunner.StopResult(listOf("listener close failed")) }
