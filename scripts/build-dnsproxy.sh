@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 #
 # Сборка dnsproxy (github.com/AdguardTeam/dnsproxy, Apache-2.0) из исходников метки релиза — «Полный фильтр (dnsproxy)»,
-# второй режим блокировки рекламы (0.8.7). Для Windows (x64 и arm64): там, где гидра собирает клиентов из исходников
-# (как Slipstream, scripts/build-slipstream.sh), бинарь получается воспроизводимо из закреплённого коммита.
-# Linux и macOS берут готовые архивы того же релиза (desktop/build.gradle.kts, downloadDnsproxy, SHA-256 закреплены).
+# второй режим блокировки рекламы (0.8.7). Обычная сборка Desktop (Windows, Linux, macOS): там, где гидра собирает клиентов
+# из исходников (как Slipstream, scripts/build-slipstream.sh), бинарь получается воспроизводимо из закреплённого коммита
+# (задача buildDnsproxy в desktop/build.gradle.kts). Архивы Hydra Classic собирают его же кросс-сборкой через buildGoClient
+# с тем же патчем. Готовые архивы релиза не берутся: патча в них нет.
 #
 #   scripts/build-dnsproxy.sh <каталог-результата> [рабочий-каталог] [arch]
 #
 # Результат: <каталог-результата>/dnsproxy(.exe). arch — amd64 (по умолчанию) или arm64. Рабочий каталог по умолчанию
 # build/dnsproxy-src. Поверх метки применяется scripts/dnsproxy-hydra.patch (--filter-file, тот же, что в мобильной
 # сборке). Кэш Go по умолчанию лежит в профиле пользователя — чтобы всё осталось в дереве проекта, задайте
-# GOCACHE/GOMODCACHE/GOPATH и GOTMPDIR (недостающий Go Go скачивает сам).
+# GOCACHE/GOMODCACHE/GOPATH и GOTMPDIR (недостающий Go Go скачивает сам; задача Gradle задаёт их внутри .gradle/hydra/go).
 #
 # Нужны: git и Go ≥ 1.27.4 (версия из go.mod апстрима на ca821e3). Без Go скрипт выходит с кодом 3 — сборка ПК просто
 # не кладёт dnsproxy в пакет, и режим в приложении недоступен.
