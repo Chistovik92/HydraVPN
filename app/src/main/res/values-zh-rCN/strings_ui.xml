@@ -236,7 +236,7 @@
     <string name="dns_adguard_switch_sub">仅在 Hydra 隧道连接时生效</string>
     <string name="dns_adguard_status_off">已关闭</string>
     <string name="dns_adguard_status_build">此版本不可用：没有可应用规则的引擎</string>
-    <string name="dns_adguard_status_engine">此引擎不可用：规则仅在 sing-box 引擎（及其上的 Xray）下生效</string>
+    <string name="dns_adguard_status_engine">此引擎不可用：规则仅在由 sing-box 承载隧道的引擎下生效（AmneziaWG 和 SSTP/L2TP/PPTP 不经过 sing-box，规则无处生效）</string>
     <string name="dns_adguard_status_idle">已开启，但隧道未连接 — 目前不拦截任何内容</string>
     <string name="dns_adguard_status_pending">已开启，但当前连接中尚无规则 — 正在连接或重新连接</string>
     <string name="dns_adguard_status_active">正在工作：规则已包含在已连接隧道的配置中</string>

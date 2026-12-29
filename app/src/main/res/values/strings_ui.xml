@@ -218,7 +218,7 @@
     <string name="dns_adguard_switch_sub">Works only while the Hydra tunnel is connected</string>
     <string name="dns_adguard_status_off">Off</string>
     <string name="dns_adguard_status_build">Not available in this build: it has no engine that applies the rules</string>
-    <string name="dns_adguard_status_engine">Not available with this engine: the rules work only with the sing-box engine (and Xray on top of it)</string>
+    <string name="dns_adguard_status_engine">Not available with this engine: the rules work only where the tunnel is served by sing-box (AmneziaWG and SSTP/L2TP/PPTP go around it, so there is no place for the rules)</string>
     <string name="dns_adguard_status_idle">On, but the tunnel is not connected — nothing is blocked yet</string>
     <string name="dns_adguard_status_pending">On, but the running connection has no rules yet — connecting or reconnecting</string>
     <string name="dns_adguard_status_active">Working: the rules are in the config of the connected tunnel</string>

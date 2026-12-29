@@ -215,7 +215,7 @@
     <string name="dns_adguard_switch_sub">Действует, только пока туннель Hydra подключён</string>
     <string name="dns_adguard_status_off">Выключено</string>
     <string name="dns_adguard_status_build">Недоступно в этой сборке: в ней нет движка, который применяет правила</string>
-    <string name="dns_adguard_status_engine">Недоступно с этим ядром: правила работают только с движком sing-box (и Xray поверх него)</string>
+    <string name="dns_adguard_status_engine">Недоступно с этим ядром: правила работают только там, где туннель обслуживает sing-box (AmneziaWG и SSTP/L2TP/PPTP идут мимо него — правилам негде примениться)</string>
     <string name="dns_adguard_status_idle">Включено, но туннель не подключён — блокировка пока не действует</string>
     <string name="dns_adguard_status_pending">Включено, но в работающем соединении правил ещё нет — идёт подключение или переподключение</string>
     <string name="dns_adguard_status_active">Работает: правила есть в конфиге подключённого туннеля</string>

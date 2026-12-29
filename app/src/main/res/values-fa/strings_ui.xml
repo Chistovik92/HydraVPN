@@ -236,7 +236,7 @@
     <string name="dns_adguard_switch_sub">فقط تا زمانی که تونل Hydra متصل است کار می‌کند</string>
     <string name="dns_adguard_status_off">خاموش</string>
     <string name="dns_adguard_status_build">در این نسخه در دسترس نیست: موتوری که قوانین را اعمال کند وجود ندارد</string>
-    <string name="dns_adguard_status_engine">با این موتور در دسترس نیست: قوانین فقط با موتور sing-box (و Xray روی آن) کار می‌کنند</string>
+    <string name="dns_adguard_status_engine">با این موتور در دسترس نیست: قوانین فقط جایی کار می‌کنند که تونل را sing-box اداره می‌کند (AmneziaWG و SSTP/L2TP/PPTP از کنار آن می‌گذرند، پس جایى برای قوانین نیست)</string>
     <string name="dns_adguard_status_idle">روشن است، اما تونل متصل نیست — هنوز چیزی مسدود نمی‌شود</string>
     <string name="dns_adguard_status_pending">روشن است، اما اتصال فعال هنوز قوانین را ندارد — در حال اتصال یا اتصال مجدد</string>
     <string name="dns_adguard_status_active">در حال کار: قوانین در پیکربندی تونل متصل وجود دارند</string>

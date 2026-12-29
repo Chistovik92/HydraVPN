@@ -94,9 +94,21 @@ object AdGuardDnsFilter {
         return JSONObject().put("type", "inline").put("tag", TAG).put("rules", rules)
     }
 
-    /** Ядра, где туннель обслуживает sing-box (сам или как мост над Xray) — только там правила применимы. */
+    /**
+     * Ядра, где туннель обслуживает sing-box (сам или как мост над Xray и sidecar-клиентами) — только там
+     * правила применимы. Мосты (`SocksBridgeCore`: WDTT, olcRTC, OpenFlux, ByeDPI, TrustTunnel, Slipstream)
+     * собирают тот же sing-box с `buildXrayBridge(..., adBlockDomains)` и выставляют `VpnState.adBlockActive`,
+     * поэтому для них статус честно «поддерживается» — как на iOS (`AdGuardDnsFilter.engineSupports(.socksBridge)`).
+     * Не поддерживаются только идущие мимо sing-box AmneziaWG/WireGuard и PPP (SSTP/L2TP/PPTP).
+     */
     fun engineSupports(protocol: Protocol?): Boolean =
-        protocol == null || protocol.engine in setOf(Engine.SINGBOX, Engine.XRAY)
+        protocol == null || protocol.engine in RULE_SET_ENGINES
+
+    /** Движки, чей туннель собирает sing-box — в него попадает `rule_set`. */
+    val RULE_SET_ENGINES: Set<Engine> = setOf(
+        Engine.SINGBOX, Engine.XRAY, Engine.WDTT, Engine.OLCRTC, Engine.OPENFLUX,
+        Engine.BYEDPI, Engine.TRUSTTUNNEL, Engine.SLIPSTREAM,
+    )
 }
 
 /**
