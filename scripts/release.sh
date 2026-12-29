@@ -436,7 +436,8 @@ if [[ -z "$NOTES_FILE" ]]; then
 > **⚠️ Windows: с версии 0.7.20 антивирус (например, Kaspersky: \`PDM:Trojan.Win32.Generic\`) может блокировать установку и \`Hydra.exe\`.** Это считаем ложным срабатыванием: код открыт, SHA-256 — в файлах релиза.
 > На время установки отключите защиту или добавьте \`%LOCALAPPDATA%\\Hydra\` в исключения. Подробности и план исправления — [docs/versions/0.7.21.md](https://github.com/Chistovik92/HydraVPN/blob/master/docs/versions/0.7.21.md).
 
-### Скачать
+### Скачать — Hydra Pro (\`ru.gidravpn.hydra\`)
+Полный клиент: «Мои серверы», установка панелей, AmneziaWG, все протоколы. Обновляется поверх установленной Hydra.
 | Процессор | Windows | macOS | Debian, Ubuntu, Mint | Fedora, RHEL, openSUSE | Любой Linux | Android | iPhone, iPad |
 |---|---|---|---|---|---|---|---|
 | x86-64 — Intel, AMD | [MSI](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-windows-x64.msi) · [EXE](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-windows-x64.exe) · [ZIP](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-windows-x64-portable.zip) | [DMG](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-macos-x64.dmg) | [DEB](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-linux-x64.deb) | [RPM](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-linux-x64.rpm) | [AppImage](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-linux-x64.AppImage) · [tar.gz](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-linux-x64.tar.gz) | [APK](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-full-$VERSION-x86_64.apk) (эмуляторы, Chromebook) | |
@@ -444,13 +445,22 @@ if [[ -z "$NOTES_FILE" ]]; then
 | x86 — 32-бит Intel, AMD | [ZIP Classic](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-windows-x86-classic.zip) ² | | | | [tar.gz Classic](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-linux-x86-classic.tar.gz) ² | [APK](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-full-$VERSION-x86.apk) (старые планшеты, приставки) | |
 | ARM32 — приставки Android TV, Raspberry Pi | | | | | [tar.gz Classic](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-linux-armv7-classic.tar.gz) ² | [APK](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-full-$VERSION-armeabi-v7a.apk) | |
 
+### Скачать — Hydra, Lite (\`ru.gidravpn.hydralite\`)
+Только клиент, Android. Без «Моих серверов» и установки панелей. Ставится рядом с Hydra Pro.
+| Процессор | Android |
+|---|---|
+| ARM64 — почти все телефоны | [**APK**](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/HydraLite-full-$VERSION-arm64-v8a.apk) |
+| ARM32 — старые телефоны, приставки Android TV | [APK](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/HydraLite-full-$VERSION-armeabi-v7a.apk) |
+| x86-64 — эмуляторы, Chromebook | [APK](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/HydraLite-full-$VERSION-x86_64.apk) |
+| x86 — старые планшеты, приставки | [APK](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/HydraLite-full-$VERSION-x86.apk) |
+
 **Какой у меня процессор.** Windows: «Параметры» → «Система» → «О системе», строка «Тип системы». Mac: меню Apple → «Об этом Mac» — «Чип Apple M…» значит Apple Silicon, «Процессор Intel» — Intel. Телефоны на Android почти все ARM64; приставки Android TV и старые телефоны — чаще ARM32 (\`armeabi-v7a\`).
 **Windows 7 и 64-бит:** \`Hydra-desktop-$VERSION-windows-x64-classic.zip\` — Hydra Classic для Windows 7 SP1 x64.
 
 ¹ Без подписи Apple: установить можно только после переподписи сертификатом платного Apple Developer Program, в App Store приложения пока нет.
 ² Hydra Classic — упрощённая оболочка на Swing для Windows 7, 32-битных систем и Raspberry Pi OS 32-бит: те же ядра и настройки, без раздела «Роутеры». В Windows-архиве Java внутри (запуск \`Hydra.vbs\`); на Linux нужна Java 11+ (\`./Hydra/hydra.sh\`). Windows XP не поддерживается — обходные пути в [docs/LEGACY.md](https://github.com/Chistovik92/HydraVPN/blob/master/docs/LEGACY.md).
 
-Что проверено на настоящих системах, а что только собрано — в CHANGELOG, раздел «Известные ограничения». \`Hydra-stub-$VERSION.apk\` — только для разработки: соединение там симулируется.
+\`Hydra-stub-$VERSION.apk\` и \`HydraLite-stub-$VERSION.apk\` — только для разработки: соединение в них симулируется.
 
 ### Как ставить
 | Система | Что делать |
@@ -460,9 +470,9 @@ if [[ -z "$NOTES_FILE" ]]; then
 | Debian, Ubuntu, Mint | \`sudo apt install ./Hydra-desktop-…deb\` |
 | Fedora, RHEL, openSUSE | \`sudo dnf install ./Hydra-desktop-…rpm\` |
 | Любой Linux | AppImage: \`chmod +x\` и запустить; tar.gz: \`Hydra/bin/Hydra\`. Системный прокси ставится в GNOME и KDE; для TUN система один раз спросит пароль (pkexec). |
-| Android | Установить APK; если не встал — другая архитектура, см. таблицу. Режим VPN система подтверждает сама. |
+| Android | Установить APK нужного издания и архитектуры (см. таблицы выше). Режим VPN система подтверждает сама. Hydra Pro обновляется поверх предыдущей версии; Hydra (Lite) ставится как отдельное приложение. |
 
-**Протоколы на ПК:** VLESS (в т.ч. REALITY), VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard, TrustTunnel; новые — AnyTLS, SSH, Snell, WDTT и протоколы форка hiddify-sing-box (Mieru, Psiphon, WARP и др.), в работе пока не проверялись; подписки; olcRTC и OpenFlux — BETA. AmneziaWG, SSTP, L2TP — пока только Android. В Hydra Classic для Windows 7 ядро — исходный sing-box 1.14.7: новых протоколов там нет.
+**Протоколы на ПК:** VLESS (в т.ч. REALITY), VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard, TrustTunnel, AmneziaWG (1.0–3.x); новые — AnyTLS, SSH, Snell, WDTT, Slipstream и протоколы форка hiddify-sing-box (Mieru, Psiphon, WARP и др.), в работе пока не проверялись; подписки; olcRTC и OpenFlux — BETA. SSTP и L2TP — пока только Android. В Hydra Classic для Windows 7 ядро — исходный sing-box 1.14.7: новых протоколов и AmneziaWG там нет.
 EOF
 fi
 
