@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 0.8.7: ZOLA-OS lore hooks — SHIELD access code in Profile (Zola theme only). -->
+<resources>
+    <string name="zola_access_code_title">SHIELD ACCESS CODE // 档案</string>
+    <string name="zola_access_code_hint">用于标识本次安装：代码由上方显示的公开 HWID 计算得出。它不是密钥，也不是机密，本身不能打开任何内容。点按即可复制。</string>
+</resources>

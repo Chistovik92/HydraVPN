@@ -159,6 +159,8 @@ data class UiState(
     /** Растёт после обновления geo-баз: экран «Geo-базы» перечитывает хранилище. */
     val geoTick: Int = 0,
     val log: List<String> = emptyList(),
+    /** 0.8.7: «Журнал наблюдений» ZOLA-OS — реальные события (синхронизация подписки, проверка обновлений), кольцо 40 строк. */
+    val journal: List<String> = emptyList(),
     val telegramProxy: TelegramProxyState = TelegramProxyState(),
     val updatingSubs: Set<Long> = emptySet(),
     val pinging: Boolean = false,
@@ -698,6 +700,10 @@ class AppController internal constructor(
                 if (result.isSuccess) {
                     val f = result.getOrThrow()
                     mutate { s -> if (s.subscriptions.none { it.id == id }) s else applySubscription(s, id, f) }
+                    // 0.8.7: реальный итог синхронизации — имя подписки и фактическое число её узлов в реестре.
+                    journal(ru.gidravpn.hydra.data.model.ObservationLog.subscriptionSynced(
+                        sub.displayName, _ui.value.data.servers.count { it.subscriptionId == id },
+                    ))
                     return true
                 }
                 lastError = result.exceptionOrNull()
@@ -1046,12 +1052,26 @@ class AppController internal constructor(
     }
 
     fun checkForUpdates(manual: Boolean) = scope.launch(Dispatchers.IO) {
-        runCatching { Updates.latest(ru.gidravpn.hydra.update.UpdateChannel.fromId(_ui.value.data.settings.updateChannel)) }
+        val channel = _ui.value.data.settings.updateChannel
+        runCatching { Updates.latest(ru.gidravpn.hydra.update.UpdateChannel.fromId(channel)) }
             .onSuccess { r ->
-                if (Updates.isNewer(r.version, Platform.version)) _ui.update { it.copy(update = r) }
-                else if (manual) toast("Установлена последняя версия (${Platform.version})")
+                if (Updates.isNewer(r.version, Platform.version)) {
+                    _ui.update { it.copy(update = r) }
+                    journal(ru.gidravpn.hydra.data.model.ObservationLog.updateChecked(channel, "доступна ${r.version}"))
+                } else {
+                    if (manual) toast("Установлена последняя версия (${Platform.version})")
+                    journal(ru.gidravpn.hydra.data.model.ObservationLog.updateChecked(channel, "обновлений нет"))
+                }
             }
-            .onFailure { if (manual) toast("Не удалось проверить обновления: ${it.message}") }
+            .onFailure {
+                if (manual) toast("Не удалось проверить обновления: ${it.message}")
+                journal(ru.gidravpn.hydra.data.model.ObservationLog.updateChecked(channel, "ошибка: ${it.message}"))
+            }
+    }
+
+    /** 0.8.7: строка «Журнала наблюдений» — только реальное событие хоста; лента ZOLA-OS читает [UiState.journal]. */
+    private fun journal(line: String) {
+        _ui.update { it.copy(journal = (it.journal + line).takeLast(40)) }
     }
 
     // ------------------------------------------------------------------ соединение

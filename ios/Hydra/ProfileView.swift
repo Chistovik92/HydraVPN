@@ -18,6 +18,25 @@ struct ProfileView: View {
                     LabeledContent(L("info_server"), value: model.selected.map { ServerLocation.label($0) } ?? "—")
                 }
                 BotAccountSection()
+                // 0.8.7: код доступа Щ.И.Т. — только в теме Zola; считается от публичного HWID (не ключ и не секрет).
+                if theme == .ambient {
+                    let code = AccessCode.of(HydraDevice.hwid)
+                    Section(L("zola_access_code_title")) {
+                        Button {
+                            UIPasteboard.general.string = code
+                            copied = true
+                        } label: {
+                            LabeledContent(AccessCode.PREFIX) {
+                                Text(code).font(.caption.monospaced().bold()).foregroundStyle(theme.secondary)
+                                    .lineLimit(1).minimumScaleFactor(0.7)
+                            }
+                        }
+                        .foregroundStyle(.primary)
+                        if copied { Text(L("hotspot_copied")).font(.caption).foregroundStyle(theme.accent) }
+                    } footer: {
+                        Text(L("zola_access_code_hint"))
+                    }
+                }
                 Section(footer: Text(L("profile_hwid_hint"))) {
                     Button {
                         UIPasteboard.general.string = HydraDevice.hwid

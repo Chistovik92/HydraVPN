@@ -225,6 +225,19 @@ private fun ZolaTopStatusBar(ui: UiState) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        // 0.8.7: бейдж допуска Щ.И.Т. — уровень считается из реально включённых настроек сеанса (или сохранённых),
+        // теми же факторами, что терминал Золы. На ПК нет режима Hail Hydra → максимум 6.
+        val clearance = (ui.operationalSettings ?: ui.data.settings).clearanceFactors()
+        val level = ru.gidravpn.hydra.data.model.ShieldClearance.levelOf(clearance)
+        Text(
+            "${ru.gidravpn.hydra.data.model.ShieldClearance.badge(level)}  ·  ${ru.gidravpn.hydra.data.model.ShieldClearance.label(level)}",
+            color = Accent,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 11.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

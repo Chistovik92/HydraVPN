@@ -794,6 +794,8 @@
 "eng_olcrtc_desc" = "TCP روی WebRTC از طریق سرویس‌های تماس تصویری (Jitsi، Telemost، WB Stream). به سرور olcrtc خودتان نیاز دارد.";
 "eng_openflux" = "OpenFlux";
 "eng_openflux_desc" = "تونل TCP از طریق سرویس‌های سند و پیام‌رسان (Yandex، MAX، Mail.ru، Cups). به گره خروجی خودتان نیاز دارد.";
+"slip_engine" = "Slipstream";
+"slip_engine_desc" = "کانال پنهان روی DNS با QUIC multipath. به سرور خودتان نیاز دارد. کلاینت برای Android درون Hydra از کد منبع نسخه v0.1.1 ساخته شده و سازندگان آن را روی گوشی آزمایش نکرده‌اند.";
 "eng_wdtt" = "WDTT";
 "eng_wdtt_desc" = "WireGuard روی رله‌های TURN ВКонтакте. از طریق حساب مهمان VK Teams وصل می‌شود (حساب VK و کپچا لازم نیست). به سرور wdtt-server خودتان نیاز دارد.";
 "srv_engine_off" = "هسته خاموش است";
@@ -884,6 +886,8 @@
 "dock_state_connected" = "متصل";
 "dock_state_error" = "خطا";
 "dock_state_reconnecting" = "اتصال مجدد";
+"zola_access_code_title" = "SHIELD ACCESS CODE // پرونده";
+"zola_access_code_hint" = "این نصب را شناسایی می‌کند: کد از HWID عمومی بالاتر ساخته می‌شود. کلید یا رمز نیست و به‌خودی‌خود چیزی را باز نمی‌کند. با لمس، کد کپی می‌شود.";
 /* iOS-only (ios/Shared/IOSStrings) */
 "ios_protocol_not_on_ios" = "%1$@ هنوز در iOS در دسترس نیست. پروتکل‌های sing-box کار می‌کنند: VLESS، VMess، Trojan، Shadowsocks، Hysteria2، TUIC، WireGuard.";
 "ios_killswitch_desc" = "تا وقتی VPN روشن است، سیستم هیچ ترافیکی را خارج از تونل عبور نمی‌دهد (includeAllNetworks). دستگاه‌های شبکه محلی در دسترس می‌مانند.";

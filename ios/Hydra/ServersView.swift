@@ -54,6 +54,10 @@ struct ServersView: View {
             .scrollContentBackground(.hidden)
             .background(theme.bg.ignoresSafeArea())
             .searchable(text: $query, prompt: L("srv_search_hint"))
+            // 0.8.7: второй вход в «Hail Hydra» — активационная фраза в поиске сервера открывает явный диалог
+            // (только в теме Zola; ничего не включает само). Диалог — тот же, что после пяти касаний эмблемы.
+            .onChange(of: query) { _, text in model.onLoreInput(text) }
+            .hailHydraAlert(model)
             .navigationTitle(L("tab_servers"))
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {

@@ -58,6 +58,13 @@ object HailHydra {
 
         /** Явное выключение режима из интерфейса (переключатель в Настройках). */
         data object TurnOff : Action
+
+        /**
+         * Активационная фраза или кодовое слово введено в поле ввода (0.8.7, второй вход). Открывает **тот же**
+         * диалог, что и пять касаний: вне режима — [Dialog.ASK_ENABLE] (палитра — багровая, защита не тронута),
+         * в режиме — [Dialog.ASK_DISABLE]. Ничего не выключает и не включает само.
+         */
+        data object Activate : Action
     }
 
     /** Результат шага: новое состояние и реальное действие с Kill Switch, которое платформа обязана выполнить. */
@@ -102,6 +109,11 @@ object HailHydra {
             s.paranoiaOwned && s.crimson -> Transition(s.copy(dialog = Dialog.ASK_DISABLE), Effect.None)
             s.crimson -> Transition(State(crimson = false), Effect.None)
             else -> Transition(s, Effect.None)
+        }
+        Action.Activate -> when {
+            s.dialog != Dialog.NONE -> Transition(s, Effect.None) // диалог уже открыт
+            s.crimson -> Transition(s.copy(dialog = Dialog.ASK_DISABLE), Effect.None)
+            else -> Transition(State(crimson = true, dialog = Dialog.ASK_ENABLE), Effect.None)
         }
     }
 }

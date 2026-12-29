@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 0.8.7: ZOLA-OS lore hooks — SHIELD access code in Profile (Zola theme only). -->
+<resources>
+    <string name="zola_access_code_title">SHIELD ACCESS CODE // DOSSIER</string>
+    <string name="zola_access_code_hint">Identifies this installation: it is derived from the public HWID shown above. It is not a key or a secret and grants no access. Tap to copy.</string>
+</resources>

@@ -518,12 +518,19 @@ private fun ZolaLogPanel(ui: UiState, openLog: () -> Unit) {
         LaunchedEffect(ui) {
             var prevLog = ui.log
             var prevStatus = ui.status
-            snapshotFlow { ui.log to ui.status }.collect { (log, status) ->
+            var prevJournal = ui.journal
+            snapshotFlow { Triple(ui.log, ui.status, ui.journal) }.collect { (log, status, journalLines) ->
                 val fresh = if (log.size >= prevLog.size && log.subList(0, prevLog.size) == prevLog) log.subList(prevLog.size, log.size) else emptyList()
                 if (status != prevStatus) tape = ZolaConsole.reduce(tape, ZolaConsole.Event.State(status.name, ui.selected?.name))
                 fresh.forEach { tape = ZolaConsole.reduce(tape, ZolaConsole.Event.Log(it)) }
                 prevLog = log
                 prevStatus = status
+                // 0.8.7: «Журнал наблюдений» — реальная синхронизация подписки и проверка обновлений.
+                val freshJournal = if (journalLines.size >= prevJournal.size && journalLines.subList(0, prevJournal.size) == prevJournal) {
+                    journalLines.subList(prevJournal.size, journalLines.size)
+                } else emptyList()
+                freshJournal.forEach { tape = ZolaConsole.reduce(tape, ZolaConsole.Event.Journal(it)) }
+                prevJournal = journalLines
             }
         }
         if (tape.isEmpty()) {

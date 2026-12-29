@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import ru.gidravpn.hydra.data.model.DnsProvider
 import ru.gidravpn.hydra.data.model.HailHydra
+import ru.gidravpn.hydra.data.model.LorePhrases
 import ru.gidravpn.hydra.data.model.ZolaConsole
 import ru.gidravpn.hydra.data.model.Engine
 import ru.gidravpn.hydra.data.model.GeoRoutingMode
@@ -146,6 +147,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Явное выключение багрового режима из настроек или с главного экрана; Паранойю без спроса не трогает. */
     fun turnOffHailHydra() = applyHailHydra(HailHydra.reduce(_hailHydra.value, HailHydra.Action.TurnOff))
 
+    /**
+     * Второй вход (0.8.7): активационная фраза или кодовое слово в поле ввода. Только распознаёт ввод и открывает
+     * **тот же явный диалог**, что и пять касаний эмблемы; ничего не включает. Вне темы Zola — сигнал игнорируется.
+     */
+    fun onLoreInput(text: String) {
+        if (!LorePhrases.isActivationPhrase(text)) return
+        safeLaunch {
+            if (!ru.gidravpn.hydra.data.model.ZolaPalette.isZola(themeMode.value.name)) return@safeLaunch
+            applyHailHydra(HailHydra.reduce(_hailHydra.value, HailHydra.Action.Activate))
+        }
+    }
+
     private fun applyHailHydra(t: HailHydra.Transition) {
         _hailHydra.value = t.state
         safeLaunch { themeRepo.setHailHydra(t.state.toPersistent()) }
@@ -192,6 +205,49 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 prevCount = list.size
             }
         }
+    }
+
+    /**
+     * «Журнал наблюдений» дока — те же реальные события, что кормят бегущую строку (`LoreDock.kt`): синхронизация
+     * подписки, итог обновления geo-баз и проверки обновлений. Отдельный init-блок в конце класса: `importMessage`
+     * и `refreshingSubs` объявлены ниже [initZolaConsole] и в момент его работы ещё не созданы.
+     */
+    private fun initZolaJournal() {
+        safeLaunch {
+            importMessage
+                .drop(1)
+                .filter { !it.isNullOrBlank() && refreshingSubs.value.isNotEmpty() }
+                .collect { msg -> journal(msg!!) }
+        }
+        safeLaunch {
+            val app = getApplication<Application>()
+            geoUi.map { it.message }.distinctUntilChanged().collect { msg ->
+                if (!msg.isNullOrBlank()) journal(app.getString(ru.gidravpn.hydra.R.string.dock_geo_update, msg))
+            }
+        }
+        safeLaunch {
+            val app = getApplication<Application>()
+            var prev: UpdateUi? = null
+            update.collect { u ->
+                val changed = u != prev
+                prev = u
+                if (!changed) return@collect
+                val text = when (u) {
+                    UpdateUi.UpToDate -> app.getString(ru.gidravpn.hydra.R.string.dock_update_up_to_date)
+                    is UpdateUi.Available -> app.getString(ru.gidravpn.hydra.R.string.dock_update_available, u.release.version)
+                    is UpdateUi.Failed -> app.getString(ru.gidravpn.hydra.R.string.dock_update_failed, u.reason)
+                    UpdateUi.Checking, UpdateUi.Idle -> null
+                }
+                if (text != null) {
+                    journal(app.getString(ru.gidravpn.hydra.R.string.dock_update_check, updateChannel.value.name.lowercase(), text))
+                }
+            }
+        }
+    }
+
+    /** Дописать реальную строку «Журнала наблюдений» в консоль (лента ограничена [ZolaConsole.MAX_LINES]). */
+    private fun journal(line: String) {
+        _zolaConsole.update { ZolaConsole.reduce(it, ZolaConsole.Event.Journal(line)) }
     }
 
     /** Выбранный ярлык рабочего стола: по умолчанию базовый, либо «следовать за темой», либо один из вариантов. */
@@ -923,6 +979,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _refreshingSubs = MutableStateFlow<Set<Long>>(emptySet())
     val refreshingSubs: StateFlow<Set<Long>> = _refreshingSubs.asStateFlow()
+
+    init { initZolaJournal() }
 
     /** Аппаратный ID, который клиент отдаёт панелям (`x-hwid`) — показывается в Профиле. */
     val hwid: String by lazy { ru.gidravpn.hydra.data.repository.HydraDevice.hwid(getApplication()) }

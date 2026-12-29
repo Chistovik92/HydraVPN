@@ -129,6 +129,9 @@ fun ProfileScreen(vm: MainViewModel) {
             Text(stringResource(R.string.profile_hwid_hint), color = TextMuted, fontSize = 11.sp)
         }
 
+        // 0.8.7: код доступа Щ.И.Т. — только в теме Zola (внутри проверка темы), от того же публичного HWID.
+        ru.gidravpn.hydra.ui.ZolaAccessCodeCard(vm)
+
         WebsiteCard()
         GithubCard()
     }

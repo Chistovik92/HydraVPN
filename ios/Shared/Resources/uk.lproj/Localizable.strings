@@ -794,6 +794,8 @@
 "eng_olcrtc_desc" = "TCP поверх WebRTC через сервіси відеодзвінків (Jitsi, Телемост, WB Stream). Потрібен власний сервер olcrtc.";
 "eng_openflux" = "OpenFlux";
 "eng_openflux_desc" = "TCP-тунель через сервіси документів і месенджери (Яндекс, MAX, Mail.ru, Cups). Потрібен власний вихідний вузол.";
+"slip_engine" = "Slipstream";
+"slip_engine_desc" = "Прихований канал поверх DNS на QUIC multipath. Потрібен власний сервер. Клієнт зібрано для Android у складі Hydra із вихідних кодів апстриму v0.1.1; автори його на телефонах не перевіряли.";
 "eng_wdtt" = "WDTT";
 "eng_wdtt_desc" = "WireGuard поверх TURN-релеїв ВКонтакте. Підключається через гостьовий акаунт VK Teams (аккаунт VK і капча не потрібні). Потрібен власний сервер wdtt-server.";
 "srv_engine_off" = "ядро вимкнено";
@@ -884,6 +886,8 @@
 "dock_state_connected" = "підключено";
 "dock_state_error" = "помилка";
 "dock_state_reconnecting" = "перепідключення";
+"zola_access_code_title" = "SHIELD ACCESS CODE // ДОСЬЄ";
+"zola_access_code_hint" = "Ідентифікує цю установку: код рахується від публічного HWID, показаного вище. Це не ключ і не секрет, сам по собі нічого не відкриває. Натискання копіює код.";
 /* iOS-only (ios/Shared/IOSStrings) */
 "ios_protocol_not_on_ios" = "%1$@ на iOS поки недоступний. Працюють протоколи sing-box: VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard.";
 "ios_killswitch_desc" = "Поки VPN увімкнено, система не випускає трафік повз тунель (includeAllNetworks). Пристрої в локальній мережі лишаються доступними.";
