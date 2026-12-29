@@ -334,7 +334,10 @@ apk_dex_has() { # <apk> <строка-ascii> -> 0, если строка ест�
   if command -v unzip >/dev/null 2>&1; then
     unzip -p "$1" 'classes*.dex' 2>/dev/null | grep -aqF -- "$2"
   else
-    python - "$1" "$2" <<'PYEOF'
+    # MSYS_NO_PATHCONV: Git Bash превращает аргумент, начинающийся с "/", в Windows-путь
+    # ('/opt/remnawave' -> 'C:/Program Files/Git/opt/remnawave'), и маркер в DEX не находился,
+    # а проверка «Lite чиста» из-за этого всегда была истинной. Без флага — только не в bash.
+    MSYS_NO_PATHCONV=1 python - "$1" "$2" <<'PYEOF'
 import sys, zipfile
 needle = sys.argv[2].encode()
 with zipfile.ZipFile(sys.argv[1]) as z:
