@@ -45,6 +45,7 @@ public enum HailHydra {
     public struct Transition: Equatable, Sendable {
         public let state: State
         public let effect: Effect
+        public init(state: State, effect: Effect) { self.state = state; self.effect = effect }
     }
 
     public static func reduce(_ s: State, _ a: Action) -> Transition {

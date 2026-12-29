@@ -146,7 +146,7 @@ final class AppModel: ObservableObject {
 
     /// Лента консоли — только реальные события: статус NE, реестр серверов, выбор сервера.
     private func feedConsole(_ event: ZolaConsole.Event) {
-        zolaConsole = (zolaConsole + ZolaConsole.reduce(event)).suffix(ZolaConsole.MAX_LINES)
+        zolaConsole = ZolaConsole.reduce(zolaConsole, event)
     }
 
     private func observeZolaEvents() {
@@ -261,6 +261,8 @@ final class AppModel: ObservableObject {
 
     // MARK: - подписки
 
+    /// `import Combine` (нужен для AnyCancellable в observeZolaEvents) делает видимым и `Combine.Subscription` —
+    /// поэтому тип подписки здесь квалифицируется явно.
     func addSubscription(name: String, url: String) {
         let clean = url.trimmingCharacters(in: .whitespaces)
         var id: Int64 = 0
@@ -269,7 +271,7 @@ final class AppModel: ObservableObject {
                 id = existing.id
             } else {
                 id = s.nextSubscriptionId()
-                s.subscriptions.append(Subscription(id: id, name: name, url: clean))
+                s.subscriptions.append(HydraKit.Subscription(id: id, name: name, url: clean))
             }
         }
         refresh(subscriptionId: id)
@@ -316,14 +318,14 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func deleteSubscription(_ sub: Subscription) {
+    func deleteSubscription(_ sub: HydraKit.Subscription) {
         mutate { s in
             s.servers.removeAll { $0.subscriptionId == sub.id }
             s.subscriptions.removeAll { $0.id == sub.id }
         }
     }
 
-    func updateSubscription(_ sub: Subscription) {
+    func updateSubscription(_ sub: HydraKit.Subscription) {
         mutate { s in if let i = s.subscriptions.firstIndex(where: { $0.id == sub.id }) { s.subscriptions[i] = sub } }
     }
 

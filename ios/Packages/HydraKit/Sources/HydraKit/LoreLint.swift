@@ -48,15 +48,26 @@ public enum LoreLint {
                                        universe: "616", activeNodeCodename: node, updateChannel: "stable", hydraMode: hydra)
         }
         let states = [facts(3, false, "HELICARRIER"), facts(1, false, nil), facts(7, true, "TRISKELION")]
-        let samples = states.flatMap { f in
-            (ZolaTerminal.COMMANDS + ["/nope", "hello", "hail hydra", "ржавый"]).flatMap { ZolaTerminal.respond($0, f).lines }
+        var inputs: [String] = ZolaTerminal.COMMANDS
+        inputs += ["/nope", "hello", "hail hydra", "ржавый"]
+        var samples: [String] = []
+        for f in states {
+            for input in inputs { samples += ZolaTerminal.respond(input, f).lines }
         }
-        return ShieldClearance.LABELS + [
+        // Явные типы и поэтапные append: одна цепочка `+` из десяти массивов не выводится компилятором
+        // Swift 5.10 на macos-13 за разумное время ("unable to type-check this expression in reasonable time").
+        var sources: [String] = ShieldClearance.LABELS
+        sources += [
             ShieldClearance.CONTROL_LOST, ShieldClearance.badge(1), ShieldClearance.title(1),
             ShieldClearance.titleWithControl(ClearanceFactors(hydra: true)),
-        ] + LorePhrases.allLoreStrings() + LoreCodenames.NAMES + ObservationLog.allLoreStrings() + samples
-            // Хуки 0.8.7: строка консоли из «Журнала наблюдений» и код доступа.
-            + ZolaConsole.reduce(.journal(ObservationLog.subscriptionSynced(name: "s", count: 1))).map(\.text)
-            + [AccessCode.of("install-id"), AccessCode.EMPTY_INPUT_CODE]
+        ]
+        sources += LorePhrases.allLoreStrings()
+        sources += LoreCodenames.NAMES
+        sources += ObservationLog.allLoreStrings()
+        sources += samples
+        // Хуки 0.8.7: строка консоли из «Журнала наблюдений» и код доступа.
+        sources += ZolaConsole.reduce(.journal(ObservationLog.subscriptionSynced(name: "s", count: 1))).map(\.text)
+        sources += [AccessCode.of("install-id"), AccessCode.EMPTY_INPUT_CODE]
+        return sources
     }
 }
