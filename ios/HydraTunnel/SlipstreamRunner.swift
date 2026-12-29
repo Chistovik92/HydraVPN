@@ -140,6 +140,8 @@ final class SlipstreamRunner {
     }
 
     /// Смена физического интерфейса (wifi ↔ cellular): клиент перезапускается, туннель не рвётся.
+    /// Изменение во время уже идущего перезапуска не запускает второй: запускаемый клиент возьмёт индекс
+    /// из `currentPath` монитора (physicalInterface читает его заново), поэтому достаточно одного цикла.
     private func scheduleRestart() {
         lock.lock()
         guard running, !restarting else {
@@ -208,13 +210,24 @@ final class SlipstreamRunner {
 
     private func physicalInterface(timeout: TimeInterval) async throws -> UInt32 {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<UInt32, Error>) in
+            // Таймаут регистрируется до любого разбора пути: handlePath/currentPath синхронно завершает
+            // ожидание и должен увидеть задачу в pathTimeoutTask, иначе поздний таймаут упадёт на чужой continuation.
+            let timeoutTask = Task { [weak self] in
+                do { try await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000)) } catch { return }
+                self?.failPhysicalInterfaceWait()
+            }
             lock.lock()
-            guard starting else {
+            guard starting, pathContinuation == nil else {
+                let stale = pathTimeoutTask
+                pathTimeoutTask = nil
                 lock.unlock()
+                timeoutTask.cancel()
+                stale?.cancel()
                 continuation.resume(throwing: RunnerError.stopped)
                 return
             }
             pathContinuation = continuation
+            pathTimeoutTask = timeoutTask
             var monitor = pathMonitor
             if monitor == nil {
                 monitor = NWPathMonitor()
@@ -228,13 +241,6 @@ final class SlipstreamRunner {
                 let current = monitor.currentPath
                 if current.status != .requiresConnection { handlePath(current) }
             }
-            let timeoutTask = Task { [weak self] in
-                do { try await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000)) } catch { return }
-                self?.failPhysicalInterfaceWait()
-            }
-            lock.lock()
-            pathTimeoutTask = timeoutTask
-            lock.unlock()
         }
     }
 
@@ -256,7 +262,8 @@ final class SlipstreamRunner {
         pathContinuation = nil
         let pathTimeout = pathTimeoutTask
         pathTimeoutTask = nil
-        let restart = running && changed
+        // Смена интерфейса во время перезапуска тоже учитывается: иначе клиент поднялся бы на старом индексе.
+        let restart = (running || restarting) && changed
         lock.unlock()
 
         pathTimeout?.cancel()

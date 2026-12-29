@@ -95,7 +95,9 @@ public enum SlipstreamLink {
         guard t.lowercased().hasPrefix("slipstream://") else { return nil }
         let uri = Uri(t)
         let domain = uri.userInfo.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().droppingTrailingDot
-        guard let first = splitResolver(uri.host + (uri.port > 0 ? ":\(uri.port)" : "")), validDomain(domain) else { return nil }
+        // Как в Kotlin (`splitResolver(linkHost(uri.host) + …)`): хост из Uri без скобок, поэтому IPv6 первого
+        // резолвера заворачивается обратно — иначе `[2001:db8::1]:5353` читался бы как голый адрес с портом 53.
+        guard let first = splitResolver(linkHost(uri.host) + (uri.port > 0 ? ":\(uri.port)" : "")), validDomain(domain) else { return nil }
         let q = uri.queryPairs
         var extra: [String: Any] = [:]
         // повторяющийся r= — дополнительные резолверы (в любом порядке с остальными параметрами)
