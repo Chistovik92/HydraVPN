@@ -484,6 +484,7 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
 
 struct ThemeSettings: View {
     @EnvironmentObject var model: AppModel
+    var theme: HydraTheme { HydraTheme(rawValue: model.state.app.theme) ?? .ambient }
     var body: some View {
         List {
             Section {
