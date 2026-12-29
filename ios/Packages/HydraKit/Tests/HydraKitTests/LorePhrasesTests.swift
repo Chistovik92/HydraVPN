@@ -1,7 +1,7 @@
 import XCTest
 @testable import HydraKit
 
-/// Эталон общий с `LorePhrasesTest`, `ObservationLogTest`, `LoreCodenamesTest` в Kotlin.
+/// Эталон общий с `LorePhrasesTest`, `ObservationLogTest` в Kotlin.
 final class LorePhrasesTests: XCTestCase {
     func testEveryRadarCodeIsAccepted() {
         for code in LorePhrases.WINTER_SOLDIER_CODES {
@@ -51,38 +51,5 @@ final class ObservationLogTests: XCTestCase {
 
     func testDeterministic() {
         XCTAssertEqual(ObservationLog.geoUpdated(kind: "geosite", count: 5), ObservationLog.geoUpdated(kind: "geosite", count: 5))
-    }
-}
-
-final class LoreCodenamesTests: XCTestCase {
-    private let names = ["HELICARRIER", "TRISKELION", "QUADJET-CHANNEL", "SECTOR-LEHIGH", "CAMP-LEHIGH-NJ", "OUTPOST-616"]
-
-    func testNamesAreExactlyTheExtendedCanon() {
-        XCTAssertEqual(LoreCodenames.NAMES, names)
-        // Общие векторы с Kotlin: те же адреса — те же имена на обеих платформах.
-        XCTAssertEqual(LoreCodenames.of("node1.example.com"), "OUTPOST-616")
-        XCTAssertEqual(LoreCodenames.of("node2.example.com"), "HELICARRIER")
-        XCTAssertEqual(LoreCodenames.of("exit.example.com"), "HELICARRIER")
-        XCTAssertNotEqual(LoreCodenames.of("node1.example.com"), LoreCodenames.of("node2.example.com"))
-    }
-
-    func testStableForSameInputAndCaseInsensitive() {
-        XCTAssertEqual(LoreCodenames.of("node1.example.com"), LoreCodenames.of("node1.example.com"))
-        XCTAssertEqual(LoreCodenames.of("node1.example.com"), LoreCodenames.of("  NODE1.Example.COM "))
-        XCTAssertTrue(names.contains(LoreCodenames.of("node1.example.com")!))
-    }
-
-    func testNoIdGivesNoName() {
-        XCTAssertNil(LoreCodenames.of(""))
-        XCTAssertNil(LoreCodenames.of("  "))
-        XCTAssertNil(LoreCodenames.line(nil))
-    }
-
-    func testHundredIdsUseAllSixNames() {
-        let assigned = (1...100).map { LoreCodenames.of("server-\($0).example.com")! }
-        XCTAssertEqual(assigned.count, 100)
-        XCTAssertEqual(Set(assigned), Set(names), "все шесть имён заняты: \(Set(assigned))")
-        // Детерминированность в любом порядке обхода.
-        XCTAssertEqual(assigned, (1...100).reversed().map { LoreCodenames.of("server-\($0).example.com")! }.reversed())
     }
 }

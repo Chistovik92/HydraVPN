@@ -62,7 +62,8 @@ public enum LoreLint {
             ShieldClearance.titleWithControl(ClearanceFactors(hydra: true)),
         ]
         sources += LorePhrases.allLoreStrings()
-        sources += LoreCodenames.NAMES
+        sources += ZolaLore.CODENAMES
+        sources += ZolaLore.CANON_TERMS
         sources += ObservationLog.allLoreStrings()
         sources += samples
         // Хуки 0.8.7: строка консоли из «Журнала наблюдений» и код доступа.

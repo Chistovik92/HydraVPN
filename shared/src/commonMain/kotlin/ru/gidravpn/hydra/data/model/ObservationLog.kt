@@ -19,7 +19,7 @@ object ObservationLog {
     /** Geo-базы обновлены: вид (`geoip`/`geosite`) и **реальное** число записей. */
     fun geoUpdated(kind: String, count: Int): String = "[INSIGHT] GEO-БАЗА $kind :: ОБНОВЛЕНА :: ЗАПИСЕЙ: $count"
 
-    /** Выбран узел: реальное кодовое имя ([LoreCodenames.of]); `null` — узел отключён. */
+    /** Выбран узел: реальное кодовое имя ([ZolaLore.codeNameOfNode]); `null` — узел отключён. */
     fun nodeChosen(codename: String?): String =
         if (codename == null) "[TVA] УЗЕЛ :: НЕ ВЫБРАН" else "[TVA] УЗЕЛ $codename :: ВЫБРАН"
 

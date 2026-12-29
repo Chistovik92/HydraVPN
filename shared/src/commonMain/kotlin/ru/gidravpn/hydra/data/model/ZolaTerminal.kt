@@ -45,7 +45,7 @@ object ZolaTerminal {
         val clearanceLevel: Int,
         /** Вселенная `MarvelTimeline` (`EARTH-…` без префикса, например `616`). */
         val universe: String,
-        /** Кодовое имя активного узла ([LoreCodenames.of]), `null` — узла нет. */
+        /** Кодовое имя активного узла ([ZolaLore.codeNameOfNode], единый словарь), `null` — узла нет. */
         val activeNodeCodename: String?,
         /** Имя канала обновлений (`stable` / `rc` / `dev`). */
         val updateChannel: String,

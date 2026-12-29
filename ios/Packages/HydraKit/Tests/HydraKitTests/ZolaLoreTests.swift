@@ -22,6 +22,37 @@ final class ZolaLoreTests: XCTestCase {
         XCTAssertTrue(ZolaLore.CODENAMES.contains(first))
     }
 
+    /// Общие векторы с Kotlin (`ZolaLoreTest.parityVectors`): те же серверы — те же имена на Swift и Kotlin.
+    func testParityVectors() {
+        XCTAssertEqual(ZolaLore.codeNameOf(server(1, "node1.example.com")), "CAMP-LEHIGH-NJ")
+        XCTAssertEqual(ZolaLore.codeNameOf(server(2, "node2.example.com")), "TESSERACT-GATE")
+        XCTAssertEqual(ZolaLore.codeNameOf(server(3, "exit.example.com")), "SECTOR-LEHIGH-NL")
+        XCTAssertEqual(ZolaLore.codeNameOf(server(4, "relay.example.com")), "SIBERIA-BASE-FI")
+        XCTAssertEqual(ZolaLore.codeNameOf(server(5, "entry.example.com")), "SECTOR-LEHIGH-NL")
+        XCTAssertEqual(ZolaLore.codeNameOf(server(6, "edge.example.com")), "SECTOR-LEHIGH-NL")
+        XCTAssertEqual(ZolaLore.codeNameOf(server(7, "gw.amsterdam.nl")), "BUNKER-KRAUS-DE")
+        XCTAssertEqual(ZolaLore.codeNameOf(server(8, "tokyo-01.hydra.test")), "OUTPOST-616")
+        // Ключ — весь `keyOf`: протокол, порт и учётные данные меняют имя, регистр и пробелы — нет.
+        XCTAssertEqual(ZolaLore.codeNameOf(server(1, "node1.example.com", protocolId: "trojan")), "SECTOR-LEHIGH-NL")
+        XCTAssertEqual(ZolaLore.codeNameOf(server(1, "node1.example.com", port: 80)), "OUTPOST-616")
+        XCTAssertEqual(ZolaLore.codeNameOf(server(1, "node1.example.com", uuid: "other")), "SIBERIA-BASE-FI")
+        XCTAssertEqual(ZolaLore.codeNameOf(server(1, "  NODE1.Example.COM ", uuid: " u-1 ")), "CAMP-LEHIGH-NJ")
+    }
+
+    /// Вход «имя выбранного узла или nil» — то же имя, что `codeNameOf`; без узла — честный `nil`.
+    func testNodeNameIsNilWithoutNodeAndOtherwiseMatchesCodeNameOf() {
+        XCTAssertNil(ZolaLore.codeNameOfNode(nil))
+        let s = server(3, "exit.example.com")
+        XCTAssertEqual(ZolaLore.codeNameOfNode(s), ZolaLore.codeNameOf(s))
+        XCTAssertEqual(ZolaLore.codeNameOfNode(s), "SECTOR-LEHIGH-NL")
+    }
+
+    /// Имена расширенного канона (§3.3) — не словарь узлов: ни одно не выдаётся как имя узла.
+    func testCanonTermsAreNotNodeNames() {
+        XCTAssertEqual(ZolaLore.CANON_TERMS, ["HELICARRIER", "TRISKELION", "QUADJET-CHANNEL", "SECTOR-LEHIGH"])
+        for term in ZolaLore.CANON_TERMS { XCTAssertFalse(ZolaLore.CODENAMES.contains(term), "canon term leaked into node names: \(term)") }
+    }
+
     func testSecondHeadIsTheRealChainNode() {
         let exit = withVia(server(3, "exit.example.com"), "node-2")
         let relay = withVia(server(2, "relay.example.com"), "node-1")

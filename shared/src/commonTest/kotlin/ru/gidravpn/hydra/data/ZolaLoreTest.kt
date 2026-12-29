@@ -48,6 +48,43 @@ class ZolaLoreTest {
         assertTrue(names.toSet().size >= 3, "names: ${names.toSet()}")
     }
 
+    /**
+     * Общие векторы с Swift (`ZolaLoreTests.testParityVectors`): те же серверы — те же имена на Kotlin и Swift.
+     * Ожидаемые значения сведены по формуле `hash(MarvelTimeline.keyOf) % 6`; вектор покрывает все шесть имён.
+     */
+    @Test
+    fun parityVectors() {
+        assertEquals("CAMP-LEHIGH-NJ", ZolaLore.codeNameOf(server(1, "node1.example.com")))
+        assertEquals("TESSERACT-GATE", ZolaLore.codeNameOf(server(2, "node2.example.com")))
+        assertEquals("SECTOR-LEHIGH-NL", ZolaLore.codeNameOf(server(3, "exit.example.com")))
+        assertEquals("SIBERIA-BASE-FI", ZolaLore.codeNameOf(server(4, "relay.example.com")))
+        assertEquals("SECTOR-LEHIGH-NL", ZolaLore.codeNameOf(server(5, "entry.example.com")))
+        assertEquals("SECTOR-LEHIGH-NL", ZolaLore.codeNameOf(server(6, "edge.example.com")))
+        assertEquals("BUNKER-KRAUS-DE", ZolaLore.codeNameOf(server(7, "gw.amsterdam.nl")))
+        assertEquals("OUTPOST-616", ZolaLore.codeNameOf(server(8, "tokyo-01.hydra.test")))
+        // Ключ — весь `keyOf`: протокол, порт и учётные данные меняют имя, регистр и пробелы — нет.
+        assertEquals("SECTOR-LEHIGH-NL", ZolaLore.codeNameOf(server(1, "node1.example.com", protocolId = "trojan")))
+        assertEquals("OUTPOST-616", ZolaLore.codeNameOf(server(1, "node1.example.com", port = 80)))
+        assertEquals("SIBERIA-BASE-FI", ZolaLore.codeNameOf(server(1, "node1.example.com", uuid = "other")))
+        assertEquals("CAMP-LEHIGH-NJ", ZolaLore.codeNameOf(server(1, "  NODE1.Example.COM ", uuid = " u-1 ")))
+    }
+
+    /** Вход «имя выбранного узла или null» — то же имя, что [ZolaLore.codeNameOf]; без узла — честный `null`. */
+    @Test
+    fun nodeNameIsNullWithoutNodeAndOtherwiseMatchesCodeNameOf() {
+        assertNull(ZolaLore.codeNameOfNode(null))
+        val s = server(3, "exit.example.com")
+        assertEquals(ZolaLore.codeNameOf(s), ZolaLore.codeNameOfNode(s))
+        assertEquals("SECTOR-LEHIGH-NL", ZolaLore.codeNameOfNode(s))
+    }
+
+    /** Имена расширенного канона (§3.3) — не словарь узлов: ни одно не выдаётся как имя узла. */
+    @Test
+    fun canonTermsAreNotNodeNames() {
+        assertEquals(listOf("HELICARRIER", "TRISKELION", "QUADJET-CHANNEL", "SECTOR-LEHIGH"), ZolaLore.CANON_TERMS)
+        for (term in ZolaLore.CANON_TERMS) assertFalse(term in ZolaLore.CODENAMES, "canon term leaked into node names: $term")
+    }
+
     @Test
     fun secondHeadIsNoneWithoutChain() {
         val a = server(1, "a.example.com")

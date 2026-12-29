@@ -35,7 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.gidravpn.hydra.data.model.ClearanceFactors
-import ru.gidravpn.hydra.data.model.LoreCodenames
+import ru.gidravpn.hydra.data.model.ZolaLore
 import ru.gidravpn.hydra.data.model.MarvelTimeline
 import ru.gidravpn.hydra.data.model.TlsFragmentMode
 import ru.gidravpn.hydra.data.model.ZolaTerminal
@@ -132,7 +132,9 @@ internal fun DesktopSettings.clearanceFactors(hydraMode: Boolean = false): Clear
 
 /**
  * Реальное состояние ПК → факты терминала. Уровень допуска считается от настроек **активного** сеанса, если он есть
- * (`ui.operationalSettings`), иначе от сохранённых. Активный узел получает кодовое имя по своему реальному ключу.
+ * (`ui.operationalSettings`), иначе от сохранённых. Активный узел получает кодовое имя из единого словаря
+ * ([ZolaLore.codeNameOf]) — то же имя, что главная, шапка и статус-бар для того же сервера; без узла — `null`
+ * («узел не выбран»).
  */
 internal fun UiState.terminalFacts(hydraMode: Boolean = false): ZolaTerminal.TerminalFacts {
     val settings = operationalSettings ?: data.settings
@@ -142,7 +144,7 @@ internal fun UiState.terminalFacts(hydraMode: Boolean = false): ZolaTerminal.Ter
         edition = "Desktop",
         connectionState = statusText,
         universe = MarvelTimeline.earthOf(selected),
-        activeNodeCodename = selected?.let { LoreCodenames.of(it.address) },
+        activeNodeCodename = ZolaLore.codeNameOfNode(selected),
         updateChannel = settings.updateChannel,
         factors = settings.clearanceFactors(hydraMode),
     )
