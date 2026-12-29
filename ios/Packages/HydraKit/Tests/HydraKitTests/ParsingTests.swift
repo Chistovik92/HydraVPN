@@ -147,6 +147,24 @@ final class SubscriptionTests: XCTestCase {
         XCTAssertNil(DnsEndpoint.parse("tls://1.1.1.1:0"))
         XCTAssertNil(DnsEndpoint.parse("udp://1.1.1.1:99999"))
         XCTAssertEqual(DnsEndpoint.parse("2606:4700:4700::1111")?.host, "2606:4700:4700::1111")
+        XCTAssertEqual(DnsEndpoint.parse("[2606:4700:4700::1111]")?.host, "2606:4700:4700::1111")
+    }
+
+    /// 0.8.7 (аудит): те же векторы, что `bracketedIpv6WithPortParsesAndMalformedIpv6IsRejected` в Kotlin — `[IPv6]:порт`
+    /// разбирается, «похоже на IPv6» — отклоняется.
+    func testDnsEndpointIpv6BracketPortAndMalformed() {
+        let v6 = DnsEndpoint.parse("[2606:4700:4700::1111]:853")
+        XCTAssertEqual(v6?.host, "2606:4700:4700::1111"); XCTAssertEqual(v6?.port, 853); XCTAssertEqual(v6?.isIp, true)
+        XCTAssertNil(DnsEndpoint.parse("[2606:4700:4700::1111]:0"))
+        XCTAssertNil(DnsEndpoint.parse("[2606:4700:4700::1111]:65536"))
+        XCTAssertNil(DnsEndpoint.parse("[2606:4700:4700::1111]:abc"))
+        XCTAssertEqual(DnsEndpoint.parse("https://[2606:4700:4700::1111]:853/dns-query")?.host, "2606:4700:4700::1111")
+        XCTAssertEqual(DnsEndpoint.parse("tls://[2606:4700:4700::1111]:853")?.port, 853)
+        XCTAssertNil(DnsEndpoint.parse("1.1.1.1::"))
+        XCTAssertNil(DnsEndpoint.parse(":::"))
+        XCTAssertNil(DnsEndpoint.parse("1:2:3"))
+        XCTAssertNil(DnsEndpoint.parse("2606:4700:4700::1111]"))
+        XCTAssertNil(DnsEndpoint.parse("[2606:4700:4700::1111"))
     }
 }
 

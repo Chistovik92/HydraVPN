@@ -45,7 +45,8 @@ object AdGuardPanel {
     val DNS_PORTS = listOf("53/udp", "53/tcp")
     /** Пароль-заглушка в плане до запуска (настоящий придумывается в момент установки и в план не попадает). */
     const val PREVIEW_PASSWORD = "generated-at-install"
-    const val PREVIEW_USER = "hy••••••"
+    /** Логин-заглушка в плане до запуска (настоящий придумывается в момент установки и в план не попадает); проходит ту же проверку, что и настоящий логин. */
+    const val PREVIEW_USER = "hyxxxxxx"
     /** Отключение DNS-слушателя systemd-resolved (как у Slipstream — [SlipstreamServerPanel.RESOLVED_CONF]). */
     const val RESOLVED_CONF = "/etc/systemd/resolved.conf.d/hydra-adguard.conf"
     /** Ставится, если Hydra перевела `/etc/resolv.conf` с заглушки resolved на настоящий список DNS (снимается удалением). */
@@ -87,20 +88,29 @@ object AdGuardPanel {
     /** Адрес сайта панели в записи сервера: внешний адрес сервера (в Hydra открывается через туннель на 127.0.0.1:3000). */
     fun siteUrl(host: String) = "http://${if (':' in host) "[$host]" else host}:$WEB_PORT/"
 
-    /** Освободить порт 53: отключить DNS-слушатель systemd-resolved, если он работает. Без stub-слушателя 127.0.0.53 ссылка
-     *  `/etc/resolv.conf` → stub-resolv.conf остаётся висящей (сервер перестал бы разрешать имена), поэтому она переводится
-     *  на настоящий список DNS, а метка [RESOLV_MARK] — чтобы удаление вернуло её назад. */
+    /** Вернуть слушатель systemd-resolved (откат, удаление и — при отказе — сам шаг [FREE_PORT_53]). */
+    private const val RESTORE_RESOLVED =
+        "if [ -f $RESOLVED_CONF ]; then rm -f $RESOLVED_CONF; if [ -f $RESOLV_MARK ]; then rm -f $RESOLV_MARK; " +
+            "ln -sf ../run/systemd/resolve/$RESOLV_STUB /etc/resolv.conf; fi; systemctl try-restart systemd-resolved >/dev/null 2>&1; fi; "
+
+    /** Порт 53 слушает кто-то ещё (dnsmasq, bind, другой DNS-сервер) — по UDP или по TCP. */
+    private const val PORT_53_BUSY = "( ss -lunH 2>/dev/null; ss -ltnH 2>/dev/null ) | grep -qE '[:.]53 '"
+
+    /**
+     * Освободить порт 53: отключить DNS-слушатель systemd-resolved, если он работает. Без stub-слушателя 127.0.0.53 ссылка
+     * `/etc/resolv.conf` → stub-resolv.conf остаётся висящей (сервер перестал бы разрешать имена), поэтому она переводится
+     * на настоящий список DNS, а метка [RESOLV_MARK] — чтобы удаление вернуло её назад.
+     *
+     * Порт, занятый другой программой, проверяется и по UDP, и по TCP. Если занят — шаг сам возвращает слушатель и ссылку
+     * на место и завершается с ошибкой (0.8.7, аудит: Installer откатывает только выполненные шаги, а сбойный — нет;
+     * сервер оставался с выключенным stub и висящей ссылкой на stub-resolv.conf).
+     */
     private const val FREE_PORT_53 =
         "if systemctl is-active systemd-resolved >/dev/null 2>&1; then mkdir -p /etc/systemd/resolved.conf.d && " +
             "printf '[Resolve]\\nDNSStubListener=no\\n' > $RESOLVED_CONF && systemctl try-restart systemd-resolved >/dev/null 2>&1; sleep 1; fi; " +
             "if [ -L /etc/resolv.conf ] && readlink /etc/resolv.conf | grep -q '$RESOLV_STUB'; then " +
             "ln -sf ../run/systemd/resolve/resolv.conf /etc/resolv.conf && touch $RESOLV_MARK; fi; " +
-            "! ss -lunH 2>/dev/null | grep -qE '[:.]53 '"
-
-    /** Вернуть слушатель systemd-resolved (откат и удаление). */
-    private const val RESTORE_RESOLVED =
-        "if [ -f $RESOLVED_CONF ]; then rm -f $RESOLVED_CONF; if [ -f $RESOLV_MARK ]; then rm -f $RESOLV_MARK; " +
-            "ln -sf ../run/systemd/resolve/$RESOLV_STUB /etc/resolv.conf; fi; systemctl try-restart systemd-resolved >/dev/null 2>&1; fi; "
+            "if $PORT_53_BUSY; then $RESTORE_RESOLVED" + "false; fi; ! $PORT_53_BUSY"
 
     /**
      * План установки. Порядок: система → процессор → «ещё не стоит» → инструменты → архив (с проверкой) → распаковка →
@@ -202,12 +212,13 @@ object AdGuardPanel {
     /** Ждать, пока панель ответит после запуска: `401` — работает и требует входа, `200` — отвечает. */
     const val WAIT_UP = "for i in \$(seq 1 20); do c=\$(curl -s -o /dev/null -w '%{http_code}' -m 3 http://127.0.0.1:$WEB_PORT/control/status); case \$c in 200|401) break;; esac; sleep 1; done; "
 
-    /** Копия состояния: `AdGuardHome.yaml` + `data/` архивом `adguard-<дата>-<время>.tgz`; в архиве обязан быть файл настроек. */
+    /** Копия состояния: `AdGuardHome.yaml` + `data/` архивом `adguard-<дата>-<время>.tgz`; код `tar` и содержимое архива проверяются. */
     fun backupCommand(): String {
-        val t = "\$t"
+        // код tar проверяется явно (0.8.7, аудит): при сбое (нет места, файл исчез при чтении) архив с одним AdGuardHome.yaml
+        // мог сойти за копию — восстановление из него потеряло бы data/
         return "mkdir -p ${ServerOps.BACKUP_DIR} && chmod 700 ${ServerOps.BACKUP_DIR}; if [ ! -f $CONFIG ]; then echo 'нет настроек — копии не нужно'; exit 0; fi; " +
             "t=${ServerOps.BACKUP_DIR}/adguard-\$(date +%Y%m%d-%H%M%S).tgz; " +      // имя — один раз: три отдельных $(date) дали бы разные имена на границе секунды
-            "tar -czf $t -C $DIR AdGuardHome.yaml data 2>/dev/null; chmod 600 $t; " +
-            "if tar -tzf $t 2>/dev/null | grep -qx AdGuardHome.yaml; then echo \"копия AdGuard Home: $t\"; else rm -f $t; echo 'ОШИБКА: копия AdGuard Home не создана'; exit 1; fi"
+            "tar -czf \$t -C $DIR AdGuardHome.yaml data 2>/dev/null; rc=\$?; chmod 600 \$t; " +
+            "if [ \$rc -eq 0 ] && tar -tzf \$t 2>/dev/null | grep -qx AdGuardHome.yaml; then echo \"копия AdGuard Home: \$t\"; else rm -f \$t; echo 'ОШИБКА: копия AdGuard Home не создана'; exit 1; fi"
     }
 }

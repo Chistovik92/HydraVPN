@@ -193,7 +193,11 @@ public enum SingBoxConfigBuilder {
         let proto = p.serverProtocol
         // 0.8.6: протоколы только форка hiddify-sing-box — HiddifyLinks (nil = обязательных данных нет)
         if let proto, HiddifyLinks.forkOnly.contains(proto) {
-            var o = HiddifyLinks.outbound(p) ?? ["type": "direct"]
+            // Подставлять сюда `direct` нельзя (0.8.7, аудит, паритет с Kotlin): с `final: proxy` весь трафик ушёл бы
+            // мимо туннеля при статусе «Подключено».
+            guard var o = HiddifyLinks.outbound(p) else {
+                throw BuildError.unsupported("в профиле не хватает данных протокола \(proto.rawValue)")
+            }
             o["tag"] = "proxy"
             return o
         }

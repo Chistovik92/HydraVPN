@@ -100,6 +100,30 @@ final class EchNaiveTests: XCTestCase {
         XCTAssertNil(HiddifyLinks.outbound(ServerProfile(name: "n", protocolId: "naive", address: "203.0.113.1", port: 443, uuidOrPassword: "", extra: "{\"username\":\"u\"}")))
     }
 
+    /// 0.8.7 (аудит, паритет с `incompleteForkProfileFailsInsteadOfDirect` в Kotlin): outbound `proxy` никогда не
+    /// собирается как `direct` — иначе при `final: proxy` весь трафик уходит мимо туннеля при статусе «Подключено».
+    func testIncompleteForkProfileFailsInsteadOfDirect() {
+        // NAIVE без пароля и MIERU без port_bindings: HiddifyLinks.outbound — nil → сборка конфига обязана отказать
+        let naive = ServerProfile(name: "n", protocolId: "naive", address: "203.0.113.1", port: 443, uuidOrPassword: "", extra: "{\"username\":\"u\"}")
+        let mieru = ServerProfile(name: "m", protocolId: "mieru", address: "example.com", port: 2000, uuidOrPassword: "p", extra: #"{"username":"u"}"#)
+        XCTAssertNil(HiddifyLinks.outbound(mieru))
+        for p in [naive, mieru] {
+            XCTAssertThrowsError(try SingBoxConfigBuilder.build(p, SingBoxConfigBuilder.Options())) { error in
+                // текст — как в Kotlin, чтобы пользователь понял причину
+                XCTAssertTrue("\(error)".contains("не хватает данных протокола"), "\(error)")
+            }
+            // и с включённой блокировкой рекламы — тоже отказ (правила не спасают от `direct`)
+            var o = SingBoxConfigBuilder.Options(); o.adBlockDomains = ["example.com"]
+            XCTAssertThrowsError(try SingBoxConfigBuilder.build(p, o)) { error in
+                XCTAssertTrue("\(error)".contains("не хватает данных протокола"), "\(error)")
+            }
+        }
+        // полный профиль по-прежнему собирается, и `proxy` — настоящий outbound протокола
+        let full = try! SingBoxConfigBuilder.build(ServerProfile(name: "n", protocolId: "naive", address: "203.0.113.1", port: 443, uuidOrPassword: "p", extra: "{\"username\":\"u\"}"), SingBoxConfigBuilder.Options())
+        let outs = try! XCTUnwrap(full["outbounds"] as? [[String: Any]])
+        XCTAssertEqual(outs.first { $0["tag"] as? String == "proxy" }?["type"] as? String, "naive")
+    }
+
     func testNaiveIsForkOnlyAndManualForm() {
         XCTAssertTrue(HiddifyLinks.forkOnly.contains(.naive))
         XCTAssertFalse(HiddifyLinks.hydraOnly.contains(.naive))
