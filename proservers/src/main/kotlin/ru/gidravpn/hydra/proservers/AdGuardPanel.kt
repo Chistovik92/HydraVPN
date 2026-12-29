@@ -59,6 +59,8 @@ object AdGuardPanel {
     /** Тело `POST /control/login` — только логин и пароль; файл 0600, удаляется сразу после запроса. */
     private const val LOGIN_TMP = "/tmp/.hydra-adguard-login.json"
     private const val LOG = "/tmp/.hydra-adguard-install.log"
+    /** Файл-памятка настроенного домена ([AdGuardTls.STATE]). */
+    private const val TLS_STATE = AdGuardTls.STATE
 
     /** Архитектуры, под которых у выпуска есть готовые архивы. */
     val ARCHS = setOf("amd64", "arm64")
@@ -190,7 +192,10 @@ object AdGuardPanel {
     fun uninstallCommand(): String = "systemctl disable --now $SERVICE >/dev/null 2>&1; " +
         "if [ -x $BIN ]; then cd $DIR && ./$SERVICE -s uninstall >/dev/null 2>&1; fi; " +
         "rm -f /etc/systemd/system/$SERVICE.service /etc/init.d/$SERVICE; systemctl daemon-reload; " +
-        RESTORE_RESOLVED + "rm -rf $DIR $UNPACK; rm -f $TGZ $BODY_TMP $LOGIN_TMP $LOG $MARK; true"
+        RESTORE_RESOLVED +
+        // сертификат «Своего домена» (0.8.7, [AdGuardTls]): таймер продления и файлы запросов; сами ключи лежат в [DIR]
+        "systemctl disable --now ${AdGuardTls.TIMER}.timer >/dev/null 2>&1; rm -f /etc/systemd/system/${AdGuardTls.TIMER}.service /etc/systemd/system/${AdGuardTls.TIMER}.timer; " +
+        "rm -rf $DIR $UNPACK; rm -f $TGZ $BODY_TMP $LOGIN_TMP $LOG $MARK $TLS_STATE; true"
 
     fun uninstallSteps(): List<Step> = listOf(
         Step("ag-backup", "Сохранить копию настроек AdGuard Home в ${ServerOps.BACKUP_DIR}", backupCommand()),
@@ -202,12 +207,15 @@ object AdGuardPanel {
     /** Ждать, пока панель ответит после запуска: `401` — работает и требует входа, `200` — отвечает. */
     const val WAIT_UP = "for i in \$(seq 1 20); do c=\$(curl -s -o /dev/null -w '%{http_code}' -m 3 http://127.0.0.1:$WEB_PORT/control/status); case \$c in 200|401) break;; esac; sleep 1; done; "
 
-    /** Копия состояния: `AdGuardHome.yaml` + `data/` архивом `adguard-<дата>-<время>.tgz`; в архиве обязан быть файл настроек. */
+    /** Копия состояния: `AdGuardHome.yaml` + `data/` архивом `adguard-<дата>-<время>.tgz`; в архиве обязан быть файл настроек.
+     *  Настроен «Свой домен» — в архив попадает и каталог `acme/` (сертификат, ключи ACME, сценарий продления), чтобы после
+     *  восстановления шифрованный DNS не пришлось настраивать заново. */
     fun backupCommand(): String {
         val t = "\$t"
         return "mkdir -p ${ServerOps.BACKUP_DIR} && chmod 700 ${ServerOps.BACKUP_DIR}; if [ ! -f $CONFIG ]; then echo 'нет настроек — копии не нужно'; exit 0; fi; " +
             "t=${ServerOps.BACKUP_DIR}/adguard-\$(date +%Y%m%d-%H%M%S).tgz; " +      // имя — один раз: три отдельных $(date) дали бы разные имена на границе секунды
-            "tar -czf $t -C $DIR AdGuardHome.yaml data 2>/dev/null; chmod 600 $t; " +
+            "tls=; [ -d ${AdGuardTls.ACME_DIR} ] && tls=acme; " +
+            "tar -czf $t -C $DIR AdGuardHome.yaml data \$tls 2>/dev/null; chmod 600 $t; " +
             "if tar -tzf $t 2>/dev/null | grep -qx AdGuardHome.yaml; then echo \"копия AdGuard Home: $t\"; else rm -f $t; echo 'ОШИБКА: копия AdGuard Home не создана'; exit 1; fi"
     }
 }

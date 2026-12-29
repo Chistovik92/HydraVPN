@@ -507,11 +507,35 @@ class MyServerService(private val bundleFor: (arch: String) -> AwgBundle) {
     }
 
     /** Удалить панель любого вида с сервера; порт панели закрывается, если его открывала Hydra. */
+    /** «Свой домен и сертификат» (0.8.7, [AdGuardTls]): план до запуска — с данными администратора записанной панели (в команды
+     *  они не входят — только в файлы входа 0600). Домен должен быть указан пользователем заранее. */
+    fun planPreviewAdGuardTls(arch: String, firewall: String, srv: MyServer, r: AdGuardTlsRequest): List<Step> {
+        val panel = srv.panel?.takeIf { it.kind == PanelKind.ADGUARD } ?: throw IllegalArgumentException("Сначала установите AdGuard Home на этом сервере")
+        return AdGuardTls.steps(arch, firewall, panel.username, panel.password, r)
+    }
+
+    /**
+     * «Свой домен и сертификат» для AdGuard Home v1.0.3 ([AdGuardTls], 0.8.7): сертификат Let's Encrypt выпускает закреплённый
+     * lego, панель получает файлы сертификата и включает DoH/DoT/DoQ — только выбранные; продление — таймер systemd.
+     * Токен Cloudflare и пароль администратора — файлами 0600, в журнал не попадают. Подключений в «Серверы» не добавляется.
+     */
+    fun deployAdGuardTls(srv: MyServer, installer: Installer, pre: Preflight, r: AdGuardTlsRequest, onLog: (String) -> Unit = {}): DeployResult {
+        val panel = srv.panel?.takeIf { it.kind == PanelKind.ADGUARD } ?: return DeployResult.Failed("Сначала установите AdGuard Home на этом сервере")
+        installer.addSecret(panel.password)
+        installer.addSecret(r.cloudflareToken)
+        // в файрволе открываются только порты служб, выбранных пользователем (флажки DoH/DoT/DoQ), — как в показанном плане
+        if (!installer.run(AdGuardTls.steps(pre.arch, pre.firewall, panel.username, panel.password, r))) return DeployResult.Failed("Настройка остановлена")
+        val ep = AdGuardTls.Endpoints(r.primaryHost, r.doh, r.dot, r.doq)
+        onLog("Сертификат выпущен и продлевается сам. Адреса для устройств: " + listOfNotNull(ep.dohUrl?.let { "DoH $it" }, ep.dotUrl?.let { "DoT $it" }).joinToString(", "))
+        return DeployResult.Ok(srv, emptyList())
+    }
+
     fun uninstallPanel(s: MyServer, installer: Installer): MyServer? {
         val panel = s.panel ?: return null
         if (panel.kind == PanelKind.HIDDIFY) return if (installer.run(HiddifyPanel.uninstallSteps())) s.copy(panel = null) else null
         if (panel.kind == PanelKind.WDTT) return if (installer.run(WdttServerPanel.uninstallSteps())) s.copy(panel = null) else null
-        if (panel.kind == PanelKind.ADGUARD) return if (installer.run(AdGuardPanel.uninstallSteps())) s.copy(panel = null) else null
+        // сертификат «Своего домена» снимается вместе с панелью (uninstallCommand); порты шифрованного DNS закрываются, если их открывала Hydra
+        if (panel.kind == PanelKind.ADGUARD) return if (installer.run(AdGuardPanel.uninstallSteps() + AdGuardTls.closePortsSteps())) s.copy(panel = null) else null
         if (panel.kind == PanelKind.XUI3) return uninstallXui(s, installer)?.also { installer.run(listOf(Step("panel-state-rm", "Удалить копию данных панели", "rm -f ${OtherPanels.PANEL_STATE}"))) }
         if (panel.kind == PanelKind.PASARGUARD) return if (installer.run(listOf(ServerOps.backupPanelsStep(),
                 Step("panel-remove", "Удалить PasarGuard (панель и ноду) с сервера", PasarGuardPanel.uninstallCommand() + "; test ! -e ${PasarGuardPanel.DIR}", failHint = "Панель удалить не удалось"),

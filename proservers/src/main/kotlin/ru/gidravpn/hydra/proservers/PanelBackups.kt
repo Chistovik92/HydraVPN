@@ -179,7 +179,9 @@ object PanelBackups {
         // прежнее состояние: каталог данных переименовывается, файл настроек копируется рядом (удаляются после успешного запуска)
         // проверка, что служба ожила; нет — прежние настройки и данные возвращаются (каталог — переименованием, файл — одним mv)
         val ok = "systemctl is-active --quiet $svc && curl -s -o /dev/null -w '%{http_code}' -m 5 http://127.0.0.1:${AdGuardPanel.WEB_PORT}/control/status | grep -qE '^(200|401)\$'"
-        val start = "systemctl start $svc; ${AdGuardPanel.WAIT_UP}if $ok; then rm -rf $d/$OLD_DATA $d/$OLD_YAML; echo restore-ok; else " +
+        val start = "systemctl start $svc; ${AdGuardPanel.WAIT_UP}if $ok; then rm -rf $d/$OLD_DATA $d/$OLD_YAML; " +
+            // «Свой домен» (0.8.7): таймер продления лежит вне копии — включается снова, если в ней есть сценарий продления
+            "if [ -f $d/acme/renew.sh ]; then ${AdGuardTls.ensureTimerCommand()}; fi; echo restore-ok; else " +
             "systemctl stop $svc; rm -rf $data; mv $d/$OLD_DATA $data; tmp=$cfg.hydra-rollback; " +
             "if cp $d/$OLD_YAML \$tmp && mv -f \$tmp $cfg && rm -f $d/$OLD_YAML; then echo restore-rolled-back; else rm -f \$tmp; echo restore-rollback-failed; fi; " +
             "systemctl start $svc; fi"
@@ -198,7 +200,9 @@ object PanelBackups {
             // (Installer откатывает только выполненные шаги — сбойный шаг в их число не входит); `false` сохраняет код ошибки.
             Step("restore-copy", "Подменить настройки и данные копией",
                 "{ tmp=$cfg.hydra-restore && cp $d/.hydra-restore/AdGuardHome.yaml \$tmp && chmod 600 \$tmp && " +
-                    "rm -rf $d/$OLD_DATA && mv $data $d/$OLD_DATA && mv -f \$tmp $cfg && mv $d/.hydra-restore/data $data && rm -rf $d/.hydra-restore; } || " +
+                    "rm -rf $d/$OLD_DATA && mv $data $d/$OLD_DATA && mv -f \$tmp $cfg && mv $d/.hydra-restore/data $data && " +
+                    // сертификат «Своего домена» переносится, только когда на этом сервере его нет; свой (тот же домен) остаётся
+                    "if [ -d $d/.hydra-restore/acme ] && [ ! -d $d/acme ]; then mv $d/.hydra-restore/acme $d/acme; fi; rm -rf $d/.hydra-restore; } || " +
                     "{ rm -rf $d/.hydra-restore; if [ -d $d/$OLD_DATA ] && [ ! -d $data ]; then mv $d/$OLD_DATA $data; fi; false; }",
                 rollback = "rm -rf $d/.hydra-restore; if [ -d $d/$OLD_DATA ] && [ ! -d $data ]; then mv $d/$OLD_DATA $data; fi; true",
                 failHint = "Не удалось подменить настройки — прежние настройки вернутся"),

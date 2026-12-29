@@ -21,6 +21,9 @@ enum class ServerKind {
     AMNEZIAWG, OPENFLUX, PANEL_3XUI, PANEL_SUI, PANEL_XUI, PANEL_PASARGUARD, PANEL_REMNAWAVE, PANEL_NEXORA, PANEL_HIDDIFY, PANEL_WDTT,
     /** AdGuard Home (0.8.7, [AdGuardPanel]): DNS-сервер с блокировкой рекламы; сайт — через туннель Hydra. */
     PANEL_ADGUARD,
+    /** «Свой домен и сертификат» для AdGuard Home (0.8.7, [AdGuardTls]): не панель и не служба — шаг после установки
+     *  [PANEL_ADGUARD]: сертификат Let's Encrypt и шифрованный DNS (DoH/DoT/DoQ) на домене пользователя. */
+    ADGUARD_TLS,
     /** Сервер Slipstream (0.8.6): не панель — ставится [SlipstreamServerPanel], домен вводит пользователь. */
     SLIPSTREAM;
 
@@ -57,7 +60,22 @@ class ServiceForm(
     /** Сервер Slipstream (0.8.6): домен туннеля и порт SOCKS5 на сервере ([SlipstreamServerSpec.create]). */
     val slipstreamDomain: String = "",
     val slipstreamSocksPort: Int = SlipstreamServerSpec.DEFAULT_SOCKS_PORT,
-)
+    /** «Свой домен и сертификат» для AdGuard Home (0.8.7): домены (через запятую), способ проверки и токен Cloudflare. */
+    val tlsHosts: String = "",
+    val tlsMethod: String = AdGuardTls.METHOD_HTTP,
+    val tlsCloudflareToken: String = "",
+    /** Какие службы открыть наружу — по умолчанию ничего (включает пользователь). */
+    val tlsDoh: Boolean = false,
+    val tlsDot: Boolean = false,
+    val tlsDoq: Boolean = false,
+    /** DoH на всех адресах сервера (иначе — только через туннель Hydra); требует файрвол. */
+    val tlsOpenWeb: Boolean = false,
+) {
+    fun tlsRequest() = AdGuardTlsRequest(
+        hosts = tlsHosts.split(',', ' ', ';', '\n').map { it.trim().lowercase() }.filter { it.isNotEmpty() },
+        method = tlsMethod, cloudflareToken = tlsCloudflareToken, doh = tlsDoh, dot = tlsDot, doq = tlsDoq, openWeb = tlsOpenWeb,
+    )
+}
 
 /** Мастер добавления сервера. */
 enum class Stage { IDLE, CONFIRM_FINGERPRINT, DONE, FAILED }
@@ -351,6 +369,9 @@ class MyServersManager(
                 ServerKind.PANEL_HIDDIFY -> service.planPreviewHiddify()
                 ServerKind.PANEL_WDTT -> service.planPreviewWdtt(pre.arch, pre.firewall, srv.sshPort)
                 ServerKind.PANEL_ADGUARD -> service.planPreviewAdGuard(pre.arch, if (f.openFirewall) pre.firewall else "")
+                // в файрволе открываются только порты выбранных служб — каждый шаг виден в плане; неверные данные — понятной ошибкой
+                ServerKind.ADGUARD_TLS -> try { service.planPreviewAdGuardTls(pre.arch, pre.firewall, srv, f.tlsRequest()) }
+                    catch (e: IllegalArgumentException) { throw OpFailed(e.message ?: "Неверные данные для сертификата") }
                 ServerKind.SLIPSTREAM -> service.planPreviewSlipstream(pre.arch, srv.sshPort, if (f.openFirewall) pre.firewall else "", f.slipstreamDomain, f.slipstreamSocksPort)
             }
             update(srv.copy(osName = pre.osName.ifBlank { srv.osName }, arch = pre.arch))
@@ -366,6 +387,7 @@ class MyServersManager(
             ServerKind.AMNEZIAWG -> "Устанавливаю AmneziaWG…"
             ServerKind.OPENFLUX -> "Устанавливаю узел OpenFlux…"
             ServerKind.SLIPSTREAM -> "Устанавливаю сервер Slipstream…"
+            ServerKind.ADGUARD_TLS -> "Выпускаю сертификат и включаю шифрованный DNS…"
             else -> "Устанавливаю панель ${i.form.kind.panel!!.title}…"
         }
         op(i.serverId, title) { srv, ssh, inst ->
@@ -383,6 +405,7 @@ class MyServersManager(
                 ServerKind.PANEL_HIDDIFY -> service.deployHiddify(ssh, srv, inst, ::log)
                 ServerKind.PANEL_WDTT -> service.deployWdtt(ssh, srv, inst, f.openFirewall, pre, ::log)
                 ServerKind.PANEL_ADGUARD -> service.deployAdGuard(ssh, srv, inst, f.openFirewall, pre, ::log)
+                ServerKind.ADGUARD_TLS -> service.deployAdGuardTls(srv, inst, pre, f.tlsRequest(), ::log)
                 ServerKind.SLIPSTREAM -> service.deploySlipstream(srv, inst, f.openFirewall, pre, f.slipstreamDomain, f.slipstreamSocksPort, ::log)
             }
             when (res) {
@@ -390,6 +413,7 @@ class MyServersManager(
                     update(res.server)
                     res.links.forEach { importConf(res.server.name, it) }
                     log(when {
+                        f.kind == ServerKind.ADGUARD_TLS -> "Готово: сертификат выпущен — адреса DoH/DoT на карточке сервера (кнопка «Проверить»)"
                         res.links.isEmpty() -> "Готово: панель установлена — откройте её на карточке сервера"
                         res.links.any { it.startsWith("http", true) } -> "Готово: подписка добавлена в «Серверы» — обновляется сама"
                         else -> "Готово: подключение добавлено в «Серверы»"
@@ -425,6 +449,7 @@ class MyServersManager(
             ServerKind.PANEL_3XUI -> service.restartXui(inst)
             ServerKind.PANEL_SUI, ServerKind.PANEL_XUI, ServerKind.PANEL_PASARGUARD, ServerKind.PANEL_REMNAWAVE, ServerKind.PANEL_NEXORA, ServerKind.PANEL_HIDDIFY, ServerKind.PANEL_WDTT, ServerKind.PANEL_ADGUARD -> service.restartPanel(kind.panel!!, inst)
             ServerKind.SLIPSTREAM -> service.restartSlipstream(inst)
+            ServerKind.ADGUARD_TLS -> service.restartPanel(PanelKind.ADGUARD, inst)
         }
         if (!ok) throw OpFailed(_ui.value.error ?: "Служба не перезапустилась")
         log("Служба перезапущена")

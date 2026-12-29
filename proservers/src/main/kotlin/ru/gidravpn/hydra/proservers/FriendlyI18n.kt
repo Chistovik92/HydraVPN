@@ -408,6 +408,35 @@ object FriendlyI18n {
             "Власний DNS-сервер, який блокує рекламу і трекери для всіх пристроїв удома. Не VPN: працює як окрема служба на сервері.",
             "سرور DNS خودتان که تبلیغ‌ها و ردیاب‌ها را برای همه دستگاه‌های خانه مسدود می‌کند. VPN نیست: به‌صورت سرویس جداگانه روی سرور اجرا می‌شود.",
             "您自己的 DNS 服务器，为家中所有设备屏蔽广告和跟踪器。它不是 VPN：作为服务器上的独立服务运行。"),
+        // ------------------------------------------------------------------------------------------------ Свой домен и сертификат AdGuard Home (0.8.7)
+        "Check that the domain points to this server and that the encrypted DNS ports are free" to arrayOf(
+            "Перевіримо, що домен вказує на цей сервер і що порти для шифрованого DNS вільні",
+            "بررسی می‌کنیم که دامنه به این سرور اشاره می‌کند و پورت‌های DNS رمزگذاری‌شده آزاد هستند",
+            "检查域名是否指向此服务器，以及加密 DNS 端口是否空闲"),
+        "Download the pinned certificate tool release from GitHub and verify its SHA-256" to arrayOf(
+            "Завантажимо закріплений випуск програми для сертифікатів з GitHub і перевіримо його SHA-256",
+            "نسخهٔ ثابت ابزار گواهی را از GitHub دانلود می‌کنیم و SHA-256 آن را بررسی می‌کنیم",
+            "从 GitHub 下载固定版本的证书工具，并校验其 SHA-256"),
+        "Issue a real Let's Encrypt certificate: through Cloudflare by token (stored on the server as a root-only file) or over the HTTP check (port 80 must be reachable from the Internet)" to arrayOf(
+            "Випустимо справжній сертифікат Let's Encrypt: через Cloudflare за токеном (зберігається на сервері файлом, доступним лише root) або шляхом перевірки через сайт (порт 80 має бути доступний з інтернету)",
+            "گواهی واقعی Let's Encrypt صادر می‌کنیم: از طریق Cloudflare با توکن (به‌صورت فایلی فقط برای root روی سرور نگه‌داری می‌شود) یا با بررسی HTTP (پورت ۸۰ باید از اینترنت در دسترس باشد)",
+            "签发真正的 Let's Encrypt 证书：通过 Cloudflare 令牌（以仅 root 可读的文件保存在服务器上），或通过 HTTP 验证（端口 80 必须可从互联网访问）"),
+        "Enable in AdGuard Home only the services you selected: DoH, DoT or DNS-over-QUIC" to arrayOf(
+            "Увімкнемо в AdGuard Home лише вибрані вами служби: DoH, DoT або DNS-over-QUIC",
+            "در AdGuard Home فقط سرویس‌هایی را که انتخاب کردید فعال می‌کنیم: DoH، DoT یا DNS-over-QUIC",
+            "在 AdGuard Home 中仅启用您选择的服务：DoH、DoT 或 DNS-over-QUIC"),
+        "Set up automatic certificate renewal — daily, without your involvement" to arrayOf(
+            "Налаштуємо автоматичне продовження сертифіката — щодня, без вашої участі",
+            "تمدید خودکار گواهی را تنظیم می‌کنیم — روزانه، بدون دخالت شما",
+            "设置证书自动续期——每天进行，无需您参与"),
+        "Open the ports of the selected services in the server firewall" to arrayOf(
+            "Відкриємо порти вибраних служб у файрволі сервера",
+            "پورت‌های سرویس‌های انتخاب‌شده را در فایروال سرور باز می‌کنیم",
+            "在服务器防火墙中打开所选服务的端口"),
+        "A real certificate for DNS on your own domain: devices can reach your own AdGuard over an encrypted channel." to arrayOf(
+            "Справжній сертифікат для DNS на власному домені: пристрої можуть звертатися до свого AdGuard по шифрованому каналу.",
+            "گواهی واقعی برای DNS روی دامنهٔ خودتان: دستگاه‌ها می‌توانند از طریق کانال رمزگذاری‌شده به AdGuard خودتان دسترسی داشته باشند.",
+            "为自有域名上的 DNS 提供真实证书：设备可通过加密通道访问您自己的 AdGuard。"),
         // ------------------------------------------------------------------------------------------------ Hiddify-Manager (0.8.6)
         "Check that the server runs Ubuntu 22 or newer — otherwise installation does not start" to arrayOf(
             "Перевіримо, що на сервері Ubuntu 22 або новіша — інакше встановлення не почнеться",

@@ -181,6 +181,14 @@ object FriendlyText {
             t(en, "Настроим DNS-сервер без мастера: без DHCP, сайт — только через туннель Hydra; придумаем логин и пароль администратора", "Set up the DNS server without the wizard: no DHCP, website only through Hydra's tunnel; invent the admin login and password"),
             t(en, "Укажите адрес сервера как DNS в настройках устройств — реклама и трекеры будут блокироваться", "Set the server address as DNS in your devices' settings — ads and trackers will be blocked"),
         )
+        ServerKind.ADGUARD_TLS -> listOfNotNull(
+            t(en, "Проверим, что домен указывает на этот сервер и что порты для шифрованного DNS свободны", "Check that the domain points to this server and that the encrypted DNS ports are free"),
+            t(en, "Скачаем закреплённый выпуск программы для сертификатов с GitHub и сверим его SHA-256", "Download the pinned certificate tool release from GitHub and verify its SHA-256"),
+            t(en, "Выпускаем настоящий сертификат Let's Encrypt: через Cloudflare по токену (он хранится на сервере файлом, доступным только root) или по проверке через сайт (порт 80 должен быть доступен из интернета)", "Issue a real Let's Encrypt certificate: through Cloudflare by token (stored on the server as a root-only file) or over the HTTP check (port 80 must be reachable from the Internet)"),
+            t(en, "Включим в AdGuard Home только выбранные вами службы: DoH, DoT или DNS-over-QUIC", "Enable in AdGuard Home only the services you selected: DoH, DoT or DNS-over-QUIC"),
+            t(en, "Настроим автоматическое продление сертификата — раз в сутки, без вашего участия", "Set up automatic certificate renewal — daily, without your involvement"),
+            if (openFirewall) t(en, "Откроем порты выбранных служб в файрволе сервера", "Open the ports of the selected services in the server firewall") else null,
+        )
         ServerKind.SLIPSTREAM -> listOfNotNull(
             t(en, "Проверим, что на сервере Debian, Ubuntu, CentOS/RHEL или Arch с systemd — иначе установка не начнётся", "Check that the server runs Debian, Ubuntu, CentOS/RHEL or Arch with systemd — otherwise installation does not start"),
             t(en, "Скачаем сервер Slipstream и исходники маленького прокси с GitHub и сверим их SHA-256", "Download the Slipstream server and the small proxy sources from GitHub and verify their SHA-256"),
@@ -219,5 +227,6 @@ object FriendlyText {
         ServerKind.PANEL_WDTT -> t(en, "Своя звезда WDTT для встроенного клиента qWDTT: готовое подключение появится в «Серверах» сразу после установки.", "Your own WDTT star for the built-in qWDTT client: a ready connection appears in “Servers” right after installation.")
         ServerKind.SLIPSTREAM -> t(en, "Свой сервер Slipstream: туннель выглядит как обычные запросы DNS. Подключаться можно с компьютера на Linux — для этого домен нужно заранее направить на сервер.", "Your own Slipstream server: the tunnel looks like ordinary DNS requests. Connect from a Linux computer — point the domain at the server first.")
         ServerKind.PANEL_ADGUARD -> t(en, "Свой DNS-сервер, который блокирует рекламу и трекеры для всех устройств дома. Не VPN: работает как отдельная служба на сервере.", "Your own DNS server that blocks ads and trackers for every device at home. Not a VPN: it runs as a separate service on the server.")
+        ServerKind.ADGUARD_TLS -> t(en, "Настоящий сертификат для DNS на своём домене: устройства могут обращаться к своему AdGuard по шифрованному каналу.", "A real certificate for DNS on your own domain: devices can reach your own AdGuard over an encrypted channel.")
     }
 }
