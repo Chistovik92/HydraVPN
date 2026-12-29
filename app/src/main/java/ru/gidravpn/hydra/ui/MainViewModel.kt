@@ -43,6 +43,7 @@ import ru.gidravpn.hydra.data.routing.RouteRule
 import ru.gidravpn.hydra.data.routing.withVia
 import ru.gidravpn.hydra.ui.theme.ThemeMode
 import ru.gidravpn.hydra.vpn.core.ByeDpiSidecar
+import ru.gidravpn.hydra.vpn.dns.DnsProxyRuntime
 import ru.gidravpn.hydra.vpn.HydraVpnService
 import ru.gidravpn.hydra.vpn.VpnState
 import ru.gidravpn.hydra.vpn.core.ConnectionState
@@ -319,6 +320,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ----- Блокировка рекламы (0.8.7): отдельный экран, см. AdBlockScreen -----
 
     val dnsAdblock: StateFlow<Boolean> = routingRepo.dnsAdblock.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val adblockMode: StateFlow<ru.gidravpn.hydra.data.model.AdBlockMode> = routingRepo.adblockMode
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ru.gidravpn.hydra.data.model.AdBlockMode.RULE_SET)
 
     /**
      * Переключение при подключённом туннеле пересобирает конфиг и переподключает его тем же путём,
@@ -331,6 +334,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (was == enabled) return@safeLaunch
         routingRepo.setDnsAdblock(enabled)
         VpnState.log(if (enabled) "Блокировка рекламы включена" else "Блокировка рекламы выключена")
+        reapplySplitIfConnected()
+    }
+
+    /**
+     * Переключение режима блокировки (rule_set ↔ «Полный фильтр (dnsproxy)», 0.8.7). При активном
+     * туннеле переподключает его тем же путём, что и [setDnsAdblock], чтобы правило сменилось.
+     */
+    fun setAdblockMode(mode: ru.gidravpn.hydra.data.model.AdBlockMode) = safeLaunch {
+        val was = routingRepo.adblockMode.firstOrNull() ?: ru.gidravpn.hydra.data.model.AdBlockMode.RULE_SET
+        if (was == mode) return@safeLaunch
+        routingRepo.setAdblockMode(mode)
+        VpnState.log("Режим блокировки рекламы: ${if (mode == ru.gidravpn.hydra.data.model.AdBlockMode.DNSPROXY) "Полный фильтр (dnsproxy)" else "rule_set (sing-box)"}")
         reapplySplitIfConnected()
     }
 
@@ -753,19 +768,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             list.firstOrNull { it.id == id } ?: list.firstOrNull()
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    /** Честный статус блокировки для экрана: по переключателю, сборке, ядру и реально работающему конфигу. */
+    /**
+     * Честный статус блокировки для экрана: по переключателю, режиму, сборке, ядру и реально работающему
+     * правилу. Для «Полного фильтра (dnsproxy)» работающее правило — это готовый сайдкар (DnsProxyRuntime):
+     * упавший или не запущенный — не «работает», даже если туннель поднят.
+     */
     private val adBlockStatusRaw = combine(
-        dnsAdblock, state, VpnState.activeServer, selectedServer, VpnState.adBlockActive,
-    ) { enabled, conn, active, selected, activeInConfig ->
-        val connected = conn == ConnectionState.CONNECTED || conn == ConnectionState.CONNECTING || conn == ConnectionState.RECONNECTING
-        ru.gidravpn.hydra.data.model.AdBlockStatus.of(
-            enabled = enabled,
-            coreAvailable = ru.gidravpn.hydra.vpn.core.CoreRuleSets.AVAILABLE,
-            engineSupported = ru.gidravpn.hydra.data.model.AdGuardDnsFilter.engineSupports((if (connected) active else selected)?.protocol),
-            connected = connected,
-            activeInConfig = activeInConfig,
-        )
+        dnsAdblock, adblockMode, state, VpnState.activeServer, selectedServer, VpnState.adBlockActive, DnsProxyRuntime.stateFlow,
+    ) { arr ->
+        @Suppress("UNCHECKED_CAST")
+        val enabled = arr[0] as Boolean
+        val mode = arr[1] as ru.gidravpn.hydra.data.model.AdBlockMode
+        val conn = arr[2] as ConnectionState
+        val active = arr[3] as ru.gidravpn.hydra.data.model.ServerProfile?
+        val selected = arr[4] as ru.gidravpn.hydra.data.model.ServerProfile?
+        val activeInConfig = arr[5] as Boolean
+        val sidecar = arr[6] as ru.gidravpn.hydra.vpn.dns.DnsProxyState
+        adBlockStatusOf(enabled, mode, conn, active, selected, activeInConfig, sidecar)
     }
+
     val adBlockStatus: StateFlow<ru.gidravpn.hydra.data.model.AdBlockStatus> = adBlockStatusRaw
         .stateIn(viewModelScope, SharingStarted.Eagerly, ru.gidravpn.hydra.data.model.AdBlockStatus.OFF)
 

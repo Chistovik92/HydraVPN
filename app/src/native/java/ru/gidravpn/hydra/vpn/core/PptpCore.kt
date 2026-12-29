@@ -105,7 +105,11 @@ class PptpCore : VpnCore {
         if (!upLatch.await(PPP_TIMEOUT_MS, TimeUnit.MILLISECONDS))
             throw IllegalStateException("PPTP: PPP не поднялся за ${PPP_TIMEOUT_MS / 1000} с (фаза ${ppp.phase})")
 
-        val tunBridge = TunBridge(tun = tun, session = ppp, onStats = onStats, onLog = onLog)
+        val tunBridge = TunBridge(
+            tun = tun, session = ppp, onStats = onStats, onLog = onLog,
+            dnsProxyPort = ru.gidravpn.hydra.vpn.dns.DnsProxyRuntime.tunBridgePort(),
+        )
+        ru.gidravpn.hydra.vpn.core.markAdBlockActive(tunBridge.dnsProxyPort)
         bridge = tunBridge
         tunBridge.start()
         onLog("PPTP: туннель активен ✓${if (mppeRequired) " (MPPE 128)" else " (без шифрования!)"}")

@@ -1,0 +1,1846 @@
+diff --git a/internal/cmd/args.go b/internal/cmd/args.go
+index f0424d0..016a71f 100644
+--- a/internal/cmd/args.go
++++ b/internal/cmd/args.go
+@@ -39,6 +39,7 @@ const (
+ 	privateSubnetsIdx
+ 	bogusNXDomainIdx
+ 	hostsFilesIdx
++	filterFilesIdx
+ 	timeoutIdx
+ 	cacheMinTTLIdx
+ 	cacheMaxTTLIdx
+@@ -232,6 +233,15 @@ var commandLineOptions = []*commandLineOption{
+ 		short:       "",
+ 		valueType:   "path",
+ 	},
++	filterFilesIdx: {
++		description: "List of paths to AdGuard-syntax DNS filter files " +
++			"(||domain^, @@||domain^, $important), can be specified multiple " +
++			"times. Blocked names resolve to 0.0.0.0 (A) and :: (AAAA). " +
++			"Re-read on SIGUSR1 or SIGHUP.",
++		long:      "filter-file",
++		short:     "",
++		valueType: "path",
++	},
+ 	timeoutIdx: {
+ 		description: "Timeout for outbound DNS queries to remote upstream servers in a " +
+ 			"human-readable form",
+@@ -457,6 +467,7 @@ func parseCmdLineOptions(conf *configuration) (err error) {
+ 		privateSubnetsIdx:           &conf.PrivateSubnets,
+ 		bogusNXDomainIdx:            &conf.BogusNXDomain,
+ 		hostsFilesIdx:               &conf.HostsFiles,
++		filterFilesIdx:              &conf.FilterFiles,
+ 		timeoutIdx:                  &conf.Timeout,
+ 		cacheMinTTLIdx:              &conf.CacheMinTTL,
+ 		cacheMaxTTLIdx:              &conf.CacheMaxTTL,
+diff --git a/internal/cmd/cmd.go b/internal/cmd/cmd.go
+index 6679148..20dd15a 100644
+--- a/internal/cmd/cmd.go
++++ b/internal/cmd/cmd.go
+@@ -100,7 +100,7 @@ func runProxy(ctx context.Context, l *slog.Logger, conf *configuration) (err err
+ 	)
+ 
+ 	// Prepare the proxy server and its configuration.
+-	proxyConf, err := createProxyConfig(ctx, l, conf)
++	proxyConf, filter, err := createProxyConfig(ctx, l, conf)
+ 	if err != nil {
+ 		return fmt.Errorf("configuring proxy: %w", err)
+ 	}
+@@ -116,18 +116,39 @@ func runProxy(ctx context.Context, l *slog.Logger, conf *configuration) (err err
+ 		return fmt.Errorf("starting dnsproxy: %w", err)
+ 	}
+ 
++	// Filter files are re-read on SIGUSR1 and SIGHUP, as a long-running
++	// sidecar is expected to refresh its rules without a restart.  A failed
++	// reload keeps the previous rules and is only logged.
++	//
+ 	// TODO(e.burkov):  Use [service.SignalHandler].
++	reloadChannel := make(chan os.Signal, 1)
++	if filter.Enabled() {
++		signal.Notify(reloadChannel, filterReloadSignals()...)
++	}
++
+ 	signalChannel := make(chan os.Signal, 1)
+ 	signal.Notify(signalChannel, syscall.SIGINT, syscall.SIGTERM)
+-	<-signalChannel
+ 
+-	// Stopping the proxy.
+-	err = dnsProxy.Shutdown(ctx)
+-	if err != nil {
+-		return fmt.Errorf("stopping dnsproxy: %w", err)
++	for {
++		select {
++		case sig := <-reloadChannel:
++			l.InfoContext(ctx, "reloading filter files", "signal", sig, "paths", filter.Paths())
++
++			if reloadErr := filter.Load(); reloadErr != nil {
++				l.ErrorContext(ctx, "reloading filter files", slogutil.KeyError, reloadErr)
++			} else {
++				l.InfoContext(ctx, "filter files reloaded", "rules", filter.Len())
++			}
++		case <-signalChannel:
++			// Stopping the proxy.
++			err = dnsProxy.Shutdown(ctx)
++			if err != nil {
++				return fmt.Errorf("stopping dnsproxy: %w", err)
++			}
++
++			return nil
++		}
+ 	}
+-
+-	return nil
+ }
+ 
+ // runPprof runs pprof server on localhost:6060.
+diff --git a/internal/cmd/config.go b/internal/cmd/config.go
+index d443b5d..189f59f 100644
+--- a/internal/cmd/config.go
++++ b/internal/cmd/config.go
+@@ -99,6 +99,11 @@ type configuration struct {
+ 	// HostsFiles is the list of paths to the hosts files to resolve from.
+ 	HostsFiles []string `yaml:"hosts-files"`
+ 
++	// FilterFiles is the list of paths to AdGuard-syntax filter files.  Names
++	// matching a rule are answered with the blocked address instead of being
++	// resolved upstream.  May be empty for no filtering.
++	FilterFiles []string `yaml:"filter-file"`
++
+ 	// Timeout for outbound DNS queries to remote upstream servers in a
+ 	// human-readable form.  Default is 10s.
+ 	Timeout timeutil.Duration `yaml:"timeout"`
+diff --git a/internal/cmd/proxy.go b/internal/cmd/proxy.go
+index b5d2b61..80bb1e5 100644
+--- a/internal/cmd/proxy.go
++++ b/internal/cmd/proxy.go
+@@ -13,6 +13,7 @@ import (
+ 	"time"
+ 
+ 	"github.com/AdguardTeam/dnscrypt"
++	"github.com/AdguardTeam/dnsproxy/internal/dnsfilter"
+ 	"github.com/AdguardTeam/dnsproxy/internal/dnsmsg"
+ 	"github.com/AdguardTeam/dnsproxy/internal/middleware"
+ 	proxynetutil "github.com/AdguardTeam/dnsproxy/internal/netutil"
+@@ -35,21 +36,28 @@ const defaultHTTPTimeout = 10 * time.Second
+ 
+ // TODO(e.burkov):  Use a separate type for the YAML configuration file.
+ 
+-// createProxyConfig initializes [proxy.Config].  l must not be nil.
++// createProxyConfig initializes [proxy.Config].  l must not be nil.  The
++// returned filter is the one wired into the middleware; it is disabled when
++// no filter files are configured.
+ func createProxyConfig(
+ 	ctx context.Context,
+ 	l *slog.Logger,
+ 	conf *configuration,
+-) (proxyConf *proxy.Config, err error) {
++) (proxyConf *proxy.Config, filter *dnsfilter.Filter, err error) {
+ 	hostsFiles, err := conf.hostsFiles(ctx, l)
+ 	if err != nil {
+ 		// Don't wrap the error since it's informative enough as is.
+-		return nil, err
++		return nil, nil, err
+ 	}
+ 
+ 	hosts, err := middleware.ReadHosts(ctx, l, hostsFiles)
+ 	if err != nil {
+-		return nil, fmt.Errorf("reading hosts files: %w", err)
++		return nil, nil, fmt.Errorf("reading hosts files: %w", err)
++	}
++
++	filter, err = newFilter(ctx, l, conf.FilterFiles)
++	if err != nil {
++		return nil, nil, err
+ 	}
+ 
+ 	preMw := middleware.New(&middleware.Config{
+@@ -58,11 +66,12 @@ func createProxyConfig(
+ 		MessageConstructor: dnsmsg.DefaultMessageConstructor{},
+ 		HaltIPv6:           conf.IPv6Disabled,
+ 		HostsFiles:         hosts,
++		Filter:             filter,
+ 	})
+ 
+ 	ratelimitMw, err := conf.newRatelimitMw(l)
+ 	if err != nil {
+-		return nil, fmt.Errorf("ratelimit mw: %w", err)
++		return nil, nil, fmt.Errorf("ratelimit mw: %w", err)
+ 	}
+ 
+ 	httpConf := &proxy.HTTPConfig{
+@@ -86,7 +95,7 @@ func createProxyConfig(
+ 	err = validate.NotNegative("cache-size", conf.CacheSizeBytes)
+ 	if conf.Cache && err != nil {
+ 		// Don't wrap the error because it's informative enough as is.
+-		return nil, err
++		return nil, nil, err
+ 	}
+ 
+ 	proxyConf = &proxy.Config{
+@@ -129,7 +138,39 @@ func createProxyConfig(
+ 	errs = append(errs, conf.initListenAddrs(proxyConf))
+ 	errs = append(errs, conf.initSubnets(proxyConf))
+ 
+-	return proxyConf, errors.Join(errs...)
++	return proxyConf, filter, errors.Join(errs...)
++}
++
++// newFilter returns a filter over paths, loaded.  With no paths it returns a
++// disabled filter, which makes the proxy behave exactly as it does without
++// --filter-file.  A path that cannot be read or parsed is an error: a filter
++// that silently ignores its input would report success while blocking nothing.
++func newFilter(
++	ctx context.Context,
++	l *slog.Logger,
++	paths []string,
++) (f *dnsfilter.Filter, err error) {
++	f = dnsfilter.NewFilter(paths)
++	if !f.Enabled() {
++		return f, nil
++	}
++
++	if err = f.Load(); err != nil {
++		return nil, fmt.Errorf("loading filter files: %w", err)
++	}
++
++	res := f.Result()
++	l.InfoContext(
++		ctx,
++		"filter files loaded",
++		"paths", paths,
++		"rules", res.Rules,
++		"hosts_lines", res.HostsLines,
++		"skipped", res.Skipped,
++		"invalid", res.Invalid,
++	)
++
++	return f, nil
+ }
+ 
+ // isEmpty returns false if uc contains at least a single upstream.  uc must not
+diff --git a/internal/cmd/reloadsignal_unix.go b/internal/cmd/reloadsignal_unix.go
+new file mode 100644
+index 0000000..bec8fe1
+--- /dev/null
++++ b/internal/cmd/reloadsignal_unix.go
+@@ -0,0 +1,16 @@
++//go:build !windows
++
++package cmd
++
++import (
++	"os"
++	"syscall"
++)
++
++// filterReloadSignals are the signals that make the proxy re-read its filter
++// files.  SIGHUP is the conventional reload signal; SIGUSR1 is also honored
++// so that a supervisor that already uses SIGHUP for something else has a
++// spare.
++func filterReloadSignals() []os.Signal {
++	return []os.Signal{syscall.SIGUSR1, syscall.SIGHUP}
++}
+diff --git a/internal/cmd/reloadsignal_windows.go b/internal/cmd/reloadsignal_windows.go
+new file mode 100644
+index 0000000..fbd84a5
+--- /dev/null
++++ b/internal/cmd/reloadsignal_windows.go
+@@ -0,0 +1,15 @@
++//go:build windows
++
++package cmd
++
++import (
++	"os"
++	"syscall"
++)
++
++// filterReloadSignals are the signals that make the proxy re-read its filter
++// files.  Windows has no SIGUSR1; SIGHUP is defined by the syscall package
++// and is accepted here for symmetry with the Unix build.
++func filterReloadSignals() []os.Signal {
++	return []os.Signal{syscall.SIGHUP}
++}
+diff --git a/internal/dnsfilter/dnsfilter.go b/internal/dnsfilter/dnsfilter.go
+new file mode 100644
+index 0000000..01319c3
+--- /dev/null
++++ b/internal/dnsfilter/dnsfilter.go
+@@ -0,0 +1,394 @@
++// Package dnsfilter implements a domain-name filter for the DNS proxy.  It is
++// a small, self-contained matcher for AdGuard-style blocking rules; it is not
++// the rule engine of AdGuard Home and shares no code with it.
++//
++// The filter is a plain map of domain suffixes to rule kinds, so a lookup walks
++// the name from the full host up to the root and stops at the first match.
++// Matching by suffix is what makes `||ads.example^` cover `sub.ads.example`.
++package dnsfilter
++
++import (
++	"bufio"
++	"fmt"
++	"io"
++	"net/netip"
++	"os"
++	"strings"
++)
++
++// Rule kinds.  A more specific rule does not win over a less specific one of
++// a stronger kind; the kind decides, exactly as in AdGuard products: an
++// important rule beats an exception, an exception beats a plain rule.  The
++// kinds are bit flags: bit 1 (value 2) is "exception", bit 2 (value 4) is
++// "important", so the strongest-wins merge can compare them with >.
++const (
++	// kindNone is the zero value: no rule for the name.
++	kindNone uint8 = iota
++	// kindBlock is a plain `||domain^` or hosts-style rule.
++	kindBlock
++	// kindException is `@@||domain^`: the domain and its subdomains are not
++	// blocked by plain rules.
++	kindException
++	_ // kinds are flags; 3 is unused.
++	// kindImportant is the "important" bit, OR-ed onto a block or an
++	// exception: such a rule beats any rule without the bit.
++	kindImportant
++)
++
++// The two important kinds: an important block and an important exception.
++const (
++	kindImportantBlock     = kindImportant
++	kindImportantException = kindImportant | kindException
++)
++
++// isException reports whether kind carries the exception bit.
++func isException(kind uint8) bool { return kind&kindException != 0 }
++
++// BlockedIPv4 and BlockedIPv6 are the addresses a blocked name resolves to.
++// AdGuard DNS answers 0.0.0.0 for A and :: for AAAA; an empty (NODATA) or
++// NXDOMAIN answer would make some clients retry and would break the
++// CNAME-cloaking case, where the blocked name is only the canonical target.
++var (
++	BlockedIPv4 = netip.MustParseAddr("0.0.0.0")
++	BlockedIPv6 = netip.MustParseAddr("::")
++)
++
++// Matcher answers whether a domain name is blocked.  The zero Matcher is
++// empty and blocks nothing.  A Matcher is immutable after [Parse]; [Filter]
++// swaps matchers atomically on reload.
++type Matcher struct {
++	// rules maps a lower-case domain suffix to its kind.  A lookup for
++	// "a.b.c" checks "a.b.c", "b.c", "c" in this order.
++	rules map[string]uint8
++}
++
++// Len returns the number of rules in the matcher.
++func (m *Matcher) Len() (n int) {
++	if m == nil {
++		return 0
++	}
++
++	return len(m.rules)
++}
++
++// Match returns true if name is blocked by the matcher.  name may carry a
++// trailing dot and any letter case; it is normalized before lookup.
++func (m *Matcher) Match(name string) (blocked bool) {
++	k := m.Lookup(name)
++	return k != kindNone && !isException(k)
++}
++
++// Lookup returns the kind of the rule that decides the fate of name, or
++// kindNone if there is none.
++//
++// Every rule whose domain is a suffix of name applies.  The winner is chosen
++// in this order, as in AdGuard products:
++//
++//  1. the longest matching $important rule, blocking or exception;
++//  2. else the longest matching rule of any other kind.
++//
++// So `||a.b.example^` blocks "a.b.example" even under `@@||example^`, while
++// `||example^$important` blocks it despite the exception.
++func (m *Matcher) Lookup(name string) (kind uint8) {
++	if m == nil || len(m.rules) == 0 {
++		return kindNone
++	}
++
++	host := Normalize(name)
++	if host == "" {
++		return kindNone
++	}
++
++	// The first match walking from the full name is the longest one.
++	suffix := host
++	for {
++		if k, ok := m.rules[suffix]; ok {
++			if k&kindImportant != 0 {
++				return k
++			}
++			if kind == kindNone {
++				kind = k
++			}
++		}
++		i := strings.IndexByte(suffix, '.')
++		if i < 0 {
++			break
++		}
++		suffix = suffix[i+1:]
++	}
++
++	return kind
++}
++
++// IsException reports whether name is whitelisted: an exception applies and
++// no blocking rule wins.
++func (m *Matcher) IsException(name string) bool {
++	return isException(m.Lookup(name))
++}
++
++// Normalize lower-cases name, strips a trailing dot and whitespace, and
++// returns an empty string for a name that cannot be matched.
++func Normalize(name string) string {
++	name = strings.ToLower(strings.TrimSpace(name))
++	name = strings.TrimSuffix(name, ".")
++	if name == "" || name == "." {
++		return ""
++	}
++	return name
++}
++
++// isHostChar reports whether c is allowed in a host name we are willing to
++// put in the matcher: letters, digits, '-', '_', '.' and non-ASCII (IDN,
++// which AdGuard lists already carry in Punycode, but we accept Unicode too).
++func isHostChar(c byte) bool {
++	switch {
++	case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
++		return true
++	case c == '-' || c == '_' || c == '.' || c >= 0x80:
++		return true
++	default:
++		return false
++	}
++}
++
++// validHost reports whether host is a plausible domain name: non-empty
++// labels, no empty label, each label at most 63 bytes, host at most 253.
++func validHost(host string) bool {
++	if host == "" || len(host) > 253 || strings.HasPrefix(host, ".") || strings.HasPrefix(host, "-") {
++		return false
++	}
++	for _, label := range strings.Split(host, ".") {
++		if label == "" || len(label) > 63 || strings.HasPrefix(label, "-") || strings.HasSuffix(label, "-") {
++			return false
++		}
++		for i := 0; i < len(label); i++ {
++			if !isHostChar(label[i]) {
++				return false
++			}
++		}
++	}
++	return true
++}
++
++// ParseResult counts what [Parse] made of a file.
++type ParseResult struct {
++	// Rules is the number of rules added to the matcher.
++	Rules int
++	// HostsLines is the number of hosts-style lines seen.
++	HostsLines int
++	// Comments is the number of comment lines seen.
++	Comments int
++	// Skipped is the number of rules that need more than a hostname match
++	// (regex, wildcard, $dnsrewrite, …) and were not applied.
++	Skipped int
++	// Invalid is the number of names rejected as not a domain name.
++	Invalid int
++}
++
++// Parse reads AdGuard-syntax rules from r and returns a new Matcher.
++// Supported rules:
++//
++//	||domain^            block domain and all its subdomains
++//	@@||domain^          exception: never block domain or its subdomains
++//	$important           modifier on either of the above: beats exceptions
++//	                    (on a block) or other exceptions (on an exception)
++//	$badfilter           disables a rule with the same domain
++//	0.0.0.0 domain       hosts-style line: block every name on the line
++//	domain               a bare domain name: block it like ||domain^
++//	! … and # …          comments
++//
++// Modifiers other than $important and $badfilter ($script, $image,
++// $third-party, …) describe URL filtering and carry no meaning for DNS, so
++// the rule is still treated as a block.  Rules that need more than a
++// hostname—regular expressions (/…/), wildcards (*), $dnsrewrite,
++// $cname—cannot be honored by a hostname matcher and are counted in
++// [ParseResult.Skipped] instead of being silently applied.
++func Parse(r io.Reader) (m *Matcher, res ParseResult, err error) {
++	m = &Matcher{rules: map[string]uint8{}}
++	// Two passes: collect everything first, then apply badfilters, so that
++	// the order of lines in the file doesn't matter.
++	type pending struct {
++		host string
++		kind uint8
++	}
++	var pendingRules []pending
++	badfilters := map[string]struct{}{}
++
++	sc := bufio.NewScanner(r)
++	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
++	for sc.Scan() {
++		line := strings.TrimSpace(sc.Text())
++		line = strings.TrimPrefix(line, "\ufeff")
++		if line == "" {
++			continue
++		}
++		switch line[0] {
++		case '!', '#', '[':
++			// Comment or a section header such as "[AdGuard DNS Filter]".
++			res.Comments++
++			continue
++		case '/':
++			// A regular expression rule.
++			res.Skipped++
++			continue
++		}
++
++		important := false
++		badfilter := false
++		unsupported := false
++		if i := strings.IndexByte(line, '$'); i >= 0 {
++			body, mods := line[:i], line[i+1:]
++			for _, mod := range strings.Split(mods, ",") {
++				mod = strings.ToLower(strings.TrimSpace(mod))
++				switch {
++				case mod == "important":
++					important = true
++				case mod == "badfilter":
++					badfilter = true
++				case mod == "":
++					continue
++				case strings.HasPrefix(mod, "dnsrewrite"), strings.HasPrefix(mod, "cname"),
++					strings.HasPrefix(mod, "regexp"), strings.HasPrefix(mod, "denyallow"),
++					strings.HasPrefix(mod, "ctag"), strings.HasPrefix(mod, "client"),
++					strings.HasPrefix(mod, "$"), strings.HasPrefix(mod, "app"):
++					unsupported = true
++				}
++			}
++			// Modifiers left empty by a trailing '$' (e.g. "||x^$") are fine.
++			line = strings.TrimSpace(body)
++		}
++
++		exception := strings.HasPrefix(line, "@@")
++		if exception {
++			line = line[2:]
++		}
++		if strings.HasPrefix(line, "/") {
++			// @@/regexp/ exception: needs a regexp engine.
++			res.Skipped++
++			continue
++		}
++		if strings.HasPrefix(line, "||") {
++			line = strings.TrimPrefix(line, "||")
++			line = strings.TrimSuffix(line, "^")
++			if strings.ContainsAny(line, "*^|/") {
++				res.Skipped++
++				continue
++			}
++		} else if strings.Contains(line, "*") || strings.Contains(line, "|") {
++			res.Skipped++
++			continue
++		}
++
++		var hosts []string
++		if fields := strings.Fields(line); len(fields) >= 2 && isHostsIp(fields[0]) {
++			// hosts(5) line: address first, then one or more names.
++			for _, f := range fields[1:] {
++				if !strings.HasPrefix(f, "#") {
++					hosts = append(hosts, f)
++				}
++			}
++			res.HostsLines++
++		} else if len(fields) == 1 {
++			hosts = []string{fields[0]}
++		} else {
++			// "a b" with a non-address first token: not hosts format, not a
++			// rule we understand.
++			res.Skipped++
++			continue
++		}
++
++		kind := kindBlock
++		switch {
++		case exception && important:
++			kind = kindImportantException
++		case exception:
++			kind = kindException
++		case important:
++			kind = kindImportantBlock
++		}
++
++		for _, h := range hosts {
++			h = Normalize(h)
++			// A trailing caret may survive for a bare-host rule like
++			// "example.com^" written without the leading "||".
++			h = strings.TrimSuffix(h, "^")
++			if !validHost(h) {
++				res.Invalid++
++				continue
++			}
++			if unsupported {
++				res.Skipped++
++				continue
++			}
++			if badfilter {
++				badfilters[h] = struct{}{}
++				continue
++			}
++			pendingRules = append(pendingRules, pending{host: h, kind: kind})
++		}
++	}
++	if err = sc.Err(); err != nil {
++		return nil, ParseResult{}, fmt.Errorf("reading filter: %w", err)
++	}
++
++	for _, p := range pendingRules {
++		if _, off := badfilters[p.host]; off {
++			continue
++		}
++		if prev, ok := m.rules[p.host]; ok {
++			// Keep the stronger rule for the same host.  Kinds are ordered
++			// so that a larger value is the stronger one.
++			if prev >= p.kind {
++				continue
++			}
++			// A stronger rule replaces a weaker one for a host already
++			// counted: don't count it twice.
++			m.rules[p.host] = p.kind
++			continue
++		}
++		m.rules[p.host] = p.kind
++		res.Rules++
++	}
++
++	return m, res, nil
++}
++
++// isHostsIp reports whether s looks like the address part of a hosts(5)
++// line.  Any address does: the line blocks names regardless of it.
++func isHostsIp(s string) bool {
++	if _, err := netip.ParseAddr(s); err == nil {
++		return true
++	}
++	// A bare IPv4 with fewer than four octets, as in some hosts lists.
++	for _, c := range s {
++		if (c < '0' || c > '9') && c != '.' && c != ':' && c != '%' {
++			return false
++		}
++	}
++	return strings.ContainsAny(s, ".:")
++}
++
++// ParseFile opens path and calls [Parse] on it.
++func ParseFile(path string) (m *Matcher, res ParseResult, err error) {
++	// #nosec G304 -- Trust the file path from the configuration.
++	f, err := os.Open(path)
++	if err != nil {
++		return nil, ParseResult{}, fmt.Errorf("opening filter file: %w", err)
++	}
++	defer func() { err = errorsWithDeferred(err, f.Close()) }()
++
++	return Parse(f)
++}
++
++// errorsWithDeferred joins err and deferred like golibs' errors.WithDeferred
++// without pulling the dependency into this package.
++func errorsWithDeferred(err, deferred error) error {
++	switch {
++	case err == nil:
++		return deferred
++	case deferred == nil:
++		return err
++	default:
++		return fmt.Errorf("%w; also: %v", err, deferred)
++	}
++}
+diff --git a/internal/dnsfilter/dnsfilter_test.go b/internal/dnsfilter/dnsfilter_test.go
+new file mode 100644
+index 0000000..dbce82b
+--- /dev/null
++++ b/internal/dnsfilter/dnsfilter_test.go
+@@ -0,0 +1,579 @@
++package dnsfilter
++
++import (
++	"os"
++	"path/filepath"
++	"strings"
++	"sync"
++	"testing"
++	"time"
++)
++
++// mustParse parses s or fails the test.
++func mustParse(tb testing.TB, s string) (*Matcher, ParseResult) {
++	tb.Helper()
++
++	m, res, err := Parse(strings.NewReader(s))
++	if err != nil {
++		tb.Fatalf("Parse: %v", err)
++	}
++
++	return m, res
++}
++
++// tempDir is t.TempDir for file-based tests.  On Windows the test runner's
++// cleanup can lose a race with the indexer or an antivirus scanner that still
++// holds a just-written file, so the removal is retried before it is allowed
++// to fail the test.  The directory lives under GOTMPDIR, which the build
++// scripts point into the project tree.
++func tempDir(t *testing.T) (dir string) {
++	t.Helper()
++
++	dir = t.TempDir()
++	t.Cleanup(func() {
++		deadline := time.Now().Add(5 * time.Second)
++		for {
++			err := os.RemoveAll(dir)
++			if err == nil || time.Now().After(deadline) {
++				return
++			}
++
++			time.Sleep(50 * time.Millisecond)
++		}
++	})
++
++	return dir
++}
++
++func TestMatcher_suffix(t *testing.T) {
++	t.Parallel()
++
++	m, res := mustParse(t, `
++! comment
++||ads.example.com^
++||tracker.example^
++plain.example.org
++`)
++
++	if res.Rules != 3 {
++		t.Fatalf("expected 3 rules, got %d", res.Rules)
++	}
++
++	tests := []struct {
++		name  string
++		block bool
++	}{
++		{"ads.example.com", true},
++		{"sub.ads.example.com", true},
++		{"deep.sub.ads.example.com", true},
++		{"ADS.Example.COM.", true},
++		{"tracker.example", true},
++		{"x.tracker.example", true},
++		{"plain.example.org", true},
++		{"a.plain.example.org", true},
++		// Suffix match is by label: "notads.example.com" must not match
++		// "||ads.example.com^", and "example.com" must not match its subdomain.
++		{"notads.example.com", false},
++		{"example.com", false},
++		{"com", false},
++		{"example", false},
++		{"ads.example.com.evil.net", false},
++		{"", false},
++		{".", false},
++	}
++
++	for _, tt := range tests {
++		if got := m.Match(tt.name); got != tt.block {
++			t.Errorf("Match(%q) = %v, want %v", tt.name, got, tt.block)
++		}
++	}
++}
++
++func TestMatcher_exceptions(t *testing.T) {
++	t.Parallel()
++
++	m, _ := mustParse(t, `
++||example.com^
++@@||good.example.com^
++`)
++
++	if !m.Match("example.com") || !m.Match("bad.example.com") {
++		t.Fatal("example.com and its subdomains must be blocked")
++	}
++
++	for _, ok := range []string{"good.example.com", "cdn.good.example.com"} {
++		if m.Match(ok) {
++			t.Errorf("%q is whitelisted by @@||good.example.com^ but was blocked", ok)
++		}
++	}
++
++	if !m.IsException("good.example.com") {
++		t.Error("IsException(good.example.com) must be true")
++	}
++}
++
++func TestMatcher_important(t *testing.T) {
++	t.Parallel()
++
++	m, _ := mustParse(t, `
++||example.com^
++@@||example.com^
++||ads.example.com^$important
++@@||safe.example.com^$important
++||example.net^$important
++@@||example.net^
++`)
++
++	// $important beats a plain exception, whichever is more specific.
++	if !m.Match("ads.example.com") {
++		t.Error("$important block must override the @@ exception")
++	}
++	if !m.Match("sub.ads.example.com") {
++		t.Error("$important block must cover subdomains")
++	}
++	// A more specific $important exception beats a shorter plain block.
++	if m.Match("safe.example.com") || m.Match("deep.safe.example.com") {
++		t.Error("@@…$important must whitelist against the plain block")
++	}
++	// A plain exception does not beat a $important block on a shorter suffix.
++	if !m.Match("example.net") {
++		t.Error("@@||example.net^ must not override ||example.net^$important")
++	}
++	// Everything else under example.com is still blocked by the plain rule,
++	// but the whole of example.com is whitelisted by the plain exception
++	// except where $important says otherwise.
++	if m.Match("other.example.com") {
++		t.Error("@@||example.com^ whitelists other.example.com")
++	}
++}
++
++func TestMatcher_importantTieIsMostSpecific(t *testing.T) {
++	t.Parallel()
++
++	// Two important rules of different kinds: the longer one wins.
++	m, _ := mustParse(t, `
++@@||example.com^$important
++||ads.example.com^$important
++`)
++
++	if !m.Match("ads.example.com") {
++		t.Error("longer $important block wins over shorter $important exception")
++	}
++	if m.Match("example.com") {
++		t.Error("shorter $important exception applies where no longer rule does")
++	}
++
++	m2, _ := mustParse(t, `
++||example.com^$important
++@@||ads.example.com^$important
++`)
++
++	if m2.Match("ads.example.com") {
++		t.Error("longer $important exception wins over shorter $important block")
++	}
++	if !m2.Match("x.example.com") {
++		t.Error("shorter $important block applies where no longer rule does")
++	}
++}
++
++func TestMatcher_badfilter(t *testing.T) {
++	t.Parallel()
++
++	m, res := mustParse(t, `
++||ads.example.com^
++||ads.example.com^$badfilter
++@@||good.example.com^
++@@||good.example.com^$badfilter
++||keep.example.com^
++`)
++
++	if m.Match("ads.example.com") {
++		t.Error("$badfilter must disable the blocking rule")
++	}
++	if m.IsException("good.example.com") {
++		t.Error("$badfilter must disable the exception too")
++	}
++	if !m.Match("keep.example.com") {
++		t.Error("unrelated rule must survive")
++	}
++	if res.Rules != 1 {
++		t.Errorf("expected 1 rule, got %d", res.Rules)
++	}
++}
++
++func TestMatcher_badfilterOrderIndependent(t *testing.T) {
++	t.Parallel()
++
++	// $badfilter before the rule it disables.
++	m, _ := mustParse(t, `
++||ads.example.com^$badfilter
++||ads.example.com^
++`)
++
++	if m.Match("ads.example.com") {
++		t.Error("$badfilter must work regardless of line order")
++	}
++}
++
++func TestMatcher_hosts(t *testing.T) {
++	t.Parallel()
++
++	m, res := mustParse(t, `
++# hosts file
++127.0.0.1 localhost
++0.0.0.0 ads.example.com tracker.example.com
++::1 localhost
++255.255.255.255 broadcasthost
++0.0.0.0 comments.example # trailing comment
++`)
++
++	if res.HostsLines != 5 {
++		t.Errorf("expected 5 hosts lines, got %d", res.HostsLines)
++	}
++	for _, name := range []string{"ads.example.com", "tracker.example.com", "comments.example", "sub.ads.example.com"} {
++		if !m.Match(name) {
++			t.Errorf("hosts line must block %q", name)
++		}
++	}
++}
++
++func TestMatcher_skipsWhatItCannotHonor(t *testing.T) {
++	t.Parallel()
++
++	m, res := mustParse(t, `
++/regexp-example/
++||wild*.example.com^
++||example.com^$dnsrewrite=1.2.3.4
++@@||x.example.com^$cname
++||ok.example.com^$script,third-party
++||fine.example.com^
++||with-path.example.com^/
++`)
++
++	for _, name := range []string{
++		"regexp-example.com", "wild.example.com", "example.com", "x.example.com", "with-path.example.com",
++	} {
++		if m.Match(name) {
++			t.Errorf("rule that needs more than a hostname must not block %q", name)
++		}
++	}
++	if res.Skipped != 5 {
++		t.Errorf("expected 5 skipped rules, got %d", res.Skipped)
++	}
++	// Content-type modifiers carry no DNS meaning: the rule is a plain block.
++	if !m.Match("ok.example.com") || !m.Match("fine.example.com") {
++		t.Error("rules with only content-type modifiers must block")
++	}
++}
++
++func TestMatcher_invalidNames(t *testing.T) {
++	t.Parallel()
++
++	m, res := mustParse(t, `
++||-leading.example^
++||trailing-.example^
++||double..dot.example^
++||exceeds-label-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example^
++||-hyphen-start.example^
++`)
++
++	if res.Invalid != 5 {
++		t.Errorf("expected 5 invalid names, got %d", res.Invalid)
++	}
++	if m.Len() != 0 {
++		t.Errorf("invalid names must not enter the matcher, got %d rules", m.Len())
++	}
++}
++
++func TestMatcher_spaceIsNotAHost(t *testing.T) {
++	t.Parallel()
++
++	// "||has space.example^" is split into two fields where the first is
++	// not an address: not hosts format, not a rule we understand.  It is
++	// skipped, and nothing from it reaches the matcher.
++	m, res := mustParse(t, "||has space.example^\n")
++
++	if res.Skipped != 1 || m.Len() != 0 {
++		t.Errorf("expected 1 skipped rule and empty matcher, got skipped=%d len=%d", res.Skipped, m.Len())
++	}
++}
++
++func TestMatcher_specificBlockBeatsShorterException(t *testing.T) {
++	t.Parallel()
++
++	m, _ := mustParse(t, `
++@@||example.com^
++||ads.example.com^
++`)
++
++	if !m.Match("ads.example.com") {
++		t.Error("a longer plain block beats a shorter plain exception")
++	}
++	if m.Match("good.example.com") {
++		t.Error("the shorter exception still whitelists everything else")
++	}
++}
++
++func TestMatcher_sameHostStrongestKindWins(t *testing.T) {
++	t.Parallel()
++
++	m, _ := mustParse(t, `
++@@||example.com^
++||example.com^
++`)
++
++	if m.Match("example.com") {
++		t.Error("exception must beat the block for the same host regardless of order")
++	}
++
++	m2, _ := mustParse(t, `
++||example.com^
++@@||example.com^
++`)
++
++	if m2.Match("example.com") {
++		t.Error("exception must beat the block for the same host regardless of order (2)")
++	}
++}
++
++func TestMatcher_unicodeAndUppercase(t *testing.T) {
++	t.Parallel()
++
++	m, _ := mustParse(t, `
++||Пример.рф^
++||MIXED-Case.Example.COM^
++`)
++
++	if !m.Match("пример.рф") || !m.Match("под.ПРИМЕР.рф") {
++		t.Error("Unicode names must match case-insensitively")
++	}
++	if !m.Match("mixed-case.example.com") {
++		t.Error("mixed-case names must match case-insensitively")
++	}
++}
++
++func TestMatcher_nilAndEmpty(t *testing.T) {
++	t.Parallel()
++
++	var nilMatcher *Matcher
++	if nilMatcher.Match("example.com") || nilMatcher.Len() != 0 || nilMatcher.Lookup("x") != kindNone {
++		t.Error("nil matcher must block nothing")
++	}
++
++	empty := &Matcher{}
++	if empty.Match("example.com") {
++		t.Error("empty matcher must block nothing")
++	}
++
++	m, _ := mustParse(t, "! nothing here\n")
++	if m.Match("example.com") || m.Len() != 0 {
++		t.Error("comment-only file must produce an empty matcher")
++	}
++}
++
++func TestParse_bomAndCrlf(t *testing.T) {
++	t.Parallel()
++
++	m, _ := mustParse(t, "\ufeff||bom.example.com^\r\n||crlf.example.com^\r\n")
++
++	if !m.Match("bom.example.com") || !m.Match("crlf.example.com") {
++		t.Error("BOM and CRLF must be tolerated")
++	}
++}
++
++func TestFilter_reloadAndFailClosed(t *testing.T) {
++	t.Parallel()
++
++	dir := tempDir(t)
++	p := filepath.Join(dir, "filter.txt")
++
++	if err := os.WriteFile(p, []byte("||first.example.com^\n"), 0o600); err != nil {
++		t.Fatal(err)
++	}
++
++	f := NewFilter([]string{p})
++	if f.Match("first.example.com") {
++		t.Fatal("unloaded filter must block nothing")
++	}
++
++	if err := f.Load(); err != nil {
++		t.Fatalf("Load: %v", err)
++	}
++	if !f.Match("first.example.com") || f.Match("second.example.com") {
++		t.Fatal("first load must apply the first file")
++	}
++
++	if err := os.WriteFile(p, []byte("||second.example.com^\n"), 0o600); err != nil {
++		t.Fatal(err)
++	}
++	if err := f.Load(); err != nil {
++		t.Fatalf("Load (reload): %v", err)
++	}
++	if f.Match("first.example.com") || !f.Match("second.example.com") {
++		t.Fatal("reload must replace the matcher")
++	}
++
++	// A broken reload keeps the previous matcher rather than disabling the filter.
++	if err := os.WriteFile(p, []byte("||third.example.com^\n"), 0o600); err != nil {
++		t.Fatal(err)
++	}
++	missing := filepath.Join(dir, "missing.txt")
++	broken := NewFilter([]string{p, missing})
++	if err := broken.Load(); err == nil {
++		t.Fatal("Load with a missing file must fail")
++	}
++	if broken.Match("third.example.com") {
++		t.Fatal("a failed load must not publish a partial matcher")
++	}
++
++	// Deleting the file after a successful load: the next Load fails and the
++	// old matcher stays.
++	if err := os.Remove(p); err != nil {
++		t.Fatal(err)
++	}
++	if err := f.Load(); err == nil {
++		t.Fatal("Load after the file is gone must fail")
++	}
++	if !f.Match("second.example.com") {
++		t.Fatal("a failed reload must keep the previous matcher")
++	}
++}
++
++func TestFilter_disabledBlocksNothing(t *testing.T) {
++	t.Parallel()
++
++	var nilFilter *Filter
++	if nilFilter.Enabled() || nilFilter.Match("x") || nilFilter.Len() != 0 {
++		t.Error("nil filter is disabled and blocks nothing")
++	}
++
++	empty := NewFilter(nil)
++	if empty.Enabled() || empty.Match("x") {
++		t.Error("filter without files is disabled and blocks nothing")
++	}
++	if err := empty.Load(); err != nil {
++		t.Errorf("Load on a disabled filter must be a no-op, got %v", err)
++	}
++}
++
++func TestReadFiles_mergesStrongestKind(t *testing.T) {
++	t.Parallel()
++
++	dir := tempDir(t)
++	a := filepath.Join(dir, "a.txt")
++	b := filepath.Join(dir, "b.txt")
++
++	if err := os.WriteFile(a, []byte("@@||example.com^\n"), 0o600); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.WriteFile(b, []byte("||example.com^\n||other.example.com^\n"), 0o600); err != nil {
++		t.Fatal(err)
++	}
++
++	m, res, err := ReadFiles(a, b)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if m.Match("example.com") {
++		t.Error("exception from file a must beat block from file b")
++	}
++	if !m.Match("other.example.com") {
++		t.Error("rule from file b must be applied")
++	}
++	if res.Rules != 2 {
++		t.Errorf("expected 2 rules, got %d", res.Rules)
++	}
++
++	// Reverse order: same outcome.
++	m2, _, err := ReadFiles(b, a)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if m2.Match("example.com") {
++		t.Error("merge must be order-independent")
++	}
++}
++
++func TestFilter_concurrentMatchAndReload(t *testing.T) {
++	t.Parallel()
++
++	dir := tempDir(t)
++	p := filepath.Join(dir, "filter.txt")
++	if err := os.WriteFile(p, []byte("||example.com^\n"), 0o600); err != nil {
++		t.Fatal(err)
++	}
++
++	f := NewFilter([]string{p})
++	if err := f.Load(); err != nil {
++		t.Fatal(err)
++	}
++
++	// One writer, many readers, as in production: a supervisor rewrites the
++	// file and signals a reload while queries keep coming in.  The writer
++	// alternates between two versions of the file that both block
++	// example.com but differ in an unrelated name; readers must never see
++	// example.com unblocked, which is what a torn or half-published matcher
++	// would produce.
++	var (
++		wg     sync.WaitGroup
++		stop   = make(chan struct{})
++		withEx = "||example.com^\n||extra-other.test^\n"
++		noEx   = "||example.com^\n"
++	)
++
++	wg.Add(1)
++	go func() {
++		defer wg.Done()
++		defer close(stop)
++
++		tmp := p + ".tmp"
++		for i := 0; i < 50; i++ {
++			body := noEx
++			if i%2 == 0 {
++				body = withEx
++			}
++			// Write to a sibling and rename over the target so a reader
++			// never sees a truncated file.
++			if err := os.WriteFile(tmp, []byte(body), 0o600); err != nil {
++				t.Error(err)
++				return
++			}
++			if err := os.Rename(tmp, p); err != nil {
++				t.Error(err)
++				return
++			}
++			if err := f.Load(); err != nil {
++				t.Error(err)
++				return
++			}
++		}
++	}()
++
++	for r := 0; r < 8; r++ {
++		wg.Add(1)
++		go func() {
++			defer wg.Done()
++			for {
++				select {
++				case <-stop:
++					return
++				default:
++				}
++				if !f.Match("sub.example.com") {
++					t.Error("example.com must stay blocked during reloads")
++					return
++				}
++			}
++		}()
++	}
++	wg.Wait()
++
++	// The last iteration is i=49, the version without extra-other.test, so
++	// the matcher must reflect exactly that.
++	if f.Match("extra-other.test") {
++		t.Error("final matcher must match the final file")
++	}
++	if !f.Match("example.com") {
++		t.Error("final matcher must still block example.com")
++	}
++}
+diff --git a/internal/dnsfilter/filter.go b/internal/dnsfilter/filter.go
+new file mode 100644
+index 0000000..f2aa175
+--- /dev/null
++++ b/internal/dnsfilter/filter.go
+@@ -0,0 +1,147 @@
++package dnsfilter
++
++import (
++	"fmt"
++	"os"
++	"path/filepath"
++	"sync"
++	"sync/atomic"
++)
++
++// Filter is a reloadable set of filter files behind one [Matcher].  The
++// current matcher is published through an atomic pointer, so a request never
++// observes a half-loaded filter and [Filter.Reload] may run concurrently with
++// queries.
++type Filter struct {
++	// paths are the files to read on every (re)load.
++	paths []string
++	// current is the matcher built from the last successful load.
++	current atomic.Pointer[Matcher]
++	// lastResult describes the last load; it is informational.
++	lastResult atomic.Pointer[ParseResult]
++	// loadMu serializes loads.  Loads are rare (start and signal) and
++	// reading the files takes time; two at once would only compete for the
++	// same files, and on Windows a file open for reading can't be replaced.
++	loadMu sync.Mutex
++}
++
++// NewFilter returns a Filter over paths.  Call [Filter.Load] once before use
++// or use [ReadFiles].  paths may be empty: the filter then blocks nothing,
++// which is exactly the behavior of dnsproxy without --filter-file.
++func NewFilter(paths []string) *Filter {
++	return &Filter{paths: paths}
++}
++
++// Paths returns the files the filter reads.
++func (f *Filter) Paths() []string { return f.paths }
++
++// Enabled reports whether any filter file is configured.
++func (f *Filter) Enabled() bool { return f != nil && len(f.paths) > 0 }
++
++// Len returns the number of rules in the current matcher.
++func (f *Filter) Len() (n int) {
++	if f == nil {
++		return 0
++	}
++	return f.current.Load().Len()
++}
++
++// Match reports whether name is blocked by the current matcher.  A Filter
++// that was never loaded, or whose files are all empty, blocks nothing.
++func (f *Filter) Match(name string) bool {
++	if f == nil {
++		return false
++	}
++	return f.current.Load().Match(name)
++}
++
++// Lookup is [Matcher.Lookup] on the current matcher.
++func (f *Filter) Lookup(name string) uint8 {
++	if f == nil {
++		return kindNone
++	}
++	return f.current.Load().Lookup(name)
++}
++
++// Result returns the aggregate outcome of the last load.
++func (f *Filter) Result() ParseResult {
++	if f == nil || f.lastResult.Load() == nil {
++		return ParseResult{}
++	}
++	return *f.lastResult.Load()
++}
++
++// Load reads every configured file and publishes the resulting matcher as
++// current.  A file that cannot be read or parsed makes Load return an error
++// and leaves the previously published matcher in place, so a broken reload
++// never silently disables filtering.  The files are read in order; a later
++// file's rules do not override an earlier file's, the strongest rule for a
++// host wins regardless of which file it came from.
++func (f *Filter) Load() (err error) {
++	if f == nil || len(f.paths) == 0 {
++		return nil
++	}
++
++	f.loadMu.Lock()
++	defer f.loadMu.Unlock()
++
++	m, res, err := ReadFiles(f.paths...)
++	if err != nil {
++		return err
++	}
++
++	f.current.Store(m)
++	f.lastResult.Store(&res)
++
++	return nil
++}
++
++// ReadFiles parses every path into one Matcher.  A missing or unreadable
++// file is an error: a filter that silently ignores its input would report
++// "works" while blocking nothing.  When two files have a rule for the same
++// host, the stronger rule wins regardless of file order.
++func ReadFiles(paths ...string) (m *Matcher, res ParseResult, err error) {
++	merged := &Matcher{rules: map[string]uint8{}}
++	total := ParseResult{}
++	for _, p := range paths {
++		fm, fr, fe := ParseFile(p)
++		if fe != nil {
++			return nil, ParseResult{}, fe
++		}
++		total.Rules += fr.Rules
++		total.HostsLines += fr.HostsLines
++		total.Comments += fr.Comments
++		total.Skipped += fr.Skipped
++		total.Invalid += fr.Invalid
++
++		for host, kind := range fm.rules {
++			if prev, ok := merged.rules[host]; !ok || kind > prev {
++				merged.rules[host] = kind
++			}
++		}
++	}
++
++	// Report what the merged matcher actually contains, not the per-file
++	// sum, which double-counts hosts present in several files.
++	total.Rules = len(merged.rules)
++
++	return merged, total, nil
++}
++
++// ReadDir is like ReadFiles for every regular file directly inside dir.  It
++// is used by tests and by tooling; the CLI only takes explicit paths.
++func ReadDir(dir string) (m *Matcher, res ParseResult, err error) {
++	entries, err := os.ReadDir(dir)
++	if err != nil {
++		return nil, ParseResult{}, fmt.Errorf("reading filter directory: %w", err)
++	}
++
++	var paths []string
++	for _, e := range entries {
++		if e.Type().IsRegular() {
++			paths = append(paths, filepath.Join(dir, e.Name()))
++		}
++	}
++
++	return ReadFiles(paths...)
++}
+diff --git a/internal/middleware/filter.go b/internal/middleware/filter.go
+new file mode 100644
+index 0000000..dc982d1
+--- /dev/null
++++ b/internal/middleware/filter.go
+@@ -0,0 +1,86 @@
++package middleware
++
++import (
++	"context"
++	"net/netip"
++
++	"github.com/AdguardTeam/dnsproxy/internal/dnsfilter"
++	"github.com/miekg/dns"
++)
++
++// replyFromFilter replies to a DNS request for a name blocked by the filter
++// and returns nil when the name isn't blocked or no filter is configured.
++// req must not be nil.
++//
++// A blocked A query gets 0.0.0.0 and a blocked AAAA query gets ::, as AdGuard
++// DNS does, for two reasons.  First, a NOERROR answer with an address makes
++// the client connect to a dead address once and give up, whereas NXDOMAIN
++// or NODATA make some clients retry with other resolvers or over the other
++// address family.  Second, this is the only answer shape that keeps the
++// CNAME-cloaking case (see [Default.filterResponse]) coherent.
++//
++// Other query types for a blocked name get a NODATA answer, so that a client
++// asking for HTTPS or SVCB records doesn't learn the real target.
++func (mw *Default) replyFromFilter(ctx context.Context, req *dns.Msg) (resp *dns.Msg) {
++	if !mw.filterEnabled() || len(req.Question) != 1 {
++		return nil
++	}
++
++	q := req.Question[0]
++	if !mw.filter.Match(q.Name) {
++		return nil
++	}
++
++	mw.logger.DebugContext(ctx, "request is blocked by filter", "name", q.Name, "qtype", q.Qtype)
++
++	return mw.blockedResponse(req)
++}
++
++// filterResponse replaces an upstream response whose CNAME chain passes
++// through a blocked name with the blocked address for the queried name.  This
++// is the cloaking case: a permitted front name resolves to a blocked tracker
++// host, so the answer for the front name must not hand out the tracker's
++// address.  It returns resp unchanged when there is nothing to rewrite.
++//
++// The middleware runs before the proxy's cache, so this is applied on every
++// response, cached or fresh, and the cache itself keeps the genuine upstream
++// answer for the front name, which is not blocked.
++func (mw *Default) filterResponse(ctx context.Context, req, resp *dns.Msg) (out *dns.Msg) {
++	if !mw.filterEnabled() || resp == nil || resp.Rcode != dns.RcodeSuccess {
++		return resp
++	}
++
++	for _, rr := range resp.Answer {
++		cn, ok := rr.(*dns.CNAME)
++		if !ok {
++			continue
++		}
++
++		if mw.filter.Match(cn.Target) {
++			mw.logger.DebugContext(ctx, "response is blocked by filter (cname)", "name", req.Question[0].Name)
++
++			return mw.blockedResponse(req)
++		}
++	}
++
++	return resp
++}
++
++// filterEnabled reports whether the middleware has a filter with files.
++func (mw *Default) filterEnabled() bool {
++	return mw.filter != nil && mw.filter.Enabled()
++}
++
++// blockedResponse builds the response for a blocked name: the blocked address
++// of the queried family, or NODATA for other query types.  req must have
++// exactly one question.
++func (mw *Default) blockedResponse(req *dns.Msg) (resp *dns.Msg) {
++	switch req.Question[0].Qtype {
++	case dns.TypeA:
++		return mw.messages.NewIPResponse(req, []netip.Addr{dnsfilter.BlockedIPv4})
++	case dns.TypeAAAA:
++		return mw.messages.NewIPResponse(req, []netip.Addr{dnsfilter.BlockedIPv6})
++	default:
++		return mw.messages.NewMsgNODATA(req)
++	}
++}
+diff --git a/internal/middleware/filter_internal_test.go b/internal/middleware/filter_internal_test.go
+new file mode 100644
+index 0000000..b087015
+--- /dev/null
++++ b/internal/middleware/filter_internal_test.go
+@@ -0,0 +1,287 @@
++package middleware
++
++import (
++	"context"
++	"net/netip"
++	"os"
++	"path/filepath"
++	"testing"
++
++	"github.com/AdguardTeam/dnsproxy/internal/dnsfilter"
++	"github.com/AdguardTeam/dnsproxy/internal/dnsmsg"
++	"github.com/AdguardTeam/dnsproxy/proxy"
++	"github.com/AdguardTeam/golibs/testutil"
++	"github.com/miekg/dns"
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
++)
++
++// newFilterMw returns a [Default] whose filter is loaded from a temp file with
++// the given rules.  A [proxy.Handler] that records whether it was reached is
++// returned as well, already wrapped by the middleware.
++func newFilterMw(
++	tb testing.TB,
++	rules string,
++) (mw *Default, h *recordingHandler, wrapped proxy.Handler) {
++	tb.Helper()
++
++	conf := &Config{
++		HostsFiles:         emptyStorage{},
++		Logger:             testLogger,
++		MessageConstructor: dnsmsg.DefaultMessageConstructor{},
++	}
++
++	if rules != "" {
++		p := filepath.Join(tb.TempDir(), "filter.txt")
++		require.NoError(tb, os.WriteFile(p, []byte(rules), 0o600))
++
++		flt := dnsfilter.NewFilter([]string{p})
++		require.NoError(tb, flt.Load())
++		conf.Filter = flt
++	}
++
++	mw = New(conf)
++	h = &recordingHandler{}
++
++	return mw, h, mw.Wrap(h)
++}
++
++// recordingHandler is a [proxy.Handler] that answers with a canned response
++// and records whether it was called.
++type recordingHandler struct {
++	// resp is returned as the DNSContext's response.
++	resp *dns.Msg
++	// err is returned from ServeDNS.
++	err error
++	// called is set on every ServeDNS.
++	called bool
++}
++
++// type check
++var _ proxy.Handler = (*recordingHandler)(nil)
++
++// ServeDNS implements the [proxy.Handler] interface for *recordingHandler.
++func (h *recordingHandler) ServeDNS(
++	_ context.Context,
++	_ *proxy.Proxy,
++	dctx *proxy.DNSContext,
++) (err error) {
++	h.called = true
++	dctx.Res = h.resp
++
++	return h.err
++}
++
++// serve runs the wrapped handler on a single-question request and returns the
++// resulting response.
++func serve(
++	tb testing.TB,
++	h proxy.Handler,
++	name string,
++	qtype uint16,
++) (resp *dns.Msg) {
++	tb.Helper()
++
++	dctx := &proxy.DNSContext{Req: (&dns.Msg{}).SetQuestion(name, qtype)}
++	require.NoError(tb, h.ServeDNS(testutil.ContextWithTimeout(tb, defaultTimeout), nil, dctx))
++
++	return dctx.Res
++}
++
++// answerAddr returns the single A or AAAA address of resp.
++func answerAddr(tb testing.TB, resp *dns.Msg) (addr netip.Addr) {
++	tb.Helper()
++	require.NotNil(tb, resp)
++	require.Len(tb, resp.Answer, 1)
++
++	switch rr := resp.Answer[0].(type) {
++	case *dns.A:
++		addr, _ = netip.AddrFromSlice(rr.A)
++	case *dns.AAAA:
++		addr, _ = netip.AddrFromSlice(rr.AAAA)
++	default:
++		tb.Fatalf("unexpected answer type %T", resp.Answer[0])
++	}
++
++	return addr
++}
++
++// cnameResp builds a successful response for name whose CNAME chain ends at
++// target, with an A record for target.
++func cnameResp(name, target string, ip netip.Addr) (resp *dns.Msg) {
++	req := (&dns.Msg{}).SetQuestion(name, dns.TypeA)
++	resp = (&dns.Msg{}).SetReply(req)
++	resp.Answer = []dns.RR{
++		&dns.CNAME{
++			Hdr:    dns.RR_Header{Name: name, Rrtype: dns.TypeCNAME, Class: dns.ClassINET, Ttl: 60},
++			Target: target,
++		},
++		&dns.A{
++			Hdr: dns.RR_Header{Name: target, Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 60},
++			A:   ip.AsSlice(),
++		},
++	}
++
++	return resp
++}
++
++func TestDefault_filter_blocksBeforeUpstream(t *testing.T) {
++	t.Parallel()
++
++	_, h, wrapped := newFilterMw(t, "||ads.example.com^\n")
++	h.resp = cnameResp("unused.", "unused.", netip.MustParseAddr("1.1.1.1"))
++
++	for _, name := range []string{
++		"ads.example.com.",
++		"sub.ads.example.com.",
++		"deep.sub.ads.example.com.",
++		"ADS.Example.COM.",
++	} {
++		resp := serve(t, wrapped, name, dns.TypeA)
++		assert.Equal(t, dnsfilter.BlockedIPv4, answerAddr(t, resp), name)
++		assert.False(t, h.called, "upstream must not be reached for %q", name)
++
++		resp = serve(t, wrapped, name, dns.TypeAAAA)
++		assert.Equal(t, dnsfilter.BlockedIPv6, answerAddr(t, resp), name)
++		assert.False(t, h.called, "upstream must not be reached for %q", name)
++	}
++}
++
++func TestDefault_filter_passesThroughUnblocked(t *testing.T) {
++	t.Parallel()
++
++	_, h, wrapped := newFilterMw(t, "||ads.example.com^\n")
++	upstreamIP := netip.MustParseAddr("1.2.3.4")
++	h.resp = cnameResp("clean.example.org.", "clean.example.org.", upstreamIP)
++
++	for _, name := range []string{
++		"clean.example.org.",
++		"notads.example.com.",
++		"example.com.",
++		"ads.example.com.evil.net.",
++	} {
++		resp := serve(t, wrapped, name, dns.TypeA)
++		require.NotNil(t, resp, name)
++		assert.Same(t, h.resp, resp, name)
++	}
++
++	assert.True(t, h.called)
++}
++
++func TestDefault_filter_exceptionWhitelists(t *testing.T) {
++	t.Parallel()
++
++	_, h, wrapped := newFilterMw(t, "||example.com^\n@@||good.example.com^\n")
++	upstreamIP := netip.MustParseAddr("1.2.3.4")
++	h.resp = cnameResp("good.example.com.", "good.example.com.", upstreamIP)
++
++	resp := serve(t, wrapped, "sub.good.example.com.", dns.TypeA)
++	assert.Same(t, h.resp, resp)
++	assert.True(t, h.called)
++
++	resp = serve(t, wrapped, "bad.example.com.", dns.TypeA)
++	assert.Equal(t, dnsfilter.BlockedIPv4, answerAddr(t, resp))
++}
++
++func TestDefault_filter_importantBeatsException(t *testing.T) {
++	t.Parallel()
++
++	_, h, wrapped := newFilterMw(t, "@@||example.com^\n||ads.example.com^$important\n")
++	upstreamIP := netip.MustParseAddr("1.2.3.4")
++	h.resp = cnameResp("example.com.", "example.com.", upstreamIP)
++
++	resp := serve(t, wrapped, "ads.example.com.", dns.TypeA)
++	assert.Equal(t, dnsfilter.BlockedIPv4, answerAddr(t, resp))
++	assert.False(t, h.called)
++
++	// The exception still whitelists the rest.
++	resp = serve(t, wrapped, "other.example.com.", dns.TypeA)
++	assert.Same(t, h.resp, resp)
++}
++
++func TestDefault_filter_otherQtypesGetNodata(t *testing.T) {
++	t.Parallel()
++
++	_, h, wrapped := newFilterMw(t, "||ads.example.com^\n")
++	h.resp = (&dns.Msg{}).SetReply((&dns.Msg{}).SetQuestion("ads.example.com.", dns.TypeTXT))
++
++	for _, qtype := range []uint16{dns.TypeHTTPS, dns.TypeSVCB, dns.TypeTXT, dns.TypeMX, dns.TypePTR} {
++		resp := serve(t, wrapped, "ads.example.com.", qtype)
++		require.NotNil(t, resp, "qtype %d", qtype)
++		assert.Equal(t, dns.RcodeSuccess, resp.Rcode, "qtype %d", qtype)
++		assert.Empty(t, resp.Answer, "qtype %d", qtype)
++		assert.False(t, h.called, "qtype %d", qtype)
++	}
++}
++
++func TestDefault_filter_cnameCloakingIsBlocked(t *testing.T) {
++	t.Parallel()
++
++	_, h, wrapped := newFilterMw(t, "||tracker.example.com^\n")
++	h.resp = cnameResp("front.example.org.", "tracker.example.com.", netip.MustParseAddr("5.6.7.8"))
++
++	resp := serve(t, wrapped, "front.example.org.", dns.TypeA)
++	assert.True(t, h.called, "the front name itself is not blocked, so upstream is asked")
++	assert.Equal(t, dnsfilter.BlockedIPv4, answerAddr(t, resp))
++	assert.Equal(t, "front.example.org.", resp.Answer[0].Header().Name)
++	assert.Len(t, resp.Answer, 1)
++}
++
++func TestDefault_filter_cnameNotBlockedPassesThrough(t *testing.T) {
++	t.Parallel()
++
++	_, h, wrapped := newFilterMw(t, "||tracker.example.com^\n")
++	h.resp = cnameResp("front.example.org.", "cdn.example.org.", netip.MustParseAddr("5.6.7.8"))
++
++	resp := serve(t, wrapped, "front.example.org.", dns.TypeA)
++	assert.Same(t, h.resp, resp)
++}
++
++func TestDefault_filter_errorRcodeUntouched(t *testing.T) {
++	t.Parallel()
++
++	_, h, wrapped := newFilterMw(t, "||tracker.example.com^\n")
++	h.resp = cnameResp("front.example.org.", "tracker.example.com.", netip.MustParseAddr("5.6.7.8"))
++	h.resp.Rcode = dns.RcodeServerFailure
++
++	assert.Same(t, h.resp, serve(t, wrapped, "front.example.org.", dns.TypeA))
++}
++
++func TestDefault_filter_noFilterBehavesAsBefore(t *testing.T) {
++	t.Parallel()
++
++	// No filter configured at all and a filter without files must behave
++	// identically: every request reaches the handler and its response is
++	// returned as-is, even for a name that a filter would block.
++	for _, flt := range []*dnsfilter.Filter{nil, dnsfilter.NewFilter(nil)} {
++		mw := New(&Config{
++			HostsFiles:         emptyStorage{},
++			Logger:             testLogger,
++			MessageConstructor: dnsmsg.DefaultMessageConstructor{},
++			Filter:             flt,
++		})
++		h := &recordingHandler{resp: cnameResp("ads.example.com.", "tracker.example.com.", netip.MustParseAddr("5.6.7.8"))}
++		wrapped := mw.Wrap(h)
++
++		resp := serve(t, wrapped, "ads.example.com.", dns.TypeA)
++		assert.True(t, h.called)
++		assert.Same(t, h.resp, resp)
++	}
++}
++
++func TestDefault_filter_rejectsMalformedRequest(t *testing.T) {
++	t.Parallel()
++
++	// Zero or several questions must not be answered by the filter, which
++	// relies on Question[0]; the proxy's own validation handles those.
++	mw, _, _ := newFilterMw(t, "||ads.example.com^\n")
++	ctx := testutil.ContextWithTimeout(t, defaultTimeout)
++
++	assert.Nil(t, mw.replyFromFilter(ctx, &dns.Msg{}))
++
++	multi := &dns.Msg{Question: []dns.Question{
++		{Name: "ads.example.com.", Qtype: dns.TypeA, Qclass: dns.ClassINET},
++		{Name: "other.example.com.", Qtype: dns.TypeA, Qclass: dns.ClassINET},
++	}}
++	assert.Nil(t, mw.replyFromFilter(ctx, multi))
++}
+diff --git a/internal/middleware/middleware.go b/internal/middleware/middleware.go
+index e84b7d1..1135750 100644
+--- a/internal/middleware/middleware.go
++++ b/internal/middleware/middleware.go
+@@ -6,6 +6,7 @@ import (
+ 	"context"
+ 	"log/slog"
+ 
++	"github.com/AdguardTeam/dnsproxy/internal/dnsfilter"
+ 	"github.com/AdguardTeam/dnsproxy/proxy"
+ 	"github.com/AdguardTeam/golibs/hostsfile"
+ )
+@@ -25,6 +26,12 @@ type Config struct {
+ 	// HaltIPv6 halts the processing of AAAA requests and makes the handler
+ 	// reply with NODATA to them, if true.
+ 	HaltIPv6 bool
++
++	// Filter is the domain-name filter to apply after the hosts files and
++	// before the upstream.  It may be nil or disabled, in which case no
++	// filtering is done and the behavior is that of dnsproxy without
++	// --filter-file.
++	Filter *dnsfilter.Filter
+ }
+ 
+ // Default implements [proxy.Middleware] with default DNS request handling
+@@ -34,6 +41,7 @@ type Default struct {
+ 	logger   *slog.Logger
+ 	messages messageConstructor
+ 	haltIPv6 bool
++	filter   *dnsfilter.Filter
+ }
+ 
+ // New creates a new [*Default].
+@@ -50,6 +58,7 @@ func New(conf *Config) (mw *Default) {
+ 		logger:   conf.Logger,
+ 		messages: mc,
+ 		haltIPv6: conf.HaltIPv6,
++		filter:   conf.Filter,
+ 	}
+ }
+ 
+@@ -71,7 +80,16 @@ func (mw *Default) Wrap(h proxy.Handler) (wrapped proxy.Handler) {
+ 			return nil
+ 		}
+ 
+-		return h.ServeDNS(ctx, p, proxyCtx)
++		if proxyCtx.Res = mw.replyFromFilter(ctx, proxyCtx.Req); proxyCtx.Res != nil {
++			return nil
++		}
++
++		err = h.ServeDNS(ctx, p, proxyCtx)
++		if err == nil {
++			proxyCtx.Res = mw.filterResponse(ctx, proxyCtx.Req, proxyCtx.Res)
++		}
++
++		return err
+ 	}
+ 
+ 	return proxy.HandlerFunc(f)

@@ -206,7 +206,9 @@ class SstpCore : VpnCore {
             session = sstpSession,
             onStats = onStats,
             onLog = onLog,
+            dnsProxyPort = ru.gidravpn.hydra.vpn.dns.DnsProxyRuntime.tunBridgePort(),
         )
+        ru.gidravpn.hydra.vpn.core.markAdBlockActive(tunBridge.dnsProxyPort)
         bridge = tunBridge
         tunBridge.start()
         onLog("SSTP: туннель активен ✓")

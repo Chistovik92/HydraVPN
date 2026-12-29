@@ -78,4 +78,16 @@ class AppTunnelPolicyTest {
         assertFalse(AppTunnelPolicy.needsAppBypass(p(Protocol.VLESS), cfg, { id -> if (id == 7L) p(Protocol.TROJAN, id = 7) else null }))
         assertTrue("неизвестный узел — осторожно", AppTunnelPolicy.needsAppBypass(p(Protocol.VLESS), cfg, none))
     }
+
+    /** 0.8.7: dnsproxy-сайдкар — подпроцесс с тем же UID без protect(); иначе его апстрим возвращался бы в него же. */
+    @Test fun dnsProxySidecarKeepsAppOutsideTheTunnel() {
+        // Без сайдкара — как раньше: sing-box и PPP пускают приложение в туннель.
+        assertFalse(AppTunnelPolicy.needsAppBypass(p(Protocol.VLESS), RouteConfig(), none))
+        assertFalse(AppTunnelPolicy.needsAppBypass(p(Protocol.SSTP), RouteConfig(), none))
+        // С сайдкаром — наружу на обоих движках, которые умеют «Полный фильтр».
+        assertTrue(AppTunnelPolicy.needsAppBypass(p(Protocol.VLESS), RouteConfig(), none, { false }, dnsProxySidecar = true))
+        assertTrue(AppTunnelPolicy.needsAppBypass(p(Protocol.SSTP), RouteConfig(), none, { false }, dnsProxySidecar = true))
+        // AmneziaWG и так снаружи; флаг ничего не портит.
+        assertTrue(AppTunnelPolicy.needsAppBypass(p(Protocol.AMNEZIAWG), RouteConfig(), none, { false }, dnsProxySidecar = true))
+    }
 }

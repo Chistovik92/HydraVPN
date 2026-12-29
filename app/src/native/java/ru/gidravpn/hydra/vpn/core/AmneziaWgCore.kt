@@ -22,6 +22,9 @@ class AmneziaWgCore : VpnCore {
 
     override val name = "AmneziaWG (amneziawg-go)"
 
+    // amneziawg-go читает tun сам и не даёт хука пакетов: направить его DNS в dnsproxy-сайдкар нельзя.
+    override val dnsProxyCapable = false
+
     @Volatile private var handle = -1
     @Volatile private var running = false
     @Volatile private var deathListener: ((String) -> Unit)? = null

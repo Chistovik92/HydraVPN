@@ -649,9 +649,61 @@ val buildSlipstream by tasks.registering {
     }
 }
 
+// ---- dnsproxy (0.8.7): «Полный фильтр (dnsproxy)» — DNS-прокси AdGuard с патчем Hydra (--filter-file) ----------
+// github.com/AdguardTeam/dnsproxy, Apache-2.0 (текст — LICENSE-dnsproxy рядом с бинарем). Чистый Go, поэтому на
+// всех платформах собирается из исходников закреплённого коммита (scripts/build-dnsproxy.sh, тот же патч, что в
+// мобильной сборке scripts/build-dnsproxy-mobile.sh): готовые архивы релиза патча не содержат.
+// В Desktop режим блокировки через dnsproxy пока не выбран ни одним движком (все идут через sing-box с rule_set),
+// бинарь кладётся в пакет рядом с остальными клиентами. Без git/go файла нет — на работу приложения это не влияет.
+val dnsproxyVersion = "v0.87.1"
+val dnsproxyCommit = "ca821e3fcaf2f419712d7e23698ed66759dddc51"   // тот же, что в scripts/build-dnsproxy*.sh и THIRD_PARTY_NOTICES.md
+val dnsproxyPatch = rootProject.file("scripts/dnsproxy-hydra.patch")
+val dnsproxyLicenseFile = File(licenseDir, "LICENSE-dnsproxy")
+
+val buildDnsproxy by tasks.registering {
+    group = "hydra"
+    val target = hostTarget()
+    val outDir = appResourcesDir.map { it.dir(target) }
+    val workDir = layout.buildDirectory.dir("dnsproxy-src")
+    outputs.dir(outDir)
+    inputs.property("dnsproxy", "$dnsproxyVersion-$dnsproxyCommit")
+    inputs.files(rootProject.file("scripts/build-dnsproxy.sh"), dnsproxyPatch, dnsproxyLicenseFile)
+    doLast {
+        val bash = System.getenv("HYDRA_BASH") ?: "C:\\Program Files\\Git\\bin\\bash.exe"
+        if (!File(bash).isFile) {
+            logger.warn("buildDnsproxy: нет Git Bash ($bash) — dnsproxy в пакет не войдёт")
+            return@doLast
+        }
+        val script = rootProject.file("scripts/build-dnsproxy.sh").absolutePath.replace('\\', '/')
+        val out = outDir.get().asFile.apply { mkdirs() }
+        val work = workDir.get().asFile.apply { mkdirs() }.absolutePath.replace('\\', '/')
+        // Кэши Go — внутри дерева проекта, как у остальных клиентов (nothing on C:\ outside the project).
+        val goHome = File(rootProject.file(".gradle/hydra/go").absolutePath.replace('\\', '/'))
+        listOf("cache", "mod", "path", "tmp").forEach { File(goHome, it).mkdirs() }
+        val pb = ProcessBuilder(bash, script, out.absolutePath, work)
+            .redirectErrorStream(true).directory(rootProject.projectDir)
+        pb.environment().putAll(mapOf(
+            "GOCACHE" to "${goHome.absolutePath}/cache", "GOMODCACHE" to "${goHome.absolutePath}/mod",
+            "GOPATH" to "${goHome.absolutePath}/path", "GOTMPDIR" to "${goHome.absolutePath}/tmp",
+            "GOFLAGS" to "-buildvcs=false",
+        ))
+        val p = pb.start()
+        val log = p.inputStream.bufferedReader().readText()
+        val rc = p.waitFor()
+        // Код 3 — нет Go: файл в пакет не входит, сборка продолжается (как olcRTC без go).
+        if (rc == 3) { logger.warn("buildDnsproxy: ${log.lines().lastOrNull { it.isNotBlank() } ?: "нет Go"} — dnsproxy в пакет не войдёт"); return@doLast }
+        check(rc == 0) { "build-dnsproxy.sh:\n$log" }
+        logger.lifecycle(log.lines().lastOrNull { it.isNotBlank() } ?: "build-dnsproxy: готово")
+        val exe = out.resolve(if (System.getProperty("os.name").startsWith("Windows")) "dnsproxy.exe" else "dnsproxy")
+        check(exe.isFile) { "build-dnsproxy.sh не создал $exe" }
+        exe.setExecutable(true, false)
+        dnsproxyLicenseFile.copyTo(File(out, "LICENSE-dnsproxy"), overwrite = true)
+    }
+}
+
 val hydraAppResources by tasks.registering {
     group = "hydra"
-    dependsOn(downloadSingBox, downloadXray, downloadOpenFlux, downloadTrustTunnel, downloadByeDpi, downloadSpoofDpi, downloadZapret2, downloadZapret, downloadWdtt, downloadSlipstream, buildSlipstream, buildOlcRtc, syncGeoAssets)
+    dependsOn(downloadSingBox, downloadXray, downloadOpenFlux, downloadTrustTunnel, downloadByeDpi, downloadSpoofDpi, downloadZapret2, downloadZapret, downloadWdtt, downloadSlipstream, buildSlipstream, buildOlcRtc, buildDnsproxy, syncGeoAssets)
 }
 
 // ---- Иконки: PNG/ICO/ICNS из одной 1024px-иконки iOS ---------------------------
@@ -842,7 +894,7 @@ tasks.matching { it.name == "prepareAppResources" }.configureEach {
     dependsOn(hydraAppResources)
     // Compose копирует ресурсы без бита исполнения — ядро в пакете было бы «Permission denied».
     (this as? AbstractCopyTask)?.eachFile {
-        if (name in setOf("sing-box", "xray", "openflux", "olcrtc", "ciadpi", "spoofdpi", "trusttunnel", "winws.exe", "winws2.exe", "slipstream-client", "slipstream-client.exe")) permissions { unix("rwxr-xr-x") }
+        if (name in setOf("sing-box", "xray", "openflux", "olcrtc", "ciadpi", "spoofdpi", "trusttunnel", "winws.exe", "winws2.exe", "slipstream-client", "slipstream-client.exe", "dnsproxy", "dnsproxy.exe")) permissions { unix("rwxr-xr-x") }
     }
 }
 tasks.matching { it.name.startsWith("package") || it.name.startsWith("createDistributable") || it.name.startsWith("createReleaseDistributable") }
@@ -852,7 +904,7 @@ tasks.matching { it.name.startsWith("package") || it.name.startsWith("createDist
 // образе: из него же собираются DEB/RPM (--app-image) и DMG в scripts/package-desktop.sh.
 tasks.matching { it.name == "createDistributable" || it.name == "createReleaseDistributable" }.configureEach {
     doLast {
-        outputs.files.asFileTree.matching { include("**/resources/sing-box", "**/resources/xray", "**/resources/openflux", "**/resources/olcrtc", "**/resources/ciadpi", "**/resources/spoofdpi", "**/resources/trusttunnel", "**/resources/wdtt", "**/resources/slipstream-client", "**/resources/slipstream-client.exe", "**/resources/zapret2/winws2.exe", "**/resources/zapret/winws.exe") }.forEach { it.setExecutable(true, false) }
+        outputs.files.asFileTree.matching { include("**/resources/sing-box", "**/resources/xray", "**/resources/openflux", "**/resources/olcrtc", "**/resources/ciadpi", "**/resources/spoofdpi", "**/resources/trusttunnel", "**/resources/wdtt", "**/resources/slipstream-client", "**/resources/slipstream-client.exe", "**/resources/dnsproxy", "**/resources/dnsproxy.exe", "**/resources/zapret2/winws2.exe", "**/resources/zapret/winws.exe") }.forEach { it.setExecutable(true, false) }
     }
 }
 
@@ -1063,6 +1115,12 @@ fun buildWdtt(goos: String, goarch: String, goarm: String, dest: File) =
     buildGoClient("wdtt-src", "https://github.com/SpaceNeuroX/proxy-turn-vk-android.git", wdttCommit, "./cmd/wdtt", goos, goarch, goarm, dest,
         patch = wdttPatch, workDir = "go_client", extraEnv = mapOf("GOFLAGS" to "-mod=mod"))
 
+/** dnsproxy (0.8.7) — модуль у корня, пакет «.»; патч Hydra (--filter-file). GOFLAGS=-buildvcs=false — как в
+ *  scripts/build-dnsproxy*.sh: дерево после apply патча «грязное», ревизию в бинарь не зашиваем. */
+fun buildDnsproxy(goos: String, goarch: String, goarm: String, dest: File) =
+    buildGoClient("dnsproxy-src", "https://github.com/AdguardTeam/dnsproxy.git", dnsproxyCommit, ".", goos, goarch, goarm, dest,
+        patch = dnsproxyPatch, extraEnv = mapOf("GOFLAGS" to "-buildvcs=false"))
+
 /** LICENSE-wdtt (GPL-3.0: исходный текст клиента + патч Hydra) кладётся рядом с бинарями — для Desktop и Classic.
  *  Без `go` клиент в пакет не входит — тогда и лицензия не нужна. */
 fun copyWdttLicense(dir: File, exe: String) {
@@ -1174,7 +1232,7 @@ val classicDistTasks = classicTargets.map { t ->
         val liteRuntime = configurations.getByName("liteRuntimeClasspath")
         inputs.files(liteRuntime)
         inputs.files(tasks.named("liteJar").map { it.outputs.files })
-        inputs.property("t", t.toString() + singBoxVersion + xrayVersion + trustTunnelVersion + olcRtcCommit + openFluxCommit + spoofDpiCommit + zapretVersion + zapretSha + zapret2Version + zapret2Sha + wdttCommit)
+        inputs.property("t", t.toString() + singBoxVersion + xrayVersion + trustTunnelVersion + olcRtcCommit + openFluxCommit + spoofDpiCommit + zapretVersion + zapretSha + zapret2Version + zapret2Sha + wdttCommit + dnsproxyCommit)
         inputs.files(spoofDpiPatch, wdttPatch, wdttLicenseFile, *zapret2LicenseFiles.map { File(licenseDir, it) }.toTypedArray())
         outputs.dir(root)
         doLast {
@@ -1242,6 +1300,10 @@ val classicDistTasks = classicTargets.map { t ->
             // WDTT (0.8.6) — туда же (чистый Go, патч Hydra); на Windows 7 клиент лежит в архиве, но не предлагается (Go 1.27).
             t.olcRtc?.let { (goos, goarch, goarm) -> buildWdtt(goos, goarch, goarm, File(res, "wdtt$exe")) }
             copyWdttLicense(res, "wdtt$exe")
+            // dnsproxy (0.8.7) — туда же: чистый Go с патчем Hydra, чтобы архивы Linux/macOS получили тот же
+            // --filter-file, что Windows и Android (готовые архивы релиза патча не содержат).
+            t.olcRtc?.let { (goos, goarch, goarm) -> buildDnsproxy(goos, goarch, goarm, File(res, "dnsproxy$exe")) }
+            if (File(res, "dnsproxy$exe").isFile) File(res, "LICENSE-dnsproxy").writeBytes(dnsproxyLicenseFile.readBytes())
             // Пакетные движки (0.8.6 zapret2, 0.8.6-b2 zapret) — только Windows: ресурсы/zapret2/ и ресурсы/zapret/
             // (winws2.exe / winws.exe ищут cygwin1.dll, WinDivert, lua/ и files/fake/ рядом с собой).
             t.packetArch?.let { arch ->

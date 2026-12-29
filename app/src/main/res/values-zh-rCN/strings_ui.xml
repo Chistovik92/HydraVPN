@@ -240,6 +240,15 @@
     <string name="dns_adguard_status_idle">已开启，但隧道未连接 — 目前不拦截任何内容</string>
     <string name="dns_adguard_status_pending">已开启，但当前连接中尚无规则 — 正在连接或重新连接</string>
     <string name="dns_adguard_status_active">正在工作：规则已包含在已连接隧道的配置中</string>
+    <string name="dns_adguard_status_active_dnsproxy">正在工作：由 dnsproxy 在隧道内应用完整的 AdGuard DNS Filter 列表</string>
+    <string name="dns_adguard_status_failed">已开启，但 dnsproxy 过滤器在本次连接中已停止且未恢复——DNS 正常，重新连接前不会拦截任何内容</string>
+    <string name="dns_adguard_status_engine_dnsproxy">此引擎不可用：AmneziaWG 自行读取隧道，无法将 DNS 路由到 dnsproxy</string>
+    <string name="dns_adguard_mode_title">规则的应用方式</string>
+    <string name="dns_adguard_mode_ruleset">sing-box 中的规则集</string>
+    <string name="dns_adguard_mode_ruleset_sub">与以前一样：列表进入 sing-box 配置。仅在由 sing-box 承载隧道的引擎下生效</string>
+    <string name="dns_adguard_mode_dnsproxy">完整过滤器（dnsproxy）</string>
+    <string name="dns_adguard_mode_dnsproxy_sub">由 dnsproxy 助手在除 AmneziaWG 外的任何引擎上应用完整的 AdGuard DNS Filter 列表，包括 SSTP/L2TP/PPTP</string>
+    <string name="dns_adguard_mode_dnsproxy_nobuild">此构建版本不可用：其中没有 dnsproxy 助手</string>
     <string name="dns_adguard_connect">连接</string>
     <string name="dns_adguard_what">拦截内容：AdGuard DNS Filter %1$s（%2$s）中的广告和跟踪器域名，共 %3$d 个域名。列表仅随应用一起更新；不下载也不发送任何内容，无遥测。</string>
     <string name="dns_adguard_tunnel_note">规则位于 Hydra 隧道内部，而不是独立的 VPN。在已连接时切换会重新连接隧道。没有隧道时不拦截任何内容；其他 VPN 应用会取代 Hydra 隧道，反之亦然。</string>

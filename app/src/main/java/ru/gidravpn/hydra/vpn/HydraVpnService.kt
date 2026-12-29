@@ -28,6 +28,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Основной туннель для всех движков (sing-box / Xray / amneziawg-go /
@@ -50,6 +51,9 @@ class HydraVpnService : VpnService() {
     @Volatile private var core: VpnCore? = null
     // Сырой fd tun-интерфейса, снятый ДО detachFd() (см. releaseTun()).
     @Volatile private var tunFd: Int = -1
+    // dnsproxy-сайдкар «Полного фильтра» (0.8.7): запускается до establishTun() и живёт, пока туннель.
+    // Один на сервис: новый connect() сначала останавливает прежний (stopDnsProxy()).
+    @Volatile private var dnsProxy: ru.gidravpn.hydra.vpn.dns.DnsProxySidecar? = null
     private var connectJob: Job? = null
     // Держит уведомление в актуальном состоянии по мере роста трафика.
     private var notifJob: Job? = null
@@ -175,6 +179,8 @@ ACTION_DISCONNECT -> { stopTunnel(); return START_NOT_STICKY }
             core = null
             // Аудит 0.8.7: прежнего ядра больше нет — до подъёма нового правила блокировки в tun нет.
             VpnState.onCoreStopped()
+            // Сайдкар тоже пересоздаётся: новый порт, тот же список (см. startDnsProxyIfNeeded).
+            stopDnsProxy()
         }
         val oldTun = if (reconnecting) tun else null
         val oldTunFd = if (reconnecting) tunFd else -1
@@ -213,6 +219,10 @@ ACTION_DISCONNECT -> { stopTunnel(); return START_NOT_STICKY }
             }
             val hotspot = ru.gidravpn.hydra.data.repository.HotspotRepository(applicationContext).settings.firstOrNull()
             if (HotspotRuntime.supports(profile, toggles)) hotspot?.let { HotspotRuntime.preflight(it) }
+            // «Полный фильтр (dnsproxy)» (0.8.7): сайдкар поднимается ДО establishTun() — PPP-движкам нужен
+            // его адрес уже в Builder.addDnsServer, sing-box — в dns-модуле конфига. Решение честное:
+            // если движение не поддерживается или бинаря нет — сервис не стартует, статус скажет об этом.
+            startDnsProxyIfNeeded(profile, toggles)
             newTun = establishTun(profile)
             // establish() мог ждать репозитории: disconnect за это время обязан остаться окончательным.
             currentCoroutineContext().ensureActive()
@@ -284,6 +294,8 @@ ACTION_DISCONNECT -> { stopTunnel(); return START_NOT_STICKY }
             return true
         } catch (t: Throwable) {
             runCatching { newCore?.stop() }
+            // Попытка не удалась: сайдкар «Полного фильтра» этому туннелю уже не нужен.
+            stopDnsProxy()
 
             // Отмена (новый connect()/stopTunnel() уже победили гонку за эти же
             // локальные newTun/newCore) — не Kill Switch: закрываем свою половину
@@ -522,6 +534,7 @@ ACTION_DISCONNECT -> { stopTunnel(); return START_NOT_STICKY }
         // Штатная остановка — не смерть: колбэк уже снятого ядра не должен
         // потом уронить состояние нового подключения.
         liveAttempt = null
+        stopDnsProxy()
         runCatching { core?.stop() }
         core = null
         // Аудит 0.8.7: ядро остановлено — экран блокировки рекламы не показывает «работает» без работающего правила.
@@ -531,6 +544,39 @@ ACTION_DISCONNECT -> { stopTunnel(); return START_NOT_STICKY }
         closeTun(tun, tunFd)
         tun = null
         tunFd = -1
+    }
+
+    /**
+     * «Полный фильтр (dnsproxy)» (0.8.7): поднять сайдкар, если режим выбран, движок умеет и бинарь есть.
+     * Работает до establishTun(): [establishTun] смотрит [ru.gidravpn.hydra.vpn.dns.DnsProxyRuntime.port].
+     * Сайдкар — дочерний процесс под UID приложения: при остановке сервиса он гарантированно умирает
+     * (stop() → destroy + destroyForcibly; см. [ru.gidravpn.hydra.vpn.dns.DnsProxySidecar]).
+     */
+    private suspend fun startDnsProxyIfNeeded(profile: ServerProfile, toggles: ru.gidravpn.hydra.data.model.EngineToggles) {
+        stopDnsProxy()
+        val routing = ru.gidravpn.hydra.data.repository.RoutingRepository(applicationContext)
+        val enabled = routing.dnsAdblock.firstOrNull() == true
+        val mode = routing.adblockMode.firstOrNull() ?: ru.gidravpn.hydra.data.model.AdBlockMode.RULE_SET
+        val servedByAwg = toggles.engineFor(profile, ru.gidravpn.hydra.BuildConfig.XRAY_AVAILABLE) == ru.gidravpn.hydra.data.model.EngineToggles.Kind.AWG
+        if (!ru.gidravpn.hydra.vpn.dns.DnsProxyDecision.forProfile(enabled, mode, ru.gidravpn.hydra.vpn.dns.DnsProxyAvailability.BINARY, profile, servedByAwg)) {
+            if (enabled && mode == ru.gidravpn.hydra.data.model.AdBlockMode.DNSPROXY) {
+                VpnState.log("Полный фильтр: недоступен для ${profile.protocol?.displayName} — ядро не позволяет направить DNS в dnsproxy")
+            }
+            return
+        }
+        val upstream = routing.resolveDns()
+        val sidecar = ru.gidravpn.hydra.vpn.dns.DnsProxySidecar(applicationContext, upstream) { VpnState.log(it) }
+        dnsProxy = sidecar
+        VpnState.log("Полный фильтр: dnsproxy запускается (апстрим ${ru.gidravpn.hydra.vpn.dns.DnsProxyArgs.upstream(upstream) ?: "Cloudflare DoH"})")
+        // start() ждёт готовности до 5 с; отмена — тоже исход: тогда сайдкар остановит stopDnsProxy() в catch.
+        withContext(Dispatchers.IO) { sidecar.start() }
+    }
+
+    /** Остановить сайдкар, если поднят. Идемпотентно: вызывается из releaseTun(), пути переподключения и catch. */
+    private fun stopDnsProxy() {
+        val s = dnsProxy ?: return
+        dnsProxy = null
+        runCatching { s.stop() }
     }
 
     private suspend fun establishTun(profile: ServerProfile): ParcelFileDescriptor {
@@ -553,9 +599,14 @@ ACTION_DISCONNECT -> { stopTunnel(); return START_NOT_STICKY }
             cfg.dnsServers(profile).ifEmpty { listOf("1.1.1.1") }.forEach { runCatching { builder.addDnsServer(it) } }
             cfg.allowedIps(profile).forEach { (ip, prefix) -> runCatching { builder.addRoute(ip, prefix) } }
         } else {
+            // «Полный фильтр (dnsproxy)» на PPP (0.8.7): DNS-сервером tun объявлен адрес внутри подсети tun —
+            // ОС маршрутизирует запросы приложений в tun, где их перехватывает TunBridge и отдаёт сайдкару.
+            // 127.0.0.1 сюда нельзя: петля в tun не идёт. Для sing-box-движков адрес не важен (hijack-dns).
+            val dnsProxyPort = ru.gidravpn.hydra.vpn.dns.DnsProxyRuntime.tunBridgePort()
+            val tunDns = if (userspace && dnsProxyPort != null) ru.gidravpn.hydra.data.model.AdGuardDnsFilter.DNSPROXY_TUN_DNS else "1.1.1.1"
             builder.setMtu(if (userspace) minOf(1400, mtu) else mtu)
                 .addAddress("172.19.0.1", 28)
-                .addDnsServer("1.1.1.1")
+                .addDnsServer(tunDns)
                 .addRoute("0.0.0.0", 0)
                 .addRoute("::", 0)
             // IPv6 (Фаза 8): без адреса на tun маршрут ::/0 — «чёрная дыра», IPv6 не утекает
@@ -569,6 +620,11 @@ ACTION_DISCONNECT -> { stopTunnel(); return START_NOT_STICKY }
 
         // 0.8.0-rc3: собственный трафик Hydra (SSH «Моих серверов», подписки, обновления) идёт через туннель, иначе сервер,
         // недоступный без VPN, не открывался и при включённом VPN. Вне туннеля приложение остаётся, только если без этого петля.
+        // Поднимается ли dnsproxy-сайдкар для этого подключения: пока он не OFF/FAILED, его сокеты могут вернуться в tun —
+        // исключаем приложение заранее (после перезапуска сайдкара Builder уже не пересобрать).
+        val dnsProxyActive = ru.gidravpn.hydra.vpn.dns.DnsProxyRuntime.state.let {
+            it != ru.gidravpn.hydra.vpn.dns.DnsProxyState.OFF && it != ru.gidravpn.hydra.vpn.dns.DnsProxyState.FAILED
+        }
         val appInTunnel = ru.gidravpn.hydra.data.repository.VpnSettingsRepository(applicationContext)
             .appThroughVpn.firstOrNull() != false && run {
             val routeCfg = ru.gidravpn.hydra.data.repository.RoutingRepository(applicationContext).routeConfig.firstOrNull()
@@ -581,7 +637,11 @@ ACTION_DISCONNECT -> { stopTunnel(); return START_NOT_STICKY }
                     ru.gidravpn.hydra.data.model.EngineToggles.Kind.XRAY, ru.gidravpn.hydra.data.model.EngineToggles.Kind.AWG)
             }
             !ru.gidravpn.hydra.vpn.core.AppTunnelPolicy.needsAppBypass(profile, routeCfg,
-                lookup = { id -> kotlinx.coroutines.runBlocking { serverRepo.byId(id) } }, servedByXray = xrayServes)
+                lookup = { id -> kotlinx.coroutines.runBlocking { serverRepo.byId(id) } }, servedByXray = xrayServes,
+                // Поднимается dnsproxy-сайдкар: его апстрим-сокеты — тот же UID без protect(); внутри tun
+                // hijack-dns возвращал бы их в тот же dnsproxy. Приложение идёт мимо туннеля, как с ByeDPI.
+                dnsProxySidecar = dnsProxyActive,
+            )
         }
         VpnState.log(if (appInTunnel) "Трафик самой Hydra (SSH, подписки) идёт через туннель"
             else "Трафик самой Hydra идёт мимо туннеля (настройка выключена или режим с подпроцессами)")

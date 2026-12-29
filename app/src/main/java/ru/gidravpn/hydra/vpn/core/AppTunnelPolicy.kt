@@ -38,9 +38,24 @@ object AppTunnelPolicy {
         cfg: RouteConfig,
         lookup: (Long) -> ServerProfile?,
         servedByXray: (ServerProfile) -> Boolean = { false },
+    ): Boolean = needsAppBypass(profile, cfg, lookup, servedByXray, dnsProxySidecar = false)
+
+    /**
+     * То же, с учётом dnsproxy-сайдкара («Полный фильтр», 0.8.7): его апстрим-сокеты — тот же UID,
+     * `protect()` на них не повесить; внутри tun правило hijack-dns возвращало бы их в тот же dnsproxy
+     * (петля). Как и прочие подпроцессы (ByeDPI, OpenFlux), он требует, чтобы приложение шло мимо туннеля.
+     * Отдельная функция, а не новый параметр: существующие вызовы (позиционные и с trailing-lambda) не меняются.
+     */
+    fun needsAppBypass(
+        profile: ServerProfile,
+        cfg: RouteConfig,
+        lookup: (Long) -> ServerProfile?,
+        servedByXray: (ServerProfile) -> Boolean,
+        dnsProxySidecar: Boolean,
     ): Boolean {
         if (profile.protocol?.engine !in PROTECTED_ENGINES) return true
         if (servedByXray(profile)) return true
+        if (dnsProxySidecar) return true
         if (cfg.dpi.enabled || viaOf(profile) != null) return true
         val targets = cfg.rules.map { it.target } + cfg.groups.flatMap { it.members }
         if (targets.any { it == RouteTarget.DPI || it == RouteTarget.TGWS }) return true

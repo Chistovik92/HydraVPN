@@ -219,6 +219,15 @@
     <string name="dns_adguard_status_idle">Включено, но туннель не подключён — блокировка пока не действует</string>
     <string name="dns_adguard_status_pending">Включено, но в работающем соединении правил ещё нет — идёт подключение или переподключение</string>
     <string name="dns_adguard_status_active">Работает: правила есть в конфиге подключённого туннеля</string>
+    <string name="dns_adguard_status_active_dnsproxy">Работает: полный список AdGuard DNS Filter применяет dnsproxy внутри туннеля</string>
+    <string name="dns_adguard_status_failed">Включено, но фильтр dnsproxy в этом подключении остановился и не восстановился — DNS работает, ничего не блокируется до переподключения</string>
+    <string name="dns_adguard_status_engine_dnsproxy">Недоступно с этим ядром: AmneziaWG читает туннель сам и не даёт направить DNS в dnsproxy</string>
+    <string name="dns_adguard_mode_title">Как применяются правила</string>
+    <string name="dns_adguard_mode_ruleset">Набор правил в sing-box</string>
+    <string name="dns_adguard_mode_ruleset_sub">Как раньше: список попадает в конфиг sing-box. Работает только там, где туннель обслуживает sing-box</string>
+    <string name="dns_adguard_mode_dnsproxy">Полный фильтр (dnsproxy)</string>
+    <string name="dns_adguard_mode_dnsproxy_sub">Весь список AdGuard DNS Filter применяет помощник dnsproxy на любом ядре, кроме AmneziaWG, включая SSTP/L2TP/PPTP</string>
+    <string name="dns_adguard_mode_dnsproxy_nobuild">Недоступно в этой сборке: в ней нет помощника dnsproxy</string>
     <string name="dns_adguard_connect">Подключить</string>
     <string name="dns_adguard_what">Что блокируется: домены рекламы и трекеров из AdGuard DNS Filter %1$s (%2$s), %3$d доменов. Список обновляется только вместе с приложением; ничего не скачивается и не отправляется, телеметрии нет.</string>
     <string name="dns_adguard_tunnel_note">Правила живут внутри туннеля Hydra, а не в отдельном VPN. Переключение при подключённом туннеле переподключает его. Без туннеля ничего не блокируется; другое VPN-приложение заменит туннель Hydra — и наоборот.</string>

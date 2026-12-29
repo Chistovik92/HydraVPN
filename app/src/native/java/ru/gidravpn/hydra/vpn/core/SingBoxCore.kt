@@ -69,9 +69,9 @@ class SingBoxCore : VpnCore {
         val config = SingBoxConfigBuilder.build(
             profile, splitTunnel = split, dns = opts.dns, geoRouting = opts.geoRouting,
             mtu = opts.mtu, tlsFragment = opts.tlsFragment, hotspot = resolveHotspot(ctx), ipv6 = opts.ipv6,
-            adBlockDomains = opts.adBlockDomains,
+            adBlockDomains = opts.adBlockDomains, dnsProxyPort = opts.dnsProxyPort,
         ).toString(2)
-        VpnState.adBlockActive.value = opts.adBlockDomains != null
+        VpnState.adBlockActive.value = opts.adBlockDomains != null || opts.dnsProxyPort != null
         onLog("sing-box: конфиг сгенерирован (${config.length} байт)")
         runConfig(tun, config, onLog, onStats, profile)
     }
@@ -135,6 +135,11 @@ internal data class RoutingOptions(
     val ipv6: Boolean = false,
     /** Домены AdGuard DNS Filter, если включена блокировка рекламы; null — правил в конфиге нет. */
     val adBlockDomains: List<String>? = null,
+    /**
+     * Порт dnsproxy-сайдкара на петле («Полный фильтр (dnsproxy)», 0.8.7): тогда DNS приложений идёт
+     * в него, а [adBlockDomains] — null (список применяет сайдкар, rule_set в конфиге не нужен).
+     */
+    val dnsProxyPort: Int? = null,
 )
 
 /** Список блокировки из assets → домены (см. AdGuardDnsFilter.parseShipped). Пустой/битый файл — null: блокировка не включится молча. */
@@ -164,8 +169,14 @@ internal fun resolveRouting(ctx: android.content.Context?): RoutingOptions {
             mtu = (routing.mtu.firstOrNull() ?: MtuPreset.AUTO).value,
             tlsFragment = routing.tlsFragment.firstOrNull() ?: TlsFragmentMode.OFF,
             ipv6 = routing.ipv6Mode.firstOrNull() == ru.gidravpn.hydra.data.model.Ipv6Mode.ENABLE,
-            adBlockDomains = if (routing.dnsAdblock.firstOrNull() == true) {
+            adBlockDomains = if (routing.dnsAdblock.firstOrNull() == true &&
+                routing.adblockMode.firstOrNull() != ru.gidravpn.hydra.data.model.AdBlockMode.DNSPROXY) {
                 loadAdBlockDomains(ctx).also { if (it == null) VpnState.log("Блокировка рекламы: список не читается из этой сборки — правила не добавлены") }
+            } else null,
+            // «Полный фильтр (dnsproxy)»: сайдкар уже запущен сервисом (порт в DnsProxyRuntime), список — в нём.
+            dnsProxyPort = if (routing.dnsAdblock.firstOrNull() == true &&
+                routing.adblockMode.firstOrNull() == ru.gidravpn.hydra.data.model.AdBlockMode.DNSPROXY) {
+                ru.gidravpn.hydra.vpn.dns.DnsProxyRuntime.port
             } else null,
         )
     }

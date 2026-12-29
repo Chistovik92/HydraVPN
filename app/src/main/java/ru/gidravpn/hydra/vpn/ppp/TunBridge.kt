@@ -2,6 +2,7 @@ package ru.gidravpn.hydra.vpn.ppp
 
 import android.os.ParcelFileDescriptor
 import ru.gidravpn.hydra.vpn.core.TrafficStats
+import ru.gidravpn.hydra.vpn.dns.DnsRelay
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
@@ -26,6 +27,8 @@ class TunBridge(
     private val tunLocalIp: String = "172.19.0.1",
     private val onStats: (TrafficStats) -> Unit = {},
     private val onLog: (String) -> Unit = {},
+    /** Порт dnsproxy-сайдкара на 127.0.0.1 («Полный фильтр», 0.8.7); null — DNS идёт в PPP как раньше. */
+    val dnsProxyPort: Int? = null,
 ) {
     private val running = AtomicBoolean(false)
     // Счётчики пишут два потока (tun→PPP и ридер транспорта), читает поток статистики: не Long, а атомик.
@@ -35,6 +38,8 @@ class TunBridge(
     private var statsThread: Thread? = null
     private var localIpInt = 0
     private var tunIpInt = 0
+    // Перехват DNS (0.8.7): реле́ UDP/53 → dnsproxy на петле; ответы возвращаются в tun.
+    private var dnsRelay: DnsRelay? = null
 
     fun start() {
         if (!running.compareAndSet(false, true)) return
@@ -49,6 +54,16 @@ class TunBridge(
 
         val input = FileInputStream(tun.fileDescriptor)
         val output = FileOutputStream(tun.fileDescriptor)
+
+        // DNS через dnsproxy: запросы не идут в PPP, а пересылаются сайдкару и возвращаются сюда же.
+        // Пока сайдкар не готов (перезапуск, отказ), реле пропускает DNS в PPP — резолв не обрывается.
+        dnsProxyPort?.let { port ->
+            dnsRelay = DnsRelay(
+                port, { pkt -> runCatching { output.write(pkt) } }, onLog,
+                sidecarReady = { ru.gidravpn.hydra.vpn.dns.DnsProxyRuntime.state == ru.gidravpn.hydra.vpn.dns.DnsProxyState.READY },
+            ).also { it.start() }
+            onLog("TunBridge: DNS → dnsproxy 127.0.0.1:$port (полный фильтр)")
+        }
 
         // tun → PPP (исходящий трафик устройства)
         readThread = thread(name = "tun-ppp-read") {
@@ -74,6 +89,12 @@ class TunBridge(
                 if (n <= 0) continue
                 val packet = buf.copyOf(n)
                 if (!isIpv4(packet)) continue
+                // DNS-запрос к сайдкару: в PPP не уходит, ответ вернётся через output.
+                val relay = dnsRelay
+                if (relay != null && relay.intercept(packet)) {
+                    upBytes.addAndGet(packet.size.toLong())
+                    continue
+                }
                 val fixed = rewriteSrc(packet)
                 if (fixed != null) {
                     upBytes.addAndGet(fixed.size.toLong())
@@ -112,6 +133,8 @@ class TunBridge(
 
     fun stop() {
         running.set(false)
+        dnsRelay?.stop()
+        dnsRelay = null
         sessionToTun = null
         statsThread?.interrupt()
         // Поток чтения проснётся по таймауту poll (≤500 мс) — ждём его, чтобы после stop()

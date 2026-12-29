@@ -240,6 +240,15 @@
     <string name="dns_adguard_status_idle">Увімкнено, але тунель не підключено — блокування поки не діє</string>
     <string name="dns_adguard_status_pending">Увімкнено, але в робочому з\'єднанні правил ще немає — йде підключення або перепідключення</string>
     <string name="dns_adguard_status_active">Працює: правила є в конфігу підключеного тунелю</string>
+    <string name="dns_adguard_status_active_dnsproxy">Працює: повний список AdGuard DNS Filter застосовує dnsproxy всередині тунелю</string>
+    <string name="dns_adguard_status_failed">Увімкнено, але фільтр dnsproxy в цьому підключенні зупинився і не відновився — DNS працює, нічого не блокується до перепідключення</string>
+    <string name="dns_adguard_status_engine_dnsproxy">Недоступно з цим ядром: AmneziaWG читає тунель сам і не дає спрямувати DNS у dnsproxy</string>
+    <string name="dns_adguard_mode_title">Як застосовуються правила</string>
+    <string name="dns_adguard_mode_ruleset">Набір правил у sing-box</string>
+    <string name="dns_adguard_mode_ruleset_sub">Як і раніше: список потрапляє в конфіг sing-box. Працює лише там, де тунель обслуговує sing-box</string>
+    <string name="dns_adguard_mode_dnsproxy">Повний фільтр (dnsproxy)</string>
+    <string name="dns_adguard_mode_dnsproxy_sub">Весь список AdGuard DNS Filter застосовує помічник dnsproxy на будь-якому ядрі, крім AmneziaWG, включно із SSTP/L2TP/PPTP</string>
+    <string name="dns_adguard_mode_dnsproxy_nobuild">Недоступно в цій збірці: у ній немає помічника dnsproxy</string>
     <string name="dns_adguard_connect">Підключити</string>
     <string name="dns_adguard_what">Що блокується: домени реклами і трекерів з AdGuard DNS Filter %1$s (%2$s), %3$d доменів. Список оновлюється лише разом із застосунком; нічого не завантажується і не надсилається, телеметрії немає.</string>
     <string name="dns_adguard_tunnel_note">Правила живуть усередині тунелю Hydra, а не в окремому VPN. Перемикання під час підключеного тунелю перепідключає його. Без тунелю нічого не блокується; інший VPN-застосунок замінить тунель Hydra — і навпаки.</string>

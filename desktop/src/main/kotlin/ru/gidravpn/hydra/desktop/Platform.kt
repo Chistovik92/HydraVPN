@@ -99,6 +99,9 @@ object Platform {
     /** Клиент Slipstream (0.8.6): Linux x86_64/arm64 — готовый бинарь релиза апстрима; Windows x64 — сборка Hydra из
      *  исходников того же релиза (0.8.7, scripts/build-slipstream.sh). В остальных сборках файла нет. */
     fun bundledSlipstream(): File? = if (slipstreamBuiltFor(os)) bundled("slipstream-client", "HYDRA_SLIPSTREAM") else null
+    /** dnsproxy (0.8.7): DNS-прокси AdGuard с патчем Hydra (--filter-file), «Полный фильтр». В Desktop пока ни один
+     *  движок не выбирает этот режим (все идут через sing-box с rule_set) — бинарь лежит в пакете рядом с клиентами. */
+    fun bundledDnsproxy(): File? = if (goClientsSupported) bundled("dnsproxy", "HYDRA_DNSPROXY") else null
 
     /**
      * Системы, в пакеты которых входит клиент Slipstream: Linux (готовые бинари релиза апстрима, x86_64 и arm64) и Windows
