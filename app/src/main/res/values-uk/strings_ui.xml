@@ -236,7 +236,7 @@
     <string name="dns_adguard_switch_sub">Діє лише поки тунель Hydra підключено</string>
     <string name="dns_adguard_status_off">Вимкнено</string>
     <string name="dns_adguard_status_build">Недоступно в цій збірці: у ній немає рушія, який застосовує правила</string>
-    <string name="dns_adguard_status_engine">Недоступно з цим ядром: правила працюють лише з рушієм sing-box (та Xray поверх нього)</string>
+    <string name="dns_adguard_status_engine">Недоступно з цим ядром: правила працюють лише там, де тунель обслуговує sing-box (AmneziaWG і SSTP/L2TP/PPTP йдуть повз нього — правилам ніде застосуватися)</string>
     <string name="dns_adguard_status_idle">Увімкнено, але тунель не підключено — блокування поки не діє</string>
     <string name="dns_adguard_status_pending">Увімкнено, але в робочому з\'єднанні правил ще немає — йде підключення або перепідключення</string>
     <string name="dns_adguard_status_active">Працює: правила є в конфігу підключеного тунелю</string>

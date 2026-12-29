@@ -3,6 +3,7 @@ package ru.gidravpn.hydra.data.subscription
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -205,13 +206,25 @@ class AdGuardDnsFilterTest {
         assertEquals(AdBlockStatus.OFF, AdBlockStatus.of(false, true, true, connected = true, activeInConfig = true))
     }
 
+    @Test fun bridgesCarryTheRulesLikeSingBox() {
+        // Мосты (SocksBridgeCore) собирают туннель тем же sing-box — правило попадает в конфиг, значит
+        // и экран обязан говорить «поддерживается». Раньше эти ядра считались «не sing-box», и при
+        // включённой блокировке экран писал «Недоступно с этим ядром», хотя правила работали.
+        val bridges = listOf(Protocol.WDTT, Protocol.OLCRTC, Protocol.OPENFLUX, Protocol.BYEDPI,
+            Protocol.TRUSTTUNNEL, Protocol.SLIPSTREAM)
+        bridges.forEach { assertTrue("$it — мост над sing-box", AdGuardDnsFilter.engineSupports(it)) }
+        // И правило действительно оказывается в конфиге моста, а не только в статусе.
+        val bridge = SingBoxConfigBuilder.buildXrayBridge(1080, adBlockDomains = listOf("ads.example.com"))
+        assertNotNull("rule_set в конфиге моста", bridge.getJSONObject("route").optJSONArray("rule_set"))
+    }
+
     @Test fun enginesThatCannotCarryTheRules() {
         listOf(Protocol.VLESS, Protocol.WIREGUARD).forEach { assertTrue("$it — sing-box", AdGuardDnsFilter.engineSupports(it)) }
         // Мосты над sing-box (клиент → SOCKS5 → sing-box): правило реально попадает в конфиг моста —
         // аудит 0.8.7, до этого они ошибочно считались «недоступными» (см. AdBlockBridgeEnginesTest).
         listOf(Protocol.WDTT, Protocol.OLCRTC, Protocol.OPENFLUX, Protocol.BYEDPI, Protocol.TRUSTTUNNEL, Protocol.SLIPSTREAM)
             .forEach { assertTrue("$it — мост над sing-box", AdGuardDnsFilter.engineSupports(it)) }
-        // Прямые ядра без sing-box — правила вставить некуда.
+        // Идут мимо sing-box: amneziawg-go (AmneziaWG) и PPP (SSTP/L2TP/PPTP) — правила вставить некуда.
         listOf(Protocol.AMNEZIAWG, Protocol.SSTP, Protocol.L2TP, Protocol.PPTP)
             .forEach { assertFalse("$it не sing-box", AdGuardDnsFilter.engineSupports(it)) }
         assertTrue("сервер не выбран — переключатель не прячем", AdGuardDnsFilter.engineSupports(null))
