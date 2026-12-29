@@ -47,9 +47,12 @@ import ru.gidravpn.hydra.desktop.AppController
 import ru.gidravpn.hydra.desktop.UiState
 import ru.gidravpn.hydra.desktop.core.Ping
 import ru.gidravpn.hydra.proservers.AwgGeneration
+import ru.gidravpn.hydra.proservers.AdGuardPanel
+import ru.gidravpn.hydra.proservers.Fqdn
 import ru.gidravpn.hydra.proservers.FriendlyText
 import ru.gidravpn.hydra.proservers.InstallStage
 import ru.gidravpn.hydra.proservers.MyServer
+import ru.gidravpn.hydra.proservers.PanelCert
 import ru.gidravpn.hydra.proservers.PanelKind
 import ru.gidravpn.hydra.proservers.MyServersManager
 import ru.gidravpn.hydra.proservers.MyServersUi
@@ -556,8 +559,16 @@ private fun PanelBody(c: AppController, srv: MyServer, m: MyServersManager, s: M
     LaunchedEffect(tunnel, openWhenReady) { if (openWhenReady && tunnel != null) { openWhenReady = false; open(tunnel) } }
     SelectionContainer { Text("Адрес: ${p.baseUrl}" + (if (p.username.isNotBlank()) "\nЛогин: ${p.username}" else ""), fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
     if (local) Text("Панель закрыта извне: её сайт открывается только через Hydra — по защищённому туннелю к серверу." +
-        if (XuiPanel.isHttps(p.baseUrl)) " Браузер предупредит о сертификате: он выписан на IP сервера, а туннель открыт на 127.0.0.1 — это ожидаемо, соединение защищено SSH." else "",
+        if (XuiPanel.isHttps(p.baseUrl)) " Браузер предупредит о сертификате: он выписан на " + (if (p.fqdn.isNotBlank()) "домен ${p.fqdn}" else "IP сервера") +
+            ", а туннель открыт на 127.0.0.1 — это ожидаемо, соединение защищено SSH." else "",
         fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+    // 0.8.7: домен панели из анкеты и срок сертификата Let's Encrypt (из последней проверки сервера; Remnawave — файлы в томе Caddy, срок не читается)
+    if (p.fqdn.isNotBlank()) {
+        val exp = s.status[srv.id]?.certExpiry ?: 0L
+        Text("Домен: ${p.fqdn} — сертификат Let's Encrypt" + (if (exp > 0) " до ${java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale("ru")).format(java.util.Date(exp))}" else "") +
+            "; продлевается и перезапускает панель само" + (if (exp > 0 && exp - System.currentTimeMillis() < 20L * 24 * 3600 * 1000) " — скоро истекает, проверьте порт 80/tcp" else ""),
+            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
     if (tunnel != null) Text("Туннель открыт: $tunnel", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
     if (p.kind == ru.gidravpn.hydra.proservers.PanelKind.WDTT) {
         // 0.8.6-b: вход в админ-панель сервера WDTT — по токену; сертификат самоподписанный, его отпечаток сверяют при предупреждении браузера
@@ -832,6 +843,10 @@ private fun InstallForm(kind: ServerKind, busy: Boolean, onCancel: () -> Unit, o
     var transport by remember { mutableStateOf(XuiPanel.Transport.GRPC) }
     var slipDomain by remember { mutableStateOf("") }
     var slipSocks by remember { mutableStateOf(ru.gidravpn.hydra.proservers.SlipstreamServerSpec.DEFAULT_SOCKS_PORT.toString()) }
+    // 0.8.7: домен панели — сертификат Let's Encrypt на него (кроме WDTT: там админ-панель защищена токеном и закреплённым отпечатком)
+    var fqdn by remember { mutableStateOf("") }
+    var publicSite by remember { mutableStateOf(false) }
+    val domainField = kind.panel?.let { PanelCert.supports(it) } == true
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(when (kind) { ServerKind.AMNEZIAWG -> "Установка AmneziaWG"; ServerKind.OPENFLUX -> "Установка узла OpenFlux"; ServerKind.SLIPSTREAM -> "Установка сервера Slipstream"; else -> "Установка панели ${kind.panel!!.title}" }, fontWeight = FontWeight.SemiBold)
@@ -912,6 +927,27 @@ private fun InstallForm(kind: ServerKind, busy: Boolean, onCancel: () -> Unit, o
                     placeholder = { Text("tunnel.example.com") }, supportingText = { Text("NS-запись домена должна указывать на этот сервер — настройте её до подключения") })
                 OutlinedTextField(slipSocks, { slipSocks = it.filter(Char::isDigit).take(5) }, Modifier.width(200.dp), singleLine = true, label = { Text("Порт SOCKS5 на сервере") })
             }
+            if (domainField) {
+                // 0.8.7: подсказка честная — A-запись и порт 80 (HTTP-01); DNS-01 через токен Cloudflare не поддерживается;
+                // что именно произойдёт с доменом — те же фразы, что и в предпросмотре плана (FriendlyText.planSentences)
+                OutlinedTextField(fqdn, { fqdn = it.trim() }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Домен панели (необязательно)") },
+                    placeholder = { Text("panel.example.com") },
+                    supportingText = { Text(if (Fqdn.valid(fqdn)) Fqdn.HINT else Fqdn.INVALID, fontSize = 12.sp) },
+                    isError = !Fqdn.valid(fqdn))
+                Text("Домен — по желанию: без него панель ставится как раньше. С доменом: " +
+                    (FriendlyText.planSentences(kind, openFw, ru.gidravpn.hydra.proservers.UiLang.RU, fqdn = fqdn.ifBlank { "panel.example.com" }).lastOrNull() ?: "") +
+                    " Через туннель Hydra сайт панели открывается по адресу 127.0.0.1, поэтому браузер предупредит о сертификате — это ожидаемо, соединение защищено SSH." +
+                    " Проверка домена по DNS-01 (токен Cloudflare) не поддерживается.",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (kind == ServerKind.PANEL_REMNAWAVE && fqdn.isNotBlank()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(publicSite, { publicSite = it }); Text("Открыть сайт панели из интернета по адресу https://$fqdn (порты 80 и 443; Caddy сам выпускает и продлевает сертификат). Выключено — панель только через туннель Hydra", fontSize = 13.sp)
+                    }
+                }
+                if (kind == ServerKind.PANEL_ADGUARD && fqdn.isNotBlank()) {
+                    Text("DoH и DoT AdGuard Home (порты ${AdGuardPanel.HTTPS_PORT} и ${AdGuardPanel.DOT_PORT}) открываются в файрволе только вместе с галочкой «Открыть порт в файрволе» ниже — это ваш выбор.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(openFw, { openFw = it }); Text("Открыть порт в файрволе сервера (ufw/firewalld), если он включён", fontSize = 13.sp)
             }
@@ -919,14 +955,16 @@ private fun InstallForm(kind: ServerKind, busy: Boolean, onCancel: () -> Unit, o
             val ok = when (kind) {
                 ServerKind.AMNEZIAWG -> aport in 1024..65535
                 ServerKind.OPENFLUX -> OfxNodeSpec.validChannel(channel)
-                ServerKind.PANEL_3XUI -> (accessPort.toIntOrNull() ?: 0) in 1..65535 && (mask != XuiPanel.RealityMask.CUSTOM || XuiPanel.normalizeRealityDomain(customDomain) != null)
-                ServerKind.PANEL_SUI, ServerKind.PANEL_XUI, ServerKind.PANEL_PASARGUARD, ServerKind.PANEL_REMNAWAVE, ServerKind.PANEL_NEXORA, ServerKind.PANEL_HIDDIFY, ServerKind.PANEL_WDTT, ServerKind.PANEL_ADGUARD -> true
+                ServerKind.PANEL_3XUI -> (accessPort.toIntOrNull() ?: 0) in 1..65535 && (mask != XuiPanel.RealityMask.CUSTOM || XuiPanel.normalizeRealityDomain(customDomain) != null) && Fqdn.valid(fqdn)
+                // 0.8.7: домен панели, если указан, должен быть корректным — иначе кнопка неактивна
+                ServerKind.PANEL_SUI, ServerKind.PANEL_XUI, ServerKind.PANEL_PASARGUARD, ServerKind.PANEL_REMNAWAVE, ServerKind.PANEL_NEXORA, ServerKind.PANEL_HIDDIFY, ServerKind.PANEL_WDTT, ServerKind.PANEL_ADGUARD -> Fqdn.valid(fqdn)
                 // 0.8.6: та же проверка, что и в плане установки (домен + порт SOCKS5)
                 ServerKind.SLIPSTREAM -> runCatching { ru.gidravpn.hydra.proservers.SlipstreamServerSpec.create(slipDomain, slipSocks.toIntOrNull() ?: 0) }.isSuccess
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(enabled = ok && !busy, onClick = { onNext(ServiceForm(kind, gen, aport, openFw, channel, yandex, mailru, accessPort = accessPort.toIntOrNull() ?: 443, sslIp = sslIp, mask = mask, transport = transport, customDomain = customDomain,
-                    slipstreamDomain = slipDomain, slipstreamSocksPort = slipSocks.toIntOrNull() ?: ru.gidravpn.hydra.proservers.SlipstreamServerSpec.DEFAULT_SOCKS_PORT)) }) { Text("Проверить сервер и показать план") }
+                    slipstreamDomain = slipDomain, slipstreamSocksPort = slipSocks.toIntOrNull() ?: ru.gidravpn.hydra.proservers.SlipstreamServerSpec.DEFAULT_SOCKS_PORT,
+                    fqdn = if (domainField) fqdn else "", publicSite = publicSite && domainField)) }) { Text("Проверить сервер и показать план") }
                 TextButton(onClick = onCancel) { Text("Отмена") }
             }
         }
@@ -954,7 +992,7 @@ private fun InstallPanel(i: ru.gidravpn.hydra.proservers.InstallUi, s: MyServers
                         }
                     }
                     Text("Что будет сделано:", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    FriendlyText.planSentences(i.form.kind, i.form.openFirewall, ru.gidravpn.hydra.proservers.UiLang.RU, https = i.form.sslIp).forEachIndexed { n, t -> Text("${n + 1}. $t", fontSize = 13.sp) }
+                    FriendlyText.planSentences(i.form.kind, i.form.openFirewall, ru.gidravpn.hydra.proservers.UiLang.RU, https = i.form.sslIp, fqdn = i.form.fqdn).forEachIndexed { n, t -> Text("${n + 1}. $t", fontSize = 13.sp) }
                     TextButton(onClick = { details = !details }) { Text(if (details) "Скрыть команды" else "Показать команды") }
                     if (details) SelectionContainer {
                         Column {

@@ -43,6 +43,10 @@ object AdGuardPanel {
     const val WEB_PORT = 3000
     /** DNS-порты, которые слушает AdGuard Home на всех адресах сервера. */
     val DNS_PORTS = listOf("53/udp", "53/tcp")
+    /** Порты шифрованного DNS (0.8.7, домен из анкеты): DoH и DoT. */
+    const val HTTPS_PORT = 443
+    const val DOT_PORT = 853
+    val TLS_PORTS = listOf("$HTTPS_PORT/tcp", "$DOT_PORT/tcp")
     /** Пароль-заглушка в плане до запуска (настоящий придумывается в момент установки и в план не попадает). */
     const val PREVIEW_PASSWORD = "generated-at-install"
     /** Логин-заглушка в плане до запуска (настоящий придумывается в момент установки и в план не попадает); проходит ту же проверку, что и настоящий логин. */
@@ -119,14 +123,19 @@ object AdGuardPanel {
      *
      * [dnsPort] — только для стенда: в WSL порт 53 занят слушателем DNS-туннеля Windows, который из дистрибутива не выключить;
      * в приложении всегда 53 (шаг освобождения порта и файрвол — только для 53).
+     *
+     * [fqdn] (0.8.7) — домен из анкеты ([ServiceForm.fqdn]): после установки — сертификат Let's Encrypt ([tlsSteps]) и шифрование
+     * DNS (DoH/DoT). Пусто — план тот же, что до 0.8.7, байт в байт.
      */
-    fun installSteps(arch: String, firewall: String, user: String, password: String, dnsPort: Int = 53): List<Step> {
+    fun installSteps(arch: String, firewall: String, user: String, password: String, dnsPort: Int = 53, fqdn: String = "",
+                     httpsPort: Int = HTTPS_PORT, dotPort: Int = DOT_PORT, serverIp: String? = null): List<Step> {
         require(dnsPort in 1..65535) { "Неверный порт DNS" }
         val fw = if (dnsPort == 53) firewall else "none"
         require(arch in ARCHS) { "AdGuard Home выпускается для ${ARCHS.joinToString(", ")}, а на сервере $arch" }
         val sha = pinnedSha256(arch) ?: throw IllegalArgumentException("archive not configured: архив AdGuard Home $VERSION ($arch) не закреплён в ScriptPins ($REPO@$VERSION)")
         require(password.length >= 16 && password.none { it == '"' || it == '\\' || it.isWhitespace() }) { "Неверный пароль" }
         require(Regex("[a-z0-9]{4,32}").matches(user)) { "Неверный логин" }
+        val domain = PanelCert.domain(fqdn)
         val archive = listOf(
             Step("ag-os", "Проверить систему: нужен root и systemd",
                 "[ \"\$(id -u)\" = 0 ] && command -v systemctl >/dev/null && [ -d /run/systemd/system ]",
@@ -181,12 +190,71 @@ object AdGuardPanel {
                 rollback = uninstallCommand(), failHint = "Вход администратора не работает — панель будет удалена, повторите установку"),
         ) + DNS_PORTS.mapIndexedNotNull { i, port -> ServerOps.openPortStep(fw, port)?.let { s ->
             Step("ag-fw-$i", s.title, s.command, rollback = s.rollback)
-        } } + listOf(
+        } } + (if (domain == null) emptyList() else tlsSteps(domain, user, password, fw, httpsPort, dotPort, serverIp)) + listOf(
             Step("ag-mark", "Отметить, что AdGuard Home поставила Hydra",
                 "mkdir -p ${ServerOps.STATE_DIR} && chmod 700 ${ServerOps.STATE_DIR} && touch $MARK"),
         )
         return archive
     }
+
+    /**
+     * Шифрование DNS на домене из анкеты (0.8.7): сертификат Let's Encrypt — acme.sh в standalone на 80/tcp (общий движок
+     * [XuiPanel.certIssueSteps]), продление — по cron acme.sh, после каждого продления AdGuard Home перезапускается
+     * (`--reloadcmd systemctl restart AdGuardHome`), иначе она служит старым сертификатом до следующего рестарта.
+     * Конфигурация — штатным `POST /control/tls/configure` (сверено с исходниками v1.0.3: панель сама проверяет порты и пару
+     * ключей, пишет `tls:` в `AdGuardHome.yaml` и поднимает HTTPS-сервер); ответ проверяется по `valid_cert`/`valid_pair`:
+     * при ошибке загрузки панель отвечает 200 с `false` в теле. Сайт панели (127.0.0.1:3000) остаётся по HTTP — через туннель
+     * Hydra, как раньше; `force_https` выключен, чтобы HTTP-админку не редиректило.
+     *
+     * Что открывается наружу — только по галочке «открыть порты» ([firewall] не `none`): [HTTPS_PORT]/tcp (DoH) и [DOT_PORT]/tcp (DoT).
+     * HTTPS-сервер AdGuard Home слушает на адресе веб-панели (`--web-addr`, 127.0.0.1), поэтому сам сайт наружу не виден;
+     * DoH и DoT слушаются на всех адресах — это и есть назначение шифрованного DNS.
+     *
+     * Откат: шаг настройки при неудаче сам возвращает «без шифрования» (та же авторизованная команда с `enabled=false`) —
+     * панель остаётся работать по прежней схеме; откат более ранних шагов и удаление снимают файлы сертификата.
+     */
+    fun tlsSteps(domain: String, user: String, password: String, firewall: String, httpsPort: Int = HTTPS_PORT, dotPort: Int = DOT_PORT,
+                 serverIp: String? = null): List<Step> {
+        Fqdn.requireSafe(domain)
+        require(httpsPort in 1..65535 && dotPort in 1..65535 && httpsPort != dotPort && httpsPort != WEB_PORT && dotPort != WEB_PORT) { "Неверный порт DoH/DoT" }
+        val d = PanelCert.dir(PanelKind.ADGUARD)
+        val body = "/tmp/.hydra-adguard-tls.json"
+        val cookies = "/tmp/.hydra-adguard-cookie"
+        val login = "/tmp/.hydra-adguard-login.json"
+        // 80/tcp (выпуск и продление) и 443/853 — только по галочке «открыть порты»: пустая строка = галочка снята
+        val open = firewall.isNotBlank() && firewall != "none"
+        // неудачная настройка: вернуть «без шифрования» тем же авторизованным запросом — панель не остаётся с наполовину включённым шифрованием
+        val off = "{ printf '%s' '{\"enabled\":false}' > $body; ${tlsApplyCommand(body, login, cookies)}; } >/dev/null 2>&1; rm -f $body $cookies $login; true"
+        return PanelCert.issueSteps(PanelKind.ADGUARD, domain, open, firewall, "systemctl restart $SERVICE", serverIp) +
+            listOf(
+                Step("ag-tls-login-file", "Записать файл входа для настройки шифрования (логин и пароль, 0600)",
+                    upload = Step.Upload(login, loginBody(user, password).toByteArray(), 384), rollback = "rm -f $login"),
+                Step("ag-tls-body", "Записать параметры шифрования DNS (DoH на $httpsPort, DoT на $dotPort, домен $domain; файл 0600)",
+                    upload = Step.Upload(body, tlsBody(domain, d, httpsPort, dotPort).toByteArray(), 384), rollback = "rm -f $body"),
+                Step("ag-tls-configure", "Включить шифрование DNS: DoH https://$domain:$httpsPort/dns-query, DoT $domain:$dotPort",
+                    // не подтвердилось — тут же вернуть «без шифрования» и завершить шаг ошибкой (откат более ранних шагов — установщиком)
+                    "${tlsApplyCommand(body, login, cookies)} || { $off; exit 1; }",
+                    failHint = "AdGuard Home не приняла сертификат (порт $httpsPort/$dotPort занят?) — шифрование DNS выключено, панель работает по прежней схеме"),
+            ) + listOfNotNull(ServerOps.openPortStep(firewall, "$httpsPort/tcp"), ServerOps.openPortStep(firewall, "$dotPort/tcp")).mapIndexed { i, s ->
+                Step("ag-fw-tls-$i", s.title, s.command, rollback = s.rollback)
+            }
+    }
+
+    /**
+     * Вход (`/control/login`, cookie-файл 0600) и `POST /control/tls/configure` с телом из файла; оба файла снимаются.
+     * Код возврата — 0 только когда панель подтвердила (`valid_cert`, `valid_pair` и `enabled` в теле: при ошибке загрузки
+     * она отвечает 200 с `false`).
+     */
+    private fun tlsApplyCommand(body: String, login: String, cookies: String): String =
+        "${WAIT_UP}curl -fsS -m 10 -c $cookies -X POST -H 'Content-Type: application/json' --data-binary @$login http://127.0.0.1:$WEB_PORT/control/login >/dev/null; rm -f $login; " +
+            "out=\$(curl -sS -m 30 -b $cookies -X POST -H 'Content-Type: application/json' --data-binary @$body http://127.0.0.1:$WEB_PORT/control/tls/configure 2>&1); rm -f $body $cookies; " +
+            "echo \"\$out\" | grep -Eq '\"valid_cert\"\\s*:\\s*true' && echo \"\$out\" | grep -Eq '\"valid_pair\"\\s*:\\s*true' && echo \"\$out\" | grep -Eq '\"enabled\"\\s*:\\s*true'"
+
+    /** Тело `POST /control/tls/configure` (web.go, `tlsConfigSettingsExt`): пути к файлам, домен, порты; без редиректа HTTP→HTTPS. */
+    fun tlsBody(domain: String, certDir: String, httpsPort: Int = HTTPS_PORT, dotPort: Int = DOT_PORT): String = JSONObject()
+        .put("enabled", true).put("certificate_path", "$certDir/fullchain.pem").put("private_key_path", "$certDir/privkey.pem")
+        .put("server_name", domain).put("port_https", httpsPort).put("port_dns_over_tls", dotPort).put("port_dns_over_quic", 0)
+        .put("port_dnscrypt", 0).put("force_https", false).put("certificate_chain", "").put("private_key", "").toString()
 
     /** Аргументы, которые `-s install` записывает в службу: версия не меняется сама, сайт — только петля сервера, данные — в [DIR]. */
     fun serviceArgs() = "--no-check-update --web-addr 127.0.0.1:$WEB_PORT -w $DIR"
@@ -202,12 +270,19 @@ object AdGuardPanel {
         "rm -f /etc/systemd/system/$SERVICE.service /etc/init.d/$SERVICE; systemctl daemon-reload; " +
         RESTORE_RESOLVED + "rm -rf $DIR $UNPACK; rm -f $TGZ $BODY_TMP $LOGIN_TMP $LOG $MARK; true"
 
-    fun uninstallSteps(): List<Step> = listOf(
+    /**
+     * Удаление и откат (0.8.7): сертификат на домен, выпущенный Hydra, снимается вместе с панелью — запись acme.sh и файлы
+     * ([PanelCert.revokeCommand]); чужие сертификаты и другие записи acme.sh (например, 3x-ui) не трогаются.
+     */
+    fun uninstallCommand(fqdn: String): String = uninstallCommand() + (PanelCert.revokeCommand(PanelKind.ADGUARD, fqdn)?.let { "; $it" } ?: "")
+
+    fun uninstallSteps(fqdn: String = ""): List<Step> = listOf(
         Step("ag-backup", "Сохранить копию настроек AdGuard Home в ${ServerOps.BACKUP_DIR}", backupCommand()),
-        Step("ag-remove", "Удалить AdGuard Home (службу, программу, настройки)",
-            "${uninstallCommand()}; test ! -e $DIR && [ ! -e /etc/systemd/system/$SERVICE.service ]",
+        Step("ag-remove", "Удалить AdGuard Home (службу, программу, настройки" + (if (fqdn.isNotBlank()) ", сертификат $fqdn" else "") + ")",
+            "${uninstallCommand(fqdn)}; test ! -e $DIR && [ ! -e /etc/systemd/system/$SERVICE.service ]",
             failHint = "AdGuard Home удалить не удалось — повторите или очистите сервер"),
-    ) + DNS_PORTS.mapIndexed { i, port -> Step("ag-fw-$i", "Закрыть порт $port, если его открывала Hydra", ServerOps.closePortCommand(port)) }
+    ) + (if (fqdn.isBlank()) DNS_PORTS else DNS_PORTS + TLS_PORTS)  // 443/853 открывались только с доменом — без него план удаления прежний
+        .mapIndexed { i, port -> Step("ag-fw-$i", "Закрыть порт $port, если его открывала Hydra", ServerOps.closePortCommand(port)) }
 
     /** Ждать, пока панель ответит после запуска: `401` — работает и требует входа, `200` — отвечает. */
     const val WAIT_UP = "for i in \$(seq 1 20); do c=\$(curl -s -o /dev/null -w '%{http_code}' -m 3 http://127.0.0.1:$WEB_PORT/control/status); case \$c in 200|401) break;; esac; sleep 1; done; "

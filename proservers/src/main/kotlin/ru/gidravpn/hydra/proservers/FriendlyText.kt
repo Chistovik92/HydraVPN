@@ -128,8 +128,22 @@ object FriendlyText {
     /** Что реально произойдёт на сервере — по одной простой фразе на шаг (команды видны под спойлером «Подробности»). */
     fun planSentences(kind: ServerKind, openFirewall: Boolean, en: Boolean = false): List<String> = planSentences(kind, openFirewall, lang(en))
 
-    /** [https] — у панелей s-ui / x-ui сразу получить сертификат (0.8.1-rc2). */
-    fun planSentences(kind: ServerKind, openFirewall: Boolean, en: UiLang, https: Boolean = false): List<String> = when (kind) {
+    /** [https] — у панелей s-ui / x-ui сразу получить сертификат (0.8.1-rc2). [fqdn] (0.8.7) — домен из анкеты: фраза о сертификате на него (WDTT — без домена, как раньше). */
+    fun planSentences(kind: ServerKind, openFirewall: Boolean, en: UiLang, https: Boolean = false, fqdn: String = ""): List<String> {
+        val base = planSentencesBase(kind, openFirewall, en, https)
+        val d = PanelCert.domain(fqdn) ?: return base
+        if (!PanelCert.supports(kind.panel ?: return base)) return base
+        val cert = when (kind) {
+            ServerKind.PANEL_PASARGUARD -> fmt(t(en, "Установщик выпустит бесплатный сертификат Let's Encrypt на домен %s и будет продлевать его сам", "The installer issues a free Let's Encrypt certificate for %s and renews it by itself"), d)
+            ServerKind.PANEL_REMNAWAVE -> fmt(t(en, "Домен %s уйдёт в настройки панели; если сайт открывается из интернета — сертификат на него выпускает и продлевает прокси Caddy", "The domain %s goes into the panel settings; if the website is opened from the internet, the Caddy proxy issues and renews its certificate"), d)
+            ServerKind.PANEL_HIDDIFY -> fmt(t(en, "Добавим домен %s в панель и получим на него бесплатный сертификат Let's Encrypt — панель продлевает его сама", "Add the domain %s to the panel and get a free Let's Encrypt certificate for it — the panel renews it by itself"), d)
+            ServerKind.PANEL_ADGUARD -> fmt(t(en, "Выпустим бесплатный сертификат Let's Encrypt на домен %s и включим шифрованный DNS (DoH и DoT); сертификат продлевается сам", "Issue a free Let's Encrypt certificate for %s and turn on encrypted DNS (DoH and DoT); the certificate renews by itself"), d)
+            else -> fmt(t(en, "Получим бесплатный сертификат Let's Encrypt на домен %s — панель будет отвечать по HTTPS; сертификат продлевается сам, панель перезапускается после продления", "Get a free Let's Encrypt certificate for %s — the panel answers over HTTPS; the certificate renews by itself and the panel restarts after each renewal"), d)
+        }
+        return base + cert
+    }
+
+    private fun planSentencesBase(kind: ServerKind, openFirewall: Boolean, en: UiLang, https: Boolean): List<String> = when (kind) {
         ServerKind.AMNEZIAWG -> buildList {
             add(t(en, "Загрузим на сервер программу VPN (проверим, что файлы не повреждены)", "Download the VPN program to the server (we verify the files are intact)"))
             add(t(en, "Создадим ключи и настройки — они хранятся у вас на устройстве и копией на самом сервере (только для администратора)", "Create keys and settings — they are kept on your device and as a copy on the server itself (admin only)"))

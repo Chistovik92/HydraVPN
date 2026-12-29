@@ -181,7 +181,15 @@ object HiddifyPanel {
         // служебный пользователь панели убирается после его процессов (иначе userdel отказывает: «currently used by process»)
         "pkill -KILL -u hiddify-panel 2>/dev/null; sleep 1; userdel -r hiddify-panel 2>/dev/null; rm -rf /home/hiddify-panel; rm -f $MARK; true"
 
-    fun installSteps(): List<Step> = listOf(
+    /**
+     * Установка панели; [fqdn] (0.8.7) — домен из анкеты: в план добавляются его шаги ([domainSteps]) до метки.
+     * При запуске установка и домен идут разными вызовами установщика (см. [MyServerService.deployHiddify]), чтобы неудача
+     * выпуска сертификата не откатывала поставленную панель.
+     */
+    fun installSteps(fqdn: String = ""): List<Step> = baseSteps() + domainStepsOf(fqdn) + listOf(markStep())
+
+    /** Шаги самой установки (без домена) — как до 0.8.7, байт в байт. */
+    private fun baseSteps(): List<Step> = listOf(
         Step("hiddify-os", "Проверить систему: Hiddify-Manager ставится только на Ubuntu 22 или новее, от имени root",
             ". /etc/os-release 2>/dev/null && [ \"\$(id -u)\" = 0 ] && [ \"\$ID\" = ubuntu ] && [ \"\${VERSION_ID%%.*}\" -ge 22 ]",
             failHint = "Hiddify-Manager ставится только на Ubuntu 22 или новее — её установщик не работает на Debian, CentOS и " +
@@ -225,9 +233,40 @@ object HiddifyPanel {
             "cd $HOME && $CLI set-setting --key auto_update --val False",
             rollback = uninstallCommand(), failHint = "Не удалось выключить автообновление панели. Без этого закреплённая версия " +
                 "могла бы измениться сама, поэтому панель снята — повторите установку"),
-        Step("hiddify-mark", "Отметить, что панель поставила Hydra",
-            "mkdir -p ${ServerOps.STATE_DIR} && chmod 700 ${ServerOps.STATE_DIR} && touch $MARK"),
     )
+
+    fun markStep() = Step("hiddify-mark", "Отметить, что панель поставила Hydra",
+        "mkdir -p ${ServerOps.STATE_DIR} && chmod 700 ${ServerOps.STATE_DIR} && touch $MARK")
+
+    private fun domainStepsOf(fqdn: String): List<Step> = PanelCert.domain(fqdn)?.let { domainSteps(it, null) } ?: emptyList()
+
+    /**
+     * Домен из анкеты (0.8.7, [ServiceForm.fqdn]) — сертификат Let's Encrypt на него силами самой панели. Сверено с
+     * выпуском $TAG (`panel/cli.py`, `acme/renew.py`, `scheduler.py`):
+     * - `add-domain -d <домен> -m direct` — запись в базе панели; повторно отвечает «Domain already exist.» (идемпотентно);
+     * - `issue-certificates --timeout N` — выпуск сейчас (HAProxy панели сам отвечает на HTTP-01: порты 80/443 должны быть
+     *   доступны снаружи, иначе домен остаётся с самоподписанным сертификатом); **код 3 — успех: сертификат получен**, 0 —
+     *   выпускать нечего, иначе — ошибка;
+     * - продление — без участия Hydra: планировщик панели (`acme_renew`, каждые 12 часов и через 90 секунд после старта)
+     *   перевыпускает за 14 дней до истечения и сам перестраивает конфиги ядер (`apply-users`), панель перезапускать не нужно.
+     * [serverIp] — IPv4 сервера: перед выпуском проверяется A-запись домена ([PanelCert.aRecordStep]); null — без проверки.
+     * Неудача выпуска — не причина снимать панель: она продолжает попытки сама (страница «Домены»), сайт остаётся
+     * доступным по прежнему адресу. Пустой домен — шагов нет, план как до 0.8.7.
+     */
+    fun domainSteps(d: String, serverIp: String?): List<Step> {
+        Fqdn.requireSafe(d)
+        return listOfNotNull(
+            serverIp?.let { PanelCert.aRecordStep(d, it) },
+            Step("hiddify-domain", "Добавить домен $d в панель (hiddify-panel-cli add-domain)",
+                "cd $HOME && $CLI add-domain -d ${Installer.shq(d)} -m direct < /dev/null 2>&1; true",
+                failHint = "Панель не приняла домен $d — добавьте его на странице «Домены»"),
+            Step("hiddify-cert", "Выпустить сертификат Let's Encrypt на $d силами панели (продление — само, каждые 12 часов)",
+                "cd $HOME && out=\$($CLI issue-certificates --timeout 300 < /dev/null 2>/tmp/.hydra-hiddify-acme.log); rc=\$?; " +
+                    "echo \"\$out\"; rm -f /tmp/.hydra-hiddify-acme.log; [ \$rc -eq 0 ] || [ \$rc -eq 3 ]",
+                failHint = "Сертификат на $d пока не выдан (домен не указывает на сервер? порты 80/443 закрыты?) — панель " +
+                    "продолжит попытки сама; сайт панели доступен по прежнему адресу"),
+        )
+    }
 
     /** Команда, вывод которой содержит адрес сайта панели ([adminUrl]). */
     fun adminCommand() = "cd $HOME && timeout 180 hiddify admin < /dev/null 2>&1; true"
