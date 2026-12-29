@@ -107,6 +107,33 @@ object AdGuardDnsFilter {
     fun engineSupports(protocol: Protocol?): Boolean =
         protocol == null || protocol.engine in RULE_SET_ENGINES
 
+    /**
+     * «Полный фильтр (dnsproxy)» (0.8.7): движки, чей DNS можно направить в dnsproxy-сайдкар. Это все
+     * мосты над sing-box (их dns-модуль получает адрес сайдкара как сервер) и PPP (SSTP/L2TP/PPTP:
+     * TunBridge перехватывает UDP/53). Не входит только amneziawg-go — он читает tun сам, без хука пакетов.
+     */
+    val DNSPROXY_ENGINES: Set<Engine> get() = RULE_SET_ENGINES + Engine.USERSPACE
+
+    /**
+     * Поддерживает ли движок протокола данный режим блокировки. [ruleSetAvailable] — есть ли sing-box
+     * в сборке (CoreRuleSets.AVAILABLE); [dnsProxyBinary] — есть ли libdnsproxy.so (DnsProxyAvailability).
+     * Для [AdBlockMode.RULE_SET] совпадает с [engineSupports].
+     */
+    fun engineSupportsMode(mode: AdBlockMode, protocol: Protocol?, ruleSetAvailable: Boolean, dnsProxyBinary: Boolean): Boolean =
+        when (mode) {
+            AdBlockMode.RULE_SET -> ruleSetAvailable && engineSupports(protocol)
+            AdBlockMode.DNSPROXY -> dnsProxyBinary && (protocol == null || protocol.engine in DNSPROXY_ENGINES)
+        }
+
+    /** Хост dnsproxy-сайдкара: только петля, снаружи порт недоступен. */
+    const val DNSPROXY_HOST = "127.0.0.1"
+
+    /**
+     * Адрес, который PPP-движки отдают VpnService.Builder как DNS-сервер: внутри подсети tun
+     * (172.19.0.1/28), поэтому ОС маршрутизирует запросы в tun, где их перехватывает TunBridge.
+     */
+    const val DNSPROXY_TUN_DNS = "172.19.0.2"
+
     /** Движки, чей туннель собирает sing-box — в него попадает `rule_set`. */
     val RULE_SET_ENGINES: Set<Engine> = setOf(
         Engine.SINGBOX, Engine.XRAY, Engine.WDTT, Engine.OLCRTC, Engine.OPENFLUX,
@@ -115,11 +142,32 @@ object AdGuardDnsFilter {
 }
 
 /**
+ * Режим блокировки рекламы (0.8.7): список AdGuard DNS Filter либо как `rule_set` в конфиге sing-box
+ * (как было с 0.8.7 шага 2), либо через dnsproxy-сайдкар — «Полный фильтр (dnsproxy)», который работает
+ * и на движках без sing-box (PPP). Хранится по имени (`adblock_mode` в DataStore); неизвестное или
+ * отсутствующее значение — [RULE_SET], поэтому у существующих пользователей ничего не меняется.
+ */
+enum class AdBlockMode {
+    /** `rule_set` в конфиге sing-box (движки с sing-box). */
+    RULE_SET,
+
+    /** dnsproxy-сайдкар на петле: список AdGuard целиком, движки с sing-box и PPP. */
+    DNSPROXY;
+
+    companion object {
+        fun fromId(id: String?): AdBlockMode = entries.firstOrNull { it.name == id } ?: RULE_SET
+    }
+}
+
+/**
  * Честный статус блокировки для экрана «Блокировка рекламы». «Работает» — только когда правило
  * действительно есть в конфиге работающего туннеля ([activeInConfig] выставляет ядро sing-box).
  */
 enum class AdBlockStatus {
-    OFF, UNSUPPORTED_BUILD, UNSUPPORTED_ENGINE, NOT_CONNECTED, PENDING, ACTIVE;
+    OFF, UNSUPPORTED_BUILD, UNSUPPORTED_ENGINE, NOT_CONNECTED, PENDING, ACTIVE,
+
+    /** Сайдкар «Полного фильтра» упал и не восстановился — в этом подключении фильтр не работает. */
+    FAILED;
 
     companion object {
         fun of(enabled: Boolean, coreAvailable: Boolean, engineSupported: Boolean, connected: Boolean, activeInConfig: Boolean): AdBlockStatus {

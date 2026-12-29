@@ -222,6 +222,15 @@
     <string name="dns_adguard_status_idle">On, but the tunnel is not connected — nothing is blocked yet</string>
     <string name="dns_adguard_status_pending">On, but the running connection has no rules yet — connecting or reconnecting</string>
     <string name="dns_adguard_status_active">Working: the rules are in the config of the connected tunnel</string>
+    <string name="dns_adguard_status_active_dnsproxy">Working: the full AdGuard DNS Filter is applied by dnsproxy inside the tunnel</string>
+    <string name="dns_adguard_status_failed">On, but the dnsproxy filter has stopped in this connection and did not recover — DNS works, nothing is blocked until reconnecting</string>
+    <string name="dns_adguard_status_engine_dnsproxy">Not available with this engine: AmneziaWG reads the tunnel itself and gives no way to route DNS into dnsproxy</string>
+    <string name="dns_adguard_mode_title">How the rules are applied</string>
+    <string name="dns_adguard_mode_ruleset">Rule set in sing-box</string>
+    <string name="dns_adguard_mode_ruleset_sub">As before: the list goes into the sing-box config. Works only where the tunnel is served by sing-box</string>
+    <string name="dns_adguard_mode_dnsproxy">Full filter (dnsproxy)</string>
+    <string name="dns_adguard_mode_dnsproxy_sub">The whole AdGuard DNS Filter is applied by a dnsproxy helper on every engine except AmneziaWG, including SSTP/L2TP/PPTP</string>
+    <string name="dns_adguard_mode_dnsproxy_nobuild">Not available in this build: it has no dnsproxy helper</string>
     <string name="dns_adguard_connect">Connect</string>
     <string name="dns_adguard_what">What is blocked: ad and tracker domains from AdGuard DNS Filter %1$s (%2$s), %3$d domains. The list is updated only together with the app; nothing is downloaded or sent, there is no telemetry.</string>
     <string name="dns_adguard_tunnel_note">The rules live inside the Hydra tunnel, not in a separate VPN. Toggling while connected reconnects the tunnel. Without the tunnel nothing is blocked; another VPN app replaces the Hydra tunnel and vice versa.</string>

@@ -91,10 +91,11 @@ class XrayCore : VpnCore {
         val bridgeConfig = SingBoxConfigBuilder.buildXrayBridge(
             socksPort, split, dns = opts.dns, geoRouting = opts.geoRouting, mtu = opts.mtu,
             hotspot = resolveHotspot(ctx), ipv6 = opts.ipv6, adBlockDomains = opts.adBlockDomains,
+            dnsProxyPort = opts.dnsProxyPort,
         ).toString(2)
         onLog("Xray: sing-box-мост, конфиг сгенерирован (${bridgeConfig.length} байт)")
         // Факт «правило в конфиге сессии» — для экрана блокировки; мост стартует по готовой строке, opts туда не передаются.
-        VpnState.adBlockActive.value = opts.adBlockDomains?.isNotEmpty() == true
+        VpnState.adBlockActive.value = opts.adBlockDomains?.isNotEmpty() == true || opts.dnsProxyPort != null
 
         val b = SingBoxCore()
         bridge = b

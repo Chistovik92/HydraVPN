@@ -30,6 +30,7 @@ class RoutingRepository(private val context: Context) {
     private val KEY_ROUTE_CONFIG = stringPreferencesKey("route_config")
     private val KEY_GEO_CONFIG = stringPreferencesKey("geo_config")
     private val KEY_DNS_ADBLOCK = booleanPreferencesKey("dns_adblock")
+    private val KEY_ADBLOCK_MODE = stringPreferencesKey("adblock_mode")
 
     /** Источники и расписание geo-баз (0.7.13). */
     val geoSettings: Flow<GeoSettings> = context.routingStore.data.map { GeoSettings.fromJson(it[KEY_GEO_CONFIG]) }
@@ -75,6 +76,13 @@ class RoutingRepository(private val context: Context) {
     val dnsAdblock: Flow<Boolean> = context.routingStore.data.map { it[KEY_DNS_ADBLOCK] ?: false }
     suspend fun setDnsAdblock(enabled: Boolean) {
         context.routingStore.edit { it[KEY_DNS_ADBLOCK] = enabled }
+    }
+
+    /** Режим блокировки (0.8.7): rule_set или «Полный фильтр (dnsproxy)». Отсутствует — RULE_SET, как раньше. */
+    val adblockMode: Flow<ru.gidravpn.hydra.data.model.AdBlockMode> = context.routingStore.data
+        .map { ru.gidravpn.hydra.data.model.AdBlockMode.fromId(it[KEY_ADBLOCK_MODE]) }
+    suspend fun setAdblockMode(mode: ru.gidravpn.hydra.data.model.AdBlockMode) {
+        context.routingStore.edit { it[KEY_ADBLOCK_MODE] = mode.name }
     }
 
     val geoRoutingMode: Flow<GeoRoutingMode> = context.routingStore.data

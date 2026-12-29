@@ -110,8 +110,9 @@ abstract class SocksBridgeCore : VpnCore {
         val bridgeConfig = SingBoxConfigBuilder.buildXrayBridge(
             socksPort, split, dns = opts.dns, geoRouting = opts.geoRouting, mtu = opts.mtu,
             hotspot = resolveHotspot(ctx), ipv6 = opts.ipv6, adBlockDomains = opts.adBlockDomains,
+            dnsProxyPort = opts.dnsProxyPort,
         ).toString(2)
-        VpnState.adBlockActive.value = opts.adBlockDomains != null
+        VpnState.adBlockActive.value = opts.adBlockDomains != null || opts.dnsProxyPort != null
         val b = SingBoxCore()
         bridge = b
         b.setDeathListener { reason -> deathListener?.invoke(reason) }

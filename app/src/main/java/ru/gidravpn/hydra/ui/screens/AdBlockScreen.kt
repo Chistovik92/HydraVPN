@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -30,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.gidravpn.hydra.R
+import ru.gidravpn.hydra.data.model.AdBlockMode
 import ru.gidravpn.hydra.data.model.AdBlockStatus
 import ru.gidravpn.hydra.data.model.AdGuardDnsFilter
 import ru.gidravpn.hydra.ui.MainViewModel
@@ -64,6 +66,7 @@ internal fun adBlockConnectAction(status: AdBlockStatus, server: ru.gidravpn.hyd
 @Composable
 internal fun AdBlockContent(vm: MainViewModel, onGoServers: () -> Unit = {}) {
     val enabled by vm.dnsAdblock.collectAsState()
+    val mode by vm.adblockMode.collectAsState()
     val status by vm.adBlockStatus.collectAsState()
     val server by vm.selectedServer.collectAsState()
 
@@ -87,18 +90,43 @@ internal fun AdBlockContent(vm: MainViewModel, onGoServers: () -> Unit = {}) {
             }
         }
 
+        // Режим (0.8.7): rule_set в sing-box (как раньше) или «Полный фильтр (dnsproxy)» — сайдкар, который
+        // работает и на движках без sing-box (PPP). Выбор — только при включённой блокировке.
+        if (enabled) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(stringResource(R.string.dns_adguard_mode_title), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
+                    ModeRow(
+                        title = stringResource(R.string.dns_adguard_mode_ruleset),
+                        sub = stringResource(R.string.dns_adguard_mode_ruleset_sub),
+                        selected = mode == AdBlockMode.RULE_SET, enabled = true,
+                    ) { vm.setAdblockMode(AdBlockMode.RULE_SET) }
+                    val binary = ru.gidravpn.hydra.vpn.dns.DnsProxyAvailability.BINARY
+                    ModeRow(
+                        title = stringResource(R.string.dns_adguard_mode_dnsproxy),
+                        sub = stringResource(if (binary) R.string.dns_adguard_mode_dnsproxy_sub else R.string.dns_adguard_mode_dnsproxy_nobuild),
+                        selected = mode == AdBlockMode.DNSPROXY, enabled = binary,
+                    ) { vm.setAdblockMode(AdBlockMode.DNSPROXY) }
+                }
+            }
+        }
+
+        val dnsProxy = mode == AdBlockMode.DNSPROXY
         val statusRes = when (status) {
             AdBlockStatus.OFF -> R.string.dns_adguard_status_off
-            AdBlockStatus.UNSUPPORTED_BUILD -> R.string.dns_adguard_status_build
-            AdBlockStatus.UNSUPPORTED_ENGINE -> R.string.dns_adguard_status_engine
+            AdBlockStatus.UNSUPPORTED_BUILD ->
+                if (dnsProxy) R.string.dns_adguard_mode_dnsproxy_nobuild else R.string.dns_adguard_status_build
+            AdBlockStatus.UNSUPPORTED_ENGINE ->
+                if (dnsProxy) R.string.dns_adguard_status_engine_dnsproxy else R.string.dns_adguard_status_engine
             AdBlockStatus.NOT_CONNECTED -> R.string.dns_adguard_status_idle
             AdBlockStatus.PENDING -> R.string.dns_adguard_status_pending
-            AdBlockStatus.ACTIVE -> R.string.dns_adguard_status_active
+            AdBlockStatus.ACTIVE -> if (dnsProxy) R.string.dns_adguard_status_active_dnsproxy else R.string.dns_adguard_status_active
+            AdBlockStatus.FAILED -> R.string.dns_adguard_status_failed
         }
         val statusColor = when (status) {
             AdBlockStatus.ACTIVE -> AccentCyan
             AdBlockStatus.OFF -> TextSecondary
-            AdBlockStatus.UNSUPPORTED_BUILD, AdBlockStatus.UNSUPPORTED_ENGINE -> Danger
+            AdBlockStatus.UNSUPPORTED_BUILD, AdBlockStatus.UNSUPPORTED_ENGINE, AdBlockStatus.FAILED -> Danger
             else -> TextPrimary
         }
         Text(stringResource(statusRes), color = statusColor, fontSize = 13.sp, fontWeight = FontWeight.Medium)
@@ -126,5 +154,26 @@ internal fun AdBlockContent(vm: MainViewModel, onGoServers: () -> Unit = {}) {
         Text(stringResource(R.string.dns_adguard_tunnel_note), color = TextMuted, fontSize = 12.sp)
         Text(stringResource(R.string.dns_adguard_split_note), color = TextMuted, fontSize = 12.sp)
         Text(stringResource(R.string.dns_adguard_presets_note), color = TextMuted, fontSize = 12.sp)
+    }
+}
+
+/** Строка выбора режима: маркер-кружок, название и пояснение; [enabled] = false — серым, без нажатия. */
+@Composable
+private fun ModeRow(title: String, sub: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val tint = if (enabled) TextPrimary else TextMuted
+    Row(
+        Modifier.fillMaxWidth().then(if (enabled) Modifier.clickableNoRipple(onClick) else Modifier).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            Modifier.width(18.dp).height(18.dp).clip(RoundedCornerShape(9.dp))
+                .border(2.dp, if (selected) AccentCyan else Border, RoundedCornerShape(9.dp))
+                .background(if (selected) AccentCyan else androidx.compose.ui.graphics.Color.Transparent)
+        )
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = tint)
+            Text(sub, color = TextMuted, fontSize = 11.sp)
+        }
     }
 }

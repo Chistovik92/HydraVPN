@@ -112,6 +112,7 @@ android {
             buildConfigField("boolean", "XRAY_AVAILABLE", "false")
             // Slipstream (0.8.7): в stub клиента нет — тумблер скрыт, ядро всегда выключено.
             buildConfigField("boolean", "SLIPSTREAM_AVAILABLE", "false")
+            buildConfigField("boolean", "DNSPROXY_AVAILABLE", "false")
         }
         // Реальная интеграция с libbox.aar (sing-box) и libXray.aar (Xray).
         // Требует положить .aar в app/libs (см. docs/BUILD.md).
@@ -120,6 +121,8 @@ android {
             buildConfigField("boolean", "XRAY_AVAILABLE", file("libs/libXray.aar").exists().toString())
             // Slipstream (0.8.7): клиент есть только когда собран (app/libs/slipstream, scripts/build-slipstream-mobile.sh).
             buildConfigField("boolean", "SLIPSTREAM_AVAILABLE", file("libs/slipstream").isDirectory.toString())
+            // dnsproxy (0.8.7): «Полный фильтр» есть только когда libdnsproxy.so собран (app/libs/dnsproxy, scripts/build-dnsproxy-mobile.sh).
+            buildConfigField("boolean", "DNSPROXY_AVAILABLE", file("libs/dnsproxy").isDirectory.toString())
         }
     }
 
@@ -155,6 +158,10 @@ android {
             if (file("libs/trusttunnel").isDirectory) jniLibs.srcDir("libs/trusttunnel")
             // Slipstream (0.8.7): libslipstream.so по ABI - app/libs/slipstream/<abi>/ (scripts/build-slipstream-mobile.sh android).
             if (file("libs/slipstream").isDirectory) jniLibs.srcDir("libs/slipstream")
+            // dnsproxy (0.8.7): libdnsproxy.so по ABI - app/libs/dnsproxy/<abi>/ (scripts/build-dnsproxy-mobile.sh); запускает
+            // отдельный процесс DnsProxySidecar, как libslipstream.so. Копируется через задачу dnsproxyJni: в корне
+            // app/libs/dnsproxy лежит SHA256SUMS, а jniLibs берёт каталог целиком (файл попадал бы в APK как ресурс).
+            if (file("libs/dnsproxy").isDirectory) jniLibs.srcDir(layout.buildDirectory.dir("dnsproxyJni"))
         }
     }
 
@@ -302,6 +309,32 @@ val checkNativeCores = tasks.register("checkNativeCores") {
         )
     }
 }
+
+// dnsproxy (0.8.7): app/libs/dnsproxy/<abi>/libdnsproxy.so → build/dnsproxyJni/<abi>/ (только .so). В корне
+// app/libs/dnsproxy лежит SHA256SUMS — если отдать каталог jniLibs целиком, файл попадает в APK как ресурс
+// и сборка падает с «Duplicate resources». Задача подключается к тем же pre*-Build, что и AmneziaWG.
+val dnsproxyLibsDir = layout.projectDirectory.dir("libs/dnsproxy").asFile
+val dnsproxyJniDir = layout.buildDirectory.dir("dnsproxyJni")
+val syncDnsproxyJni = tasks.register("syncDnsproxyJni") {
+    inputs.dir(dnsproxyLibsDir)
+    outputs.dir(dnsproxyJniDir)
+    onlyIf { dnsproxyLibsDir.isDirectory }
+    doLast {
+        val outDir = dnsproxyJniDir.get().asFile
+        outDir.deleteRecursively()
+        var copied = 0
+        for (abi in listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")) {
+            val src = File(dnsproxyLibsDir, "$abi/libdnsproxy.so")
+            if (!src.isFile) continue
+            val dest = File(outDir, "$abi/libdnsproxy.so")
+            dest.parentFile.mkdirs()
+            src.copyTo(dest, overwrite = true)
+            copied++
+        }
+        logger.lifecycle("dnsproxy: .so скопированы в $outDir ($copied ABI)")
+    }
+}
+tasks.matching { it.name.matches(Regex("^pre(Pro|Lite)Native\\w*Build\$")) }.configureEach { dependsOn(syncDnsproxyJni) }
 
 // 0.8.7: AmneziaWG — свой libwg-go.so на каждое издание (каталог UAPI-сокета прошит в .so под пакет
 // приложения). В CI сборка без него допустима (протокол честно отказывает при подключении), поэтому

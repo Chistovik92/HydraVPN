@@ -240,6 +240,15 @@
     <string name="dns_adguard_status_idle">روشن است، اما تونل متصل نیست — هنوز چیزی مسدود نمی‌شود</string>
     <string name="dns_adguard_status_pending">روشن است، اما اتصال فعال هنوز قوانین را ندارد — در حال اتصال یا اتصال مجدد</string>
     <string name="dns_adguard_status_active">در حال کار: قوانین در پیکربندی تونل متصل وجود دارند</string>
+    <string name="dns_adguard_status_active_dnsproxy">در حال کار: فهرست کامل AdGuard DNS Filter توسط dnsproxy داخل تونل اعمال می‌شود</string>
+    <string name="dns_adguard_status_failed">روشن است، اما فیلتر dnsproxy در این اتصال متوقف شده و بازیابی نشده — DNS کار می‌کند و تا اتصال مجدد چیزی مسدود نمی‌شود</string>
+    <string name="dns_adguard_status_engine_dnsproxy">با این موتور در دسترس نیست: AmneziaWG خودش تونل را می‌خواند و راهی برای هدایت DNS به dnsproxy نمی‌دهد</string>
+    <string name="dns_adguard_mode_title">نحوهٔ اعمال قوانین</string>
+    <string name="dns_adguard_mode_ruleset">مجموعه قوانین در sing-box</string>
+    <string name="dns_adguard_mode_ruleset_sub">مثل قبل: فهرست وارد پیکربندی sing-box می‌شود. فقط جایی کار می‌کند که تونل را sing-box اداره می‌کند</string>
+    <string name="dns_adguard_mode_dnsproxy">فیلتر کامل (dnsproxy)</string>
+    <string name="dns_adguard_mode_dnsproxy_sub">فهرست کامل AdGuard DNS Filter را دستیار dnsproxy روی هر موتوری جز AmneziaWG اعمال می‌کند، از جمله SSTP/L2TP/PPTP</string>
+    <string name="dns_adguard_mode_dnsproxy_nobuild">در این نسخه در دسترس نیست: دستیار dnsproxy ندارد</string>
     <string name="dns_adguard_connect">اتصال</string>
     <string name="dns_adguard_what">چه چیزی مسدود می‌شود: دامنه‌های تبلیغ و ردیاب از فهرست AdGuard DNS Filter %1$s (%2$s)، %3$d دامنه. فهرست فقط همراه با برنامه به‌روز می‌شود؛ چیزی دانلود یا ارسال نمی‌شود و تله‌متری وجود ندارد.</string>
     <string name="dns_adguard_tunnel_note">قوانین درون تونل Hydra هستند، نه در یک VPN جداگانه. تغییر تنظیم در حین اتصال، تونل را دوباره وصل می‌کند. بدون تونل چیزی مسدود نمی‌شود؛ یک برنامه VPN دیگر جای تونل Hydra را می‌گیرد و برعکس.</string>

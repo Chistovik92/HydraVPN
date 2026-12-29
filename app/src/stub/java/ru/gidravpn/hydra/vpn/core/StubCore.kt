@@ -11,6 +11,8 @@ import kotlin.concurrent.thread
  */
 class NoopCore(private val engineName: String) : VpnCore {
     override val name = "$engineName (stub)"
+    // В stub-сборке ни туннеля, ни libdnsproxy.so нет — «Полный фильтр» не предлагается.
+    override val dnsProxyCapable = false
     @Volatile private var running = false
 
     override fun start(

@@ -20,6 +20,9 @@ import org.json.JSONObject
  */
 object SingBoxConfigBuilder {
 
+    /** Тег отдельного direct-аутбаунда для обёртки DNS в режиме dnsproxy (см. построение `outbounds`). */
+    const val DNSPROXY_OUTBOUND = "dnsproxy-out"
+
     /** Базы одной страны: IP есть всегда, домены — только у некоторых (см. GeoAssets). */
     data class GeoCountry(val code: String, val geoipPath: String, val geositePath: String? = null)
 
@@ -42,8 +45,9 @@ object SingBoxConfigBuilder {
         hotspot: HotspotSettings? = null,
         ipv6: Boolean = false,
         adBlockDomains: List<String>? = null,
+        dnsProxyPort: Int? = null,
     ): JSONObject = baseConfig(outboundFor(profile, tlsFragment), splitTunnel, dns, geoRouting, mtu, hotspot, ipv6,
-        companions = HiddifyLinks.companions(profile), adBlockDomains = adBlockDomains)
+        companions = HiddifyLinks.companions(profile), adBlockDomains = adBlockDomains, dnsProxyPort = dnsProxyPort)
 
     /**
      * Мост Xray → tun (см. `XrayCore` в native-flavor): Xray сам tun не
@@ -61,11 +65,13 @@ object SingBoxConfigBuilder {
         ipv6: Boolean = false,
         socksAuth: XrayConfigBuilder.SocksAuth? = null,
         adBlockDomains: List<String>? = null,
+        dnsProxyPort: Int? = null,
     ): JSONObject {
         val outbound = JSONObject().put("type", "socks").put("tag", "proxy")
             .put("server", "127.0.0.1").put("server_port", socksPort)
         socksAuth?.let { outbound.put("username", it.user).put("password", it.pass) }
-        return baseConfig(outbound, splitTunnel, dns, geoRouting, mtu, hotspot, ipv6, adBlockDomains = adBlockDomains)
+        return baseConfig(outbound, splitTunnel, dns, geoRouting, mtu, hotspot, ipv6, adBlockDomains = adBlockDomains,
+            dnsProxyPort = dnsProxyPort)
     }
 
     private fun baseConfig(
@@ -78,9 +84,12 @@ object SingBoxConfigBuilder {
         ipv6: Boolean = false,
         companions: List<JSONObject> = emptyList(),
         adBlockDomains: List<String>? = null,
+        dnsProxyPort: Int? = null,
     ): JSONObject {
         val root = JSONObject()
-        val adBlock = adBlockDomains?.takeIf { it.isNotEmpty() }
+        // В режиме dnsproxy список применяет сайдкар: домены в конфиг sing-box не попадают вовсе
+        // (иначе правило ссылалось бы на rule_set, которого в конфиге нет).
+        val adBlock = adBlockDomains?.takeIf { it.isNotEmpty() && dnsProxyPort == null }
 
         root.put("log", JSONObject().put("level", "warn").put("timestamp", true))
 
@@ -94,9 +103,20 @@ object SingBoxConfigBuilder {
         // приложений — их перехватывает правило hijack-dns ниже. dns == null
         // (пресет "Системный резолвер") — своего сервера нет, остаётся только
         // резолвер платформы (запросы идут мимо туннеля).
+        // «Полный фильтр (dnsproxy)» (0.8.7), [dnsProxyPort] != null: все запросы
+        // приложений идут в dnsproxy-сайдкар на петле — он применяет список AdGuard и
+        // пересылает остальное в DNS-пресет пользователя сам (его апстрим задаёт
+        // DnsProxyArgs). В конфиге тогда нет ни rule_set, ни «remote»: detour на [DNSPROXY_OUTBOUND],
+        // потому что сайдкар слушает 127.0.0.1, а не за прокси.
+        val viaDnsProxy = dnsProxyPort != null
         root.put("dns", JSONObject().apply {
             put("servers", JSONArray().apply {
-                if (dns != null) {
+                if (viaDnsProxy) {
+                    put(JSONObject().put("type", "udp").put("tag", "dnsproxy")
+                        .put("server", ru.gidravpn.hydra.data.model.AdGuardDnsFilter.DNSPROXY_HOST)
+                        .put("server_port", dnsProxyPort).put("detour", DNSPROXY_OUTBOUND))
+                }
+                if (dns != null && !viaDnsProxy) {
                     put(JSONObject().apply {
                         put("type", dns.type); put("tag", "remote"); put("server", dns.host)
                         dns.port?.let { put("server_port", it) }
@@ -115,7 +135,7 @@ object SingBoxConfigBuilder {
                 }
                 put(JSONObject().put("type", "local").put("tag", "local"))
             })
-            put("final", if (dns != null) "remote" else "local")
+            put("final", if (viaDnsProxy) "dnsproxy" else if (dns != null) "remote" else "local")
             put("strategy", "prefer_ipv4")
             // Блокировка рекламы (0.8.7): запросы к доменам из AdGuard DNS Filter отклоняются здесь,
             // при любом резолвере — в том числе при «Системном» (запросы всё равно перехватывает hijack-dns).
@@ -161,6 +181,12 @@ object SingBoxConfigBuilder {
             // 0.8.6: outbound, без которого основной не работает (внутренний Shadowsocks у ShadowTLS)
             companions.forEach { put(it) }
             put(JSONObject().put("type", "direct").put("tag", "direct"))
+            // Режим dnsproxy: отдельный direct для обёртки DNS. detour на «пустой» direct (без domain_resolver)
+            // sing-box отклоняет: «detour to an empty direct outbound makes no sense» (проверка на эмуляторе).
+            // Существующий «direct» не трогаем — конфиг режима rule_set остаётся прежним.
+            if (dnsProxyPort != null) {
+                put(JSONObject().put("type", "direct").put("tag", DNSPROXY_OUTBOUND).put("domain_resolver", "local"))
+            }
         })
 
         // маршрутизация (+ пользовательские правила split tunneling по IP/доменам — Фаза 2)
