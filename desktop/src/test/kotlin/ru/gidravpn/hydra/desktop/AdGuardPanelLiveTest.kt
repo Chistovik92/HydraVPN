@@ -83,6 +83,35 @@ class AdGuardPanelLiveTest {
         }
     }
 
+    /**
+     * 0.8.7 (аудит): шаг освобождения порта 53, когда порт занят другой программой (на стенде его держит DNS-слушатель
+     * туннеля Windows) — шаг обязан завершиться ошибкой и сам вернуть слушатель systemd-resolved и конфигурацию на место:
+     * Installer откатывает только выполненные шаги, а сбойный — нет.
+     */
+    @Test fun port53BusyStepFailsAndRestoresResolved() {
+        assumeTrue(System.getenv("HYDRA_ADGUARD_LIVE") != null)
+        val log = StringBuilder()
+        fun sh(ssh: SshSession, cmd: String) = ssh.exec(cmd) { log.append(it).append('\n') }
+        open().use { ssh ->
+            val step = AdGuardPanel.installSteps("amd64", "none", AdGuardPanel.newUser(), AdGuardPanel.newPassword()).single { it.id == "ag-port53" }
+            val resolvedBefore = sh(ssh, "systemctl is-active systemd-resolved").out.trim()
+            val linkBefore = sh(ssh, "readlink /etc/resolv.conf").out.trim()
+            assertTrue(sh(ssh, "( ss -lunH; ss -ltnH ) | grep -qE '[:.]53 '").ok, "на стенде порт 53 свободен — проверка не имеет смысла")
+            assertTrue(!sh(ssh, "test -e ${AdGuardPanel.RESOLVED_CONF}").ok, "остался конфиг от прежнего прогона")
+            try {
+                val r = sh(ssh, step.command!!)
+                assertTrue(!r.ok, "порт занят, а шаг завершился с кодом 0 — AdGuard Home не смогла бы слушать 53")
+                // конфиг отключения убран, служба снова работает, ссылка resolv.conf не тронута
+                assertTrue(!sh(ssh, "test -e ${AdGuardPanel.RESOLVED_CONF}").ok, "конфиг DNSStubListener=no остался на сервере:\n$log")
+                assertEquals(resolvedBefore, sh(ssh, "systemctl is-active systemd-resolved").out.trim())
+                assertEquals(linkBefore, sh(ssh, "readlink /etc/resolv.conf").out.trim())
+                assertTrue(!sh(ssh, "test -e ${AdGuardPanel.RESOLV_MARK}").ok, "метка ссылки осталась")
+            } finally {
+                sh(ssh, step.rollback!!)
+            }
+        }
+    }
+
     private fun assertFalseAny(lines: String, needle: String, allowed: String, msg: String) {
         val bad = lines.lines().filter { it.contains(needle) && !it.contains(allowed) }
         assertTrue(bad.isEmpty(), "$msg: ${bad.joinToString()}")

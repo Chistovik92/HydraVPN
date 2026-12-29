@@ -293,9 +293,10 @@ object ServerOps {
         Step("wipe-slipstream", "Удалить сервер Slipstream, если его ставила Hydra (службы, бинарники, сертификат, настройки)",
             "if [ -f ${SlipstreamServerPanel.MARK} ]; then { ${SlipstreamServerPanel.uninstallCommand()}; } || exit 1; " +
                 "echo 'Сервер Slipstream: удалён'; else echo 'Сервер Slipstream: не ставился Hydra'; fi; true"),
-        // AdGuard Home: копия настроек — до удаления; без копии программа не удаляется (как у Remnawave)
+        // AdGuard Home: копия настроек — до удаления; без копии программа не удаляется (как у Remnawave). Копия — в подшелле:
+        // её команда содержит `exit 0`/`exit 1`, и вне подшелла `exit 0` («нет настроек») обрывал весь шаг очистки до удаления (0.8.7, аудит)
         Step("wipe-adguard", "Удалить AdGuard Home, если её ставила Hydra (настройки сначала копируются в ${ServerOps.BACKUP_DIR})",
-            "if [ -f ${AdGuardPanel.MARK} ]; then if { ${AdGuardPanel.backupCommand()}; }; then { ${AdGuardPanel.uninstallCommand()}; } && " +
+            "if [ -f ${AdGuardPanel.MARK} ]; then if ( ${AdGuardPanel.backupCommand()} ); then { ${AdGuardPanel.uninstallCommand()}; } && " +
                 "echo 'AdGuard Home: удалена'; else echo 'AdGuard Home: НЕ удалена — копия настроек не создана'; fi; " +
                 "else echo 'AdGuard Home: не ставилась Hydra'; fi; true"),
         Step("wipe-panels", "Удалить панели s-ui, x-ui, PasarGuard и Remnawave, если их ставила Hydra",

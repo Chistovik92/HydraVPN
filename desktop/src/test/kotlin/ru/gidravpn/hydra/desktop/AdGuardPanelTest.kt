@@ -99,6 +99,14 @@ class AdGuardPanelTest {
         assertTrue(step("ag-login").command!!.contains("[:.]53 '"))
     }
 
+    @Test fun previewPlanBuildsWithoutRealCredentials() {
+        // план до запуска: логин-заглушка должен проходить ту же проверку, что и настоящий логин (раньше — IllegalArgumentException «Неверный логин»)
+        val plan = MyServerService { error("no bundle") }.planPreviewAdGuard("amd64", "ufw")
+        assertEquals(steps.map { it.id }, plan.map { it.id })
+        assertEquals(AdGuardPanel.PREVIEW_USER, JSONObject(String(plan.single { it.id == "ag-password" }.upload!!.data)).getString("username"))
+        assertFalse(plan.any { it.command.orEmpty().contains(AdGuardPanel.PREVIEW_PASSWORD) })
+    }
+
     @Test fun port53AndFirewall() {
         val p53 = step("ag-port53").command!!
         assertTrue(p53.contains(AdGuardPanel.RESOLVED_CONF) && "DNSStubListener=no" in p53 && "/run/systemd/resolve/resolv.conf" in p53, p53)
@@ -106,6 +114,21 @@ class AdGuardPanelTest {
         assertEquals(listOf("ag-fw-0", "ag-fw-1"), steps.filter { it.id.startsWith("ag-fw") }.map { it.id })
         assertTrue(steps.filter { it.id.startsWith("ag-fw") }.all { "ufw allow" in it.command!! })
         assertEquals(listOf("53/udp", "53/tcp"), AdGuardPanel.DNS_PORTS)
+    }
+
+    @Test fun port53StepRestoresTheStubListenerItselfWhenPortStaysBusy() {
+        // Порт 53 занят другой программой (dnsmasq, bind): шаг обязан сам вернуть слушатель systemd-resolved и ссылку
+        // resolv.conf — Installer откатывает только выполненные шаги, а сбойный шаг в их число не входит. Раньше при отказе
+        // сервер оставался с выключенным stub и висящей ссылкой на ../run/systemd/resolve/stub-resolv.conf.
+        val cmd = step("ag-port53").command!!
+        val restore = "if [ -f ${AdGuardPanel.RESOLVED_CONF} ]; then rm -f ${AdGuardPanel.RESOLVED_CONF}; if [ -f ${AdGuardPanel.RESOLV_MARK} ]; then rm -f ${AdGuardPanel.RESOLV_MARK}; " +
+            "ln -sf ../run/systemd/resolve/${AdGuardPanel.RESOLV_STUB} /etc/resolv.conf; fi; systemctl try-restart systemd-resolved >/dev/null 2>&1; fi; "
+        // проверка порта — после отключения stub; занят — слушатель возвращается на месте и шаг завершается ошибкой
+        val busy = "( ss -lunH 2>/dev/null; ss -ltnH 2>/dev/null ) | grep -qE '[:.]53 '"
+        assertTrue(cmd.endsWith("if $busy; then $restore" + "false; fi; ! $busy"), cmd)
+        assertEquals(1, Regex(Regex.escape(restore)).findAll(cmd).count(), "восстановление встречается в команде один раз: $cmd")
+        // на стенде (порт ≠ 53) шага нет вовсе
+        assertFalse(AdGuardPanel.installSteps("amd64", "ufw", "hyabc123", pw, dnsPort = 5353).any { it.id == "ag-port53" })
     }
 
     /** Сервер для проверки установки: команды выполняются, [failOn] — подстрока команды, которая падает; откаты запоминаются. */
@@ -192,6 +215,14 @@ class AdGuardPanelTest {
         override fun close() {}
     }
 
+    @Test fun backupFailsWhenTarFailsEvenIfTheArchiveLooksValid() {
+        // tar возвращал ошибку (нет места, файл пропал при чтении), а архив с одним AdGuardHome.yaml считался копией —
+        // восстановление из него потеряло бы data/. Код tar проверяется явно.
+        val b = AdGuardPanel.backupCommand()
+        assertTrue(b.contains("tar -czf") && Regex("rc=\\\$\\?").containsMatchIn(b), b)
+        assertTrue(Regex("tar -czf[^;]*;\\s*rc=\\\$\\?;").containsMatchIn(b), "код tar не проверяется: $b")
+    }
+
     @Test fun backupIsAnArchiveOfYamlAndData() {
         assertEquals("adguard", PanelBackups.key(PanelKind.ADGUARD))
         assertTrue(PanelBackups.supports(PanelKind.ADGUARD))
@@ -239,6 +270,16 @@ class AdGuardPanelTest {
         assertTrue(ssh.running, "служба осталась остановленной после «Остановить»; команды: ${ssh.cmds}")
         // шаг, выполнявшийся в момент нажатия, доводится до конца: состояние целое — прежнее или копия
         assertEquals(ssh.data, ssh.yaml, "состояние наполовину подменено; команды: ${ssh.cmds}")
+    }
+
+    @Test fun wipeRunsBackupInSubshellSoItsExitDoesNotAbortTheWipe() {
+        // backupCommand() содержит `exit 0`/`exit 1`: вне подшелла `exit 0` («нет настроек — копии не нужна») обрывал весь шаг
+        // очистки до удаления с кодом 0, а `exit 1` — обрывал без сообщения и оставшихся шагов очистки
+        val w = ServerOps.wipeSteps().single { it.id == "wipe-adguard" }.command!!
+        assertTrue(w.contains("if ( ${AdGuardPanel.backupCommand()} ); then"), w)
+        assertFalse(w.contains("if { ${AdGuardPanel.backupCommand()}; }"), w)
+        // и как у Remnawave: копия — до удаления, без копии программа не удаляется
+        assertTrue(w.indexOf(AdGuardPanel.backupCommand()) < w.indexOf(AdGuardPanel.uninstallCommand()), w)
     }
 
     @Test fun uninstallStatusWipeAndKind() {
