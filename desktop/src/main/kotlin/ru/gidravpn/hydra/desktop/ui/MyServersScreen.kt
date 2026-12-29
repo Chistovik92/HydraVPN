@@ -447,7 +447,7 @@ private fun SlipstreamSection(srv: MyServer, st: ServerStatus?, m: MyServersMana
     val slip = srv.slipstream
     Text("Сервер Slipstream", fontWeight = FontWeight.SemiBold)
     if (slip == null) {
-        Text("Не установлен. Туннель через DNS: подключаться к нему можно только из Hydra для Linux.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Не установлен. Туннель через DNS: подключаться к нему можно из Hydra для Linux и Windows (0.8.7).", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedButton(onClick = onInstall, enabled = !busy) { Text("Установить сервер Slipstream") }
         return
     }
@@ -872,7 +872,7 @@ private fun InstallForm(kind: ServerKind, busy: Boolean, onCancel: () -> Unit, o
             if (kind == ServerKind.SLIPSTREAM) {
                 Text("Hydra скачает сервер Slipstream и исходники microsocks с GitHub, сверит их SHA-256, соберёт SOCKS5-прокси и выпустит собственный сертификат. " +
                     "Нужен root и Debian, Ubuntu, CentOS/RHEL или Arch с systemd; домен должен указывать на сервер (NS-запись). Готовое подключение Slipstream появится " +
-                    "в «Серверы» — оно работает только в Hydra для Linux. Установка занимает одну-две минуты.",
+                    "в «Серверы» — оно работает в Hydra для Linux и Windows (0.8.7). Установка занимает одну-две минуты.",
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (kind == ServerKind.PANEL_3XUI) {
