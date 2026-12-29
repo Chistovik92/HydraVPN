@@ -119,16 +119,16 @@ final class DomainProfileTests: XCTestCase {
         var p = DomainProfiles.with(server(address: "1.2.3.4"), .cdn)
         p.id = 7
         p.name = "X"
-        p.protocolId = "slipstream"
+        p.protocolId = "nosuchprotocol"
         state.servers = [server(), p]
         let back = try JSONDecoder().decode(HydraState.self, from: JSONEncoder().encode(state))
         XCTAssertEqual(back.servers.count, 2, "весь список читается, а не отбрасывается")
         let unknown = try XCTUnwrap(back.servers.last)
-        XCTAssertEqual(unknown.protocolId, "slipstream")
+        XCTAssertEqual(unknown.protocolId, "nosuchprotocol")
         XCTAssertNil(unknown.serverProtocol, "неизвестный протокол — nil, а не ошибка декодирования")
         XCTAssertFalse(unknown.serverProtocol?.supportedOnIOS == true)
         XCTAssertEqual(DomainProfiles.of(unknown), .cdn)
         XCTAssertNil(LinkBuilder.link(unknown), "ссылку для неизвестного протокола не строим")
-        XCTAssertEqual(unknown.serverProtocol?.shortCode ?? unknown.protocolId.uppercased(), "SLIPSTREAM")
+        XCTAssertEqual(unknown.serverProtocol?.shortCode ?? unknown.protocolId.uppercased(), "NOSUCHPROTOCOL")
     }
 }

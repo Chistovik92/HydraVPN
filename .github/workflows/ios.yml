@@ -3,9 +3,9 @@ name: iOS CI
 # iOS-клиент (Фаза 12). Локально у разработчика нет Mac — компилятор и тесты живут здесь.
 on:
   push:
-    paths: [ 'ios/**', '.github/workflows/ios.yml', 'app/src/main/res/values*/strings*.xml', 'scripts/android-strings-to-ios.sh', 'scripts/build-trusttunnel-ios.sh', 'scripts/check-release-assets.sh' ]
+    paths: [ 'ios/**', '.github/workflows/ios.yml', 'app/src/main/res/values*/strings*.xml', 'scripts/android-strings-to-ios.sh', 'scripts/build-trusttunnel-ios.sh', 'scripts/build-slipstream-mobile.sh', 'scripts/slipstream-hydra-mobile.patch', 'scripts/check-release-assets.sh' ]
   pull_request:
-    paths: [ 'ios/**', '.github/workflows/ios.yml', 'scripts/build-trusttunnel-ios.sh', 'scripts/check-release-assets.sh' ]
+    paths: [ 'ios/**', '.github/workflows/ios.yml', 'scripts/build-trusttunnel-ios.sh', 'scripts/build-slipstream-mobile.sh', 'scripts/slipstream-hydra-mobile.patch', 'scripts/check-release-assets.sh' ]
   workflow_dispatch:
   workflow_call:   # release.yml: неподписанный .ipa в релиз
 
@@ -18,11 +18,13 @@ env:
   HIDDIFY_COMMIT: "8bbc71eefc85ae996c79ce36bd338a5926092114"
   AWG_APPLE_COMMIT: "9d5ee60edefa95b933a738dd7cda671dd18021fc"
   TRUSTTUNNEL_CLIENT_COMMIT: "232f151ea9864849a422666f1ce73ddc1bb4de3a"
+  # Slipstream v0.1.1 (397850b): клиент для iOS собирается из исходников (picoquic и picotls закреплены в скрипте).
+  SLIPSTREAM_REF: "397850b16e70a52513269134b2c7b9aa13a56745"
 
 jobs:
   # Переносимая логика: парсеры, конфиг sing-box, резервная копия, маска ключей.
   hydrakit:
-    runs-on: macos-15
+    runs-on: macos-13
     steps:
       - uses: actions/checkout@v4
       - name: swift test
@@ -33,7 +35,7 @@ jobs:
   # Приложение + Network Extension + виджеты. Сборка без подписи: без аккаунта Apple Developer
   # приложение на iPhone не поставить, но компиляция всех трёх таргетов проверяется.
   app:
-    runs-on: macos-15
+    runs-on: macos-13
     needs: hydrakit
     steps:
       - uses: actions/checkout@v4
@@ -85,6 +87,31 @@ jobs:
         with:
           path: ios/Frameworks/VpnClientFramework.xcframework
           key: trusttunnel-ios-${{ env.TRUSTTUNNEL_CLIENT_COMMIT }}-${{ hashFiles('scripts/build-trusttunnel-ios.sh', 'ios/HydraTunnel/**', 'ios/project.yml') }}
+      # Slipstream (0.8.7): клиент v0.1.1 статической библиотекой из исходников, in-process в Network Extension
+      # (scripts/build-slipstream-mobile.sh ios). Без ios/Frameworks/SlipstreamNative.xcframework проект
+      # генерируется без протокола; сборка без библиотеки проверяется задачей hydrakit (та же тестовая база HydraKit).
+      - name: Restore SlipstreamNative.xcframework
+        id: slipstream
+        uses: actions/cache/restore@v4
+        with:
+          path: ios/Frameworks/SlipstreamNative.xcframework
+          key: slipstream-ios-${{ env.SLIPSTREAM_REF }}-${{ hashFiles('scripts/build-slipstream-mobile.sh', 'scripts/slipstream-hydra-mobile.patch', 'ios/SlipstreamNative/**') }}
+      - name: Build SlipstreamNative.xcframework (slipstream v0.1.1, iOS)
+        if: steps.slipstream.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          bash scripts/build-slipstream-mobile.sh ios
+          ls -la ios/Frameworks/SlipstreamNative.xcframework
+      - name: Save SlipstreamNative.xcframework
+        if: steps.slipstream.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ios/Frameworks/SlipstreamNative.xcframework
+          key: slipstream-ios-${{ env.SLIPSTREAM_REF }}-${{ hashFiles('scripts/build-slipstream-mobile.sh', 'scripts/slipstream-hydra-mobile.patch', 'ios/SlipstreamNative/**') }}
+      # Та же тестовая база HydraKit в конфигурации «с библиотекой»: Package.swift ставит HYDRA_SLIPSTREAM
+      # по наличию xcframework — доступность протокола проверяется в обеих конфигурациях.
+      - name: HydraKit tests (with SlipstreamNative)
+        run: swift test --package-path ios/Packages/HydraKit
       # AmneziaWG: WireGuardKit из amneziawg-apple на зафиксированном коммите + libwg-go.a (amneziawg-go).
       - name: Restore amneziawg-apple
         id: awg
@@ -120,7 +147,10 @@ jobs:
           key: amneziawg-apple-${{ env.AWG_APPLE_COMMIT }}-ios-v1
       - name: Localizations from Android strings
         run: bash scripts/android-strings-to-ios.sh
+      # HYDRA_SLIPSTREAM=1 — подключить project.slipstream.yml (линковка SlipstreamNative.xcframework в HydraTunnel).
       - name: Generate Xcode project
+        env:
+          HYDRA_SLIPSTREAM: "1"
         run: |
           brew install xcodegen
           cd ios && xcodegen generate
@@ -141,6 +171,14 @@ jobs:
           cd ios/build/Build/Products/Release-iphoneos
           mkdir -p Payload && cp -R Hydra.app Payload/
           zip -qr "$GITHUB_WORKSPACE/Hydra-ios-unsigned.ipa" Payload
+      # Slipstream (0.8.7): клиент статической библиотекой в расширении — символы обёртки и текст лицензии в .appex.
+      # Без библиотеки (локальная сборка без xcframework) протокол скрыт, но CI собирает полную редакцию.
+      - name: Slipstream внутри готового расширения
+        run: |
+          set -euo pipefail
+          appex="ios/build/Build/Products/Release-iphoneos/Hydra.app/PlugIns/HydraTunnel.appex"
+          nm "$appex/HydraTunnel" | grep -E ' _hydra_slipstream_(start|stop|state)$'
+          [[ -f "$appex/LICENSE-slipstream" ]] || { echo "нет LICENSE-slipstream в HydraTunnel.appex" >&2; exit 1; }
       - name: Проверить TrustTunnel внутри готового IPA
         run: |
           set -euo pipefail

@@ -87,10 +87,15 @@ final class AdGuardDnsFilterTests: XCTestCase {
 
     func testShippedFileIsThePinnedList() throws {
         #if canImport(CryptoKit)
-        let url = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("app/src/main/assets/adguard-dns-filter.txt")
+        // Файл лежит в корне репозитория (app/src/main/assets): поднимаемся до него от этого исходника — на macOS и в CI
+        // (глубина путей другая, run 52410409049) и на Windows разбор пути от корня файла даёт разные уровни.
+        var dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let relative = "app/src/main/assets/adguard-dns-filter.txt"
+        var url = dir.appendingPathComponent(relative)
+        while !FileManager.default.fileExists(atPath: url.path), dir.pathComponents.count > 1 {
+            dir.deleteLastPathComponent()
+            url = dir.appendingPathComponent(relative)
+        }
         let data = try Data(contentsOf: url)
         let sha = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         XCTAssertEqual(sha, AdGuardDnsFilter.sha256)

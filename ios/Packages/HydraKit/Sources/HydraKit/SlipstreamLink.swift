@@ -7,8 +7,8 @@ import Foundation
 /// Профиль: address — первый резолвер, port — его порт (по умолчанию 53), uuidOrPassword — домен туннеля,
 /// transport — "slipstream", extra = {resolvers: ["host:port"…], cc, ka, socks}.
 /// Разбор и сборка — те же правила, что в Kotlin: профиль → ссылка → тот же профиль.
-/// В `LinkParser` ссылка не включена: на iOS у Slipstream пока нет движка, профиль с protocolId "slipstream"
-/// остаётся «неизвестным протоколом» и к подключению не допускается.
+/// Ссылка включена в `LinkParser` (0.8.7); подключается профиль только в сборке с библиотекой клиента
+/// (`SlipstreamRuntime.available`), иначе протокол скрыт — как движок без бинарника на Android.
 public enum SlipstreamLink {
     public static let transport = "slipstream"
     public static let defaultPort = 53

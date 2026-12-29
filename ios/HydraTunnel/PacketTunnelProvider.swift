@@ -20,6 +20,10 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     private var adBlockSession = AdBlockRuntime.Session()
     /// In-process TrustTunnel (AutoSetup + SOCKS), не использует packetFlow.
     private var trustTunnel: TrustTunnelRunner?
+    #if canImport(SlipstreamNative)
+    /// In-process Slipstream (0.8.7): статическая библиотека в расширении, sing-box ходит к его слушателю мостом.
+    private var slipstream: SlipstreamRunner?
+    #endif
     // Native callbacks только ставят async-событие, поэтому reentrant cleanup больше не нужен.
     private let cleanupLock = NSLock()
     // Глобальные sidecar stop не должны пересекаться с final rollback или подготовкой новой сессии.
@@ -98,7 +102,11 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             }
             o.socksBridgePort = Self.trustTunnelPort
         } else if engine == .socksBridge {
-            if server.serverProtocol == .wdtt {
+            if server.serverProtocol == .slipstream {
+                // 0.8.7: клиент Slipstream — внутри расширения (статическая библиотека SlipstreamNative);
+                // до готовности SOCKS5 за туннелем sing-box не стартует.
+                o.socksBridgePort = try await startSlipstream(server, session: session)
+            } else if server.serverProtocol == .wdtt {
                 // 0.8.6: клиент WDTT — внутри расширения (пакет hydrawdtt); до готовности он регистрирует гостя VK Teams.
                 try await startWdtt(server, session: session)
                 o.socksBridgePort = WdttRunner.port
@@ -400,6 +408,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         trustTunnel = nil
         tgWs = nil
         platform = nil
+        #if canImport(SlipstreamNative)
+        slipstream = nil
+        #endif
         tgWsSession = TelegramProxyRuntime.Session()
         adBlockSession = AdBlockRuntime.Session()
         let proxySession = tgWsSession
@@ -443,6 +454,10 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         commandServer = nil
         let trustTunnel = self.trustTunnel
         self.trustTunnel = nil
+        #if canImport(SlipstreamNative)
+        let slipstream = self.slipstream
+        self.slipstream = nil
+        #endif
         let tg = tgWs
         tgWs = nil
         let proxySession = tgWsSession
@@ -460,6 +475,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         }
         // Сначала sing-box прекращает новые SOCKS-сессии, затем выгружается нативный клиент.
         trustTunnel?.stop()
+        #if canImport(SlipstreamNative)
+        slipstream?.stop()
+        #endif
         tg?.stop()
         TelegramProxyRuntime.clear(session: proxySession, store: store)
         AdBlockRuntime.clear(session: adBlockSession, store: store)
@@ -480,6 +498,48 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         cancelTunnelWithError(NSError(domain: "Hydra", code: 3,
             userInfo: [NSLocalizedDescriptionKey: "TrustTunnel disconnected"]))
     }
+
+    #if canImport(SlipstreamNative)
+    /// Поднимает клиент Slipstream и ждёт ответа SOCKS5 за туннелем. Остановка или сбой другой сессии во время
+    /// запуска не должны оставить клиент висеть (как у TrustTunnel и WDTT). Возвращает порт петлевого слушателя.
+    private func startSlipstream(_ s: ServerProfile, session: UInt64) async throws -> Int {
+        let runner = SlipstreamRunner(log: { [store] in store.appendLog($0) }, onFailure: { [weak self] in
+            self?.slipstreamFailed($0, session: session)
+        })
+        cleanupLock.lock()
+        let publishCancelled = !isSessionActiveLocked(session)
+        if !publishCancelled { slipstream = runner }
+        cleanupLock.unlock()
+        guard !publishCancelled else {
+            runner.stop()
+            throw fail("Slipstream: туннель отменён до запуска")
+        }
+        do {
+            try await runner.start(profile: s, port: SlipstreamRuntime.port)
+        } catch {
+            // Ошибки runner уже начинаются с «Slipstream: » — префикс дублировался.
+            let reason = error.localizedDescription
+            throw fail(reason.hasPrefix("Slipstream: ") ? reason : "Slipstream: \(reason)")
+        }
+        guard isSessionActive(session) else {
+            throw fail("Slipstream: отключён во время запуска")
+        }
+        return SlipstreamRuntime.port
+    }
+
+    private func slipstreamFailed(_ message: String, session: UInt64) {
+        guard cleanupTunnel(session: session) else { return }
+        store.appendLog("Ошибка: \(message)")
+        cancelTunnelWithError(NSError(domain: "Hydra", code: 4,
+            userInfo: [NSLocalizedDescriptionKey: "Slipstream disconnected"]))
+    }
+    #else
+    /// Сборка без SlipstreamNative.xcframework: протокол скрыт (ServerProtocol.slipstream.engine == .notYetOnIOS),
+    /// сюда попадают только изменённые вручную данные — честная ошибка вместо «нет клиента-моста».
+    private func startSlipstream(_ s: ServerProfile, session: UInt64) async throws -> Int {
+        throw fail("Slipstream: клиент не включён в эту сборку")
+    }
+    #endif
 
     private func handleServiceClosed(session: UInt64) {
         cleanupTunnel(session: session)

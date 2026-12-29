@@ -71,7 +71,7 @@ public enum ManualLink {
     }
     private static let quic = f("quic", "QUIC вместо TCP+TLS", "QUIC instead of TCP+TLS", .choice, def: "no", choices: ["no", "yes"])
 
-    public static let supported = ["vless", "vmess", "trojan", "ss", "hysteria2", "tuic", "wireguard", "awg", "sstp", "l2tp", "pptp", "openflux", "olcrtc", "byedpi", "trusttunnel", "anytls", "snell", "ssh", "mieru", "sudoku", "shadowtls", "naive"]
+    public static let supported = ["vless", "vmess", "trojan", "ss", "hysteria2", "tuic", "wireguard", "awg", "sstp", "l2tp", "pptp", "openflux", "olcrtc", "byedpi", "trusttunnel", "anytls", "snell", "ssh", "mieru", "sudoku", "shadowtls", "naive", "slipstream"]
 
     public static func fields(_ id: String) -> [Field] {
         switch id {
@@ -191,6 +191,19 @@ public enum ManualLink {
                 f("username", "Пользователь", "Username", required: true),
                 f("password", "Пароль", "Password", .secret, required: true),
                 sni(), upstreamTrustTunnel, tlsProfileTrustTunnel, insecure(),
+            ]
+        // 0.8.7: Slipstream — те же поля, что ManualLink.kt (slipstream://домен@резолвер[:порт])
+        case "slipstream":
+            return [
+                f("domain", "Домен туннеля", "Tunnel domain", required: true,
+                  hintRu: "Имя, для которого сервер Slipstream отвечает как DNS: например, tunnel.example.com",
+                  hintEn: "Name the Slipstream server answers for as DNS, e.g. tunnel.example.com"),
+                f("address", "Резолвер", "Resolver", required: true,
+                  hintRu: "Адрес сервера или публичный DNS", hintEn: "Server address or a public DNS"),
+                f("port", "Порт", "Port", .number, required: true, def: String(SlipstreamLink.defaultPort)),
+                f("cc", "Управление перегрузкой", "Congestion control", .choice, def: SlipstreamLink.defaultCc, choices: SlipstreamLink.congestion),
+                f("ka", "Keep-alive, мс (0 — выкл.)", "Keep-alive, ms (0 = off)", .number, def: String(SlipstreamLink.defaultKaMs)),
+                f("more", "Дополнительные резолверы (host[:port], по одному в строке)", "Extra resolvers (host[:port], one per line)", .multiline),
             ]
         default:
             return []
@@ -313,6 +326,17 @@ public enum ManualLink {
                 ("sni", s("sni")), ("hostname", s("sni")), ("upstream", s("upstream")),
                 ("tls_profile", s("tls_profile")), ("insecure", ins),
             ]) + frag
+        case "slipstream":
+            // SlipstreamLink.build проверяет домен и резолверы; значения по умолчанию в ссылку не попадают
+            let more = s("more").split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            var extra: [String: Any] = [:]
+            if !more.isEmpty { extra["resolvers"] = more }
+            if s("cc") != SlipstreamLink.defaultCc { extra["cc"] = s("cc") }
+            if let ka = Int(s("ka")), ka != SlipstreamLink.defaultKaMs { extra["ka"] = ka }
+            return SlipstreamLink.build(ServerProfile(
+                name: n.isEmpty ? "Slipstream \(s("domain"))" : n, protocolId: id, address: s("address"),
+                port: Int(s("port")) ?? SlipstreamLink.defaultPort, uuidOrPassword: s("domain"), transport: SlipstreamLink.transport,
+                extra: LinkParser.json(extra)))
         default:
             return nil
         }
