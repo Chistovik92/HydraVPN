@@ -150,7 +150,8 @@ fun ServersScreen(vm: MainViewModel, onSelected: () -> Unit, onMyServers: () -> 
                 Text(stringResource(R.string.tab_servers), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 Text(stringResource(R.string.srv_summary, servers.size, subscriptions.size), color = TextMuted, fontSize = 12.sp)
             }
-            HeaderIcon(Icons.Filled.Dns, stringResource(R.string.ms_open)) { onMyServers() }
+            // 0.8.7: в Hydra (Lite) нет панелей и их установки — значок «Мои серверы» показывается только в Hydra Pro.
+            if (ru.gidravpn.hydra.BuildConfig.HYDRA_PRO) HeaderIcon(Icons.Filled.Dns, stringResource(R.string.ms_open)) { onMyServers() }
             HeaderIcon(Icons.Filled.Search, stringResource(R.string.srv_search), active = searchOpen) {
                 searchOpen = !searchOpen; if (!searchOpen) query = ""
             }
