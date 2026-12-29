@@ -226,7 +226,7 @@ class XuiLiveTest {
         waitFor("отпечаток") { m.ui.value.stage == Stage.CONFIRM_FINGERPRINT }
         m.confirmFingerprint()
         waitFor("добавление") { m.ui.value.stage == Stage.DONE || m.ui.value.stage == Stage.FAILED }
-        val id = saved.single().id
+        val id = saved.singleOrNull()?.id ?: fail("добавление сервера: ${m.ui.value.error}; ${m.ui.value.log.takeLast(12)}")
         // сертификат Let's Encrypt на стенде не выдать (нет внешнего IP) — HTTPS проверяется только на VPS
         m.prepareInstall(id, ServiceForm(ServerKind.PANEL_3XUI, accessPort = 24443, sslIp = false))
         waitFor("план") { !m.ui.value.busy && (m.ui.value.install?.stage == InstallStage.READY || m.ui.value.error != null) }
@@ -326,6 +326,12 @@ class XuiLiveTest {
         m.wipe(id)
         waitFor("очистка") { !m.ui.value.busy && saved.single().panel == null }
         assertEquals(null, m.ui.value.error, m.ui.value.log.takeLast(10).toString())
-        SshConnector.connect(login, srv.fingerprint).use { ssh -> assertTrue(ssh.exec("test -e /usr/local/x-ui/x-ui").exit != 0) }
+        // в контейнере стенда (/.dockerenv) скрипт x-ui считает панель «не установленной» и ничего не удаляет — так же, как
+        // в удалении нод (MyServersManager, node-rm): остатки снимаются вручную; на обычном сервере скрипт удаляет сам
+        SshConnector.connect(login, srv.fingerprint).use { ssh ->
+            val inDocker = ssh.exec("test -e /.dockerenv && echo yes").out.trim() == "yes"
+            if (inDocker) ssh.exec("if [ -e /usr/local/x-ui ]; then systemctl disable --now x-ui >/dev/null 2>&1; rm -rf /usr/local/x-ui /etc/x-ui /usr/bin/x-ui /etc/systemd/system/x-ui.service /etc/systemd/system/x-ui.service.d; systemctl daemon-reload; fi; true")
+            assertTrue(ssh.exec("test ! -e /usr/local/x-ui/x-ui").exit == 0, if (inDocker) "остатки 3x-ui в контейнере не сняты" else "3x-ui не удалена")
+        }
     }
 }

@@ -8,7 +8,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** NX Panel v0.3.0 (бывш. Nexora): стабильные тела запросов, пагинация API v1 и SSH install-jobs. */
+/** NX Panel v0.4.2 (бывш. Nexora; тело запросов и API не менялись с v0.3.0): стабильные тела запросов, пагинация API v1 и SSH install-jobs. */
 class NexoraPanelTest {
     private class FakeTransport : XuiTransport {
         val calls = mutableListOf<Triple<String, String, String?>>()
@@ -92,11 +92,30 @@ class NexoraPanelTest {
         assertTrue("SSH failed" in e.message!!)
     }
 
+    @Test fun nexoraTagIsPinnedAndVerified() {
+        // 0.8.7: тег панели и тег в таблице закреплённых хешей — один и тот же выпуск
+        assertEquals(NexoraPanel.TAG, ScriptPins.NEXORA_TAG)
+        assertTrue(ScriptPins.sha256(NexoraPanel.REPO, NexoraPanel.TAG, "install.sh") != null)
+    }
+
+    @Test fun readinessProbeUsesBearerRouteNotPostOnlyLogin() {
+        // `ingress reset` меняет только конфигурацию: следом мастер перезапускает службу панели
+        val restart = NexoraPanel.restartCommand()
+        assertTrue(restart.startsWith("systemctl restart ${NexoraPanel.SERVICE} ") && restart.endsWith("is-active ${NexoraPanel.SERVICE}"), restart)
+        // 0.8.7: живой прогон v0.3.0/v0.4.2 — `/api/login` только для POST (GET → 404), готовность проверяется по `/api/v1/me`
+        val cmd = NexoraPanel.readyCommand("http://127.0.0.1:2095/")
+        assertTrue("'http://127.0.0.1:2095/api/v1/me'" in cmd && "/api/login" !in cmd && "-X" !in cmd, cmd)
+        assertTrue(NexoraPanel.isReady("401") && NexoraPanel.isReady("200"))
+        assertFalse(NexoraPanel.isReady("404") || NexoraPanel.isReady("000") || NexoraPanel.isReady("403"))
+        // слушатель после `ingress reset` применяет только перезапуск службы
+        assertEquals("systemctl restart ${NexoraPanel.SERVICE} && systemctl is-active ${NexoraPanel.SERVICE}", NexoraPanel.restartCommand())
+    }
+
     @Test fun installAndCleanupUsePinnedOfficialInstaller() {
         assertEquals("d83493dc3dc37c57b85528bafbcc7ef0281cb53c4e40e57d0d4b9c80965501c2",
             ScriptPins.sha256(NexoraPanel.REPO, NexoraPanel.TAG, "install.sh"))
         val install = NexoraPanel.installSteps().first { it.id == "nexora-install" }.command!!
-        assertTrue("--version v0.3.0" in install && "--node-version" !in install)
+        assertTrue("--version ${NexoraPanel.TAG}" in install && "--version v0.4.2" in install && "--node-version" !in install)
         val uninstall = NexoraPanel.uninstallSteps().single { it.id == "nexora-remove" }.command!!
         assertTrue("--uninstall" in uninstall && "sha256sum -c" in uninstall && "rm -rf ${NexoraPanel.DATA}" in uninstall)
     }

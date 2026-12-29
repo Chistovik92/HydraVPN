@@ -13,7 +13,7 @@ import org.json.JSONObject
  * создаёт владельца без браузера, `nx-panel ingress reset -listen 127.0.0.1:PORT -yes` переводит панель на петлю.
  */
 object NexoraPanel {
-    const val TAG = "v0.3.0"
+    const val TAG = "v0.4.2"
     const val REPO = "nx-panel/panel"
     const val HOME = "/opt/nx-panel"
     const val DATA = "/var/opt/nx-panel"
@@ -100,6 +100,18 @@ object NexoraPanel {
 
     /** Перевести панель на один слушатель 127.0.0.1:<port> (обычный HTTP, панель в корне). */
     fun ingressCommand(port: Int) = "$BIN ingress reset -listen 127.0.0.1:$port -yes"
+
+    /** Применяет [ingressCommand]: `ingress reset` меняет только конфигурацию, слушатель панель меняет при запуске. */
+    fun restartCommand() = "systemctl restart $SERVICE && systemctl is-active $SERVICE"
+
+    /**
+     * Проба готовности панели после первичной настройки: GET `/api/v1/me` — без токена отвечающая панель даёт 401.
+     * `/api/login` не годится: он принимает только POST, и на GET панель отвечает 404 (сверено по v0.3.0 и v0.4.2).
+     */
+    fun readyCommand(localBase: String) = "curl -s -o /dev/null -w '%{http_code}' -m 3 ${Installer.shq("${localBase.trimEnd('/')}/api/v1/me")}"
+
+    /** Панель отвечает на пробу [readyCommand]: вошла (200) или запросила вход (401); 404 и отсутствие ответа (000) — ещё нет. */
+    fun isReady(code: String): Boolean = code == "200" || code == "401"
 
     /** Официальный uninstall сохраняет базу; полная очистка Hydra удаляет и её после явного подтверждения пользователя. */
     fun uninstallCommand(): String =
