@@ -32,7 +32,7 @@ object ScriptPins {
         // Hiddify-Manager (0.8.6): архив выпуска с github.com/…/releases/download — хеш из поля digest ассета, тоже SHA-256 файла.
         "hiddify/Hiddify-Manager@v14.2.0/hiddify-manager.zip" to "31dccba1a6e086d470d1292a85507cdc531672d37b18ac6c756048216a0714fc",
         // Сервер WDTT (0.8.6-b): сырой deploy.sh апстрима с закреплённого коммита (SpaceNeuroX/proxy-turn-vk-android, [WdttServerPanel.UPSTREAM_REF]).
-        "SpaceNeuroX/proxy-turn-vk-android@3c5ccb6ae0e80c04a81c5177e4e2d8eb0d4cc649/app/src/main/assets/deploy.sh" to "7543a6f6b5eed820aa2ace16ecd39d18bf65298f36af24446a6f5ace6fbb176e",
+        "SpaceNeuroX/proxy-turn-vk-android@81179e5476d5a761872479383e82a7404f64beb0/app/src/main/assets/deploy.sh" to "7543a6f6b5eed820aa2ace16ecd39d18bf65298f36af24446a6f5ace6fbb176e",
         // Slipstream (0.8.6): бинарники апстрима v0.1.1 с github.com/…/releases/download и архив исходников microsocks
         // ([SlipstreamServerPanel]); хеши — SHA-256 самих файлов.
         "EndPositive/slipstream@v0.1.1/slipstream-server-v0.1.1-linux-x86_64" to "505f1809bc9feb682d2eb5716232c5aed0fcd34344ea1194b684629f1b7cbab8",

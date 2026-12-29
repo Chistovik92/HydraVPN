@@ -6,7 +6,7 @@ require (
 	github.com/openlibrecommunity/olcrtc v0.0.0-20260930093851-f3ad8fb7c0d0
 	github.com/sagernet/gomobile v0.1.12
 	github.com/sagernet/sing-box v1.15.0-alpha.16
-	github.com/xvzc/spoofdpi v1.7.0
+	github.com/xvzc/spoofdpi v1.8.2
 	openflux-mobile v0.0.0
 	wg-turn-client v0.0.0-00010101000000-000000000000 // заменён на third_party/wdtt/go_client (build.sh)
 )

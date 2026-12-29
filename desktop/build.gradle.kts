@@ -156,21 +156,21 @@ val downloadSingBox by tasks.registering {
 }
 
 // ---- Ядро Xray-core (второй движок, как на Android) ------------------------------
-// 26.11.9 (0.8.3-b2), коммит 676eaf66f8f0 — тот же, что в libXray v26.11.9 на Android
+// 26.12.22 (0.8.7-a), коммит cb0b20ee851d — тот же, что в libXray v26.12.22 на Android
 // (scripts/fetch-libxray.sh), так что на всех платформах один и тот же Xray. Панели выдают настройки под свежий Xray.
-// SHA-256 — дайджесты ассетов релиза https://github.com/XTLS/Xray-core/releases/tag/v26.11.9 .
-val xrayVersion = "26.11.9"
+// SHA-256 — дайджесты ассетов релиза https://github.com/XTLS/Xray-core/releases/tag/v26.12.22 .
+val xrayVersion = "26.12.22"
 
 /** Зеркало сторонних сборок: релиз `deps` в нашем репозитории (scripts/mirror-deps.sh); имена — `Xray-<версия>-<архив>.zip`. */
 val depsMirror = (System.getenv("HYDRA_DEPS_MIRROR") ?: "https://github.com/Chistovik92/HydraVPN/releases/download/deps").trimEnd('/')
 
 val xrayArchives = mapOf(
-    "windows-x64" to ("windows-64" to "1262522266337b824f07beb8e1375786b437683b3890105469088f8e17e0a69d"),
-    "windows-arm64" to ("windows-arm64-v8a" to "9fdd48ff890e54ffdc37f92df9037c940fe4d4f914755b70cc644b97e9678a83"),
-    "linux-x64" to ("linux-64" to "b651f7e1d9966ee2c1b1ee1bf8b52c72771824d3065dce96bbc8bcc19ed95f82"),
-    "linux-arm64" to ("linux-arm64-v8a" to "64ed6858982a7f5eb85d88b811089063bd4f17561f4c8f44e0f1dc8e6f6430be"),
-    "macos-x64" to ("macos-64" to "488963e676e06f5e48547f9dd38116aaca8de4234959b4272ae8f284e658dfd0"),
-    "macos-arm64" to ("macos-arm64-v8a" to "233f0c66681cd0726f81a6b2b6ed6a5710869e312047b522e46ed53035bebd26"),
+    "windows-x64" to ("windows-64" to "911102b2e68f91e38c44a54081657c25c586a1f4119a809b68e24c2e382a369d"),
+    "windows-arm64" to ("windows-arm64-v8a" to "7617ed02a0cbe8c1257d042b3adc0ce480df148fbd60dce72259341e606811db"),
+    "linux-x64" to ("linux-64" to "70d9c5eaee8950b117c1a00ee118ae1e65d3bfd4217c7447a4b37b0cb9d7d34e"),
+    "linux-arm64" to ("linux-arm64-v8a" to "8285bb6947cd549abdee391ec022860bdf1230a410b4fc57bd2ecbedbe9c4bd6"),
+    "macos-x64" to ("macos-64" to "feb840618e02b5df981a920f19b00222c5ff939dfde8e56ac2f7b2cf5a91e6da"),
+    "macos-arm64" to ("macos-arm64-v8a" to "c3557df4142391c5d10e9f05ef35bd7ed5ea0bb6e6d847eeb03ec350db2f130d"),
 )
 
 /** Xray-core своей платформы в тот же каталог ресурсов, что и sing-box. */
@@ -404,14 +404,14 @@ val buildOlcRtc by tasks.registering {
 // ---- SpoofDPI (0.8.6): второй движок обхода DPI -----------------------------------------------------------------------
 // `spoofdpi` (github.com/xvzc/spoofdpi, Apache-2.0) — локальный SOCKS5 с другим набором приёмов, чем у ByeDPI (разрез ClientHello
 // по SNI / первому байту / кусками, перестановка кусков, сброс QUIC). Готовых бинарей апстрим не выпускает, поэтому собирается
-// из исходников метки v1.7.0 (коммит закреплён) без cgo: нужен только `go` и git, без компилятора C — тот же результат на любой машине.
-// Без cgo исходники 1.7.0 не собираются: работа с сокетами написана через unix-константы, а захват пакетов (нужен только фейкам)
+// из исходников метки v1.8.2 (коммит закреплён) без cgo: нужен только `go` и git, без компилятора C — тот же результат на любой машине.
+// Без cgo исходники не собираются: работа с сокетами написана через unix-константы, а захват пакетов (нужен только фейкам)
 // под macOS и Windows ARM64 требует libpcap. scripts/spoofdpi-hydra.patch разносит первые по файлам ОС, а второй там заменяет
 // ошибкой при открытии — Hydra запускает движок без прав и фейки не использует (DpiArgs.SPOOF_ALLOWED). Тот же патч добавляет
 // вход для запуска сервера внутри процесса (github.com/xvzc/spoofdpi/inprocess) — так движок работает в расширении VPN на iOS
 // (ios/Bridge/build.sh); в исполняемый файл ПК эта часть не входит.
 // Без `go` движок в пакет не входит, в приложении остаётся ByeDPI.
-val spoofDpiCommit = "ff973f891436de72f9c4748f95a50a6630343cc5"   // v1.7.0 — тот же, что в scripts/build-spoofdpi.sh и ios/Bridge/build.sh
+val spoofDpiCommit = "67caeaaeca61b6ccacd24cccb3d648b85513033e"   // v1.8.2 — тот же, что в scripts/build-spoofdpi.sh и ios/Bridge/build.sh
 val spoofDpiPatch = rootProject.file("scripts/spoofdpi-hydra.patch")
 
 val downloadSpoofDpi by tasks.registering {
@@ -432,14 +432,14 @@ val downloadSpoofDpi by tasks.registering {
 }
 
 // ---- WDTT (0.8.6): WireGuard поверх TURN-релеев ВКонтакте, клиент-подпроцесс (BETA) ---------------------------
-// Клиент upstream (github.com/SpaceNeuroX/proxy-turn-vk-android, GPL-3.0) из исходников метки v1.5.0 (коммит закреплён) с патчем
+// Клиент upstream (github.com/SpaceNeuroX/proxy-turn-vk-android, GPL-3.0) из исходников метки v1.5.1 (коммит закреплён) с патчем
 // scripts/wdtt-hydra.patch: в сборке Hydra оставлен только режим VK Teams — клиент сам регистрирует гостя и создаёт звонок,
 // режимы «Ссылки VK»/«Аккаунт VK», решатель капчи и ротация браузерных профилей удалены. Запускается с `-mode socks`
 // (локальный SOCKS5, sing-box — мост к tun/прокси). GPL-3.0: распространяется как отдельный исполняемый файл, в код Hydra
 // не линкуется (THIRD_PARTY_NOTICES.md).
 // Чистый Go без cgo (в отличие от Android, где нужен NDK — scripts/build-wdtt.sh); пакет — `./cmd/wdtt` внутри `go_client` (свой go.mod).
 // Без `go` клиент в пакет не входит, в приложении WDTT недоступен.
-val wdttCommit = "3c5ccb6ae0e80c04a81c5177e4e2d8eb0d4cc649"   // v1.5.0 — тот же, что в scripts/build-wdtt.sh
+val wdttCommit = "81179e5476d5a761872479383e82a7404f64beb0"   // v1.5.1 — тот же, что в scripts/build-wdtt.sh
 val wdttPatch = rootProject.file("scripts/wdtt-hydra.patch")
 
 val downloadWdtt by tasks.registering {
@@ -1023,7 +1023,7 @@ val classicTargets = listOf(
     // не предлагает (Platform.goClientsSupported), на 32-битной Windows 10 — работают.
     Classic("windows-x86", "WindowsX86", "windows", "x86",
         "sing-box-$singBoxClassicVersion-windows-386-legacy-windows-7.zip", "55def80876b7f27a9fd23fc8cf24a7fb1219829feca15a277e37865094a13cd2",
-        "Xray-win7-32.zip", "48a8b160a0f45d21bd56aa81d74c2420758fa72abac75b4b6faf45767c5ef48f",
+        "Xray-win7-32.zip", "5c17b33cebec665acf2615c3a4084b2899a67b2e0aa25156ab746c5f709f47f7",
         olcRtc = Triple("windows", "386", ""), openFluxSrc = Triple("windows", "386", ""),
         byeDpi = "byedpi-17.3-i686-w64.zip" to "3f3d0af999371cfa623bd641738a42785e107a9d829b38480ed3d942dafea28a",
         packetArch = "windows-x86",
@@ -1032,7 +1032,7 @@ val classicTargets = listOf(
             "OpenJDK11U-jre_x86-32_windows_hotspot_11.0.29_7.zip", "b747698a05a39391a58b9caac30310275e4e6bd9fef92d6c149cba310d91d2be")),
     Classic("windows-x64", "WindowsX64", "windows", "x64",
         "sing-box-$singBoxClassicVersion-windows-amd64-legacy-windows-7.zip", "99dd26468b805cdfa735f49d8bdfc762d2ca05c0b2d8e570edd7fb7f94e7e756",
-        "Xray-win7-64.zip", "df87ef380c58d3e2286b4e49834f4b6a4819a8155ebf9124b4610b0d8148af7e",
+        "Xray-win7-64.zip", "9a27beb0bed3513a8384b2cf9377a9260d957a64e4c9ea2212bef07839db2cc8",
         olcRtc = Triple("windows", "amd64", ""), openFluxSrc = Triple("windows", "amd64", ""),
         byeDpi = "byedpi-17.3-x86_64-w64.zip" to "70d2c94147193cb915f9c6eb5144b8d404dacbcfa90bda2383b6b211afafa456",
         packetArch = "windows-x86_64",
@@ -1041,13 +1041,13 @@ val classicTargets = listOf(
             "OpenJDK11U-jre_x64_windows_hotspot_11.0.32.1_1.zip", "f8c7da672f5dba36b6f870608820b6b598cfae91296929f1b8f21ef2f1e8a0dd")),
     Classic("linux-x86", "LinuxX86", "linux", "x86",
         "sing-box-$singBoxVersion-linux-386.tar.gz", "b9a89c99ac5682169a52dd4f6b56a36013ac13333de68360319d7625b204f9db",
-        "Xray-linux-32.zip", "225343a01db48e23c1d3091e7fa45971b0d12c20943927846a4a87da374e384d",
+        "Xray-linux-32.zip", "7278989980b02dabd7935bfa43de8a970b5f3cd5695df80b69dbf20953bdb774",
         olcRtc = Triple("linux", "386", ""), openFluxSrc = Triple("linux", "386", ""),
         byeDpi = "byedpi-17.3-i686.tar.gz" to "655452c2f8e1e3a99b021043b0a68f57927c97010efe19b06ac3b9949fd784ed",
         trustTunnelSource = true),
     Classic("linux-armv7", "LinuxArmv7", "linux", "armv7",
         "sing-box-$singBoxVersion-linux-armv7.tar.gz", "0b7e90dbd379a1953774beffbbbd8ef20380b3d3d742507ee3dcbf1e488f4a52",
-        "Xray-linux-arm32-v7a.zip", "19c51e08a6562705fb1cb032a84fd87df21d7e27b194f035be7e754dbe3a97b3",
+        "Xray-linux-arm32-v7a.zip", "e3cc6a228c80c19083cb5a4499d84c060bfa27f8273af22ef88a74ca0aa3cfe6",
         openFlux = "openflux-linux-arm" to "1a6aed5fa8044e758e0a9c542781d2c307af5170d8648b2bd2d336b4d47acf12",
         olcRtc = Triple("linux", "arm", "7"),
         byeDpi = "byedpi-17.3-armv7l.tar.gz" to "d231b95fc130a40994ef593ac87498ad8614e003b263e3a453bd62af096abb0c",
