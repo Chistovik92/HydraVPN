@@ -1,16 +1,13 @@
 package ru.gidravpn.hydra.data
 
-import ru.gidravpn.hydra.data.model.LoreCodenames
 import ru.gidravpn.hydra.data.model.LorePhrases
 import ru.gidravpn.hydra.data.model.ObservationLog
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotEquals
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Эталон общий с `LorePhrasesTests`, `ObservationLogTests`, `LoreCodenamesTests` в Swift. */
+/** Эталон общий с `LorePhrasesTests`, `ObservationLogTests` в Swift. */
 class LorePhrasesTest {
 
     @Test
@@ -67,43 +64,5 @@ class ObservationLogTest {
     @Test
     fun deterministic() {
         assertEquals(ObservationLog.geoUpdated("geosite", 5), ObservationLog.geoUpdated("geosite", 5))
-    }
-}
-
-class LoreCodenamesTest {
-    private val names = listOf("HELICARRIER", "TRISKELION", "QUADJET-CHANNEL", "SECTOR-LEHIGH", "CAMP-LEHIGH-NJ", "OUTPOST-616")
-
-    @Test
-    fun namesAreExactlyTheExtendedCanon() {
-        assertEquals(names, LoreCodenames.NAMES)
-        // Общие векторы с Swift: те же адреса — те же имена на обеих платформах.
-        assertEquals("OUTPOST-616", LoreCodenames.of("node1.example.com"))
-        assertEquals("HELICARRIER", LoreCodenames.of("node2.example.com"))
-        assertEquals("HELICARRIER", LoreCodenames.of("exit.example.com"))
-        // «Разные — разные»: два разных адреса из выборки дают разные имена.
-        assertNotEquals(LoreCodenames.of("node1.example.com"), LoreCodenames.of("node2.example.com"))
-    }
-
-    @Test
-    fun stableForSameInputAndCaseInsensitive() {
-        assertEquals(LoreCodenames.of("node1.example.com"), LoreCodenames.of("node1.example.com"))
-        assertEquals(LoreCodenames.of("node1.example.com"), LoreCodenames.of("  NODE1.Example.COM "))
-        assertTrue(LoreCodenames.of("node1.example.com") in names)
-    }
-
-    @Test
-    fun noIdGivesNoName() {
-        assertNull(LoreCodenames.of(""))
-        assertNull(LoreCodenames.of("  "))
-        assertNull(LoreCodenames.line(null))
-    }
-
-    @Test
-    fun hundredIdsUseAllSixNamesWithoutDuplicatePerId() {
-        val assigned = (1..100).map { LoreCodenames.of("server-$it.example.com")!! }
-        assertEquals(100, assigned.size)
-        assertEquals(names.toSet(), assigned.toSet(), "все шесть имён заняты: ${assigned.toSet()}")
-        // Каждый идентификатор получает ровно одно имя; одинаковый ввод — одинаковый результат в любом порядке.
-        assertEquals(assigned, (1..100).reversed().map { LoreCodenames.of("server-$it.example.com")!! }.reversed())
     }
 }

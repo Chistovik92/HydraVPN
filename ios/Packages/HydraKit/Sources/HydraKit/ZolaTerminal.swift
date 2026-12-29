@@ -34,6 +34,7 @@ public enum ZolaTerminal {
         public var clearanceLevel: Int
         /// Вселенная `MarvelTimeline` без префикса (`616`).
         public var universe: String
+        /// Кодовое имя активного узла (`ZolaLore.codeNameOfNode`, единый словарь); `nil` — узла нет.
         public var activeNodeCodename: String?
         public var updateChannel: String
         public var hydraMode: Bool
