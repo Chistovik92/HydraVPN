@@ -44,7 +44,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -109,7 +108,7 @@ internal fun ZolaHomeScreen(
                     if (ui.data.subscriptions.any { it.botPanel.isNotEmpty() }) AccountStatus(ui)
                     ZolaTelemetryPanel(ui)
                     ZolaTelegramPanel(c, ui)
-                    ZolaLogPanel(ui, openLog)
+                    ZolaLogPanel(c, ui, openLog)
                     // 0.8.7, слой 3.3: терминал Золы. На ПК режима Hail Hydra нет, поэтому запрос канала остаётся без
                     // обратного вызова — команда отвечает отказом и ничего не включает.
                     ZolaTerminalPanel(ui.terminalFacts())
@@ -127,7 +126,7 @@ internal fun ZolaHomeScreen(
                 if (ui.data.subscriptions.any { it.botPanel.isNotEmpty() }) AccountStatus(ui)
                 ZolaTelemetryPanel(ui)
                 ZolaTelegramPanel(c, ui)
-                ZolaLogPanel(ui, openLog)
+                ZolaLogPanel(c, ui, openLog)
                 // Терминал Золы (слой 3.3); на ПК режима Hail Hydra нет — /hydra отвечает отказом и ничего не включает.
                 ZolaTerminalPanel(ui.terminalFacts())
             }
@@ -504,7 +503,7 @@ private fun ZolaTelegramPanel(c: AppController, ui: UiState) {
 }
 
 @Composable
-private fun ZolaLogPanel(ui: UiState, openLog: () -> Unit) {
+private fun ZolaLogPanel(c: AppController, ui: UiState, openLog: () -> Unit) {
     ZolaPanel {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             // 0.8.7: терминал «ZOLA TAPE BANKS» — живая консоль по тому же редьюсеру, что на Android и iOS.
@@ -513,24 +512,14 @@ private fun ZolaLogPanel(ui: UiState, openLog: () -> Unit) {
             TextButton(onClick = openLog) { Text("Весь журнал →", fontSize = 11.sp) }
         }
         // Лента кормится только реальными событиями: строками журнала ядра и сменой состояния соединения.
-        // Первый снимок журнала — история, а не событие; новые строки ищутся по содержимому (журнал ограничен 400 строк).
+        // Поток состояния читается один раз за жизнь панели, как `MainViewModel` на Android: раньше эффект стоял на
+        // самом `ui` и перезапускался на каждом тике трафика, принимая уже новый журнал за прежний, — лента оставалась пустой.
         var tape by remember { mutableStateOf(emptyList<ZolaConsole.Line>()) }
-        LaunchedEffect(ui) {
-            var prevLog = ui.log
-            var prevStatus = ui.status
-            var prevJournal = ui.journal
-            snapshotFlow { Triple(ui.log, ui.status, ui.journal) }.collect { (log, status, journalLines) ->
-                val fresh = if (log.size >= prevLog.size && log.subList(0, prevLog.size) == prevLog) log.subList(prevLog.size, log.size) else emptyList()
-                if (status != prevStatus) tape = ZolaConsole.reduce(tape, ZolaConsole.Event.State(status.name, ui.selected?.name))
-                fresh.forEach { tape = ZolaConsole.reduce(tape, ZolaConsole.Event.Log(it)) }
-                prevLog = log
-                prevStatus = status
-                // 0.8.7: «Журнал наблюдений» — реальная синхронизация подписки и проверка обновлений.
-                val freshJournal = if (journalLines.size >= prevJournal.size && journalLines.subList(0, prevJournal.size) == prevJournal) {
-                    journalLines.subList(prevJournal.size, journalLines.size)
-                } else emptyList()
-                freshJournal.forEach { tape = ZolaConsole.reduce(tape, ZolaConsole.Event.Journal(it)) }
-                prevJournal = journalLines
+        val feed = remember { ZolaTapeFeed() }
+        LaunchedEffect(c) {
+            c.ui.collect { s ->
+                val next = feed.apply(tape, s.status.name, s.selected?.name, s.log, s.journal)
+                if (next != tape) tape = next
             }
         }
         if (tape.isEmpty()) {
