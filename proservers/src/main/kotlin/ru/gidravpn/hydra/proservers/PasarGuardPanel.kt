@@ -25,8 +25,23 @@ object PasarGuardPanel {
 
     fun scriptUrl(name: String) = "https://raw.githubusercontent.com/PasarGuard/scripts/$SCRIPTS_TAG/$name"
 
-    /** Шаги установки. [user]/[pass] — владелец панели, [nodeKey] — API-ключ ноды (UUID); оба придумывает Hydra. */
-    fun installSteps(nodeKey: String): List<Step> = listOf(
+    /**
+     * Шаги установки. [user]/[pass] — владелец панели, [nodeKey] — API-ключ ноды (UUID); оба придумывает Hydra.
+     *
+     * [fqdn] (0.8.7) — домен из анкеты: установщик получает `--ssl-domain <домен>` и сам выпускает Let's Encrypt своим acme.sh
+     * (standalone на 80/tcp; файлы — `$DATA/certs/<домен>/`, продление — cron acme.sh, reload — `docker compose restart`),
+     * панель отвечает по HTTPS на 8000. Сверено с `pasarguard.sh` v0.1.11 (`setup_ssl_certificate`,
+     * `build_pasarguard_ssl_reload_command`). Пусто — `--no-ssl`, как раньше, байт в байт.
+     */
+    fun installSteps(nodeKey: String, fqdn: String = "", serverIp: String? = null): List<Step> {
+        val domain = PanelCert.domain(fqdn)
+        // 0.8.7: A-запись домена → этот сервер; проверяется до установки (иначе установщик не выпустит сертификат)
+        val checkA = if (domain != null && serverIp != null) listOfNotNull(PanelCert.aRecordStep(domain, serverIp)) else emptyList()
+        // без домена — команда та же, что до 0.8.7, байт в байт
+        val (install, probe) = if (domain == null) "bash $PANEL_SH install --no-ssl" to "curl -s -o /dev/null -w '%{http_code}' --max-time 3 http://127.0.0.1:$PORT/api/admin/token -X POST"
+            // с доменом панель отвечает по HTTPS (сертификат на домен, запрос на 127.0.0.1 — без проверки имени)
+            else "bash $PANEL_SH install --ssl-domain ${Installer.shq(domain)}" to "curl -sk -o /dev/null -w '%{http_code}' --max-time 3 -X POST https://127.0.0.1:$PORT/api/admin/token"
+        return listOf(
         Step("pg-exists", "Проверить, что PasarGuard на сервере ещё нет", "test ! -e $DIR && test ! -e $NODE_DIR",
             failHint = "На сервере уже стоит PasarGuard — удалите её или подключитесь к ней на сайте"),
         Step("pg-docker", "Поставить Docker, если его нет (PasarGuard работает в контейнерах)",
@@ -38,13 +53,15 @@ object PasarGuardPanel {
                 listOf(ScriptPins.verify("PasarGuard/scripts", SCRIPTS_TAG, "pasarguard.sh", PANEL_SH), ScriptPins.verify("PasarGuard/scripts", SCRIPTS_TAG, "pg-node.sh", NODE_SH))
                     .filter { it.isNotEmpty() }.joinToString("") { " && $it" },
             rollback = "rm -f $PANEL_SH $NODE_SH", failHint = "Не удалось скачать установщики с GitHub или их SHA-256 не совпал с проверенным"),
+        ) + checkA + listOf(
         // установщик спрашивает «ставить ноду?» (нет — ставим отдельно) и в конце бесконечно показывает журнал: ждём, пока
         // панель ответит, и останавливаем его
-        Step("pg-install", "Установить панель PasarGuard (Docker; без сертификата — только для самого сервера)",
+        Step("pg-install", if (domain == null) "Установить панель PasarGuard (Docker; без сертификата — только для самого сервера)"
+            else "Установить панель PasarGuard (Docker) с сертификатом Let's Encrypt на $domain — его выпускает и продлевает сам установщик",
             // своя группа процессов (setsid): по её номеру останавливаем установщик и его «logs -f», не задевая сам шаг
             // (pkill -f по пути установщика убивал и этот шаг — путь есть в его же командной строке)
-            "setsid sh -c \"printf 'n\\\\n' | bash $PANEL_SH install --no-ssl\" > /tmp/.hydra-pg.log 2>&1 < /dev/null & pid=\$!; ok=0; for i in \$(seq 1 180); do " +
-                "c=\$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 http://127.0.0.1:$PORT/api/admin/token -X POST); " +
+            "setsid sh -c \"printf 'n\\\\n' | $install\" > /tmp/.hydra-pg.log 2>&1 < /dev/null & pid=\$!; ok=0; for i in \$(seq 1 180); do " +
+                "c=\$($probe); " +
                 "case \$c in 4*|2*) ok=1; break;; esac; sleep 5; done; kill -TERM -- -\$pid 2>/dev/null; sleep 1; kill -KILL -- -\$pid 2>/dev/null; " +
                 "if [ \$ok = 1 ]; then echo 'панель отвечает'; else tail -n 6 /tmp/.hydra-pg.log; fi; rm -f /tmp/.hydra-pg.log; [ \$ok = 1 ]",
             rollback = uninstallCommand(), failHint = "Панель PasarGuard не запустилась"),
@@ -54,7 +71,8 @@ object PasarGuardPanel {
             failHint = "Нода PasarGuard не установилась"),
         Step("pg-mark", "Отметить, что PasarGuard поставила Hydra",
             "mkdir -p ${ServerOps.STATE_DIR} && chmod 700 ${ServerOps.STATE_DIR} && touch $MARK && rm -f $PANEL_SH $NODE_SH"),
-    )
+        )
+    }
 
     /** Шаги после установки — только для показа в плане (их выполняет [MyServerService.deployPasarGuard] через API). */
     fun setupPreviewSteps(): List<Step> = listOf(
@@ -79,6 +97,9 @@ object PasarGuardPanel {
     fun uninstallCommand(): String = NODE_SERVICE_REMOVE +
         "(cd $DIR 2>/dev/null && docker compose -p pasarguard down -v >/dev/null 2>&1); (cd $NODE_DIR 2>/dev/null && docker compose down -v >/dev/null 2>&1); " +
             "rm -rf $DIR $NODE_DIR $DATA $NODE_DATA /usr/local/bin/pasarguard /usr/local/bin/pg-node; rm -f $MARK ${OtherPanels.PANEL_STATE}; true"
+
+    /** [fqdn] (0.8.7) — домен из анкеты: после удаления снимается и запись acme.sh установщика (`~/.acme.sh/<домен>/`, cron продления). */
+    fun uninstallCommand(fqdn: String): String = uninstallCommand() + (PanelCert.revokeCommand(PanelKind.PASARGUARD, fqdn)?.let { "; $it" } ?: "")
 
     /** Одноразовый ключ владельца из CLI панели (в контейнере). */
     fun tempKeyCommand() = "cd $DIR && docker compose -p pasarguard exec -T pasarguard pasarguard-cli generate-temp-key 2>&1 | sed -n 's/.*Temp key:[^A-Za-z0-9]*\\([A-Za-z0-9_-]\\{8,\\}\\).*/\\1/p' | head -1"
@@ -112,14 +133,17 @@ object PasarGuardPanel {
 }
 
 /** API PasarGuard по SSH (`curl` на сервере): вход логином и паролем владельца, дальше — JWT. Тела — файлами 0600. */
-class PasarGuardApi(private val ssh: SshSession, private val user: String, private val pass: String) {
+class PasarGuardApi(private val ssh: SshSession, private val user: String, private val pass: String, fqdn: String = "") {
     private var token = ""
-    private val base = "http://127.0.0.1:${PasarGuardPanel.PORT}"
+    /** 0.8.7: с доменом из анкеты панель отвечает по HTTPS (сертификат на домен) — запрос на 127.0.0.1 идёт с `-k`. */
+    private val tls = fqdn.isNotBlank()
+    private val base = "${if (tls) "https" else "http"}://127.0.0.1:${PasarGuardPanel.PORT}"
+    private val k = if (tls) "-k " else ""
 
     private fun exec(args: String, body: String?): Pair<Int, String> {
         val f = body?.let { "/tmp/.hydra-pg-body-${XuiPanel.random(6).lowercase()}".also { p -> ssh.upload(it.toByteArray(), p, 384) } }
         try {
-            val r = ssh.exec("curl -sS -m 30 -w '\\n%{http_code}' $args${f?.let { " --data-binary @$it" } ?: ""}")
+            val r = ssh.exec("curl -sS ${k}-m 30 -w '\\n%{http_code}' $args${f?.let { " --data-binary @$it" } ?: ""}")
             val code = r.out.trimEnd().substringAfterLast('\n').trim().toIntOrNull() ?: 0
             return code to r.out.trimEnd().substringBeforeLast('\n')
         } finally { f?.let { ssh.exec("rm -f $it") } }
@@ -216,7 +240,7 @@ class PasarGuardApi(private val ssh: SshSession, private val user: String, priva
     /** Подписка пользователя, раскрытая из base64 (с самого сервера). */
     fun subscriptionLinks(subPath: String): List<String> {
         val p = if (subPath.startsWith("http")) java.net.URL(subPath).path else subPath
-        val r = ssh.exec("curl -sS -m 20 -H 'Accept: */*' ${Installer.shq(base + p)}")
+        val r = ssh.exec("curl -sS ${k}-m 20 -H 'Accept: */*' ${Installer.shq(base + p)}")
         val body = r.out.trim()
         val text = runCatching { String(java.util.Base64.getMimeDecoder().decode(body)) }.getOrDefault(body)
         return text.lines().map { it.trim() }.filter { "://" in it }

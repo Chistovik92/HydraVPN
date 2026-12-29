@@ -57,6 +57,18 @@ class ServiceForm(
     /** Сервер Slipstream (0.8.6): домен туннеля и порт SOCKS5 на сервере ([SlipstreamServerSpec.create]). */
     val slipstreamDomain: String = "",
     val slipstreamSocksPort: Int = SlipstreamServerSpec.DEFAULT_SOCKS_PORT,
+    /**
+     * Полное доменное имя панели (0.8.7): по нему выпускается бесплатный сертификат Let's Encrypt, который продлевается сам,
+     * а панель перезапускается после каждого продления. Пусто — как раньше, без домена. Не показывается для AmneziaWG,
+     * OpenFlux и сервера WDTT ([PanelCert.supports]); правила — [Fqdn].
+     */
+    val fqdn: String = "",
+    /**
+     * Remnawave (0.8.7): сайт панели `https://<домен>` открыт из интернета (Caddy слушает 80/443, сам выпускает и продлевает
+     * сертификат). Выключено — панель, как всегда, только через туннель Hydra; домен из [fqdn] тогда уходит только в
+     * настройки панели. Явный выбор пользователя: без него ничего не открывается наружу.
+     */
+    val publicSite: Boolean = false,
 )
 
 /** Мастер добавления сервера. */
@@ -337,20 +349,20 @@ class MyServersManager(
                 ServerKind.PANEL_3XUI -> {
                     _ui.update { it.copy(progress = "Узнаю последнюю версию 3x-ui…") }
                     xuiTag = XuiPanel.latestTag()
-                    service.planPreviewXui(xuiTag, f.openFirewall, pre, f.sslIp, f.mask, f.transport, f.customDomain)
+                    service.planPreviewXui(xuiTag, f.openFirewall, pre, f.sslIp, f.mask, f.transport, f.customDomain, f.fqdn, srv.host)
                 }
                 ServerKind.PANEL_SUI, ServerKind.PANEL_XUI -> {
                     val spec = OtherPanels.spec(f.kind.panel!!)!!
                     _ui.update { it.copy(progress = "Узнаю последнюю версию ${spec.kind.title}…") }
                     panelTag = OtherPanels.latestTag(spec)
-                    service.planPreviewPanel(spec.kind, panelTag, f.openFirewall, pre, f.sslIp, srv.host)
+                    service.planPreviewPanel(spec.kind, panelTag, f.openFirewall, pre, f.sslIp, srv.host, f.fqdn)
                 }
-                ServerKind.PANEL_PASARGUARD -> service.planPreviewPasarGuard()
-                ServerKind.PANEL_REMNAWAVE -> service.planPreviewRemnawave(srv.host)
-                ServerKind.PANEL_NEXORA -> service.planPreviewNexora()
-                ServerKind.PANEL_HIDDIFY -> service.planPreviewHiddify()
+                ServerKind.PANEL_PASARGUARD -> service.planPreviewPasarGuard(f.fqdn, srv.host)
+                ServerKind.PANEL_REMNAWAVE -> service.planPreviewRemnawave(srv.host, f.fqdn, f.publicSite)
+                ServerKind.PANEL_NEXORA -> service.planPreviewNexora(f.fqdn, f.openFirewall, pre, srv.host)
+                ServerKind.PANEL_HIDDIFY -> service.planPreviewHiddify(f.fqdn, srv.host)
                 ServerKind.PANEL_WDTT -> service.planPreviewWdtt(pre.arch, pre.firewall, srv.sshPort)
-                ServerKind.PANEL_ADGUARD -> service.planPreviewAdGuard(pre.arch, if (f.openFirewall) pre.firewall else "")
+                ServerKind.PANEL_ADGUARD -> service.planPreviewAdGuard(pre.arch, if (f.openFirewall) pre.firewall else "", f.fqdn, srv.host)
                 ServerKind.SLIPSTREAM -> service.planPreviewSlipstream(pre.arch, srv.sshPort, if (f.openFirewall) pre.firewall else "", f.slipstreamDomain, f.slipstreamSocksPort)
             }
             update(srv.copy(osName = pre.osName.ifBlank { srv.osName }, arch = pre.arch))
@@ -374,15 +386,15 @@ class MyServersManager(
             val res = when (f.kind) {
                 ServerKind.AMNEZIAWG -> service.deployAwg(srv, f.generation, f.awgPort, f.openFirewall, pre, inst, ::log)
                 ServerKind.OPENFLUX -> service.deployOfx(ssh, srv, f.channel, f.vyandex, f.mailru, f.cupsonline, f.autoupdate, inst, ::log)
-                ServerKind.PANEL_3XUI -> service.deployXui(ssh, srv, xuiTag.ifBlank { XuiPanel.latestTag() }, f.accessPort, f.openFirewall, pre, inst, f.sslIp, f.mask, f.transport, f.customDomain, ::log)
+                ServerKind.PANEL_3XUI -> service.deployXui(ssh, srv, xuiTag.ifBlank { XuiPanel.latestTag() }, f.accessPort, f.openFirewall, pre, inst, f.sslIp, f.mask, f.transport, f.customDomain, f.fqdn, ::log)
                 ServerKind.PANEL_SUI, ServerKind.PANEL_XUI -> service.deployPanel(srv, f.kind.panel!!,
-                    panelTag.ifBlank { OtherPanels.latestTag(OtherPanels.spec(f.kind.panel!!)!!) }, f.openFirewall, pre, inst, f.sslIp, ::log)
-                ServerKind.PANEL_PASARGUARD -> service.deployPasarGuard(ssh, srv, inst, ::log)
-                ServerKind.PANEL_REMNAWAVE -> service.deployRemnawave(ssh, srv, inst, ::log)
-                ServerKind.PANEL_NEXORA -> service.deployNexora(ssh, srv, inst, ::log)
-                ServerKind.PANEL_HIDDIFY -> service.deployHiddify(ssh, srv, inst, ::log)
+                    panelTag.ifBlank { OtherPanels.latestTag(OtherPanels.spec(f.kind.panel!!)!!) }, f.openFirewall, pre, inst, f.sslIp, ::log, f.fqdn)
+                ServerKind.PANEL_PASARGUARD -> service.deployPasarGuard(ssh, srv, inst, ::log, f.fqdn)
+                ServerKind.PANEL_REMNAWAVE -> service.deployRemnawave(ssh, srv, inst, ::log, f.fqdn, f.publicSite)
+                ServerKind.PANEL_NEXORA -> service.deployNexora(ssh, srv, inst, ::log, f.fqdn, f.openFirewall, pre)
+                ServerKind.PANEL_HIDDIFY -> service.deployHiddify(ssh, srv, inst, ::log, f.fqdn)
                 ServerKind.PANEL_WDTT -> service.deployWdtt(ssh, srv, inst, f.openFirewall, pre, ::log)
-                ServerKind.PANEL_ADGUARD -> service.deployAdGuard(ssh, srv, inst, f.openFirewall, pre, ::log)
+                ServerKind.PANEL_ADGUARD -> service.deployAdGuard(ssh, srv, inst, f.openFirewall, pre, ::log, f.fqdn)
                 ServerKind.SLIPSTREAM -> service.deploySlipstream(srv, inst, f.openFirewall, pre, f.slipstreamDomain, f.slipstreamSocksPort, ::log)
             }
             when (res) {
@@ -423,7 +435,8 @@ class MyServersManager(
             ServerKind.AMNEZIAWG -> service.restartAwg(inst)
             ServerKind.OPENFLUX -> service.restartOfx(srv, inst)
             ServerKind.PANEL_3XUI -> service.restartXui(inst)
-            ServerKind.PANEL_SUI, ServerKind.PANEL_XUI, ServerKind.PANEL_PASARGUARD, ServerKind.PANEL_REMNAWAVE, ServerKind.PANEL_NEXORA, ServerKind.PANEL_HIDDIFY, ServerKind.PANEL_WDTT, ServerKind.PANEL_ADGUARD -> service.restartPanel(kind.panel!!, inst)
+            ServerKind.PANEL_SUI, ServerKind.PANEL_XUI, ServerKind.PANEL_PASARGUARD, ServerKind.PANEL_REMNAWAVE, ServerKind.PANEL_NEXORA, ServerKind.PANEL_HIDDIFY, ServerKind.PANEL_WDTT, ServerKind.PANEL_ADGUARD ->
+                service.restartPanel(kind.panel!!, inst, srv.panel?.fqdn ?: "")
             ServerKind.SLIPSTREAM -> service.restartSlipstream(inst)
         }
         if (!ok) throw OpFailed(_ui.value.error ?: "Служба не перезапустилась")

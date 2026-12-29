@@ -35,9 +35,34 @@ object RemnawavePanel {
     const val CADDYFILE = "{\n\tservers {\n\t\tprotocols h1\n\t}\n}\n:$WEB_PORT {\n\t@h2c header Upgrade h2c\n\trequest_header @h2c -Upgrade\n\treverse_proxy remnawave:$API_PORT {\n\t\theader_up X-Forwarded-Proto https\n\t\theader_up X-Forwarded-For {remote_host}\n" +
         "\t\theader_down -Content-Security-Policy\n\t\theader_down -Strict-Transport-Security\n\t}\n}\n"
 
-    const val OVERRIDE = "services:\n  remnawave:\n    image: remnawave/backend:$TAG\n  hydra-caddy:\n    image: $CADDY\n    container_name: hydra-caddy\n" +
-        "    restart: always\n    networks:\n      - remnawave-network\n    ports:\n      - 127.0.0.1:$WEB_PORT:$WEB_PORT\n" +
-        "    volumes:\n      - ./Caddyfile:/etc/caddy/Caddyfile:ro\n    depends_on:\n      - remnawave\n"
+    /**
+     * 0.8.7 — домен из анкеты ([ServiceForm.fqdn]): второй сайт Caddy `https://<домен>` — Caddy сам выпускает и продлевает
+     * сертификат Let's Encrypt (HTTP-01 и TLS-ALPN-01, нужны порты 80 и 443 снаружи), продление — без участия Hydra. Сайт
+     * панели остаётся на петле `127.0.0.1:[WEB_PORT]` для туннеля Hydra; наружу — только по явной галочке пользователя
+     * ([publicSite]): тогда порты 80/443 публикуются контейнером Caddy (проверка домена идёт тем же Caddy). Сертификат
+     * хранится внутри контейнера (том `/data`), при пересоздании — перевыпуск; чтобы продление пережило `docker compose down`,
+     * том именуется `hydra-caddy-data`.
+     */
+    fun caddyfile(fqdn: String, publicSite: Boolean): String {
+        val d = PanelCert.domain(fqdn) ?: return CADDYFILE
+        Fqdn.requireSafe(d)
+        if (!publicSite) return CADDYFILE
+        return "{\n\tservers {\n\t\tprotocols h1\n\t}\n}\n" +
+            "http://$d, https://$d {\n\t@h2c header Upgrade h2c\n\trequest_header @h2c -Upgrade\n\treverse_proxy remnawave:$API_PORT {\n\t\theader_up X-Forwarded-Proto https\n\t\theader_up X-Forwarded-For {remote_host}\n\t}\n}\n" +
+            ":$WEB_PORT {\n\t@h2c header Upgrade h2c\n\trequest_header @h2c -Upgrade\n\treverse_proxy remnawave:$API_PORT {\n\t\theader_up X-Forwarded-Proto https\n\t\theader_up X-Forwarded-For {remote_host}\n" +
+            "\t\theader_down -Content-Security-Policy\n\t\theader_down -Strict-Transport-Security\n\t}\n}\n"
+    }
+
+    const val CADDY_DATA = "hydra-caddy-data"
+
+    /** OVERRIDE при пустом домене — та же строка, что до 0.8.7, байт в байт. */
+    fun override(publicSite: Boolean): String {
+        val ports = (listOf("      - 127.0.0.1:$WEB_PORT:$WEB_PORT") + if (publicSite) listOf("      - 80:80", "      - 443:443") else emptyList()).joinToString("\n")
+        val vols = "      - ./Caddyfile:/etc/caddy/Caddyfile:ro" + if (publicSite) "\n      - $CADDY_DATA:/data" else ""
+        return "services:\n  remnawave:\n    image: remnawave/backend:$TAG\n  hydra-caddy:\n    image: $CADDY\n    container_name: hydra-caddy\n" +
+            "    restart: always\n    networks:\n      - remnawave-network\n    ports:\n$ports\n    volumes:\n$vols\n    depends_on:\n      - remnawave\n" +
+            if (publicSite) "\nvolumes:\n  $CADDY_DATA:\n    external: false\n" else ""
+    }
 
     fun nodeCompose(secretKey: String) = "services:\n  remnanode:\n    container_name: remnanode\n    hostname: remnanode\n    image: remnawave/node:$NODE_TAG\n" +
         "    restart: always\n    network_mode: host\n    cap_add:\n      - NET_ADMIN\n    ulimits:\n      nofile:\n        soft: 1048576\n        hard: 1048576\n" +
@@ -57,7 +82,18 @@ object RemnawavePanel {
             set.keys.joinToString("") { k -> "grep -q '^$k=' .env\n" }
     }
 
-    fun installSteps(host: String): List<Step> = listOf(
+    /**
+     * [fqdn] (0.8.7) — домен из анкеты; [publicSite] — явное согласие пользователя открыть сайт панели по `https://<домен>`
+     * (порты 80/443 наружу). Без согласия домен ни на что не влияет: Caddy не может выпустить сертификат, не слушая 80/443,
+     * а открыть их молча нельзя — поэтому в анкете это объясняется до запуска. Пустой домен — план как раньше.
+     */
+    fun installSteps(host: String, fqdn: String = "", publicSite: Boolean = false, serverIp: String? = null): List<Step> {
+        val domain = PanelCert.domain(fqdn)
+        val pub = domain != null && publicSite
+        val caddy = if (pub) caddyfile(domain!!, true) else CADDYFILE
+        // A-запись → этот сервер: проверяется до запуска контейнеров (Caddy выпускает сертификат при старте)
+        val checkA = if (pub && serverIp != null) listOfNotNull(PanelCert.aRecordStep(domain!!, serverIp)) else emptyList()
+        return listOf(
         Step("rw-exists", "Проверить, что Remnawave на сервере ещё нет", "test ! -e $DIR && test ! -e $NODE_DIR",
             failHint = "На сервере уже стоит Remnawave — удалите её или подключитесь к ней на сайте"),
         Step("rw-docker", "Поставить Docker, если его нет (Remnawave работает в контейнерах)",
@@ -71,15 +107,26 @@ object RemnawavePanel {
             rollback = "rm -rf $DIR", failHint = "Не удалось скачать файлы с GitHub или их SHA-256 не совпал с проверенным"),
         Step("rw-env", "Задать секреты панели (придумывает Hydra)", upload = Step.Upload(ENV_SH, envScript(host).toByteArray(), 384)),
         Step("rw-env-apply", "Записать настройки панели", "sh $ENV_SH; rc=\$?; rm -f $ENV_SH; exit \$rc", failHint = "Не удалось записать настройки"),
-        Step("rw-caddy", "Прокси для сайта панели (только 127.0.0.1)", upload = Step.Upload("$DIR/Caddyfile", CADDYFILE.toByteArray(), 420)),
-        Step("rw-override", "Закрепить версию панели и добавить прокси", upload = Step.Upload("$DIR/docker-compose.override.yml", OVERRIDE.toByteArray(), 384)),
+        Step("rw-caddy", if (pub) "Прокси для сайта панели: туннель Hydra (127.0.0.1) и сайт https://${domain} (сертификат Let's Encrypt — выпускает и продлевает Caddy)"
+            else "Прокси для сайта панели (только 127.0.0.1)", upload = Step.Upload("$DIR/Caddyfile", caddy.toByteArray(), 420)),
+        Step("rw-override", "Закрепить версию панели и добавить прокси", upload = Step.Upload("$DIR/docker-compose.override.yml", override(pub).toByteArray(), 384)),
+        ) + checkA + listOf(
         Step("rw-up", "Запустить панель Remnawave (Docker: панель, база, кэш, прокси)",
             "cd $DIR && docker compose up -d > /tmp/.hydra-rw.log 2>&1; rc=\$?; if [ \$rc -ne 0 ]; then tail -n 8 /tmp/.hydra-rw.log; rm -f /tmp/.hydra-rw.log; exit \$rc; fi; rm -f /tmp/.hydra-rw.log; " +
                 "ok=0; for i in \$(seq 1 120); do c=\$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 ${RemnawaveApi.HEADERS} http://127.0.0.1:$API_PORT/api/auth/status); " +
                 "[ \"\$c\" = 200 ] && { ok=1; break; }; sleep 5; done; if [ \$ok = 1 ]; then echo 'панель отвечает'; else docker compose logs --tail 8 remnawave 2>&1 | tail -n 8; fi; [ \$ok = 1 ]",
-            rollback = uninstallCommand(), failHint = "Панель Remnawave не запустилась"),
-        Step("rw-mark", "Отметить, что Remnawave поставила Hydra", "mkdir -p ${ServerOps.STATE_DIR} && chmod 700 ${ServerOps.STATE_DIR} && touch $MARK"),
-    )
+            rollback = if (pub) uninstallCommand(domain!!, true) else uninstallCommand(), failHint = "Панель Remnawave не запустилась"),
+        ) + (if (!pub) emptyList() else listOf(
+            // Caddy выпускает сертификат при старте: ждём (до ~3 минут) и проверяем, что домен отвечает по HTTPS; не вышло
+            // (порты 80/443 закрыты хостингом, A-запись не указывает на сервер) — журнал Caddy, шаг откатывается
+            Step("rw-cert", "Получить сертификат Let's Encrypt для $domain (Caddy; продлевается сам) и проверить https://$domain",
+                "ok=0; for i in \$(seq 1 36); do c=\$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 --resolve $domain:443:127.0.0.1 -H 'X-Forwarded-For: 127.0.0.1' -H 'X-Forwarded-Proto: https' -H 'X-Remnawave-Client-Type: browser' https://$domain/api/auth/status); " +
+                    "[ \"\$c\" = 200 ] && { ok=1; break; }; sleep 5; done; if [ \$ok != 1 ]; then cd $DIR && docker compose logs --tail 12 hydra-caddy 2>&1 | tail -n 12; fi; [ \$ok = 1 ]",
+                failHint = "Caddy не получил сертификат для $domain — проверьте A-запись домена и открытые порты 80/443 на сервере"),
+        )) + listOf(
+            Step("rw-mark", "Отметить, что Remnawave поставила Hydra", "mkdir -p ${ServerOps.STATE_DIR} && chmod 700 ${ServerOps.STATE_DIR} && touch $MARK"),
+        )
+    }
 
     /** Ноду ставим после регистрации владельца: её ключ (`SECRET_KEY`) выдаёт панель. */
     fun nodeSteps(secretKey: String): List<Step> = listOf(
@@ -106,10 +153,14 @@ object RemnawavePanel {
         "chmod 600 ${ServerOps.BACKUP_DIR}/remnawave-\$d.sql; then echo \"копия базы remnawave: ${ServerOps.BACKUP_DIR}/remnawave-\$d.sql\"; " +
         "else rm -f ${ServerOps.BACKUP_DIR}/remnawave-\$d.sql; echo 'ОШИБКА: копия базы remnawave не создана'; false; fi; else true; fi"
 
-    fun uninstallCommand(): String =
-        "(cd $NODE_DIR 2>/dev/null && docker compose down -v >/dev/null 2>&1); (cd $DIR 2>/dev/null && docker compose down -v >/dev/null 2>&1); " +
+    fun uninstallCommand(fqdn: String = "", publicSite: Boolean = false): String {
+        val domain = PanelCert.domain(fqdn)
+        // том с сертификатом Caddy (0.8.7, публичный сайт на домене) — удаляется вместе с панелью; без домена команда прежняя
+        val vol = if (domain != null && publicSite) "docker volume rm $CADDY_DATA >/dev/null 2>&1; " else ""
+        return "(cd $NODE_DIR 2>/dev/null && docker compose down -v >/dev/null 2>&1); (cd $DIR 2>/dev/null && docker compose down -v >/dev/null 2>&1); " + vol +
             "if command -v ufw >/dev/null; then ufw delete allow from 172.16.0.0/12 to any port $NODE_PORT proto tcp >/dev/null 2>&1; fi; " +
             "rm -rf $DIR $NODE_DIR; rm -f $MARK ${OtherPanels.PANEL_STATE}; true"
+    }
 
     /** Что Hydra создаёт в Remnawave: VMess панель не принимает (проверено на 3.4.5). */
     val TYPES = listOf(XuiConnection.VLESS_TCP_REALITY, XuiConnection.VLESS_GRPC_REALITY, XuiConnection.VLESS_XHTTP_REALITY, XuiConnection.TROJAN_REALITY)

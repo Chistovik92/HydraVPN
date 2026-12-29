@@ -165,26 +165,31 @@ class MyServerService(private val bundleFor: (arch: String) -> AwgBundle) {
 
     // ---------------------------------------------------------------------------------------------------- Панель 3x-ui (0.8.1)
 
-    /** Что будет выполнено при установке панели — для показа до запуска. */
+    /** Что будет выполнено при установке панели — для показа до запуска. [fqdn] (0.8.7) — домен из анкеты: сертификат на домен. */
     fun planPreviewXui(tag: String, openFirewall: Boolean, pre: Preflight, sslIp: Boolean = false, mask: XuiPanel.RealityMask = XuiPanel.RealityMask.VK,
-                       transport: XuiPanel.Transport = XuiPanel.Transport.GRPC, customDomain: String = ""): List<Step> =
-        XuiPanel.installSteps(XuiPanel.InstallParams(tag, "••••", "••••", 0, "••••", sslIp), openFirewall, pre.firewall) + listOf(
+                       transport: XuiPanel.Transport = XuiPanel.Transport.GRPC, customDomain: String = "", fqdn: String = "", host: String = ""): List<Step> {
+        // домен из анкеты важнее галочки «сертификат на IP» — как в [deployXui]: установщик выпускает на домен
+        val dom = PanelCert.domain(fqdn)
+        return XuiPanel.installSteps(XuiPanel.InstallParams(tag, "••••", "••••", 0, "••••", sslIp || dom != null, fqdn), openFirewall, pre.firewall, PanelCert.serverIpv4(host)) + listOf(
             Step("xui-access", "Создать доступ: инбаунд VLESS + ${transport.title} + Reality (маскировка под ${XuiPanel.realitySni(mask, customDomain)}) и клиент — через API панели, по токену",
                 "curl … /panel/api/inbounds/add, /panel/api/clients/add"),
             Step("xui-import", "Добавить подписку клиента в «Серверы» — правки на сайте панели будут приходить сами"),
         )
+    }
 
     fun deployXui(
         ssh: SshSession, srv: MyServer, tag: String, accessPort: Int, openFirewall: Boolean, pre: Preflight,
         installer: Installer, sslIp: Boolean = false, mask: XuiPanel.RealityMask = XuiPanel.RealityMask.VK,
-        transport: XuiPanel.Transport = XuiPanel.Transport.GRPC, customDomain: String = "", onLog: (String) -> Unit,
+        transport: XuiPanel.Transport = XuiPanel.Transport.GRPC, customDomain: String = "", fqdn: String = "", onLog: (String) -> Unit,
     ): DeployResult {
-        // сертификат: на IPv4 — профиль shortlived Let's Encrypt, на имя — обычный; IPv6-адрес установщик 3x-ui не поддерживает
+        // сертификат: домен из анкеты (0.8.7) важнее адреса сервера — `XUI_SSL_MODE=domain` силами самого установщика 3x-ui;
+        // иначе на IPv4 — профиль shortlived Let's Encrypt, на имя сервера — обычный; IPv6-адрес установщик 3x-ui не поддерживает
         val v4 = Regex("""^\d{1,3}(\.\d{1,3}){3}$""").matches(srv.host)
-        val ssl = sslIp && (v4 || ':' !in srv.host)
-        val params = XuiPanel.InstallParams(tag, sslIp = ssl, domain = if (ssl && !v4) srv.host else "")
+        val dom = PanelCert.domain(fqdn)
+        val ssl = dom != null || (sslIp && (v4 || ':' !in srv.host))
+        val params = XuiPanel.InstallParams(tag, sslIp = ssl, domain = dom ?: if (ssl && !v4) srv.host else "")
         installer.addSecret(params.password); installer.addSecret(params.username)
-        if (!installer.run(XuiPanel.installSteps(params, openFirewall, pre.firewall))) return DeployResult.Failed("Установка остановлена")
+        if (!installer.run(XuiPanel.installSteps(params, openFirewall, pre.firewall, PanelCert.serverIpv4(srv.host)))) return DeployResult.Failed("Установка остановлена")
         val res = XuiPanel.parseResult(ssh.exec("cat ${XuiPanel.RESULT}").out)
         val token = res["XUI_API_TOKEN"].orEmpty()
         val port = res["XUI_PANEL_PORT"]?.toIntOrNull() ?: params.port
@@ -196,7 +201,10 @@ class MyServerService(private val bundleFor: (arch: String) -> AwgBundle) {
         // (панель поднимается несколько секунд; http-запрос к https-панели Go отвечает 400 — его успехом не считаем)
         val https = ssl && ssh.exec("for i in \$(seq 1 20); do for s in https http; do c=\$(curl -sk -o /dev/null -w '%{http_code}' --max-time 5 \$s://127.0.0.1:$port/$path/); " +
             "case \$c in 2*|3*) echo \$s; exit 0;; esac; done; sleep 2; done; echo none").out.trim().lines().lastOrNull() == "https"
-        if (ssl) onLog(if (https) "Сертификат на IP выдан — панель и подписка по HTTPS" else "Сертификат выдать не удалось (порт 80 закрыт снаружи?) — панель пока по HTTP")
+        if (ssl) onLog(if (!https) (if (dom != null) "Сертификат на домен выдать не удалось (запись A не указывает на сервер? порт 80 закрыт снаружи?) — панель пока по HTTP"
+            else "Сертификат выдать не удалось (порт 80 закрыт снаружи?) — панель пока по HTTP")
+            else if (dom != null) "Сертификат на домен $dom выдан — панель и подписка по HTTPS, продлевается само"
+            else "Сертификат на IP выдан — панель и подписка по HTTPS")
         val scheme = if (https) "https" else "http"
         val api = XuiApi(SshXuiTransport(ssh, "$scheme://127.0.0.1:$port/$path", token, srv.host))
         try {
@@ -216,13 +224,13 @@ class MyServerService(private val bundleFor: (arch: String) -> AwgBundle) {
             val sub = runCatching { api.subscriptionUrl(srv.host, subId) }.getOrNull()
             if (sub != null) onLog("Подписка клиента: ${sub.substringBeforeLast('/')}/…")
             val panel = PanelInstance(PanelKind.XUI3, "$scheme://${if (srv.host.contains(':')) "[${srv.host}]" else srv.host}:$port/$path",
-                params.username, params.password, token, version, inboundId, email)
+                params.username, params.password, token, version, inboundId, email, fqdn = dom ?: "")
             installer.run(OtherPanels.stateSteps(panel))
             return DeployResult.Ok(srv.copy(panel = panel), sub?.let { listOf(it) } ?: links)
         } catch (e: Exception) {
             // Не только XuiApiException: панель другой версии отвечает иной формой JSON (JSONException и т. п.).
             val bare = PanelInstance(PanelKind.XUI3, "$scheme://${if (srv.host.contains(':')) "[${srv.host}]" else srv.host}:$port/$path",
-                params.username, params.password, token, res["XUI_VERSION"].orEmpty().ifBlank { tag })
+                params.username, params.password, token, res["XUI_VERSION"].orEmpty().ifBlank { tag }, fqdn = dom ?: "")
             return DeployResult.Failed("Панель установлена, но доступ создать не удалось: ${e.message ?: e::class.simpleName}. Адрес: http://${srv.host}:$port/$path",
                 partial = srv.copy(panel = bare))
         }
@@ -235,7 +243,9 @@ class MyServerService(private val bundleFor: (arch: String) -> AwgBundle) {
      */
     fun enablePanelHttps(s: MyServer, pre: Preflight, openFirewall: Boolean, installer: Installer): MyServer? {
         val panel = s.panel?.takeIf { it.kind.hydraSiteAccess } ?: return null
-        if (!issueAndApplyCert(s.host, panel, pre, openFirewall, installer)) return null
+        // 0.8.7: панель ставилась с доменом из анкеты — сертификат и здесь выпускается на него, а не на адрес сервера
+        val dom = PanelCert.domain(panel.fqdn)
+        if (!issueAndApplyCert(s.host, panel, pre, openFirewall, installer, certHost = dom, serverIp = PanelCert.serverIpv4(s.host))) return null
         val upd = panel.copy(baseUrl = XuiPanel.toHttps(panel.baseUrl))
         installer.run(OtherPanels.stateSteps(upd))
         return s.copy(panel = upd)
@@ -245,10 +255,13 @@ class MyServerService(private val bundleFor: (arch: String) -> AwgBundle) {
     fun enableXuiHttps(s: MyServer, pre: Preflight, openFirewall: Boolean, installer: Installer): MyServer? =
         s.panel?.takeIf { it.kind == PanelKind.XUI3 }?.let { enablePanelHttps(s, pre, openFirewall, installer) }
 
-    private fun issueAndApplyCert(host: String, panel: PanelInstance, pre: Preflight, openFirewall: Boolean, installer: Installer): Boolean {
+    /** [certHost] (0.8.7) — имя, на которое выпускается сертификат, когда оно не адрес сервера (домен из анкеты); по умолчанию — [host]. */
+    private fun issueAndApplyCert(host: String, panel: PanelInstance, pre: Preflight, openFirewall: Boolean, installer: Installer, certHost: String? = null,
+                                  serverIp: String? = null): Boolean {
         val url = java.net.URL(panel.baseUrl)
-        val h = host.removePrefix("[").removeSuffix("]")
-        if (!installer.run(XuiPanel.certIssueSteps(h, openFirewall, pre.firewall, OtherPanels.serviceOf(panel.kind)))) return false
+        val h = certHost ?: host.removePrefix("[").removeSuffix("]")
+        // A-запись домена из анкеты → этот сервер (когда сервер добавлен по адресу); для сертификата на адрес сервера проверки нет
+        if (!installer.run(XuiPanel.certIssueSteps(h, openFirewall, pre.firewall, OtherPanels.serviceOf(panel.kind), checkA = if (certHost != null) serverIp else null))) return false
         if (installer.run(XuiPanel.certApplySteps(panel.kind, url.port, url.path))) return true
         installer.run(listOf(certRevertStep(panel.kind)))
         return false
@@ -302,11 +315,14 @@ class MyServerService(private val bundleFor: (arch: String) -> AwgBundle) {
 
     // ---------------------------------------------------------------------------------------------------- s-ui, x-ui (0.8.1)
 
-    fun planPreviewPanel(kind: PanelKind, tag: String, openFirewall: Boolean, pre: Preflight, sslIp: Boolean = false, host: String = ""): List<Step> {
+    /** [fqdn] (0.8.7) — домен из анкеты: сертификат Let's Encrypt на него силами acme.sh (общий движок [XuiPanel.certIssueSteps]). */
+    fun planPreviewPanel(kind: PanelKind, tag: String, openFirewall: Boolean, pre: Preflight, sslIp: Boolean = false, host: String = "", fqdn: String = ""): List<Step> {
         val s = OtherPanels.spec(kind) ?: return emptyList()
         val h = host.removePrefix("[").removeSuffix("]")
-        val cert = if (sslIp && ':' !in h && h.isNotBlank())
-            runCatching { XuiPanel.certIssueSteps(h, openFirewall, pre.firewall, s.service) + XuiPanel.certApplySteps(kind) }.getOrDefault(emptyList()) else emptyList()
+        val dom = PanelCert.domain(fqdn)
+        val cert = if (dom != null) XuiPanel.certIssueSteps(dom, openFirewall, pre.firewall, s.service, checkA = PanelCert.serverIpv4(h)) + XuiPanel.certApplySteps(kind)
+            else if (sslIp && ':' !in h && h.isNotBlank())
+                runCatching { XuiPanel.certIssueSteps(h, openFirewall, pre.firewall, s.service) + XuiPanel.certApplySteps(kind) }.getOrDefault(emptyList()) else emptyList()
         return OtherPanels.installSteps(s, OtherPanels.Params(tag, "••••", "••••", 0, "••••"), openFirewall, pre.firewall) + cert +
             Step("panel-state", "Сохранить копию данных панели на сервере (только для root)")
     }
@@ -314,17 +330,25 @@ class MyServerService(private val bundleFor: (arch: String) -> AwgBundle) {
     /**
      * Установка s-ui / x-ui. [sslIp] (0.8.1-rc2) — сразу HTTPS сертификатом Let's Encrypt на IP или имя сервера; не вышло
      * (порт 80 закрыт снаружи) — панель остаётся на HTTP, сертификат можно получить позже кнопкой «Включить HTTPS».
+     * [fqdn] (0.8.7) — домен из анкеты: сертификат на него важнее сертификата на IP.
      */
     fun deployPanel(srv: MyServer, kind: PanelKind, tag: String, openFirewall: Boolean, pre: Preflight, installer: Installer,
-                    sslIp: Boolean = false, onLog: (String) -> Unit = {}): DeployResult {
+                    sslIp: Boolean = false, onLog: (String) -> Unit = {}, fqdn: String = ""): DeployResult {
         val s = OtherPanels.spec(kind) ?: return DeployResult.Failed("Неизвестная панель")
         val p = OtherPanels.Params(tag)
         installer.addSecret(p.password); installer.addSecret(p.username)
         if (!installer.run(OtherPanels.installSteps(s, p, openFirewall, pre.firewall))) return DeployResult.Failed("Установка остановлена")
         val host = if (srv.host.contains(':')) "[${srv.host}]" else srv.host
-        var panel = PanelInstance(kind, "http://$host:${p.port}/${p.path}/", p.username, p.password, "", tag)
+        val dom = PanelCert.domain(fqdn)
+        var panel = PanelInstance(kind, "http://$host:${p.port}/${p.path}/", p.username, p.password, "", tag, fqdn = dom ?: "")
         // IPv6-адрес acme.sh standalone не проверит так же надёжно — сертификат только на IPv4 или имя
-        if (sslIp && ':' !in srv.host) {
+        if (dom != null) {
+            // 0.8.7: домен из анкеты — сертификат на него ([PanelCert]), панели он передаётся её собственной командой
+            if (issueAndApplyCert(srv.host, panel, pre, openFirewall, installer, certHost = dom, serverIp = PanelCert.serverIpv4(srv.host))) {
+                panel = panel.copy(baseUrl = XuiPanel.toHttps(panel.baseUrl))
+                onLog("Сертификат на домен $dom выдан — панель работает по HTTPS, продлевается само")
+            } else onLog("Сертификат на домен выдать не удалось (запись A не указывает на сервер? порт 80 закрыт снаружи?) — панель пока по HTTP, HTTPS можно включить позже")
+        } else if (sslIp && ':' !in srv.host) {
             if (issueAndApplyCert(srv.host, panel, pre, openFirewall, installer)) {
                 panel = panel.copy(baseUrl = XuiPanel.toHttps(panel.baseUrl))
                 onLog("Сертификат выдан — панель работает по HTTPS")
@@ -334,19 +358,21 @@ class MyServerService(private val bundleFor: (arch: String) -> AwgBundle) {
         return DeployResult.Ok(srv.copy(panel = panel))
     }
 
-    fun planPreviewPasarGuard(): List<Step> = PasarGuardPanel.installSteps("••••") + PasarGuardPanel.setupPreviewSteps()
+    fun planPreviewPasarGuard(fqdn: String = "", host: String = ""): List<Step> =
+        PasarGuardPanel.installSteps("••••", fqdn, PanelCert.serverIpv4(host)) + PasarGuardPanel.setupPreviewSteps()
 
     /**
      * Установка PasarGuard (0.8.2-a3): официальными скриптами — панель и нода в Docker; владелец (логин и пароль придумывает Hydra)
-     * — по одноразовому ключу CLI; нода регистрируется в панели. Панель без сертификата слушает только 127.0.0.1 — в Hydra она
-     * сразу «закрыта извне» (сайт — через туннель, API — `curl` на сервере).
+     * — по одноразовому ключу CLI; нода регистрируется в панели. Без домена панель ставится как раньше (`--no-ssl`, API по HTTP
+     * на 127.0.0.1); с доменом из анкеты ([fqdn], 0.8.7) — `--ssl-domain`: установщик сам выпускает и продлевает сертификат.
      */
-    fun deployPasarGuard(ssh: SshSession, srv: MyServer, installer: Installer, onLog: (String) -> Unit = {}): DeployResult {
+    fun deployPasarGuard(ssh: SshSession, srv: MyServer, installer: Installer, onLog: (String) -> Unit = {}, fqdn: String = ""): DeployResult {
         val nodeKey = java.util.UUID.randomUUID().toString()
         val user = "hy" + XuiPanel.random(6).lowercase(); val pass = PasarGuardPanel.newPassword()
         installer.addSecret(nodeKey); installer.addSecret(pass)
-        if (!installer.run(PasarGuardPanel.installSteps(nodeKey))) return DeployResult.Failed("Установка остановлена")
-        val api = PasarGuardApi(ssh, user, pass)
+        val dom = PanelCert.domain(fqdn)
+        if (!installer.run(PasarGuardPanel.installSteps(nodeKey, dom ?: "", PanelCert.serverIpv4(srv.host)))) return DeployResult.Failed("Установка остановлена")
+        val api = PasarGuardApi(ssh, user, pass, dom ?: "")
         try {
             val key = ssh.exec(PasarGuardPanel.tempKeyCommand()).out.trim()
             if (key.isBlank()) return DeployResult.Failed("PasarGuard не выдала ключ владельца")
@@ -360,24 +386,29 @@ class MyServerService(private val bundleFor: (arch: String) -> AwgBundle) {
         } catch (e: Exception) {
             val h = if (srv.host.contains(':')) "[${srv.host}]" else srv.host
             return DeployResult.Failed("PasarGuard: ${e.message ?: e::class.simpleName}. Панель установлена — вход сохранён в карточке сервера",
-                partial = srv.copy(panel = PanelInstance(PanelKind.PASARGUARD, "http://$h:${PasarGuardPanel.PORT}/dashboard/", user, pass, "", "", local = true)))
+                partial = srv.copy(panel = PanelInstance(PanelKind.PASARGUARD, "http://$h:${PasarGuardPanel.PORT}/dashboard/", user, pass, "", "", local = true, fqdn = dom ?: "")))
         }
         val host = if (srv.host.contains(':')) "[${srv.host}]" else srv.host
-        val panel = PanelInstance(PanelKind.PASARGUARD, "http://$host:${PasarGuardPanel.PORT}/dashboard/", user, pass, "", api.version(), local = true)
+        val panel = PanelInstance(PanelKind.PASARGUARD, "http://$host:${PasarGuardPanel.PORT}/dashboard/", user, pass, "", api.version(), local = true, fqdn = dom ?: "")
+        if (dom != null) onLog("Сертификат на домен $dom выпущен установщиком PasarGuard и продлевается сам — сайт панели https://$dom:${PasarGuardPanel.PORT}/dashboard/ (если порт открыт в файрволе хостинга)")
         installer.run(OtherPanels.stateSteps(panel))
         return DeployResult.Ok(srv.copy(panel = panel))
     }
 
-    fun planPreviewRemnawave(host: String): List<Step> = RemnawavePanel.installSteps(host) + RemnawavePanel.setupPreviewSteps()
+    fun planPreviewRemnawave(host: String, fqdn: String = "", publicSite: Boolean = false): List<Step> =
+        RemnawavePanel.installSteps(host, fqdn, publicSite, PanelCert.serverIpv4(host)) + RemnawavePanel.setupPreviewSteps()
 
     /**
      * Установка Remnawave (0.8.2-a3): панель в Docker (закреплённые образы) за Caddy на 127.0.0.1; владелец — регистрацией
      * (открыта, пока владельца нет; наружу панель не видна), нода — с ключом от панели, на адресе шлюза сети Docker.
+     * [fqdn] + [publicSite] (0.8.7): сайт Caddy на `https://<домен>` с портами 80/443 наружу — Caddy сам выпускает и продлевает.
      */
-    fun deployRemnawave(ssh: SshSession, srv: MyServer, installer: Installer, onLog: (String) -> Unit = {}): DeployResult {
+    fun deployRemnawave(ssh: SshSession, srv: MyServer, installer: Installer, onLog: (String) -> Unit = {}, fqdn: String = "", publicSite: Boolean = false): DeployResult {
         val user = "hy" + XuiPanel.random(6).lowercase(); val pass = RemnawavePanel.newPassword()
         installer.addSecret(pass)
-        if (!installer.run(RemnawavePanel.installSteps(srv.host))) return DeployResult.Failed("Установка остановлена")
+        val dom = PanelCert.domain(fqdn)
+        val public = publicSite && dom != null
+        if (!installer.run(RemnawavePanel.installSteps(srv.host, dom ?: "", public, PanelCert.serverIpv4(srv.host)))) return DeployResult.Failed("Установка остановлена")
         val api = RemnawaveApi(ssh, user, pass)
         try {
             api.register()
@@ -391,18 +422,29 @@ class MyServerService(private val bundleFor: (arch: String) -> AwgBundle) {
         } catch (e: Exception) {
             val h = if (srv.host.contains(':')) "[${srv.host}]" else srv.host
             return DeployResult.Failed("Remnawave: ${e.message ?: e::class.simpleName}. Панель установлена — вход сохранён в карточке сервера",
-                partial = srv.copy(panel = PanelInstance(PanelKind.REMNAWAVE, "http://$h:${RemnawavePanel.WEB_PORT}/", user, pass, "", RemnawavePanel.TAG, local = true)))
+                partial = srv.copy(panel = PanelInstance(PanelKind.REMNAWAVE, "http://$h:${RemnawavePanel.WEB_PORT}/", user, pass, "", RemnawavePanel.TAG, local = true, fqdn = dom ?: "")))
         }
         val host = if (srv.host.contains(':')) "[${srv.host}]" else srv.host
-        val panel = PanelInstance(PanelKind.REMNAWAVE, "http://$host:${RemnawavePanel.WEB_PORT}/", user, pass, "", RemnawavePanel.TAG, local = true)
+        val panel = PanelInstance(PanelKind.REMNAWAVE, "http://$host:${RemnawavePanel.WEB_PORT}/", user, pass, "", RemnawavePanel.TAG, local = true, fqdn = dom ?: "")
+        if (public) onLog("Сертификат на домен $dom выпускает и продлевает Caddy — сайт панели https://$dom/ (порты 80 и 443 открыты)")
         installer.run(OtherPanels.stateSteps(panel))
         return DeployResult.Ok(srv.copy(panel = panel))
     }
 
-    fun planPreviewNexora(): List<Step> = NexoraPanel.installSteps() + NexoraPanel.setupPreviewSteps()
+    /** [fqdn] (0.8.7) — домен из анкеты: в план добавляются выпуск сертификата и включение HTTPS панели ([NexoraPanel.tlsSteps]). */
+    fun planPreviewNexora(fqdn: String = "", openFirewall: Boolean = false, pre: Preflight? = null, host: String = ""): List<Step> {
+        val dom = PanelCert.domain(fqdn)
+        return NexoraPanel.installSteps() + NexoraPanel.setupPreviewSteps() +
+            (if (dom != null) NexoraPanel.tlsSteps(dom, 0, openFirewall, pre?.firewall ?: "", PanelCert.serverIpv4(host)) else emptyList())
+    }
 
-    /** NX Panel: официальный установщик, первичная настройка CLI (`migrate` + `ingress reset`) и Bearer API v1. */
-    fun deployNexora(ssh: SshSession, srv: MyServer, installer: Installer, onLog: (String) -> Unit = {}): DeployResult {
+    /**
+     * NX Panel: официальный установщик, первичная настройка CLI (`migrate` + `ingress reset`) и Bearer API v1.
+     * [fqdn] (0.8.7) — домен из анкеты: после `ingress reset` (он сбрасывает TLS) выпускается сертификат и включается HTTPS
+     * ([NexoraPanel.tlsSteps]); API-вызовы с сервера идут по `https://127.0.0.1` с `-k` (сертификат на домен).
+     */
+    fun deployNexora(ssh: SshSession, srv: MyServer, installer: Installer, onLog: (String) -> Unit = {}, fqdn: String = "",
+                     openFirewall: Boolean = false, pre: Preflight? = null): DeployResult {
         val user = "hy" + XuiPanel.random(6).lowercase()
         val pass = "Hx1!" + XuiPanel.random(16)
         val port = 20000 + java.security.SecureRandom().nextInt(40000)
@@ -411,7 +453,8 @@ class MyServerService(private val bundleFor: (arch: String) -> AwgBundle) {
         val host = if (':' in srv.host) "[${srv.host}]" else srv.host
         val base = "http://$host:$port/"
         val local = "http://127.0.0.1:$port"
-        fun bare(token: String = "") = PanelInstance(PanelKind.NEXORA, base, user, pass, token, NexoraPanel.TAG, local = true)
+        val dom = PanelCert.domain(fqdn)
+        fun bare(token: String = "", https: Boolean = false) = PanelInstance(PanelKind.NEXORA, if (https) XuiPanel.toHttps(base) else base, user, pass, token, NexoraPanel.TAG, local = true, fqdn = dom ?: "")
         try {
             // NX 0.1.x: владелец создаётся CLI без браузера, слушатель переводится на петлю — вместо JSON /api/setup.
             if (!installer.run(listOf(
@@ -428,10 +471,19 @@ class MyServerService(private val bundleFor: (arch: String) -> AwgBundle) {
                 Thread.sleep(2000)
             }
             if (!ready) throw XuiApiException("Панель не начала отвечать после первичной настройки")
-            val token = NexoraPanel.createToken(ssh, local, user, pass)
+            // 0.8.7: домен из анкеты — сертификат и HTTPS панели (после ingress reset: он сбрасывает TLS)
+            var https = false
+            if (dom != null) {
+                val fw = pre?.firewall ?: ""
+                if (installer.run(NexoraPanel.tlsSteps(dom, port, openFirewall, fw, PanelCert.serverIpv4(srv.host)))) { https = true; onLog("Сертификат на домен $dom выпущен — панель по HTTPS, продлевается само") }
+                else onLog("Сертификат на домен $dom получить не удалось (запись A не указывает на сервер? порт 80 закрыт снаружи?) — панель работает по HTTP, как без домена")
+            }
+            // с HTTPS панель слушает TLS и на петле: запросы с сервера — https://127.0.0.1 с -k (сертификат на домен); через туннель сайт открывается так же
+            val apiLocal = if (https) XuiPanel.toHttps(local) else local
+            val token = NexoraPanel.createToken(ssh, apiLocal, user, pass, insecure = https)
             installer.addSecret(token)
-            NexoraApi(SshXuiTransport(ssh, local, token, srv.host)).me()
-            val panel = bare(token)
+            NexoraApi(SshXuiTransport(ssh, apiLocal, token, srv.host)).me()
+            val panel = bare(token, https)
             installer.run(OtherPanels.stateSteps(panel))
             onLog("API-токен Hydra создан; панель доступна через защищённый туннель")
             return DeployResult.Ok(srv.copy(panel = panel))
@@ -441,22 +493,32 @@ class MyServerService(private val bundleFor: (arch: String) -> AwgBundle) {
         }
     }
 
-    fun planPreviewHiddify(): List<Step> = HiddifyPanel.installSteps()
+    /** [fqdn] (0.8.7) — домен из анкеты: в план добавляются шаги домена и сертификата ([HiddifyPanel.domainSteps]). */
+    fun planPreviewHiddify(fqdn: String = "", host: String = ""): List<Step> =
+        HiddifyPanel.installSteps() + (PanelCert.domain(fqdn)?.let { HiddifyPanel.domainSteps(it, PanelCert.serverIpv4(host)) } ?: emptyList()) + listOf(HiddifyPanel.markStep())
 
     /**
      * Hiddify-Manager: официальный выпуск закреплённого тега + `install.sh --no-gui`. Логина и API-токена у Hydra нет — адрес
      * сайта (с секретным путём) читается из `hiddify admin`; пользователям и подключениями управляют на сайте панели.
+     * [fqdn] (0.8.7) — домен из анкеты: панель сама выпускает на него сертификат и продлевает ([HiddifyPanel.domainSteps]).
      */
-    fun deployHiddify(ssh: SshSession, srv: MyServer, installer: Installer, onLog: (String) -> Unit = {}): DeployResult {
-        if (!installer.run(HiddifyPanel.installSteps())) return DeployResult.Failed("Установка остановлена")
+    fun deployHiddify(ssh: SshSession, srv: MyServer, installer: Installer, onLog: (String) -> Unit = {}, fqdn: String = ""): DeployResult {
+        val dom = PanelCert.domain(fqdn)
+        // установка и домен — двумя запусками: неудачный выпуск сертификата не должен откатывать поставленную панель
+        // (Installer.run откатывает успешно выполненные шаги только своего запуска); метка ставится один раз — после домена
+        if (!installer.run(HiddifyPanel.installSteps().let { if (dom != null) it.dropLast(1) else it })) return DeployResult.Failed("Установка остановлена")
+        val domainOk = dom == null || installer.run(HiddifyPanel.domainSteps(dom, PanelCert.serverIpv4(srv.host)))
+        if (dom != null) installer.run(listOf(HiddifyPanel.markStep()))
         val host = if (':' in srv.host) "[${srv.host}]" else srv.host
         // адрес сайта (с секретным путём в нём) печатает `hiddify admin`; не прочёлся — в карточке останется адрес сервера
         val site = runCatching { ssh.exec(HiddifyPanel.adminCommand()) }.getOrNull()?.out?.let { HiddifyPanel.adminUrl(it) }
         site?.let { installer.addSecret(it) }
-        val panel = PanelInstance(PanelKind.HIDDIFY, site ?: "http://$host/", "", "", "", HiddifyPanel.TAG)
+        val panel = PanelInstance(PanelKind.HIDDIFY, site ?: "http://$host/", "", "", "", HiddifyPanel.TAG, fqdn = dom ?: "")
         installer.run(OtherPanels.stateSteps(panel))
         onLog(if (site != null) "Панель установлена; адрес сайта — на карточке сервера" else
             "Панель установлена; адрес сайта и вход смотрите на сервере командой «hiddify admin»")
+        if (dom != null) onLog(if (domainOk) "Домен $dom добавлен в панель: сертификат Let's Encrypt выдан, панель продлевает его сама"
+            else "Сертификат на $dom пока не выдан (A-запись не указывает на сервер? порты 80/443 закрыты?) — панель продолжит попытки сама; установка завершена")
         return DeployResult.Ok(srv.copy(panel = panel))
     }
 
@@ -486,57 +548,67 @@ class MyServerService(private val bundleFor: (arch: String) -> AwgBundle) {
         return DeployResult.Ok(srv.copy(panel = panel), listOfNotNull(WdttServerPanel.clientLink(srv.name, srv.host, password)))
     }
 
-    /** AdGuard Home: план до запуска — с логином и паролем-заглушками (настоящие придумываются в момент установки). */
-    fun planPreviewAdGuard(arch: String, firewall: String): List<Step> =
-        AdGuardPanel.installSteps(arch, firewall, AdGuardPanel.PREVIEW_USER, AdGuardPanel.PREVIEW_PASSWORD)
+    /** [fqdn] (0.8.7) — домен из анкеты: в план добавляются выпуск сертификата, HTTPS и DoH/DoT ([AdGuardPanel.tlsSteps]). */
+    fun planPreviewAdGuard(arch: String, firewall: String, fqdn: String = "", host: String = ""): List<Step> =
+        AdGuardPanel.installSteps(arch, firewall, AdGuardPanel.PREVIEW_USER, AdGuardPanel.PREVIEW_PASSWORD, fqdn = fqdn, serverIp = PanelCert.serverIpv4(host))
 
     /**
      * AdGuard Home v1.0.3 ([AdGuardPanel], 0.8.7): выпуск GitHub закреплён хешем, служба — штатной командой программы, первая
      * настройка — без мастера. Логин и пароль администратора придумывает Hydra (пароль показывается один раз, в журнале
      * установки); копия записи — `/etc/hydra/panel.json`. Сайт — через туннель; подключений в «Серверы» не добавляется.
+     * [fqdn] (0.8.7) — домен из анкеты: сертификат Let's Encrypt на него (acme.sh, продление — само с перезапуском панели),
+     * HTTPS и DoH/DoT панели; порты 443/853 открываются в файрволе только вместе с галочкой «открыть порты».
      */
-    fun deployAdGuard(ssh: SshSession, srv: MyServer, installer: Installer, openFirewall: Boolean, pre: Preflight, onLog: (String) -> Unit = {}): DeployResult {
+    fun deployAdGuard(ssh: SshSession, srv: MyServer, installer: Installer, openFirewall: Boolean, pre: Preflight, onLog: (String) -> Unit = {},
+                      fqdn: String = "", dnsPort: Int = 53): DeployResult {
         val user = AdGuardPanel.newUser(); val password = AdGuardPanel.newPassword()
         installer.addSecret(password)
-        if (!installer.run(AdGuardPanel.installSteps(pre.arch, if (openFirewall) pre.firewall else "", user, password)))
+        val dom = PanelCert.domain(fqdn)
+        if (!installer.run(AdGuardPanel.installSteps(pre.arch, if (openFirewall) pre.firewall else "", user, password, dnsPort, dom ?: "", serverIp = PanelCert.serverIpv4(srv.host))))
             return DeployResult.Failed("Установка остановлена")
-        val panel = PanelInstance(PanelKind.ADGUARD, AdGuardPanel.siteUrl(srv.host), user, password, "", AdGuardPanel.VERSION)
+        val panel = PanelInstance(PanelKind.ADGUARD, AdGuardPanel.siteUrl(srv.host), user, password, "", AdGuardPanel.VERSION, fqdn = dom ?: "")
         installer.run(OtherPanels.stateSteps(panel))
-        onLog("AdGuard Home установлена: DNS-сервер на порту 53, сайт — кнопкой «Открыть панель» (через туннель). Логин и пароль администратора — на карточке сервера")
+        onLog("AdGuard Home установлена: DNS-сервер на порту $dnsPort, сайт — кнопкой «Открыть панель» (через туннель). Логин и пароль администратора — на карточке сервера")
+        if (dom != null) onLog("Сертификат на $dom выпущен: шифрованный DNS — DoH https://$dom:${AdGuardPanel.HTTPS_PORT}/dns-query и DoT $dom:${AdGuardPanel.DOT_PORT} " +
+            "(порты открыты, если включена галочка «открыть порты»; сертификат продлевается и панель перезапускается автоматически)")
         return DeployResult.Ok(srv.copy(panel = panel), emptyList())
     }
 
     /** Удалить панель любого вида с сервера; порт панели закрывается, если его открывала Hydra. */
     fun uninstallPanel(s: MyServer, installer: Installer): MyServer? {
         val panel = s.panel ?: return null
+        // 0.8.7: домен из анкеты — вместе с панелью снимается и её запись acme.sh (файлы сертификата; там, где продление ведёт сама панель, — только её каталог)
+        val fqdn = panel.fqdn
         if (panel.kind == PanelKind.HIDDIFY) return if (installer.run(HiddifyPanel.uninstallSteps())) s.copy(panel = null) else null
         if (panel.kind == PanelKind.WDTT) return if (installer.run(WdttServerPanel.uninstallSteps())) s.copy(panel = null) else null
-        if (panel.kind == PanelKind.ADGUARD) return if (installer.run(AdGuardPanel.uninstallSteps())) s.copy(panel = null) else null
+        if (panel.kind == PanelKind.ADGUARD) return if (installer.run(AdGuardPanel.uninstallSteps(fqdn))) s.copy(panel = null) else null
         if (panel.kind == PanelKind.XUI3) return uninstallXui(s, installer)?.also { installer.run(listOf(Step("panel-state-rm", "Удалить копию данных панели", "rm -f ${OtherPanels.PANEL_STATE}"))) }
         if (panel.kind == PanelKind.PASARGUARD) return if (installer.run(listOf(ServerOps.backupPanelsStep(),
-                Step("panel-remove", "Удалить PasarGuard (панель и ноду) с сервера", PasarGuardPanel.uninstallCommand() + "; test ! -e ${PasarGuardPanel.DIR}", failHint = "Панель удалить не удалось"),
+                Step("panel-remove", "Удалить PasarGuard (панель и ноду) с сервера" + (if (fqdn.isNotBlank()) " и сертификат $fqdn" else ""), PasarGuardPanel.uninstallCommand(fqdn) + "; test ! -e ${PasarGuardPanel.DIR}", failHint = "Панель удалить не удалось"),
                 Step("panel-fw-close", "Закрыть порты подключений PasarGuard, если их открывала Hydra", PasarGuardPanel.closePortsCommand()))))
             s.copy(panel = null) else null
-        if (panel.kind == PanelKind.NEXORA) return if (installer.run(NexoraPanel.uninstallSteps())) s.copy(panel = null) else null
+        if (panel.kind == PanelKind.NEXORA) return if (installer.run(NexoraPanel.uninstallSteps(fqdn))) s.copy(panel = null) else null
         if (panel.kind == PanelKind.REMNAWAVE) return if (installer.run(listOf(
                 Step("panel-backup", "Сохранить копию базы панели (пользователи, настройки) в ${ServerOps.BACKUP_DIR}", RemnawavePanel.backupCommand()),
-                Step("panel-remove", "Удалить Remnawave (панель и ноду) с сервера", RemnawavePanel.uninstallCommand() + "; test ! -e ${RemnawavePanel.DIR}", failHint = "Панель удалить не удалось"),
+                Step("panel-remove", "Удалить Remnawave (панель и ноду) с сервера", RemnawavePanel.uninstallCommand(fqdn) + "; test ! -e ${RemnawavePanel.DIR}", failHint = "Панель удалить не удалось"),
                 Step("panel-fw-close", "Закрыть порты подключений Remnawave, если их открывала Hydra", PasarGuardPanel.closePortsCommand(RemnawavePanel.PORTS)))))
             s.copy(panel = null) else null
         val spec = OtherPanels.spec(panel.kind) ?: return null
         val port = runCatching { java.net.URL(panel.baseUrl).port }.getOrDefault(-1)
         val ok = installer.run(listOfNotNull(
             ServerOps.backupPanelsStep(),
-            Step("panel-remove", "Удалить ${panel.kind.title} с сервера", OtherPanels.uninstallCommand(spec) + "; test ! -e ${spec.home}", failHint = "Панель удалить не удалось"),
+            Step("panel-remove", "Удалить ${panel.kind.title} с сервера" + (if (fqdn.isNotBlank()) " и сертификат $fqdn" else ""), OtherPanels.uninstallCommand(spec) + (PanelCert.revokeCommand(panel.kind, fqdn)?.let { "; $it" } ?: "") + "; test ! -e ${spec.home}", failHint = "Панель удалить не удалось"),
             port.takeIf { it > 0 }?.let { Step("panel-fw-close", "Закрыть порт панели $it/tcp, если его открывала Hydra", ServerOps.closePortCommand("$it/tcp")) },
         ))
         return if (ok) s.copy(panel = null) else null
     }
 
-    fun restartPanel(kind: PanelKind, installer: Installer): Boolean {
+    /** [fqdn] (0.8.7) — домен панели из карточки: PasarGuard с сертификатом слушает HTTPS на петле (`curl -k`). */
+    fun restartPanel(kind: PanelKind, installer: Installer, fqdn: String = ""): Boolean {
+        val dom = PanelCert.domain(fqdn)
         if (kind == PanelKind.PASARGUARD) return installer.run(listOf(Step("restart", "Перезапустить панель и ноду PasarGuard",
             "cd ${PasarGuardPanel.DIR} && docker compose -p pasarguard restart >/dev/null 2>&1 && cd ${PasarGuardPanel.NODE_DIR} && docker compose restart >/dev/null 2>&1 && sleep 5 && " +
-                "curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:${PasarGuardPanel.PORT}/api/admin/token",
+                "curl ${if (dom != null) "-ks" else "-s"} -o /dev/null -w '%{http_code}' -X POST ${if (dom != null) "https" else "http"}://127.0.0.1:${PasarGuardPanel.PORT}/api/admin/token",
             accept = { it.out.trim().startsWith("4") || it.out.trim().startsWith("2") }, failHint = "Панель не запустилась (docker compose -p pasarguard logs)")))
         if (kind == PanelKind.REMNAWAVE) return installer.run(listOf(Step("restart", "Перезапустить панель и ноду Remnawave",
             "cd ${RemnawavePanel.DIR} && docker compose restart >/dev/null 2>&1 && cd ${RemnawavePanel.NODE_DIR} && docker compose restart >/dev/null 2>&1; " +

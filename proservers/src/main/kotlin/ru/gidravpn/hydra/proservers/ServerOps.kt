@@ -66,6 +66,8 @@ data class ServerStatus(
     val slipstreamStateJson: String = "",
     /** Копия записи панели `/etc/hydra/panel.json`. */
     val panelStateJson: String = "",
+    /** Срок сертификата панели на домен из анкеты (0.8.7), эпоха миллисекунд; 0 — домена нет или файл не прочитан. */
+    val certExpiry: Long = 0L,
     /** Ошибка проверки (сервер недоступен и т. п.); null — проверка прошла. */
     val error: String? = null,
 ) {
@@ -152,7 +154,25 @@ object ServerOps {
         append("echo '---PANELSTATE'; cat ${OtherPanels.PANEL_STATE} 2>/dev/null; echo; ")
         append("echo '---XUIRESULT'; [ -f $XUI_MARK ] && cat ${XuiPanel.RESULT} 2>/dev/null; ")
         append("echo '---SLIPSTREAMSTATE'; cat ${SlipstreamServerPanel.STATE} 2>/dev/null; echo; ")
+        // 0.8.7: срок сертификата панели на домен из анкеты — первый существующий файл из известных каталогов (без jq: панели его ставят не все)
+        append("echo '---CERT'; ${certExpiryCommand()}; ")
         append("echo '---END'")
+    }
+
+    /**
+     * Срок сертификата на домен (0.8.7) — `openssl x509 -enddate` по первому существующему файлу из известных мест панелей
+     * (на сервере одна панель, копия её записи — [OtherPanels.PANEL_STATE], домен читается из неё тем же `sed`, что и
+     * [OtherPanels] без `jq`). Каталоги: файлы Hydra ([PanelCert.dir] Nexora/AdGuard), общий каталог 3x-ui/s-ui/x-ui
+     * ([XuiPanel.CERT_DIR]), `$DATA/certs/<домен>/` PasarGuard, `/opt/hiddify-manager/data/cert/<домен>.crt` Hiddify;
+     * Remnawave — том Caddy, на хосте файлов нет. Пусто — панели без домена или `openssl` недоступен.
+     */
+    fun certExpiryCommand(): String {
+        // файлы, которые кладёт сама Hydra: общий каталог 3x-ui/s-ui/x-ui и отдельные Nexora/AdGuard; остальные панели держат
+        // сертификат у себя (PasarGuard, Hiddify — ниже по домену) или в томе контейнера (Remnawave — не виден с хоста)
+        val dirs = listOf(XuiPanel.CERT_DIR, PanelCert.dir(PanelKind.NEXORA), PanelCert.dir(PanelKind.ADGUARD))
+        return "f=\$(sed -n 's/.*\"fqdn\": *\"\\([^\"]*\\)\".*/\\1/p' ${OtherPanels.PANEL_STATE} 2>/dev/null | head -1); " +
+            "for c in ${dirs.joinToString(" ") { "$it/fullchain.pem" }} ${PasarGuardPanel.DATA}/certs/\$f/fullchain.pem ${HiddifyPanel.HOME}/data/cert/\$f.crt; do " +
+            "[ -s \"\$c\" ] && { openssl x509 -in \"\$c\" -noout -enddate 2>/dev/null | cut -d= -f2; break; }; done; true"
     }
 
     fun parseStatus(out: String): ServerStatus {
@@ -189,6 +209,8 @@ object ServerOps {
             slipstreamInstalled = kv["SLIPSTREAM"] == "1", slipstreamByHydra = kv["SLIPSTREAM_MARK"] == "1", slipstreamState = kv["SLIPSTREAM_STATE"].orEmpty(),
             slipstreamStateJson = sections["SLIPSTREAMSTATE"].orEmpty().joinToString("\n").trim(),
             panelStateJson = sections["PANELSTATE"].orEmpty().joinToString("\n").trim(),
+            // 0.8.7: срок сертификата панели на домен — `Mar  1 12:00:00 2027 GMT`; пусто — домена нет
+            certExpiry = sections["CERT"].orEmpty().firstOrNull { it.isNotBlank() }?.let { PanelCert.parseExpiry(it) } ?: 0L,
         )
     }
 

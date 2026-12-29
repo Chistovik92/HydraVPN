@@ -32,6 +32,11 @@ object NexoraPanel {
             ScriptPins.verify(REPO, TAG, "install.sh", SCRIPT),
         rollback = "rm -f $SCRIPT", failHint = "Не удалось скачать установщик NX Panel или его SHA-256 не совпал с проверенным")
 
+    /**
+     * План установки. Без изменений с 0.8.7: сертификат на домен из анкеты ([ServiceForm.fqdn]) настраивается позже — после
+     * первичной настройки ([tlsSteps]) — потому что `nx-panel ingress reset`, которым панель переводится на петлю, по CLI
+     * «serves the panel plain at / on one listener again», то есть сбрасывает и TLS (сверено по v0.3.0).
+     */
     fun installSteps(): List<Step> = listOf(
         Step("nexora-exists", "Проверить, что NX Panel ещё не установлена", "test ! -e $HOME",
             failHint = "На сервере уже стоит NX Panel — удалите её или выберите другой сервер"),
@@ -45,6 +50,43 @@ object NexoraPanel {
         Step("nexora-mark", "Отметить, что панель поставила Hydra",
             "mkdir -p ${ServerOps.STATE_DIR} && chmod 700 ${ServerOps.STATE_DIR} && touch $MARK"),
     )
+
+    /**
+     * Сертификат на домен и HTTPS панели (0.8.7) — после `ingress reset` ([MyServerService.deployNexora]). Сертификат — acme.sh
+     * (общий движок [XuiPanel.certIssueSteps] через [PanelCert.issueSteps]); продление — по cron acme.sh, после каждого
+     * продления панель перезапускается (`--reloadcmd systemctl restart nx-panel`). Настройки — штатным CLI `nx-panel config set`
+     * («takes effect on restart», сверено по v0.3.0): пути к файлам, домен, затем режим `files` (он «refused unless
+     * web_cert_file and web_key_file are already set»). После перезапуска панель обязана ответить по HTTPS на петле — иначе
+     * (по CLI: «a TLS mode with nothing behind it silently serves plain HTTP») режим возвращается в `none`, и панель
+     * работает по HTTP, как без домена. Файрвол открывает 80/tcp только по галочке «открыть порты» ([openFirewall]).
+     *
+     * [port] = 0 — предпросмотр (порт панели генерируется при запуске; в команде проверки подставляется `2095`).
+     */
+    fun tlsSteps(domain: String, port: Int = 0, openFirewall: Boolean = false, firewall: String = "", serverIp: String? = null): List<Step> {
+        Fqdn.requireSafe(domain)
+        require(port in 0..65535) { "Неверный порт панели" }
+        val d = PanelCert.dir(PanelKind.NEXORA)
+        val crt = "$d/fullchain.pem"; val key = "$d/privkey.pem"
+        val off = "${configSet("web_tls_mode", "none")}; systemctl restart $SERVICE"
+        val p = if (port > 0) port else 2095
+        return PanelCert.issueSteps(PanelKind.NEXORA, domain, openFirewall, firewall, "systemctl restart $SERVICE", serverIp) + listOf(
+            // порядок ключей важен: режим `files` — только после путей к файлам
+            Step("nexora-tls-files", "Включить HTTPS панели: файлы сертификата $domain, домен, режим files (nx-panel config set)",
+                "${configSet("web_domain", domain)} && ${configSet("web_cert_file", crt)} && ${configSet("web_key_file", key)} && ${configSet("web_tls_mode", "files")}",
+                rollback = off, failHint = "NX Panel не приняла настройки сертификата"),
+            // панель слушает только 127.0.0.1:$p (ingress reset) — проверяем HTTPS именно там; сертификат на домен, запрос по адресу — curl -k
+            Step("nexora-tls-https", "Перезапустить панель и проверить, что она отвечает по HTTPS на 127.0.0.1:$p",
+                "systemctl restart $SERVICE && sleep 3 && systemctl is-active $SERVICE >/dev/null && " +
+                    "for i in \$(seq 1 30); do c=\$(curl -sk -o /dev/null -w '%{http_code}' -m 3 https://127.0.0.1:$p/api/login); case \$c in 2*|3*|4*) exit 0;; esac; sleep 1; done; " +
+                    "$off; exit 1",
+                failHint = "Панель не поднялась с сертификатом — HTTPS выключен, панель работает по HTTP как раньше"),
+        )
+    }
+
+    private fun configSet(key: String, value: String) = "$BIN config set $key ${Installer.shq(value)} >/dev/null"
+
+    /** Отказ от домена при удалении: запись acme.sh и файлы снимаются ([PanelCert.revokeCommand]). */
+    fun uninstallCommand(fqdn: String): String = uninstallCommand() + (PanelCert.revokeCommand(PanelKind.NEXORA, fqdn)?.let { "; $it" } ?: "")
 
     /** Первичная настройка (CLI): создать владельца и перевести панель на петлю — сюда подставляются креды из [MyServerService.deployNexora]. */
     fun setupPreviewSteps() = listOf(
@@ -65,11 +107,12 @@ object NexoraPanel {
             ScriptPins.verify(REPO, TAG, "install.sh", SCRIPT) + " && bash $SCRIPT --uninstall < /dev/null; rc=\$?; " +
             "rm -f $SCRIPT; [ \$rc -eq 0 ] && rm -rf $DATA && rm -f $MARK ${OtherPanels.PANEL_STATE}; exit \$rc"
 
-    fun uninstallSteps(): List<Step> = listOf(
+    fun uninstallSteps(fqdn: String = ""): List<Step> = listOf(
         Step("nexora-backup", "Сохранить копию данных NX Panel в ${ServerOps.BACKUP_DIR}",
             "mkdir -p ${ServerOps.BACKUP_DIR} && chmod 700 ${ServerOps.BACKUP_DIR}; if [ -d $DATA ]; then " +
                 "cp -a $DATA ${ServerOps.BACKUP_DIR}/nexora-\$(date +%Y%m%d-%H%M%S) || exit 1; fi"),
-        Step("nexora-remove", "Удалить NX Panel официальным установщиком и очистить её данные", uninstallCommand(),
+        Step("nexora-remove", "Удалить NX Panel официальным установщиком и очистить её данные" + (if (fqdn.isNotBlank()) " и сертификат $fqdn" else ""),
+            if (fqdn.isBlank()) uninstallCommand() else uninstallCommand(fqdn),
             failHint = "NX Panel удалить не удалось; данные сохранены в ${ServerOps.BACKUP_DIR}"),
     )
 
@@ -117,8 +160,8 @@ object NexoraPanel {
         }
     }
 
-    /** Вход веб-сессией и создание долговременного Bearer-токена; открытый текст возвращается только здесь. */
-    fun createToken(ssh: SshSession, localBase: String, username: String, password: String): String {
+    /** Вход веб-сессией и создание долговременного Bearer-токена; открытый текст возвращается только здесь. [insecure] — HTTPS на домен, запрос на 127.0.0.1 (`-k`). */
+    fun createToken(ssh: SshSession, localBase: String, username: String, password: String, insecure: Boolean = false): String {
         val base = localBase.trimEnd('/')
         val suffix = XuiPanel.random(8).lowercase()
         val cookies = "/tmp/.hydra-nexora-$suffix.cookie"
@@ -129,8 +172,10 @@ object NexoraPanel {
             try {
                 ssh.upload(JSONObject().put("username", username).put("password", password).put("remember", true).toString().toByteArray(), loginIn, 384)
                 ssh.upload(tokenBody().toString().toByteArray(), tokenIn, 384)
-                val r = ssh.exec("curl -sS -m 30 -c $cookies -H 'Content-Type: application/json' --data @$loginIn ${Installer.shq("$base/api/login")} -o $loginOut -w '%{http_code}'; " +
-                    "curl -sS -m 30 -b $cookies -H 'Content-Type: application/json' --data @$tokenIn ${Installer.shq("$base/api/tokens")} -o $tokenOut -w ' %{http_code}'")
+                // без домена — команда байт в байт прежняя (`curl -sS`); с сертификатом на домен запрос к 127.0.0.1 идёт с `-k`
+                val k = if (insecure) " -k" else ""
+                val r = ssh.exec("curl$k -sS -m 30 -c $cookies -H 'Content-Type: application/json' --data @$loginIn ${Installer.shq("$base/api/login")} -o $loginOut -w '%{http_code}'; " +
+                    "curl$k -sS -m 30 -b $cookies -H 'Content-Type: application/json' --data @$tokenIn ${Installer.shq("$base/api/tokens")} -o $tokenOut -w ' %{http_code}'")
                 val codes = r.out.trim().split(Regex("\\s+")).mapNotNull { it.toIntOrNull() }
                 if (codes.size != 2 || codes.any { it !in 200..299 }) {
                     val detail = ssh.exec("cat $loginOut $tokenOut 2>/dev/null").out.take(200)

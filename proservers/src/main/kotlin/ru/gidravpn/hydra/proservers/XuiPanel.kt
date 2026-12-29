@@ -69,10 +69,16 @@ data class PanelInstance(
     val local: Boolean = false,
     /** Ноды панели на других серверах (0.8.2-a4). */
     val nodes: List<PanelNode> = emptyList(),
+    /**
+     * Домен панели из анкеты (0.8.7): на него выпущен сертификат Let's Encrypt, который продлевается сам, а панель
+     * перезапускается после каждого продления. Пусто — панель без домена, как раньше.
+     */
+    val fqdn: String = "",
 ) {
     fun toJson(): JSONObject = JSONObject().put("kind", kind.name).put("baseUrl", baseUrl).put("user", username).put("password", password)
         .put("token", token).put("version", version).put("inboundId", inboundId).put("client", clientEmail).put("local", local)
         .also { if (nodes.isNotEmpty()) it.put("nodes", PanelNode.listToJson(nodes)) }
+        .also { if (fqdn.isNotBlank()) it.put("fqdn", fqdn) }
 
     companion object {
         fun fromJson(o: JSONObject) = PanelInstance(
@@ -80,6 +86,7 @@ data class PanelInstance(
             o.getString("baseUrl"), o.optString("user"), o.optString("password"), o.getString("token"),
             o.optString("version"), o.optInt("inboundId"), o.optString("client"), o.optBoolean("local"),
             PanelNode.listFromJson(o.optJSONArray("nodes")),
+            o.optString("fqdn"),
         )
     }
 }
@@ -241,8 +248,8 @@ object XuiPanel {
         val domain: String = "",
     )
 
-    /** Шаги установки. Переменные окружения идут файлом 0600 (не в аргументах — не видны в `ps`). */
-    fun installSteps(p: InstallParams, openFirewall: Boolean, firewall: String): List<Step> = buildList {
+    /** Шаги установки. Переменные окружения идут файлом 0600 (не в аргументах — не видны в `ps`). [serverIp] (0.8.7) — IPv4 сервера: при домене из анкеты перед установщиком проверяется A-запись. */
+    fun installSteps(p: InstallParams, openFirewall: Boolean, firewall: String, serverIp: String? = null): List<Step> = buildList {
         require(validTag(p.tag)) { "Неверный тег ${p.tag}" }
         add(Step("xui-exists", "Проверить, что 3x-ui на сервере ещё нет", "test ! -e /usr/local/x-ui/x-ui",
             failHint = "На сервере уже стоит 3x-ui — подключите существующую панель по адресу и токену"))
@@ -255,6 +262,9 @@ object XuiPanel {
                 "XUI_WEB_BASE_PATH=${p.webPath}\nXUI_SSL_MODE=${when { !p.sslIp -> "none"; p.domain.isNotBlank() -> "domain\nXUI_DOMAIN=${p.domain}"; else -> "ip" }}\nXUI_ENABLE_FAIL2BAN=false\n").toByteArray(), 384)))
         // сертификат на IP проверяется по 80/tcp — при выдаче и при каждом продлении (раз в ~6 дней), поэтому порт остаётся открытым
         if (p.sslIp && openFirewall) ServerOps.openPortStep(firewall, "80/tcp")?.let { add(Step("xui-fw80", "Открыть 80/tcp для выдачи и продления сертификата", it.command, rollback = it.rollback)) }
+        // 0.8.7: домен из анкеты — установщик выпускает сертификат сам (XUI_SSL_MODE=domain); A-запись проверяем до него,
+        // иначе он не сможет подтвердить домен, а панель уже будет стоять
+        if (p.domain.isNotBlank() && serverIp != null) PanelCert.aRecordStep(p.domain, serverIp)?.let { add(it) }
         add(Step("xui-install", "Установить 3x-ui ${p.tag}: ядро Xray, служба x-ui, панель на порту ${p.port}",
             // Журнал установщика содержит логин, пароль и токен: при успехе его не читаем, при сбое показываем хвост с вырезанием; файл удаляется всегда.
             "set -a; . $ENV_FILE; set +a; bash $SCRIPT ${p.tag} > $LOG 2>&1; rc=\$?; rm -f $ENV_FILE; " +
@@ -379,13 +389,33 @@ object XuiPanel {
     fun httpsSteps(kind: PanelKind, host: String, openFirewall: Boolean, firewall: String, port: Int = 0, path: String = ""): List<Step> =
         certIssueSteps(host, openFirewall, firewall, OtherPanels.serviceOf(kind)) + certApplySteps(kind, port, path)
 
-    /** Выпуск сертификата acme.sh в [CERT_DIR]; продление перезапускает службу [service]. */
-    fun certIssueSteps(host: String, openFirewall: Boolean, firewall: String, service: String): List<Step> = buildList {
+    /**
+     * Выпуск сертификата acme.sh в [CERT_DIR]; продление перезапускает службу [service].
+     *
+     * 0.8.7 — общий движок сертификатов для всех панелей (домен из анкеты, [ServiceForm.fqdn]): [certDir] — куда положить
+     * файлы (по умолчанию — [CERT_DIR], как раньше), [reload] — команда после каждого продления (по умолчанию — перезапуск
+     * службы). С аргументами по умолчанию — те же команды, что и до 0.8.7, байт в байт; панели с собственным механизмом
+     * сертификатов (Caddy у Remnawave, HAProxy у Hiddify, установщик PasarGuard) этот движок не используют.
+     */
+    fun certIssueSteps(host: String, openFirewall: Boolean, firewall: String, service: String, certDir: String = CERT_DIR,
+                       reload: String = "systemctl restart $service", checkA: String? = null): List<Step> = buildList {
         val ip = Regex("""^\d{1,3}(\.\d{1,3}){3}$""").matches(host)
         require(ip || Regex("""^[A-Za-z0-9.-]+$""").matches(host)) { "Неверный адрес $host" }
         require(Regex("^[a-z-]+$").matches(service)) { "Неверная служба $service" }
+        require(Regex("""^[A-Za-z0-9._/-]+$""").matches(certDir) && certDir.startsWith("/")) { "Неверный каталог сертификата" }
+        require(reload.none { it == '\'' } && reload.isNotBlank()) { "Неверная команда перезагрузки" }
         val h = Installer.shq(host)
         val acme = "~/.acme.sh/acme.sh"
+        // 0.8.7: A-запись домена должна указывать на этот сервер — проверяем с самого сервера (его резолвер видит ту же
+        // запись, что и Let's Encrypt); иначе выпуск всё равно не удастся, а пользователь получит непонятное сообщение
+        if (!ip && checkA != null) {
+            require(Regex("""^\d{1,3}(\.\d{1,3}){3}$""").matches(checkA)) { "Неверный адрес сервера $checkA" }
+            add(Step("cert-a", "Проверить, что домен $host указывает на этот сервер ($checkA)",
+                "ips=\$(getent ahostsv4 $h 2>/dev/null | awk '{print \$1}' | sort -u); " +
+                    "echo \"\$ips\" | grep -qx ${Installer.shq(checkA)} || { echo \"A-запись: \${ips:-не найдена}\"; exit 1; }",
+                failHint = "Домен $host не указывает на адрес сервера ($checkA): создайте A-запись у регистратора/DNS-хостинга " +
+                    "и подождите, пока она вступит в силу (обычно до 15 минут, иногда дольше), затем повторите"))
+        }
         if (openFirewall) ServerOps.openPortStep(firewall, "80/tcp")?.let { add(Step("cert-fw80", "Открыть 80/tcp для выдачи и продления сертификата", it.command, rollback = it.rollback)) }
         add(Step("cert-port80", "Проверить, что порт 80 свободен (его на время проверки займёт acme.sh)",
             "! (ss -ltnH 2>/dev/null | awk '{print \$4}' | grep -Eq '(^|:)80\$')",
@@ -398,9 +428,9 @@ object XuiPanel {
             "$acme --set-default-ca --server letsencrypt >/dev/null && $acme --issue -d $h --standalone --server letsencrypt --httpport 80 --force" +
                 (if (ip) " --certificate-profile shortlived --days 6" else "") + " > /tmp/.hydra-acme.log 2>&1; rc=\$?; tail -n 4 /tmp/.hydra-acme.log; rm -f /tmp/.hydra-acme.log; exit \$rc",
             failHint = "Let's Encrypt не смог проверить сервер — порт 80 закрыт снаружи (файрвол хостинга?)"))
-        add(Step("cert-install", "Установить сертификат в $CERT_DIR и настроить его продление",
-            "mkdir -p $CERT_DIR && $acme --installcert --force -d $h --key-file $CERT_DIR/privkey.pem --fullchain-file $CERT_DIR/fullchain.pem " +
-                "--reloadcmd 'systemctl restart $service' >/dev/null 2>&1; chmod 600 $CERT_DIR/privkey.pem; test -s $CERT_DIR/fullchain.pem",
+        add(Step("cert-install", "Установить сертификат в $certDir и настроить его продление",
+            "mkdir -p $certDir && $acme --installcert --force -d $h --key-file $certDir/privkey.pem --fullchain-file $certDir/fullchain.pem " +
+                "--reloadcmd ${Installer.shq(reload)} >/dev/null 2>&1; chmod 600 $certDir/privkey.pem; test -s $certDir/fullchain.pem",
             failHint = "Файлы сертификата не появились"))
     }
 
@@ -413,6 +443,9 @@ object XuiPanel {
     /**
      * Отдать панели сертификат из [CERT_DIR]: 3x-ui и x-ui — своей командой `x-ui cert` (у 3x-ui она ставит его и подписке),
      * у x-ui подписке и у s-ui (своей команды нет) — записью путей в таблицу настроек панели ([OtherPanels.settingsCommand]).
+     *
+     * 0.8.7: для панелей за туннелем (Nexora, AdGuard Home, PasarGuard) и Remnawave/Hiddify сертификат на домен из анкеты
+     * ставится командами самой панели (шаги в `*Panel.kt`), а не здесь; без домена они по-прежнему не ставятся из Hydra.
      */
     fun certApplySteps(kind: PanelKind, port: Int = 0, path: String = ""): List<Step> = buildList {
         val crt = "$CERT_DIR/fullchain.pem"; val key = "$CERT_DIR/privkey.pem"
