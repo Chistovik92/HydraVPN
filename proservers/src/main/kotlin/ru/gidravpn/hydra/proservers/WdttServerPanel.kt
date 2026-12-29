@@ -25,8 +25,8 @@ import ru.gidravpn.hydra.data.subscription.WdttLink
  * и метка; если скрипта нет — встроенная команда без чистки правил iptables.
  */
 object WdttServerPanel {
-    /** Коммит апстрима SpaceNeuroX/proxy-turn-vk-android (v1.5.0): тот же, что у клиента и у сборки `wdtt-server`. */
-    const val UPSTREAM_REF = "3c5ccb6ae0e80c04a81c5177e4e2d8eb0d4cc649"
+    /** Коммит апстрима SpaceNeuroX/proxy-turn-vk-android (v1.5.1): тот же, что у клиента и у сборки `wdtt-server`. */
+    const val UPSTREAM_REF = "81179e5476d5a761872479383e82a7404f64beb0"
     const val REPO = "SpaceNeuroX/proxy-turn-vk-android"
     /** Путь установщика в репозитории апстрима — третий элемент ключа закрепления в [ScriptPins]. */
     const val SCRIPT = "app/src/main/assets/deploy.sh"

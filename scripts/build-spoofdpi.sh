@@ -24,8 +24,8 @@ HOST="$(ls "$NDK/toolchains/llvm/prebuilt" | head -1)"
 BIN="$NDK/toolchains/llvm/prebuilt/$HOST/bin"
 EXT=""; [[ "$HOST" == windows* ]] && EXT=".cmd"
 
-# Метка v1.7.0 (5 декабря 2026) — та же, что spoofDpiCommit в desktop/build.gradle.kts. Сменить: SPOOFDPI_REF=<sha|tag>.
-SPOOFDPI_REF="${SPOOFDPI_REF:-ff973f891436de72f9c4748f95a50a6630343cc5}"
+# Метка v1.8.2 (7 декабря 2026) — та же, что spoofDpiCommit в desktop/build.gradle.kts. Сменить: SPOOFDPI_REF=<sha|tag>.
+SPOOFDPI_REF="${SPOOFDPI_REF:-67caeaaeca61b6ccacd24cccb3d648b85513033e}"
 if [[ ! -d "$WORK/.git" ]]; then
   git init -q "$WORK"
   git -C "$WORK" remote add origin https://github.com/xvzc/spoofdpi.git
@@ -39,7 +39,7 @@ git -C "$WORK" clean -fdq
 echo "    SpoofDPI: $SPOOFDPI_REF ($(git -C "$WORK" rev-parse --short HEAD))"
 cd "$WORK"
 
-# Патч (scripts/spoofdpi-hydra.patch) — один для всех платформ. Без cgo исходники 1.7.0 не собираются (так собирается
+# Патч (scripts/spoofdpi-hydra.patch) — один для всех платформ. Без cgo исходники 1.8.2 не собираются (так собирается
 # desktop в desktop/build.gradle.kts: Windows, Linux, macOS): работа с сокетами написана через unix-константы, а захват
 # пакетов (нужен только фейкам) под macOS и Windows ARM64 без libpcap не собирается. Для Android (cgo + NDK) тот же патч
 # сборке не мешает. Ещё он добавляет вход для запуска сервера внутри процесса (iOS, ios/Bridge/build.sh): командный

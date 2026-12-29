@@ -2,7 +2,7 @@ WDTT client (wdtt / wdtt.exe) — GNU General Public License, version 3
 Клиент WDTT (wdtt / wdtt.exe) — GNU General Public License, версия 3
 
 Upstream project / исходный проект: https://github.com/SpaceNeuroX/proxy-turn-vk-android
-Version / версия: v1.5.0, commit / коммит 3c5ccb6ae0e80c04a81c5177e4e2d8eb0d4cc649
+Version / версия: v1.5.1, commit / коммит 81179e5476d5a761872479383e82a7404f64beb0
 
 Changes made by Hydra VPN / изменения, внесённые Hydra VPN:
   patch scripts/wdtt-hydra.patch of https://github.com/Chistovik92/HydraVPN — only the VK Teams mode is kept
@@ -17,7 +17,7 @@ Build / сборка: package ./cmd/wdtt of the go_client module; CGO_ENABLED=0;
   пакет ./cmd/wdtt модуля go_client; без cgo; флаги сборки — как выше.
 
 Source code / исходный код: the upstream commit plus the patch —
-  https://github.com/SpaceNeuroX/proxy-turn-vk-android/tree/3c5ccb6ae0e80c04a81c5177e4e2d8eb0d4cc649
+  https://github.com/SpaceNeuroX/proxy-turn-vk-android/tree/81179e5476d5a761872479383e82a7404f64beb0
   https://github.com/Chistovik92/HydraVPN — файл scripts/wdtt-hydra.patch
   коммит upstream плюс патч — по адресам выше.
 

@@ -1,3 +1,28 @@
+Патч Hydra для клиента WDTT (proxy-turn-vk-android), накладывается на исходники метки v1.5.1
+(коммит 81179e5476d5a761872479383e82a7404f64beb0) — так же применяют scripts/build-wdtt.sh,
+scripts/build-wdtt-server.sh и desktop/build.gradle.kts (downloadWdtt).
+
+Порт с v1.5.0 на v1.5.1 (30.12.2026, 0.8.7-a). Что изменилось по сравнению с патчем для v1.5.0:
+
+* Патч перенесён трёхсторонним слиянием: (v1.5.0 + старый патч) → v1.5.1. Конфликты в
+  go_client/creds.go, dispatcher.go, group.go, main.go, session.go, socks_wg.go, vk_account.go
+  разрешены в пользу стороны Hydra (свой набор входа через VK Teams, лог через clog,
+  убраны капча и анонимный вход), при этом функциональные правки апстрима 1.5.1 сохранены:
+  - session.go: replayWindow.accept получает ключ обфускации (replay.accept(key, wire));
+    буферы чтения +128 вместо +80; обработка RTP-extension и раздельных потоков голос/видео
+    (obfsHasExtension / OfferExtension / EnableExtension / EnableDual);
+    confirmTeamsStored() после подъёма потока;
+  - main.go: enableTeamsUseTracking() перед запуском воркеров (в сборке Hydra — безусловно,
+    там единственный режим входа);
+  - dispatcher.go: счётчики tunReadCount/tunSentCount/tunDroppedCount — atomic.Uint64;
+  - creds_teams_store.go: файл апстрима 1.5.1 (пометка кредов «на проверке»), только
+    log.Printf → clog.Printf, как в остальном дереве Hydra.
+* Файлы, появившиеся в 1.5.1 (go_client/obfs_test.go, go_client/rtp_streams.go), переведены
+  с package main на package wdtt вместе со всем go_client (Hydra собирает клиент как библиотеку
+  с точкой входа в go_client/cmd/wdtt).
+* Файлы, удалённые апстримом в 1.5.1 (captcha_v2.go, captcha_v2_slider.go, creds_vkcalls.go,
+  profiles.go, doh.go и др.), больше не упоминаются в патче.
+
 diff --git a/go.mod b/go.mod
 index 76e7dba..8e0963f 100644
 --- a/go.mod
@@ -62,7 +87,7 @@ index aae128b..0000000
 -}
 diff --git a/go_client/captcha_v2.go b/go_client/captcha_v2.go
 deleted file mode 100644
-index 53c3408..0000000
+index 92c1d8a..0000000
 --- a/go_client/captcha_v2.go
 +++ /dev/null
 @@ -1,819 +0,0 @@
@@ -195,7 +220,7 @@ index 53c3408..0000000
 -	if maxAttempts < 1 {
 -		maxAttempts = 1
 -	}
--	log.Printf("[КАПЧА] Решаю VK Smart Captcha автоматически (v2, попыток=%d)...", maxAttempts)
+-	log.Printf("[КАПЧА] Решаю VK Smart Captcha автоматически (v2, попыток: %d)", maxAttempts)
 -
 -	s := &captchaV2Session{
 -		ctx:          ctx,
@@ -211,7 +236,7 @@ index 53c3408..0000000
 -		if solveErr == nil {
 -			return token, nil
 -		}
--		log.Printf("[КАПЧА] v2 попытка %d ошибка: %v", attempt, solveErr)
+-		log.Printf("[КАПЧА] v2: ошибка на попытке %d: %v", attempt, solveErr)
 -		if errors.Is(solveErr, errCaptchaV2RateLimit) {
 -			return "", solveErr
 -		}
@@ -257,12 +282,12 @@ index 53c3408..0000000
 -		return "", errors.New("failed to find slider captcha settings")
 -	}
 -
--	log.Printf("[КАПЧА] v2 solving pow difficulty=%d", page.PowDifficulty)
+-	log.Printf("[КАПЧА] v2: считаю PoW, сложность %d", page.PowDifficulty)
 -	hash := solveCaptchaPoWV2(s.ctx, page.PowInput, page.PowDifficulty)
 -	if hash == "" {
 -		return "", errors.New("captcha pow failed")
 -	}
--	log.Printf("[КАПЧА] v2 pow solved")
+-	log.Printf("[КАПЧА] v2: PoW посчитан")
 -
 -	base := captchaV2BaseValues(captchaErr.SessionToken, s.domain)
 -	if _, settingsErr := s.captchaRequest("captchaNotRobot.settings", base); settingsErr != nil {
@@ -283,7 +308,7 @@ index 53c3408..0000000
 -
 -	if m := reCaptchaV2Version.FindStringSubmatch(page.ScriptURL); len(m) > 1 {
 -		if m[1] != captchaV2ScriptVersion {
--			log.Printf("[КАПЧА] v2 script version drift: known=%s latest=%s", captchaV2ScriptVersion, m[1])
+-			log.Printf("[КАПЧА] v2: у VK новая версия скрипта капчи (у нас %s, у VK %s)", captchaV2ScriptVersion, m[1])
 -		}
 -	}
 -
@@ -298,7 +323,7 @@ index 53c3408..0000000
 -	}
 -	var token string
 -	for {
--		log.Printf("[КАПЧА] v2 solving show_type=%s", showType)
+-		log.Printf("[КАПЧА] v2: тип капчи %s", showType)
 -		switch showType {
 -		case "slider":
 -			token, err = s.solveSliderCaptcha(captchaErr.SessionToken, browserFP, hash, sliderSettings, debugInfo)
@@ -311,7 +336,7 @@ index 53c3408..0000000
 -			break
 -		}
 -		if errors.Is(err, errCaptchaV2Bot) && !strings.EqualFold(showType, "slider") && sliderSettings != "" {
--			log.Printf("[КАПЧА] v2 checkbox returned BOT, trying slider")
+-			log.Printf("[КАПЧА] v2: галочку не приняли, пробую слайдер")
 -			showType = "slider"
 -			continue
 -		}
@@ -323,7 +348,7 @@ index 53c3408..0000000
 -	}
 -
 -	if _, endErr := s.captchaRequest("captchaNotRobot.endSession", base); endErr != nil {
--		log.Printf("[КАПЧА] v2 endSession failed: %v", endErr)
+-		log.Printf("[КАПЧА] v2: ошибка endSession: %v", endErr)
 -	}
 -	return token, nil
 -}
@@ -390,7 +415,7 @@ index 53c3408..0000000
 -	s.profile = getRandomProfile()
 -	fp, err := captchaV2BrowserFP()
 -	if err != nil {
--		log.Printf("[КАПЧА] v2 fp generate failed: %v", err)
+-		log.Printf("[КАПЧА] v2: ошибка генерации отпечатка: %v", err)
 -		return
 -	}
 -	if s.savedProfile == nil {
@@ -403,7 +428,7 @@ index 53c3408..0000000
 -	if len(short) > 8 {
 -		short = fp[:8]
 -	}
--	log.Printf("[КАПЧА] v2 identity rotated fp=%s... ua=%s", short, truncateUA(s.profile.UserAgent))
+-	log.Printf("[КАПЧА] v2: новый отпечаток %s…, UA %s", short, truncateUA(s.profile.UserAgent))
 -}
 -
 -func truncateUA(ua string) string {
@@ -511,7 +536,7 @@ index 53c3408..0000000
 -	}
 -	v := string(m[1])
 -	captchaV2DebugCache.Store(scriptURL, v)
--	log.Printf("[КАПЧА] v2 debug_info fetched url=%s", scriptURL)
+-	log.Printf("[КАПЧА] v2: скрипт капчи %s", scriptURL)
 -	return v, nil
 -}
 -
@@ -604,9 +629,9 @@ index 53c3408..0000000
 -		return nil, err
 -	}
 -	if check.ShowType != "" {
--		log.Printf("[КАПЧА] v2 check status=%s show_type=%s", check.Status, check.ShowType)
+-		log.Printf("[КАПЧА] v2: ответ %s, тип %s", check.Status, check.ShowType)
 -	} else {
--		log.Printf("[КАПЧА] v2 check status=%s", check.Status)
+-		log.Printf("[КАПЧА] v2: ответ %s", check.Status)
 -	}
 -	return check, nil
 -}
@@ -731,7 +756,7 @@ index 53c3408..0000000
 -	}
 -	defer func() {
 -		if closeErr := resp.Body.Close(); closeErr != nil {
--			log.Printf("[КАПЧА] v2 close body: %s", closeErr)
+-			log.Printf("[КАПЧА] v2: ошибка закрытия ответа: %v", closeErr)
 -		}
 -	}()
 -	return io.ReadAll(resp.Body)
@@ -887,7 +912,7 @@ index 53c3408..0000000
 -}
 diff --git a/go_client/captcha_v2_slider.go b/go_client/captcha_v2_slider.go
 deleted file mode 100644
-index 9913ef8..0000000
+index bc8b432..0000000
 --- a/go_client/captcha_v2_slider.go
 +++ /dev/null
 @@ -1,646 +0,0 @@
@@ -953,7 +978,7 @@ index 9913ef8..0000000
 -	if err != nil {
 -		return "", err
 -	}
--	log.Printf("[КАПЧА] v2 slider puzzle decoded: grid=%d attempts=%d swaps=%d", puzzle.Size, puzzle.Attempts, len(puzzle.Swaps))
+-	log.Printf("[КАПЧА] Слайдер: сетка %d, попыток %d, перестановок %d", puzzle.Size, puzzle.Attempts, len(puzzle.Swaps))
 -
 -	guesses, err := rankSliderGuessesV2(puzzle.Image, puzzle.Size, puzzle.Swaps)
 -	if err != nil {
@@ -970,7 +995,7 @@ index 9913ef8..0000000
 -	if limit <= 0 {
 -		return "", errors.New("slider has no attempts available")
 -	}
--	log.Printf("[КАПЧА] v2 slider guesses ranked: total=%d limit=%d", len(guesses), limit)
+-	log.Printf("[КАПЧА] Слайдер: вариантов %d, проверю %d", len(guesses), limit)
 -
 -	deviceJSON := s.deviceJSON()
 -	if _, err := s.captchaRequest("captchaNotRobot.componentDone", [][2]string{
@@ -985,7 +1010,7 @@ index 9913ef8..0000000
 -	}
 -
 -	for i := 0; i < limit; i++ {
--		log.Printf("[КАПЧА] v2 slider attempt %d/%d (guess #%d)", i+1, limit, guesses[i].Index)
+-		log.Printf("[КАПЧА] Слайдер: попытка %d/%d (вариант #%d)", i+1, limit, guesses[i].Index)
 -		answerData, err := json.Marshal(struct {
 -			Value []int `json:"value"`
 -		}{Value: guesses[i].Swaps})
@@ -1007,7 +1032,7 @@ index 9913ef8..0000000
 -			if check.SuccessToken == "" {
 -				return "", errors.New("captcha success token not found")
 -			}
--			log.Printf("[КАПЧА] v2 slider accepted on attempt %d", i+1)
+-			log.Printf("[КАПЧА] Слайдер принят с попытки %d", i+1)
 -			return check.SuccessToken, nil
 -		}
 -		if strings.EqualFold(check.Status, "error_limit") {
@@ -1089,7 +1114,7 @@ index 9913ef8..0000000
 -	if len(tail)%2 != 0 {
 -		attempts = tail[len(tail)-1]
 -		tail = tail[:len(tail)-1]
--		log.Printf("[КАПЧА] v2 slider payload had odd-length tail; fallback attempts=%d", attempts)
+-		log.Printf("[КАПЧА] Слайдер: в данных лишний хвост, попыток %d", attempts)
 -	}
 -	if attempts <= 0 {
 -		attempts = 4
@@ -1557,10 +1582,10 @@ index 0000000..90cf739
 +	os.Exit(wdtt.Main(os.Args[1:]))
 +}
 diff --git a/go_client/creds.go b/go_client/creds.go
-index 8fe5c85..81da1d4 100644
+index a449e4d..81da1d4 100644
 --- a/go_client/creds.go
 +++ b/go_client/creds.go
-@@ -1,102 +1,20 @@
+@@ -1,101 +1,20 @@
 -package main
 +package wdtt
 +
@@ -1578,9 +1603,9 @@ index 8fe5c85..81da1d4 100644
 -	"io"
 -	"log"
 -	"math/rand"
- 	"net"
 -	neturl "net/url"
 -	"strconv"
++	"net"
  	"strings"
  	"sync"
  	"sync/atomic"
@@ -1669,7 +1694,7 @@ index 8fe5c85..81da1d4 100644
  // ─── Credential Caching ───
  
  type TurnCredentials struct {
-@@ -162,14 +80,12 @@ func (c *StreamCredentialsCache) invalidate(streamID int) {
+@@ -161,14 +80,12 @@ func (c *StreamCredentialsCache) invalidate(streamID int) {
  	c.creds = TurnCredentials{}
  	c.mutex.Unlock()
  
@@ -1681,20 +1706,20 @@ index 8fe5c85..81da1d4 100644
  	c.errorCount.Store(0)
  	c.lastErrorTime.Store(0)
  
--	log.Printf("[STREAM %d] [VK Auth] Credentials cache invalidated", streamID)
+-	log.Printf("[STREAM %d] [VK Auth] Кэш кредов сброшен", streamID)
 +	clog.Printf("[STREAM %d] [VK Teams] Credentials cache invalidated", streamID)
  }
  
  func cloneStringSlice(in []string) []string {
-@@ -203,41 +119,36 @@ func handleAuthError(streamID int) bool {
+@@ -202,41 +119,36 @@ func handleAuthError(streamID int) bool {
  	count := cache.errorCount.Add(1)
  	cache.lastErrorTime.Store(now)
  
--	log.Printf("[STREAM %d] Auth error (cache=%d, count=%d/%d)", streamID, cacheID, count, maxCacheErrors)
+-	log.Printf("[STREAM %d] [VK Auth] Ошибка авторизации TURN (кэш %d, %d/%d)", streamID, cacheID, count, maxCacheErrors)
 +	clog.Printf("[STREAM %d] Auth error (cache=%d, count=%d/%d)", streamID, cacheID, count, maxCacheErrors)
  
  	if count >= maxCacheErrors {
--		log.Printf("[VK Auth] Multiple auth errors detected (%d), invalidating cache %d", count, cacheID)
+-		log.Printf("[VK Auth] Ошибок авторизации подряд: %d, сбрасываю кэш %d", count, cacheID)
 +		clog.Printf("[VK Teams] Multiple auth errors detected (%d), invalidating cache %d", count, cacheID)
  		cache.invalidate(streamID)
  		return true
@@ -1745,16 +1770,16 @@ index 8fe5c85..81da1d4 100644
  }
  
  type credentialSource func(context.Context, string, int) (TurnCredentials, error)
-@@ -251,7 +162,7 @@ func (cache *StreamCredentialsCache) getOrRefresh(ctx context.Context, link stri
+@@ -250,7 +162,7 @@ func (cache *StreamCredentialsCache) getOrRefresh(ctx context.Context, link stri
  		addr := cache.creds.ServerAddrs[streamID%len(cache.creds.ServerAddrs)]
  		addrs := cloneStringSlice(cache.creds.ServerAddrs)
  		cache.mutex.RUnlock()
--		log.Printf("[STREAM %d] [VK Auth] Using cached credentials (cache=%d, expires in %v, selected=%s, urls=%d)", streamID, cacheID, expires.Truncate(time.Second), addr, len(addrs))
+-		log.Printf("[STREAM %d] [VK Auth] Креды из кэша %d: TURN %s (всего %d), живут ещё %v", streamID, cacheID, addr, len(addrs), expires.Truncate(time.Second))
 +		clog.Printf("[STREAM %d] [VK Teams] Using cached credentials (cache=%d, expires in %v, selected=%s, urls=%d)", streamID, cacheID, expires.Truncate(time.Second), addr, len(addrs))
  		return u, p, addrs, nil
  	}
  	cache.mutex.RUnlock()
-@@ -279,517 +190,6 @@ func (cache *StreamCredentialsCache) getOrRefresh(ctx context.Context, link stri
+@@ -278,517 +190,6 @@ func (cache *StreamCredentialsCache) getOrRefresh(ctx context.Context, link stri
  	return fresh.Username, fresh.Password, cloneStringSlice(fresh.ServerAddrs), nil
  }
  
@@ -1795,7 +1820,7 @@ index 8fe5c85..81da1d4 100644
 -
 -	if !globalLastVkFetchTime.IsZero() && elapsed < minInterval {
 -		wait := minInterval - elapsed
--		log.Printf("[STREAM %d] [VK Auth] Throttling: waiting %v to prevent rate limit...", streamID, wait.Truncate(time.Millisecond))
+-		log.Printf("[STREAM %d] [VK Auth] Пауза %v, чтобы VK не включил rate limit", streamID, wait.Truncate(time.Millisecond))
 -		select {
 -		case <-ctx.Done():
 -			return "", "", nil, ctx.Err()
@@ -1823,11 +1848,11 @@ index 8fe5c85..81da1d4 100644
 -
 -	if getVkAnonPath() == "vkcalls" {
 -		if user, pass, addrs, err := getVKCredsViaVKCallsPath(ctx, link, streamID); err == nil {
--			log.Printf("[STREAM %d] [VK Auth] Success via VK Calls path", streamID)
+-			log.Printf("[STREAM %d] [VK Auth] Вход через VK Calls выполнен", streamID)
 -			return user, pass, addrs, nil
 -		} else {
 -			if callErr, ok := asCallUnavailableError(err); ok {
--				log.Printf("[STREAM %d] [VK Auth] VK Calls path returned non-retryable call error: %v", streamID, callErr)
+-				log.Printf("[STREAM %d] [VK Auth] VK Calls: ошибка звонка, повтор бесполезен: %v", streamID, callErr)
 -				return "", "", nil, callErr
 -			}
 -			if isVkAnonDisabledError(err) {
@@ -1835,10 +1860,10 @@ index 8fe5c85..81da1d4 100644
 -				log.Printf("[STREAM %d] [VK Auth] VK Calls: анонимный вход отключён (%s)", streamID, describeVKCallsFailure(err))
 -				return "", "", nil, err
 -			}
--			log.Printf("[STREAM %d] [VK Auth] VK Calls path failed (%s), falling back to legacy", streamID, describeVKCallsFailure(err))
+-			log.Printf("[STREAM %d] [VK Auth] VK Calls не сработал (%s), пробую старый способ", streamID, describeVKCallsFailure(err))
 -		}
 -	} else {
--		log.Printf("[STREAM %d] [VK Auth] Legacy path selected, skipping VK Calls", streamID)
+-		log.Printf("[STREAM %d] [VK Auth] В настройках выбран старый способ, VK Calls пропускаю", streamID)
 -	}
 -
 -	var lastErr error
@@ -1846,17 +1871,17 @@ index 8fe5c85..81da1d4 100644
 -
 -	for attempt := 0; attempt < vkCredentialAttemptLimit; attempt++ {
 -		creds := vkCredentialsList[attempt%len(vkCredentialsList)]
--		log.Printf("[STREAM %d] [VK Auth] Trying credentials: client_id=%s (attempt %d/%d)", streamID, creds.ClientID, attempt+1, vkCredentialAttemptLimit)
+-		log.Printf("[STREAM %d] [VK Auth] Вход с client_id=%s (попытка %d/%d)", streamID, creds.ClientID, attempt+1, vkCredentialAttemptLimit)
 -
 -		user, pass, addrs, err := getTokenChain(ctx, link, streamID, creds, jar)
 -
 -		if err == nil {
--			log.Printf("[STREAM %d] [VK Auth] Success with client_id=%s", streamID, creds.ClientID)
+-			log.Printf("[STREAM %d] [VK Auth] Вход с client_id=%s прошёл", streamID, creds.ClientID)
 -			return user, pass, addrs, nil
 -		}
 -
 -		lastErr = err
--		log.Printf("[STREAM %d] [VK Auth] Failed with client_id=%s: %v", streamID, creds.ClientID, err)
+-		log.Printf("[STREAM %d] [VK Auth] Ошибка входа с client_id=%s: %v", streamID, creds.ClientID, err)
 -
 -		if callErr, ok := asCallUnavailableError(err); ok {
 -			return "", "", nil, callErr
@@ -1867,12 +1892,12 @@ index 8fe5c85..81da1d4 100644
 -		}
 -
 -		if strings.Contains(err.Error(), "error_code:29") || strings.Contains(err.Error(), "error_code: 29") || strings.Contains(err.Error(), "Rate limit") {
--			log.Printf("[STREAM %d] [VK Auth] Rate limit detected, trying next credentials...", streamID)
+-			log.Printf("[STREAM %d] [VK Auth] VK включил rate limit, пробую другой client_id", streamID)
 -		}
 -
 -		if attempt%len(vkCredentialsList) == len(vkCredentialsList)-1 && attempt+1 < vkCredentialAttemptLimit {
 -			wait := time.Duration(900+rand.Intn(900)) * time.Millisecond
--			log.Printf("[STREAM %d] [VK Auth] Both VK credentials failed, retrying stable pair after %v...", streamID, wait)
+-			log.Printf("[STREAM %d] [VK Auth] Оба client_id не подошли, повтор через %v", streamID, wait)
 -			select {
 -			case <-ctx.Done():
 -				return "", "", nil, ctx.Err()
@@ -1890,7 +1915,7 @@ index 8fe5c85..81da1d4 100644
 -	profile := getRandomProfile()
 -	if saved, err := LoadProfileFromDisk(); err == nil && saved != nil && strings.TrimSpace(saved.UserAgent) != "" {
 -		profile = saved.Profile
--		log.Printf("[STREAM %d] [VK Auth] Используем профиль устройства из vk_profile.json", streamID)
+-		log.Printf("[STREAM %d] [VK Auth] Профиль устройства из vk_profile.json", streamID)
 -	}
 -
 -	client, err := tlsclient.NewHttpClient(tlsclient.NewNoopLogger(),
@@ -1905,7 +1930,7 @@ index 8fe5c85..81da1d4 100644
 -	name := generateName()
 -	escapedName := neturl.QueryEscape(name)
 -
--	log.Printf("[STREAM %d] [VK Auth] Identity - Name: %s | UA: %s", streamID, name, profile.UserAgent)
+-	log.Printf("[STREAM %d] [VK Auth] Имя: %s, UA: %s", streamID, name, profile.UserAgent)
 -
 -	doRequest := func(data string, url string) (resp map[string]interface{}, err error) {
 -		parsedURL, err := neturl.Parse(url)
@@ -1936,7 +1961,7 @@ index 8fe5c85..81da1d4 100644
 -		}
 -		defer func() {
 -			if closeErr := httpResp.Body.Close(); closeErr != nil {
--				log.Printf("close response body: %s", closeErr)
+-				log.Printf("[VK Auth] Ошибка закрытия ответа: %v", closeErr)
 -			}
 -		}()
 -
@@ -1973,9 +1998,9 @@ index 8fe5c85..81da1d4 100644
 -	data = fmt.Sprintf("vk_join_link=https://vk.com/call/join/%s&fields=photo_200&access_token=%s", link, token1)
 -	resp, err = doRequest(data, "https://api.vk.ru/method/calls.getCallPreview?v=5.275&client_id="+creds.ClientID)
 -	if err != nil {
--		log.Printf("[STREAM %d] [VK Auth] Warning: getCallPreview failed: %v", streamID, err)
+-		log.Printf("[STREAM %d] [VK Auth] getCallPreview не ответил: %v", streamID, err)
 -	} else if callErr := fatalCallError(resp); callErr != nil {
--		log.Printf("[STREAM %d] [VK Auth] getCallPreview returned non-retryable call error: %v", streamID, callErr)
+-		log.Printf("[STREAM %d] [VK Auth] getCallPreview: ошибка звонка, повтор бесполезен: %v", streamID, callErr)
 -		return "", "", nil, callErr
 -	}
 -
@@ -1998,14 +2023,14 @@ index 8fe5c85..81da1d4 100644
 -
 -		if errObj, hasErr := resp["error"].(map[string]interface{}); hasErr {
 -			if callErr := fatalCallError(resp); callErr != nil {
--				log.Printf("[STREAM %d] [VK Auth] getAnonymousToken returned non-retryable call error: %v", streamID, callErr)
+-				log.Printf("[STREAM %d] [VK Auth] getAnonymousToken: ошибка звонка, повтор бесполезен: %v", streamID, callErr)
 -				return "", "", nil, callErr
 -			}
 -
 -			captchaErr := parseVkCaptchaError(errObj)
 -			if captchaErr != nil && captchaErr.RedirectURI != "" && captchaErr.SessionToken != "" {
 -				if attempt >= 3 {
--					log.Printf("[STREAM %d] [Captcha] Max attempts reached", streamID)
+-					log.Printf("[STREAM %d] [КАПЧА] Попытки кончились", streamID)
 -					globalCaptchaLockout.Store(time.Now().Add(60 * time.Second).Unix())
 -					return "", "", nil, fmt.Errorf("CAPTCHA_WAIT_REQUIRED")
 -				}
@@ -2013,13 +2038,13 @@ index 8fe5c85..81da1d4 100644
 -				successToken, solveErr := solveCaptchaBySelectedMode(ctx, streamID, attempt+1, captchaErr, client, profile, savedProfile)
 -				if solveErr != nil {
 -					if errors.Is(solveErr, errCaptchaSessionExpired) {
--						log.Printf("[STREAM %d] [КАПЧА] сессия исчерпана — запрос новой капчи у VK", streamID)
+-						log.Printf("[STREAM %d] [КАПЧА] Сессия капчи кончилась, запрашиваю новую у VK", streamID)
 -						savedProfile, _ = LoadProfileFromDisk()
 -						data = originalData
 -						vkDelayRandom(800, 1500)
 -						continue
 -					}
--					log.Printf("[STREAM %d] [Captcha] Solve failed: %v", streamID, solveErr)
+-					log.Printf("[STREAM %d] [КАПЧА] Ошибка решения: %v", streamID, solveErr)
 -					globalCaptchaLockout.Store(time.Now().Add(60 * time.Second).Unix())
 -					return "", "", nil, fmt.Errorf("CAPTCHA_WAIT_REQUIRED")
 -				}
@@ -2087,7 +2112,7 @@ index 8fe5c85..81da1d4 100644
 -		return "", "", nil, fmt.Errorf("missing or empty urls in turn_server")
 -	}
 -
--	log.Printf("[STREAM %d] [VK Auth] TURN urls (%d total):", streamID, len(urlsRaw))
+-	log.Printf("[STREAM %d] [VK Auth] TURN-адресов: %d", streamID, len(urlsRaw))
 -	for i, u := range urlsRaw {
 -		log.Printf("[STREAM %d] [VK Auth]   [%d] %v", streamID, i, u)
 -	}
@@ -2112,7 +2137,7 @@ index 8fe5c85..81da1d4 100644
 -	if _, err := rotateCaptchaBrowserFP(); err != nil {
 -		log.Printf("[STREAM %d] [КАПЧА] не удалось обновить browser_fp: %v", streamID, err)
 -	} else {
--		log.Printf("[STREAM %d] [КАПЧА] browser_fp обновлён после исчерпания сессии", streamID)
+-		log.Printf("[STREAM %d] [КАПЧА] browser_fp обновлён", streamID)
 -	}
 -	return errCaptchaSessionExpired
 -}
@@ -2129,15 +2154,15 @@ index 8fe5c85..81da1d4 100644
 -	if fresh, err := rotateCaptchaProfile(); err == nil {
 -		savedProfile = fresh
 -	} else {
--		log.Printf("[STREAM %d] [КАПЧА] profile rotate failed: %v", streamID, err)
+-		log.Printf("[STREAM %d] [КАПЧА] Ошибка смены профиля: %v", streamID, err)
 -	}
 -
 -	switch getCaptchaMode() {
 -	case "wv":
--		log.Printf("[STREAM %d] [КАПЧА] WBV: режим из настроек Android (attempt %d)", streamID, attempt)
+-		log.Printf("[STREAM %d] [КАПЧА] WBV: выбран в настройках (попытка %d)", streamID, attempt)
 -		return requestWebViewCaptcha(streamID, captchaErr, "selected", captchaSelectedWebViewTimeout)
 -	case "rjs":
--		log.Printf("[STREAM %d] [КАПЧА] RJS: Go v2 выбран в настройках (attempt %d)", streamID, attempt)
+-		log.Printf("[STREAM %d] [КАПЧА] RJS: Go v2 выбран в настройках (попытка %d)", streamID, attempt)
 -		token, solveErr := solveVkCaptchaV2Attempts(ctx, captchaErr, client, profile, savedProfile, 2)
 -		if solveErr == nil {
 -			return token, nil
@@ -2146,18 +2171,18 @@ index 8fe5c85..81da1d4 100644
 -			return "", solveErr
 -		}
 -		if isCaptchaSessionDead(solveErr) {
--			log.Printf("[STREAM %d] [КАПЧА] RJS: сессия капчи мёртва, запрашиваем новую у VK", streamID)
+-			log.Printf("[STREAM %d] [КАПЧА] RJS: сессия капчи истекла, запрашиваю новую у VK", streamID)
 -			return "", markCaptchaSessionExpired(streamID)
 -		}
 -		if isCaptchaSessionExhausted(solveErr) {
--			log.Printf("[STREAM %d] [КАПЧА] RJS: rate limit, fallback на WBV Auto", streamID)
+-			log.Printf("[STREAM %d] [КАПЧА] RJS: rate limit, переключаюсь на WBV Auto", streamID)
 -			return requestWebViewCaptcha(streamID, captchaErr, "auto", captchaAutoWebViewTimeout)
 -		}
--		log.Printf("[STREAM %d] [КАПЧА] RJS: ошибка, fallback на WBV Auto: %v", streamID, solveErr)
+-		log.Printf("[STREAM %d] [КАПЧА] RJS: ошибка, переключаюсь на WBV Auto: %v", streamID, solveErr)
 -		return requestWebViewCaptcha(streamID, captchaErr, "auto", captchaAutoWebViewTimeout)
 -	}
 -
--	log.Printf("[STREAM %d] [КАПЧА] AUTO: старт цепочки (captcha attempt %d)", streamID, attempt)
+-	log.Printf("[STREAM %d] [КАПЧА] AUTO: старт (попытка %d)", streamID, attempt)
 -
 -	token, solveErr := solveVkCaptchaV2Attempts(ctx, captchaErr, client, profile, savedProfile, 2)
 -	if solveErr == nil {
@@ -2169,7 +2194,7 @@ index 8fe5c85..81da1d4 100644
 -	}
 -	lastErr := solveErr
 -	if isCaptchaSessionDead(solveErr) {
--		log.Printf("[STREAM %d] [КАПЧА] AUTO: сессия капчи мёртва, запрашиваем новую у VK", streamID)
+-		log.Printf("[STREAM %d] [КАПЧА] AUTO: сессия капчи истекла, запрашиваю новую у VK", streamID)
 -		return "", markCaptchaSessionExpired(streamID)
 -	}
 -	if errors.Is(solveErr, errCaptchaV2RateLimit) || strings.Contains(strings.ToLower(solveErr.Error()), "rate limit") {
@@ -2189,7 +2214,7 @@ index 8fe5c85..81da1d4 100644
 -		}
 -		lastErr = solveErr
 -		if isWebViewCaptchaTimeout(solveErr) {
--			log.Printf("[STREAM %d] [КАПЧА] AUTO: WBV Auto timeout %d/2", streamID, wbvAttempt)
+-			log.Printf("[STREAM %d] [КАПЧА] AUTO: WBV Auto таймаут %d/2", streamID, wbvAttempt)
 -		} else {
 -			log.Printf("[STREAM %d] [КАПЧА] AUTO: WBV Auto ошибка %d/2: %v", streamID, wbvAttempt, solveErr)
 -		}
@@ -2215,7 +2240,7 @@ index 8fe5c85..81da1d4 100644
 -	lastErr = solveErr
 -	log.Printf("[STREAM %d] [КАПЧА] AUTO: финальная Go v2 ошибка: %v", streamID, solveErr)
 -
--	log.Printf("[STREAM %d] [КАПЧА] AUTO: автоцепочка не прошла, открыт ручной WebView", streamID)
+-	log.Printf("[STREAM %d] [КАПЧА] AUTO: автоматически не решилась, открыт ручной WebView", streamID)
 -	token, solveErr = requestWebViewCaptcha(streamID, captchaErr, "manual", captchaManualWebViewTimeout)
 -	if solveErr == nil {
 -		log.Printf("[STREAM %d] [КАПЧА] AUTO: ручной WebView решил капчу", streamID)
@@ -2258,7 +2283,7 @@ index 8fe5c85..81da1d4 100644
 -		if strings.HasPrefix(lowerResult, "error:") {
 -			return "", fmt.Errorf("webview captcha failed: %s", result)
 -		}
--		log.Printf("[STREAM %d] [КАПЧА] WBV: %s solve succeeded", streamID, mode)
+-		log.Printf("[STREAM %d] [КАПЧА] WBV: решена (%s)", streamID, mode)
 -		return result, nil
 -	case <-waitCtx.Done():
 -		return "", fmt.Errorf("webview captcha timed out")
@@ -2272,6 +2297,43 @@ index 8fe5c85..81da1d4 100644
  // ─── GetCreds returns TURN credentials for a given stream ───
  
  func GetCreds(ctx context.Context, link string, streamID int) (string, string, []string, error) {
+@@ -808,6 +209,15 @@ func goDNSServersForPreset(preset string) []string {
+ 	}
+ }
+ 
++func isLoopbackDNSAddress(address string) bool {
++	host, _, err := net.SplitHostPort(address)
++	if err != nil {
++		host = address
++	}
++	host = strings.Trim(host, "[]")
++	return host == "127.0.0.1" || host == "::1" || host == "localhost" || host == "0.0.0.0"
++}
++
+ func goDNSServersForArg(arg string) []string {
+ 	arg = strings.TrimSpace(arg)
+ 	if strings.HasPrefix(arg, "custom:") {
+@@ -854,3 +264,20 @@ func goDNSLabel(arg string) string {
+ 		return "Яндекс DNS"
+ 	}
+ }
++
++func formatGoDNSServers(servers []string) string {
++	parts := make([]string, 0, len(servers))
++	for _, s := range servers {
++		host, port, err := net.SplitHostPort(s)
++		if err != nil {
++			parts = append(parts, s)
++			continue
++		}
++		if port == "53" {
++			parts = append(parts, host)
++		} else {
++			parts = append(parts, s)
++		}
++	}
++	return strings.Join(parts, ", ")
++}
 diff --git a/go_client/creds_cache_test.go b/go_client/creds_cache_test.go
 index 2ed8b9e..9668931 100644
 --- a/go_client/creds_cache_test.go
@@ -2283,7 +2345,7 @@ index 2ed8b9e..9668931 100644
  import (
  	"context"
 diff --git a/go_client/creds_teams.go b/go_client/creds_teams.go
-index 4102803..f0d15a2 100644
+index 53e2759..62d6a7a 100644
 --- a/go_client/creds_teams.go
 +++ b/go_client/creds_teams.go
 @@ -1,4 +1,4 @@
@@ -2332,7 +2394,7 @@ index 4102803..f0d15a2 100644
  			break
  		}
 diff --git a/go_client/creds_teams_store.go b/go_client/creds_teams_store.go
-index 60fbf38..4ac4561 100644
+index 898b0d0..49dce02 100644
 --- a/go_client/creds_teams_store.go
 +++ b/go_client/creds_teams_store.go
 @@ -1,4 +1,4 @@
@@ -2341,7 +2403,7 @@ index 60fbf38..4ac4561 100644
  
  // Кэш кредов VK Teams на диске: приложение перезапускает клиент при каждом
  // переподключении, и без него каждый раз регистрировались бы новые гости.
-@@ -6,7 +6,6 @@ package main
+@@ -12,7 +12,6 @@ package main
  
  import (
  	"encoding/json"
@@ -2349,7 +2411,7 @@ index 60fbf38..4ac4561 100644
  	"os"
  	"path/filepath"
  	"strconv"
-@@ -71,7 +70,7 @@ func writeTeamsStoreLocked(entries map[string]teamsStored) {
+@@ -89,7 +88,7 @@ func writeTeamsStoreLocked(entries map[string]teamsStored) {
  		return os.Rename(tmp.Name(), teamsCacheFile)
  	}()
  	if err != nil {
@@ -2358,8 +2420,17 @@ index 60fbf38..4ac4561 100644
  	}
  }
  
+@@ -104,7 +103,7 @@ func loadTeamsStored(cacheID int, now time.Time) (TurnCredentials, bool) {
+ 		return TurnCredentials{}, false
+ 	}
+ 	if e.Pending && !teamsOwnPending[key] {
+-		log.Printf("[VK Teams] На сохранённых кредах в прошлый раз не поднялся ни один поток — беру новые")
++		clog.Printf("[VK Teams] На сохранённых кредах в прошлый раз не поднялся ни один поток — беру новые")
+ 		delete(entries, key)
+ 		writeTeamsStoreLocked(entries)
+ 		return TurnCredentials{}, false
 diff --git a/go_client/creds_teams_test.go b/go_client/creds_teams_test.go
-index e22675a..d992bbc 100644
+index 3b3bcce..18df753 100644
 --- a/go_client/creds_teams_test.go
 +++ b/go_client/creds_teams_test.go
 @@ -1,4 +1,4 @@
@@ -2386,9 +2457,9 @@ index e22675a..d992bbc 100644
  		if got := setVkAuthMode(in); got != want {
  			t.Errorf("setVkAuthMode(%q) = %q, want %q", in, got, want)
  		}
-@@ -141,9 +143,11 @@ func TestTeamsDiskCacheSurvivesRestartAndDrop(t *testing.T) {
- 	if _, ok := loadTeamsStored(getCacheID(100), time.Now().Add(teamsReuseMaxAge+time.Minute)); ok {
- 		t.Error("stale entry reused")
+@@ -147,9 +149,11 @@ func TestTeamsDiskCacheSurvivesRestartAndDrop(t *testing.T) {
+ 	if _, ok := loadTeamsStored(getCacheID(100), time.Now().Add(8*time.Hour-teamsExpiryMargin-teamsReuseMinLeft)); ok {
+ 		t.Error("entry about to expire reused")
  	}
 -	info, err := os.Stat(teamsCacheFile)
 -	if err != nil || info.Mode().Perm() != 0o600 {
@@ -2403,10 +2474,10 @@ index e22675a..d992bbc 100644
  
 diff --git a/go_client/creds_vkcalls.go b/go_client/creds_vkcalls.go
 deleted file mode 100644
-index 30be879..0000000
+index 3eb08b7..0000000
 --- a/go_client/creds_vkcalls.go
 +++ /dev/null
-@@ -1,397 +0,0 @@
+@@ -1,398 +0,0 @@
 -package main
 -
 -import (
@@ -2419,6 +2490,7 @@ index 30be879..0000000
 -	"log"
 -	neturl "net/url"
 -	"os"
+-	"strings"
 -
 -	fhttp "github.com/bogdanfinn/fhttp"
 -	tlsclient "github.com/bogdanfinn/tls-client"
@@ -2555,7 +2627,7 @@ index 30be879..0000000
 -		return "", "", nil, newVKCallsFailure("setup", vkCallsFailureSetup, fmt.Errorf("create tls client: %w", err))
 -	}
 -
--	log.Printf("[STREAM %d] [VKCalls] Identity - Name: %s | device_id=%s | TLS=Chrome_146 | UA: %s", streamID, name, deviceID, profile.UserAgent)
+-	log.Printf("[STREAM %d] [VKCalls] Имя: %s, device_id=%s, UA: %s", streamID, name, deviceID, profile.UserAgent)
 -
 -	doRequest := func(step string, url string) (map[string]interface{}, error) {
 -		req, err := fhttp.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(nil))
@@ -2573,7 +2645,7 @@ index 30be879..0000000
 -		}
 -		defer func() {
 -			if closeErr := httpResp.Body.Close(); closeErr != nil {
--				log.Printf("close response body: %s", closeErr)
+-				log.Printf("[VKCalls] Ошибка закрытия ответа: %v", closeErr)
 -			}
 -		}()
 -
@@ -2604,7 +2676,7 @@ index 30be879..0000000
 -		return "", "", nil, newVKCallsFailure(step1, vkCallsFailureParse, fmt.Errorf("parse token: %w (resp: %s)", err, truncateVKCallsResp(resp1)))
 -	}
 -	anonymTokenEnc := neturl.QueryEscape(anonymToken)
--	log.Printf("[STREAM %d] [VKCalls] step1 OK, anonymous_token (%d chars)", streamID, len(anonymToken))
+-	log.Printf("[STREAM %d] [VKCalls] Шаг 1: anonymous_token получен (%d симв.)", streamID, len(anonymToken))
 -
 -	step2 := "step2 messages.getCallPreview"
 -	step2URL := fmt.Sprintf(
@@ -2617,9 +2689,9 @@ index 30be879..0000000
 -	}
 -	if apiErr := vkCallsAPIError(resp2); apiErr != nil {
 -		if captchaErr, ok := apiErr.(*VkCaptchaError); ok {
--			log.Printf("[STREAM %d] [VKCalls] step2 captcha gate appeared (sid=%q, redirect_uri=%t)", streamID, captchaErr.CaptchaSid, captchaErr.RedirectURI != "")
+-			log.Printf("[STREAM %d] [VKCalls] Шаг 2: VK просит капчу (sid=%q, redirect_uri=%t)", streamID, captchaErr.CaptchaSid, captchaErr.RedirectURI != "")
 -		} else if callErr, ok := asCallUnavailableError(apiErr); ok {
--			log.Printf("[STREAM %d] [VKCalls] step2 non-retryable call error: %v", streamID, callErr)
+-			log.Printf("[STREAM %d] [VKCalls] Шаг 2: ошибка звонка, повтор бесполезен: %v", streamID, callErr)
 -		}
 -		return "", "", nil, newVKCallsFailure(step2, vkCallsAPIErrorKind(apiErr), apiErr)
 -	}
@@ -2632,7 +2704,7 @@ index 30be879..0000000
 -	if err != nil {
 -		return "", "", nil, newVKCallsFailure(step2, vkCallsFailureParse, fmt.Errorf("parse secret: %w", err))
 -	}
--	log.Printf("[STREAM %d] [VKCalls] step2 OK, user_id=%s, secret (%d chars)", streamID, userIDStr, len(secret))
+-	log.Printf("[STREAM %d] [VKCalls] Шаг 2: user_id=%s, secret получен (%d симв.)", streamID, userIDStr, len(secret))
 -
 -	step3 := "step3 messages.getAnonymCallToken"
 -	step3URL := fmt.Sprintf(
@@ -2646,9 +2718,9 @@ index 30be879..0000000
 -	}
 -	if apiErr := vkCallsAPIError(resp3); apiErr != nil {
 -		if captchaErr, ok := apiErr.(*VkCaptchaError); ok {
--			log.Printf("[STREAM %d] [VKCalls] step3 captcha gate appeared (sid=%q, redirect_uri=%t)", streamID, captchaErr.CaptchaSid, captchaErr.RedirectURI != "")
+-			log.Printf("[STREAM %d] [VKCalls] Шаг 3: VK просит капчу (sid=%q, redirect_uri=%t)", streamID, captchaErr.CaptchaSid, captchaErr.RedirectURI != "")
 -		} else if callErr, ok := asCallUnavailableError(apiErr); ok {
--			log.Printf("[STREAM %d] [VKCalls] step3 non-retryable call error: %v", streamID, callErr)
+-			log.Printf("[STREAM %d] [VKCalls] Шаг 3: ошибка звонка, повтор бесполезен: %v", streamID, callErr)
 -		}
 -		return "", "", nil, newVKCallsFailure(step3, vkCallsAPIErrorKind(apiErr), apiErr)
 -	}
@@ -2656,7 +2728,7 @@ index 30be879..0000000
 -	if err != nil {
 -		return "", "", nil, newVKCallsFailure(step3, vkCallsFailureParse, fmt.Errorf("parse token: %w (resp: %s)", err, truncateVKCallsResp(resp3)))
 -	}
--	log.Printf("[STREAM %d] [VKCalls] step3 OK, OK anonymToken (%d chars)", streamID, len(okAnonymToken))
+-	log.Printf("[STREAM %d] [VKCalls] Шаг 3: OK anonymToken получен (%d симв.)", streamID, len(okAnonymToken))
 -
 -	okDeviceID := uuid.New().String()
 -	step4 := "step4 auth.anonymLogin"
@@ -2673,7 +2745,7 @@ index 30be879..0000000
 -	if err != nil {
 -		return "", "", nil, newVKCallsFailure(step4, vkCallsFailureParse, fmt.Errorf("parse session_key: %w (resp: %s)", err, truncateVKCallsResp(resp4)))
 -	}
--	log.Printf("[STREAM %d] [VKCalls] step4 OK, OK session_key (%d chars)", streamID, len(sessionKey))
+-	log.Printf("[STREAM %d] [VKCalls] Шаг 4: OK session_key получен (%d симв.)", streamID, len(sessionKey))
 -
 -	step5 := "step5 vchat.joinConversationByLink"
 -	step5URL := fmt.Sprintf(
@@ -2701,7 +2773,7 @@ index 30be879..0000000
 -		return "", "", nil, newVKCallsFailure(step5, vkCallsFailureParse, fmt.Errorf("turn_server.urls empty"))
 -	}
 -
--	log.Printf("[STREAM %d] [VKCalls] SUCCESS, TURN urls=%d", streamID, len(addrs))
+-	log.Printf("[STREAM %d] [VKCalls] Готово, TURN %s", streamID, strings.Join(addrs, ", "))
 -	return user, pass, addrs, nil
 -}
 -
@@ -2750,7 +2822,7 @@ index 30be879..0000000
 -	for i, u := range urls {
 -		s, ok := u.(string)
 -		if !ok {
--			log.Printf("[VKCalls] turn_server.urls[%d]=<non-string %T>, skipping", i, u)
+-			log.Printf("[VKCalls] turn_server.urls[%d]: не строка (%T), пропускаю", i, u)
 -			continue
 -		}
 -		log.Printf("[VKCalls] turn_server.urls[%d]=%s", i, s)
@@ -2774,7 +2846,7 @@ index 30be879..0000000
 -	}
 -	if int(code) == 14 {
 -		if errJSON, err := json.Marshal(errObj); err == nil {
--			log.Printf("[VKCalls] captcha error response: %s", truncateVKCallsLog(string(errJSON), 300))
+-			log.Printf("[VKCalls] Ответ VK с капчей: %s", truncateVKCallsLog(string(errJSON), 300))
 -		}
 -		return parseVkCaptchaError(errObj)
 -	}
@@ -2805,7 +2877,7 @@ index 30be879..0000000
 -	return truncateVKCallsLog(string(b), 300)
 -}
 diff --git a/go_client/dispatcher.go b/go_client/dispatcher.go
-index 8815ccd..26b87b5 100644
+index 67aae40..981fb14 100644
 --- a/go_client/dispatcher.go
 +++ b/go_client/dispatcher.go
 @@ -1,8 +1,7 @@
@@ -2840,10 +2912,10 @@ index 8815ccd..26b87b5 100644
  
  		if atomic.CompareAndSwapUint32(&d.firstPktUp, 0, 1) {
  			if d.tunFile != nil {
--				log.Printf("[ДИСП] [ДЕБАГ] Получен ПЕРВЫЙ пакет от TUN (%d байт)", n)
+-				log.Printf("[ДИСП] Первый пакет из TUN (%d байт)", n)
 +				clog.Printf("[ДИСП] [ДЕБАГ] Получен ПЕРВЫЙ пакет от TUN (%d байт)", n)
  			} else {
--				log.Printf("[ДИСП] [ДЕБАГ] Получен ПЕРВЫЙ пакет от локального WireGuard (%d байт) с адреса %s", n, addr.String())
+-				log.Printf("[ДИСП] Первый пакет от WireGuard (%d байт, %s)", n, addr.String())
 +				clog.Printf("[ДИСП] [ДЕБАГ] Получен ПЕРВЫЙ пакет от локального WireGuard (%d байт) с адреса %s", n, addr.String())
  			}
  		}
@@ -2852,7 +2924,7 @@ index 8815ccd..26b87b5 100644
  		case pkt := <-d.ReturnCh:
  			if d.tunFile != nil {
  				if atomic.CompareAndSwapUint32(&d.firstPktDown, 0, 1) {
--					log.Printf("[ДИСП] [ДЕБАГ] Отправляем ПЕРВЫЙ пакет обратно в TUN (%d байт)", len(pkt))
+-					log.Printf("[ДИСП] Первый пакет в TUN (%d байт)", len(pkt))
 +					clog.Printf("[ДИСП] [ДЕБАГ] Отправляем ПЕРВЫЙ пакет обратно в TUN (%d байт)", len(pkt))
  				}
  				if _, err := d.tunFile.Write(pkt); err != nil {
@@ -2861,7 +2933,7 @@ index 8815ccd..26b87b5 100644
  			}
  			addr := *addrPtr
  			if atomic.CompareAndSwapUint32(&d.firstPktDown, 0, 1) {
--				log.Printf("[ДИСП] [ДЕБАГ] Отправляем ПЕРВЫЙ пакет обратно локальному WireGuard (%d байт) на адрес %s", len(pkt), addr.String())
+-				log.Printf("[ДИСП] Первый пакет в WireGuard (%d байт, %s)", len(pkt), addr.String())
 +				clog.Printf("[ДИСП] [ДЕБАГ] Отправляем ПЕРВЫЙ пакет обратно локальному WireGuard (%d байт) на адрес %s", len(pkt), addr.String())
  			}
  			if _, err := d.localConn.WriteTo(pkt, addr); err != nil {
@@ -2928,7 +3000,7 @@ index fafadd7..b31c0bb 100644
  import (
  	"context"
 diff --git a/go_client/doh.go b/go_client/doh.go
-index c522284..55b76ca 100644
+index 5a32939..d7e0807 100644
 --- a/go_client/doh.go
 +++ b/go_client/doh.go
 @@ -1,4 +1,4 @@
@@ -2995,7 +3067,7 @@ index 6f6de7c..7745db4 100644
  	github.com/tam7t/hpkp v0.0.0-20160821193359-2b70b4024ed5 // indirect
  	github.com/wlynxg/anet v0.0.5 // indirect
 diff --git a/go_client/group.go b/go_client/group.go
-index 82ad4ff..be8f6ae 100644
+index e25f99a..be8f6ae 100644
 --- a/go_client/group.go
 +++ b/go_client/group.go
 @@ -1,8 +1,7 @@
@@ -3012,7 +3084,7 @@ index 82ad4ff..be8f6ae 100644
  ) {
  	// Каскадный запуск: ждем свою очередь
  	if waitReady != nil {
--		log.Printf("[ГРУППА #%d] Ожидание сигнала от предыдущей группы...", groupID)
+-		log.Printf("[ГРУППА #%d] Жду запуска предыдущей группы", groupID)
 +		clog.Printf("[ГРУППА #%d] Ожидание сигнала от предыдущей группы...", groupID)
  		select {
  		case <-waitReady:
@@ -3021,7 +3093,7 @@ index 82ad4ff..be8f6ae 100644
  	if len(shortHash) > 8 {
  		shortHash = shortHash[:8]
  	}
--	log.Printf("[ГРУППА #%d] Запрос кредов (хеш: %s...)", groupID, shortHash)
+-	log.Printf("[ГРУППА #%d] Запрашиваю креды (хеш %s…)", groupID, shortHash)
 +	clog.Printf("[ГРУППА #%d] Запрос кредов (хеш: %s...)", groupID, shortHash)
  
  	credStreamID := groupID * 100
@@ -3036,7 +3108,7 @@ index 82ad4ff..be8f6ae 100644
  		return
  	}
  
--	log.Printf("[ГРУППА #%d] Креды OK, TURN: %v, %d воркеров", groupID, creds.TurnURLs, len(workerIDs))
+-	log.Printf("[ГРУППА #%d] Креды OK, TURN %s, воркеров: %d", groupID, strings.Join(creds.TurnURLs, ", "), len(workerIDs))
 +	clog.Printf("[ГРУППА #%d] Креды OK, TURN: %v, %d воркеров", groupID, creds.TurnURLs, len(workerIDs))
  	markDiagCredsReady()
  
@@ -3045,7 +3117,7 @@ index 82ad4ff..be8f6ae 100644
  		now := time.Now().Unix()
  		last := lastCredRefresh.Load()
  		if last > 0 && now-last < 15 {
--			log.Printf("[TURN] Креды уже обновлялись %d сек назад, ждём следующий retry (%s)", now-last, reason)
+-			log.Printf("[TURN] Креды обновлялись %d с назад, пропускаю (%s)", now-last, reason)
 +			clog.Printf("[TURN] Креды уже обновлялись %d сек назад, ждём следующий retry (%s)", now-last, reason)
  			return true
  		}
@@ -3065,7 +3137,7 @@ index 82ad4ff..be8f6ae 100644
  		creds = &Credentials{User: u, Pass: p, TurnURLs: urls, CacheStreamID: credStreamID}
  		credsMu.Unlock()
  		lastCredRefresh.Store(time.Now().Unix())
--		log.Printf("[TURN] Креды обновлены после %s, TURN urls=%d", reason, len(urls))
+-		log.Printf("[TURN] Креды обновлены после %s, TURN %s", reason, strings.Join(urls, ", "))
 +		clog.Printf("[TURN] Креды обновлены после %s, TURN urls=%d", reason, len(urls))
  		return true
  	}
@@ -3074,7 +3146,7 @@ index 82ad4ff..be8f6ae 100644
  			delayMs := 500 + rand.Intn(250)
  			time.Sleep(time.Duration(delayMs) * time.Millisecond)
  			close(signalReady)
--			log.Printf("[ГРУППА #%d] Успешный старт! Передача эстафеты следующей группе...", groupID)
+-			log.Printf("[ГРУППА #%d] Запущена, стартует следующая", groupID)
 +			clog.Printf("[ГРУППА #%d] Успешный старт! Передача эстафеты следующей группе...", groupID)
  		}()
  	}
@@ -3126,7 +3198,7 @@ index 82ad4ff..be8f6ae 100644
  	}
  
  	wg.Wait()
--	log.Printf("[ГРУППА #%d] Все воркеры группы завершились.", groupID)
+-	log.Printf("[ГРУППА #%d] Все воркеры остановлены", groupID)
 +	clog.Printf("[ГРУППА #%d] Все воркеры группы завершились.", groupID)
  }
  
@@ -3292,7 +3364,7 @@ index 148bd71..e138a86 100644
  import (
  	"sync/atomic"
 diff --git a/go_client/main.go b/go_client/main.go
-index 364fd44..f976050 100644
+index ba7e15a..3d42b6a 100644
 --- a/go_client/main.go
 +++ b/go_client/main.go
 @@ -1,11 +1,11 @@
@@ -3477,7 +3549,7 @@ index 364fd44..f976050 100644
 -				result := strings.TrimPrefix(line, "CAPTCHA_RESULT|")
 -				drainCaptchaResult()
 -				CaptchaResultChan <- result
--				log.Printf("[КАПЧА] Результат от Kotlin записан в канал")
+-				log.Printf("[КАПЧА] Ответ из приложения получен")
 -			case strings.HasPrefix(line, "TURN_CREDS|"):
 -				handleTurnCredsStdinLine(line)
 +	if o.Stdin != nil {
@@ -3523,7 +3595,7 @@ index 364fd44..f976050 100644
 -	vkCredsFile := flag.String("vk-creds-file", "", "файл с TURN кредами от аккаунта VK")
 -	goDNS := flag.String("go-dns", "yandex", "DNS для VK (yandex/cloudflare/google, doh-yandex/doh-cloudflare/doh-google, custom:IP или doh:URL)")
 -	dnsFallback := flag.String("dns-fallback", "", "DNS текущей сети (оператора/роутера) через запятую — запасной для -go-dns, основной для -go-dns operator")
--	obfsMode := flag.String("obfs", "audio", "режим обфускации (audio/video)")
+-	obfsMode := flag.String("obfs", "audio", "режим обфускации (audio/video/unified)")
 -	teamsCache := flag.String("teams-cache", "", "файл кэша кредов VK Teams (только -vk-auth teams)")
 -	checkHashes := flag.Bool("check-hashes", false, "проверить VK-хеши и выйти")
 -	connMode := flag.String("mode", "vpn", "режим клиента (vpn|socks|rawtun)")
@@ -3606,7 +3678,11 @@ index 364fd44..f976050 100644
 -	if err := loadVkCredsFile(*vkCredsFile); err != nil {
 -		log.Fatalf("[КЛИЕНТ] Ошибка чтения vk-creds-file: %v", err)
 -	}
--
++	// Hydra: только VK Teams. Ссылки на звонок не используются.
++	setTeamsCacheFile(*teamsCache)
++	hashes := []string{teamsLinkPlaceholder}
++	clog.Printf("[CLIENT] VK auth mode: %s", vkAuthModeTeams)
+ 
 -	hashes := ParseHashes(*vkHash)
 -	if activeVkAuthMode == vkAuthModeTeams {
 -		setTeamsCacheFile(*teamsCache)
@@ -3618,24 +3694,20 @@ index 364fd44..f976050 100644
 -		if len(hashes) == 0 {
 -			log.Fatal("[CHECK] Нужен -vk со списком хешей")
 -		}
--		log.Printf("[КЛИЕНТ] VK auth mode: %s (hash-check)", activeVkAuthMode)
+-		log.Printf("[КЛИЕНТ] Вход VK: %s (проверка ссылок)", activeVkAuthMode)
 -		if activeVkAuthMode == "anonymous" {
 -			log.Printf("[КЛИЕНТ] VK anon path: %s", activeVkAnonPath)
 -		}
--		log.Printf("[КЛИЕНТ] Captcha mode: %s", activeCaptchaMode)
+-		log.Printf("[КЛИЕНТ] Режим капчи: %s", activeCaptchaMode)
 -		runHashChecks(ctx, hashes)
 -		return
 -	}
 -
--	log.Printf("[КЛИЕНТ] VK auth mode: %s", activeVkAuthMode)
+-	log.Printf("[КЛИЕНТ] Вход VK: %s", activeVkAuthMode)
 -	if activeVkAuthMode == "anonymous" {
 -		log.Printf("[КЛИЕНТ] VK anon path: %s", activeVkAnonPath)
 -	}
-+	// Hydra: только VK Teams. Ссылки на звонок не используются.
-+	setTeamsCacheFile(*teamsCache)
-+	hashes := []string{teamsLinkPlaceholder}
-+	clog.Printf("[CLIENT] VK auth mode: %s", vkAuthModeTeams)
- 
+-
 -	if *peerAddr == "" || *vkHash == "" {
 -		log.Fatal("[КЛИЕНТ] Нужны -peer и -vk")
 +	if *peerAddr == "" {
@@ -3678,7 +3750,7 @@ index 364fd44..f976050 100644
 -	if getVkAuthMode() == "account" {
 -		requested := *numW
 -		*numW, groupSize = accountWorkerPlan(requested, *accountPerHash, len(hashes))
--		log.Printf("[КЛИЕНТ] Аккаунт VK: %d потоков на ссылку × %d ссылок (запрошено %d, запущу %d)", groupSize, len(hashes), requested, *numW)
+-		log.Printf("[КЛИЕНТ] Аккаунт VK: %d потоков на ссылку × %d ссылок (запрошено %d, запускаю %d)", groupSize, len(hashes), requested, *numW)
 -	} else {
 -		if *numW < workersPerGroup {
 -			*numW = workersPerGroup
@@ -3748,7 +3820,7 @@ index 364fd44..f976050 100644
  	}
  	if uc, ok := localConn.(*net.UDPConn); ok {
  		_ = uc.SetReadBuffer(socketBufSize)
-@@ -390,36 +281,27 @@ func main() {
+@@ -390,34 +281,27 @@ func main() {
  		wrapStatus = "ON (password HKDF + RTP AEAD)"
  	}
  
@@ -3761,11 +3833,9 @@ index 364fd44..f976050 100644
 -	}
 -
 -	log.Println("[КЛИЕНТ] ═══════════════════════════════════════")
--	log.Printf("[КЛИЕНТ] VK Creds: 2 stable app_id с циклическим fallback")
--	log.Printf("[КЛИЕНТ] TLS: Chrome 146 fingerprint")
 -	log.Printf("[КЛИЕНТ] Воркеров: %d (групп: %d, по %d)", *numW, numGroups, groupSize)
 -	log.Printf("[КЛИЕНТ] Хешей: %d", len(hashes))
--	log.Printf("[КЛИЕНТ] Слушаю: %s | Пир: %s", *listen, *peerAddr)
+-	log.Printf("[КЛИЕНТ] Слушаю %s, сервер %s", *listen, *peerAddr)
 -	log.Printf("[КЛИЕНТ] TURN-транспорт: %s", strings.ToUpper(tp.Transport))
 +	clog.Println("[КЛИЕНТ] ═══════════════════════════════════════")
 +	clog.Printf("[КЛИЕНТ] VK Creds: 2 stable app_id с циклическим fallback")
@@ -3789,9 +3859,9 @@ index 364fd44..f976050 100644
  		}
  	}
 -	log.Printf("[КЛИЕНТ] WRAP: %s", wrapStatus)
--	log.Printf("[WRAP] Ключ выведен из пароля, режим RTP AEAD активен")
+-	log.Printf("[WRAP] RTP AEAD, ключ из пароля профиля")
 -	log.Printf("[КЛИЕНТ] Device ID: %s", *deviceID)
--	log.Printf("[КЛИЕНТ] Captcha: %s", captchaStatus)
+-	log.Printf("[КЛИЕНТ] Капча: %s", captchaStatus)
 -	log.Println("[КЛИЕНТ] ═══════════════════════════════════════")
 +	clog.Printf("[КЛИЕНТ] WRAP: %s", wrapStatus)
 +	clog.Printf("[WRAP] Ключ выведен из пароля, режим RTP AEAD активен")
@@ -3800,7 +3870,7 @@ index 364fd44..f976050 100644
  
  	stats := NewStats()
  	shutdownCh := make(chan struct{})
-@@ -452,23 +334,23 @@ func main() {
+@@ -450,23 +334,23 @@ func main() {
  			if strings.HasPrefix(rawConf, "RAWCONF:") {
  				parts := strings.Split(strings.TrimPrefix(rawConf, "RAWCONF:"), "|")
  				if len(parts) != 3 {
@@ -3833,7 +3903,7 @@ index 364fd44..f976050 100644
  				var tunFile *os.File
  				var fdErr error
  				attempt := 0
-@@ -488,7 +370,7 @@ func main() {
+@@ -486,7 +370,7 @@ func main() {
  				}
  				rawDiagf("recvTunFD успешен на попытке #%d, fd=%v", attempt, tunFile.Fd())
  				disp.AttachTUN(tunFile)
@@ -3842,7 +3912,7 @@ index 364fd44..f976050 100644
  				return
  			}
  
-@@ -504,27 +386,26 @@ func main() {
+@@ -502,36 +386,34 @@ func main() {
  				}
  				finalConf = strings.Join(newLines, "\n")
  			}
@@ -3880,7 +3950,18 @@ index 364fd44..f976050 100644
  				}
  			}
  		case <-ctx.Done():
-@@ -584,5 +465,6 @@ func main() {
+ 		}
+ 	}()
+ 
+-	if activeVkAuthMode == vkAuthModeTeams {
+-		enableTeamsUseTracking()
+-	}
++	// В сборке Hydra другой режим входа не используется — отслеживание включено всегда.
++	enableTeamsUseTracking()
+ 
+ 	var wg sync.WaitGroup
+ 	workerIDCounter := 1
+@@ -586,5 +468,6 @@ func main() {
  	wg.Wait()
  	close(configCh)
  	<-configDone
@@ -3991,21 +4072,31 @@ index 373fdcd..14f0dc0 100644
  import (
  	"context"
 diff --git a/go_client/obfs.go b/go_client/obfs.go
-index d8fd78e..10a1faa 100644
+index 8fb64d3..07933a7 100644
 --- a/go_client/obfs.go
 +++ b/go_client/obfs.go
-@@ -15,7 +15,7 @@
- // existed briefly and some deployed servers may still send it — but this
- // client always WRITES the plain 12-byte form.
+@@ -10,7 +10,7 @@
+ // nonce, so no separate nonce prefix is needed. The 12-byte header is the
+ // AEAD's associated data.
  
 -package main
 +package wdtt
  
  import (
  	"crypto/cipher"
+diff --git a/go_client/obfs_test.go b/go_client/obfs_test.go
+index 88067e4..ea5227b 100644
+--- a/go_client/obfs_test.go
++++ b/go_client/obfs_test.go
+@@ -1,4 +1,4 @@
+-package main
++package wdtt
+ 
+ import (
+ 	"bytes"
 diff --git a/go_client/profiles.go b/go_client/profiles.go
 deleted file mode 100644
-index a279d23..0000000
+index e0ab749..0000000
 --- a/go_client/profiles.go
 +++ /dev/null
 @@ -1,141 +0,0 @@
@@ -4077,7 +4168,7 @@ index a279d23..0000000
 -	if err := os.WriteFile(captchaBrowserFpFile, []byte(fp), 0644); err != nil {
 -		return nil, err
 -	}
--	log.Printf("[КАПЧА] captcha profile rotated (fp=%s...)", fp[:8])
+-	log.Printf("[КАПЧА] Новый профиль капчи (отпечаток %s…)", fp[:8])
 -	return sp, nil
 -}
 -
@@ -4180,8 +4271,18 @@ index 22e042d..a3294d6 100644
 -	log.Printf("[RAW-DIAG %s] "+format, append([]any{ts}, args...)...)
 +	clog.Printf("[RAW-DIAG %s] "+format, append([]any{ts}, args...)...)
  }
+diff --git a/go_client/rtp_streams.go b/go_client/rtp_streams.go
+index ec5232b..9581969 100644
+--- a/go_client/rtp_streams.go
++++ b/go_client/rtp_streams.go
+@@ -1,4 +1,4 @@
+-package main
++package wdtt
+ 
+ import (
+ 	"crypto/hmac"
 diff --git a/go_client/session.go b/go_client/session.go
-index 5c5b78f..b7f3175 100644
+index ebda1d1..e9a4d92 100644
 --- a/go_client/session.go
 +++ b/go_client/session.go
 @@ -1,10 +1,9 @@
@@ -4205,7 +4306,25 @@ index 5c5b78f..b7f3175 100644
  	"github.com/pion/turn/v5"
  )
  
-@@ -157,7 +156,7 @@ func RunSession(
+@@ -54,7 +53,7 @@ type obfsDirectConn struct {
+ }
+ 
+ func (c *obfsDirectConn) Read(b []byte) (int, error) {
+-	wire := make([]byte, len(b)+128)
++	wire := make([]byte, len(b)+128) // RTP-заголовок(12) + AEAD tag + padding + extension
+ 	for {
+ 		n, _, err := c.relay.ReadFrom(wire)
+ 		if err != nil {
+@@ -73,7 +72,7 @@ func (c *obfsDirectConn) Read(b []byte) (int, error) {
+ 		if obfsHasExtension(wire[:n]) {
+ 			c.writeState.EnableExtension()
+ 			if c.cfg.Unified && obfsPeerAcceptsDual(wire[:n]) && c.writeState.EnableDual(c.wrapKey, c.cfg.SSRC) {
+-				log.Printf("[ПРЯМОЙ] RTP: голос и видео идут отдельными потоками")
++				clog.Printf("[ПРЯМОЙ] RTP: голос и видео идут отдельными потоками")
+ 			}
+ 		}
+ 		return m, nil
+@@ -163,7 +162,7 @@ func RunSession(
  	}
  	defer turnConnCloser.Close()
  
@@ -4214,7 +4333,7 @@ index 5c5b78f..b7f3175 100644
  
  	// RequestedAddressFamily
  	var addrFamily turn.RequestedAddressFamily
-@@ -222,7 +221,7 @@ func RunSession(
+@@ -228,7 +227,7 @@ func RunSession(
  	// Reset error count on successful allocation
  	getStreamCache(creds.CacheStreamID).errorCount.Store(0)
  
@@ -4223,44 +4342,63 @@ index 5c5b78f..b7f3175 100644
  
  	sessCtx, sessCancel := context.WithCancel(ctx)
  	defer sessCancel()
-@@ -266,7 +265,7 @@ func RunSession(
+@@ -273,7 +272,7 @@ func RunSession(
  			cfg:        obfsCfg,
  			writeState: obfsWriteState,
  		}
--		log.Printf("[ВОРКЕР #%d] [ПРЯМОЙ] Без DTLS, только RTP-obfs AEAD ✓", sessionID)
+-		log.Printf("[ВОРКЕР #%d] [ПРЯМОЙ] Без DTLS: RTP-obfs до %s через %s", sessionID, peer, turnAddr)
 +		clog.Printf("[ВОРКЕР #%d] [ПРЯМОЙ] Без DTLS, только RTP-obfs AEAD ✓", sessionID)
  	} else {
  		// ─── Классический режим: DTLS поверх RTP-obfs (обратная совместимость) ───
  		pipeA, pipeB := connutil.AsyncPacketPipe()
-@@ -310,12 +309,12 @@ func RunSession(
+@@ -288,10 +287,10 @@ func RunSession(
+ 				return false, fmt.Errorf("RTP-obfs config: %w", err)
+ 			}
+ 			obfsWriteState, err = NewObfsState()
++			obfsWriteState.OfferExtension()
+ 			if err != nil {
+ 				return false, fmt.Errorf("RTP-obfs state: %w", err)
+ 			}
+-			obfsWriteState.OfferExtension()
+ 		}
+ 
+ 		relayWg.Add(2)
+@@ -318,12 +317,12 @@ func RunSession(
  				payload := buf[:n]
  				if useWrap {
  					if !obfsIsRTPPacket(payload) {
--						log.Printf("[СЕССИЯ #%d] OBFS unwrap: unexpected packet (n=%d)", sessionID, n)
+-						log.Printf("[СЕССИЯ #%d] OBFS: пакет не распознан (%d байт)", sessionID, n)
 +						clog.Printf("[СЕССИЯ #%d] OBFS unwrap: unexpected packet (n=%d)", sessionID, n)
  						continue
  					}
  					m, wrapErr := obfsUnwrapPacket(tp.WrapKey, payload, plain)
  					if wrapErr != nil {
--						log.Printf("[СЕССИЯ #%d] OBFS unwrap: %v (n=%d)", sessionID, wrapErr, n)
+-						log.Printf("[СЕССИЯ #%d] OBFS: не расшифровался пакет (%d байт): %v", sessionID, n, wrapErr)
 +						clog.Printf("[СЕССИЯ #%d] OBFS unwrap: %v (n=%d)", sessionID, wrapErr, n)
  						continue
  					}
- 					if !replay.accept(payload) {
-@@ -324,7 +323,7 @@ func RunSession(
+ 					if !replay.accept(tp.WrapKey, payload) {
+@@ -332,13 +331,13 @@ func RunSession(
+ 					if obfsWriteState != nil && obfsHasExtension(payload) {
+ 						obfsWriteState.EnableExtension()
+ 						if dtlsObfsCfg.Unified && obfsPeerAcceptsDual(payload) && obfsWriteState.EnableDual(tp.WrapKey, dtlsObfsCfg.SSRC) {
+-							log.Printf("[СЕССИЯ #%d] RTP: голос и видео идут отдельными потоками", sessionID)
++							clog.Printf("[СЕССИЯ #%d] RTP: голос и видео идут отдельными потоками", sessionID)
+ 						}
+ 					}
  					payload = plain[:m]
  				}
  				if atomic.CompareAndSwapUint32(&firstWrapUp, 0, 1) {
--					log.Printf("[СЕССИЯ #%d] [ДЕБАГ] Успешно расшифрован/получен ПЕРВЫЙ пакет от TURN Relay (%d байт)", sessionID, len(payload))
+-					log.Printf("[СЕССИЯ #%d] Первый пакет от relay %s (%d байт)", sessionID, relay.LocalAddr(), len(payload))
 +					clog.Printf("[СЕССИЯ #%d] [ДЕБАГ] Успешно расшифрован/получен ПЕРВЫЙ пакет от TURN Relay (%d байт)", sessionID, len(payload))
  				}
  				if _, writeErr := pipeA.WriteTo(payload, peer); writeErr != nil {
  					return
-@@ -347,14 +346,14 @@ func RunSession(
+@@ -361,14 +360,14 @@ func RunSession(
  					if dtlsObfsCfg != nil && obfsWriteState != nil {
  						wrapped, wrapErr := obfsWrapPacket(tp.WrapKey, out, dtlsObfsCfg, obfsWriteState)
  						if wrapErr != nil {
--							log.Printf("[СЕССИЯ #%d] OBFS wrap: %v", sessionID, wrapErr)
+-							log.Printf("[СЕССИЯ #%d] OBFS: ошибка упаковки: %v", sessionID, wrapErr)
 +							clog.Printf("[СЕССИЯ #%d] OBFS wrap: %v", sessionID, wrapErr)
  							return
  						}
@@ -4268,30 +4406,30 @@ index 5c5b78f..b7f3175 100644
  					}
  				}
  				if atomic.CompareAndSwapUint32(&firstWrapDown, 0, 1) {
--					log.Printf("[СЕССИЯ #%d] [ДЕБАГ] Успешно зашифрован/отправлен ПЕРВЫЙ пакет на TURN Relay (%d байт)", sessionID, len(out))
+-					log.Printf("[СЕССИЯ #%d] Первый пакет в relay %s (%d байт)", sessionID, relay.LocalAddr(), len(out))
 +					clog.Printf("[СЕССИЯ #%d] [ДЕБАГ] Успешно зашифрован/отправлен ПЕРВЫЙ пакет на TURN Relay (%d байт)", sessionID, len(out))
  				}
  				if _, writeErr := relay.WriteTo(out, peer); writeErr != nil {
  					return
-@@ -393,7 +392,7 @@ func RunSession(
+@@ -407,7 +406,7 @@ func RunSession(
  		}
  
  		hctx, hcancel := context.WithTimeout(sessCtx, dtlsHandshakeTimeout)
--		log.Printf("[ВОРКЕР #%d] [DTLS] Рукопожатие (Handshake)...", sessionID)
+-		log.Printf("[ВОРКЕР #%d] [DTLS] Рукопожатие с %s через %s", sessionID, peer, turnAddr)
 +		clog.Printf("[ВОРКЕР #%d] [DTLS] Рукопожатие (Handshake)...", sessionID)
  		err = dtlsConn.HandshakeContext(hctx)
  		hcancel()
  		<-handshakeSem // RELEASE SEMAPHORE IMMEDIATELY AFTER HANDSHAKE
-@@ -408,7 +407,7 @@ func RunSession(
+@@ -422,7 +421,7 @@ func RunSession(
  			}
  			return false, fmt.Errorf("DTLS хендшейк: %w", err)
  		}
--		log.Printf("[ВОРКЕР #%d] [DTLS] Соединение установлено ✓", sessionID)
+-		log.Printf("[ВОРКЕР #%d] [DTLS] Соединение с %s установлено", sessionID, peer)
 +		clog.Printf("[ВОРКЕР #%d] [DTLS] Соединение установлено ✓", sessionID)
  		activeConn = dtlsConn
  	}
  	defer activeConn.Close()
-@@ -424,19 +423,19 @@ func RunSession(
+@@ -438,19 +437,19 @@ func RunSession(
  			if strings.Contains(errStr, "FATAL_AUTH") {
  				return false, confErr
  			}
@@ -4302,20 +4440,20 @@ index 5c5b78f..b7f3175 100644
  			select {
  			case configCh <- conf:
  				configDelivered = true
--				log.Printf("[ВОРКЕР #%d] RAW-конфиг получен (ip=%s)", sessionID, ip)
+-				log.Printf("[ВОРКЕР #%d] RAW-конфиг получен, IP туннеля %s", sessionID, ip)
 +				clog.Printf("[ВОРКЕР #%d] RAW-конфиг получен (ip=%s)", sessionID, ip)
  			default:
  				configDelivered = true
--				log.Printf("[ВОРКЕР #%d] RAW-конфиг уже был доставлен другим воркером", sessionID)
+-				log.Printf("[ВОРКЕР #%d] RAW-конфиг уже получен другим воркером", sessionID)
 +				clog.Printf("[ВОРКЕР #%d] RAW-конфиг уже был доставлен другим воркером", sessionID)
  			}
  		} else {
--			log.Printf("[ВОРКЕР #%d] Сервер ещё не назначил raw IP, повторим позже", sessionID)
+-			log.Printf("[ВОРКЕР #%d] Сервер пока не выдал IP туннеля, повторю позже", sessionID)
 +			clog.Printf("[ВОРКЕР #%d] Сервер ещё не назначил raw IP, повторим позже", sessionID)
  		}
  	} else if getConfig && configCh != nil {
  		conf, confErr := RequestConfig(activeConn, localPort, deviceID, password)
-@@ -445,26 +444,26 @@ func RunSession(
+@@ -459,26 +458,26 @@ func RunSession(
  			if strings.Contains(errStr, "FATAL_AUTH") {
  				return false, confErr
  			}
@@ -4329,11 +4467,11 @@ index 5c5b78f..b7f3175 100644
 +				clog.Printf("[ВОРКЕР #%d] Конфиг получен", sessionID)
  			default:
  				configDelivered = true
--				log.Printf("[ВОРКЕР #%d] Конфиг уже был доставлен другим воркером", sessionID)
+-				log.Printf("[ВОРКЕР #%d] Конфиг уже получен другим воркером", sessionID)
 +				clog.Printf("[ВОРКЕР #%d] Конфиг уже был доставлен другим воркером", sessionID)
  			}
  		} else {
--			log.Printf("[ВОРКЕР #%d] Сервер ещё не выдал WireGuard-конфиг, повторим позже", sessionID)
+-			log.Printf("[ВОРКЕР #%d] Сервер пока не выдал WireGuard-конфиг, повторю позже", sessionID)
 +			clog.Printf("[ВОРКЕР #%d] Сервер ещё не выдал WireGuard-конфиг, повторим позже", sessionID)
  		}
  	} else {
@@ -4343,54 +4481,54 @@ index 5c5b78f..b7f3175 100644
  		}
  	}
  
--	log.Printf("[ВОРКЕР #%d] [READY] Туннель готов к работе ✓", sessionID)
+-	log.Printf("[ВОРКЕР #%d] [READY] Поток работает: TURN %s (relay %s) → сервер %s", sessionID, turnAddr, relay.LocalAddr(), peer)
 +	clog.Printf("[ВОРКЕР #%d] [READY] Туннель готов к работе ✓", sessionID)
- 
- 	// Регистрация в диспетчере
- 	slot := &WorkerSlot{
-@@ -524,7 +523,7 @@ func RunSession(
+ 	if getVkAuthMode() == vkAuthModeTeams {
+ 		confirmTeamsStored(getCacheID(creds.CacheStreamID))
+ 	}
+@@ -541,7 +540,7 @@ func RunSession(
  			case now := <-t.C:
  				st := planner.step(now, lowPowerMode.Load())
  				if st.dead {
--					log.Printf("[ВОРКЕР #%d] Сервер не отвечает %d с — поток мёртв, переподключаем", sessionID, int(st.silent.Seconds()))
+-					log.Printf("[ВОРКЕР #%d] Сервер %s молчит %d с, переподключаю поток", sessionID, peer, int(st.silent.Seconds()))
 +					clog.Printf("[ВОРКЕР #%d] Сервер не отвечает %d с — поток мёртв, переподключаем", sessionID, int(st.silent.Seconds()))
  					select {
  					case sessionErrCh <- fmt.Errorf("поток не отвечает %d с", int(st.silent.Seconds())):
  					default:
-@@ -600,12 +599,12 @@ func RunSession(
+@@ -617,12 +616,12 @@ func RunSession(
  			// диспетчером выше (см. readLoop в dispatcher.go).
  			_ = activeConn.SetWriteDeadline(time.Now().Add(3 * time.Second))
  			if atomic.CompareAndSwapUint32(&firstWireWrite, 0, 1) {
--				log.Printf("[ВОРКЕР #%d] [ДЕБАГ] Отправлен ПЕРВЫЙ пакет в соединение (%d байт)", sessionID, len(pkt))
+-				log.Printf("[ВОРКЕР #%d] Первый пакет к серверу (%d байт)", sessionID, len(pkt))
 +				clog.Printf("[ВОРКЕР #%d] [ДЕБАГ] Отправлен ПЕРВЫЙ пакет в соединение (%d байт)", sessionID, len(pkt))
  			}
  			_, writeErr := activeConn.Write(pkt)
  			putPktBuf(pkt)
  			if writeErr != nil {
--				log.Printf("[ВОРКЕР #%d] Ошибка Writer: %v", sessionID, writeErr)
+-				log.Printf("[ВОРКЕР #%d] Ошибка записи: %v", sessionID, writeErr)
 +				clog.Printf("[ВОРКЕР #%d] Ошибка Writer: %v", sessionID, writeErr)
  				select {
  				case sessionErrCh <- fmt.Errorf("transport writer: %w", writeErr):
  				default:
-@@ -630,7 +629,7 @@ func RunSession(
+@@ -647,7 +646,7 @@ func RunSession(
  				if ne, ok := readErr.(net.Error); ok && ne.Timeout() {
  					continue
  				}
--				log.Printf("[ВОРКЕР #%d] Ошибка Reader: %v", sessionID, readErr)
+-				log.Printf("[ВОРКЕР #%d] Ошибка чтения: %v", sessionID, readErr)
 +				clog.Printf("[ВОРКЕР #%d] Ошибка Reader: %v", sessionID, readErr)
  				select {
  				case sessionErrCh <- fmt.Errorf("transport reader: %w", readErr):
  				default:
-@@ -646,7 +645,7 @@ func RunSession(
+@@ -663,7 +662,7 @@ func RunSession(
  			liveness.noteRx(time.Now())
  
  			if atomic.CompareAndSwapUint32(&firstWireRead, 0, 1) {
--				log.Printf("[ВОРКЕР #%d] [ДЕБАГ] Получен ПЕРВЫЙ пакет из соединения (%d байт)", sessionID, n)
+-				log.Printf("[ВОРКЕР #%d] Первый пакет от сервера (%d байт)", sessionID, n)
 +				clog.Printf("[ВОРКЕР #%d] [ДЕБАГ] Получен ПЕРВЫЙ пакет из соединения (%d байт)", sessionID, n)
  			}
  
  			pkt := getPktBuf(n)
-@@ -676,7 +675,7 @@ func RunSession(
+@@ -693,7 +692,7 @@ func RunSession(
  	sessCancel()
  	relayWg.Wait()
  	sessionWg.Wait()
@@ -4428,7 +4566,7 @@ index 360ecc5..f157dfc 100644
  	if ctx.Err() != nil {
  		return nil
 diff --git a/go_client/socks_wg.go b/go_client/socks_wg.go
-index 6b38a1a..db9774d 100644
+index 6763d11..db9774d 100644
 --- a/go_client/socks_wg.go
 +++ b/go_client/socks_wg.go
 @@ -1,10 +1,9 @@
@@ -4447,7 +4585,7 @@ index 6b38a1a..db9774d 100644
  		dev.Close()
  		return nil, nil, fmt.Errorf("Up: %w", err)
  	}
--	log.Printf("[SOCKS] Userspace WireGuard up (addr=%v endpoint=%s)", cfg.addresses, cfg.endpoint)
+-	log.Printf("[SOCKS] WireGuard поднят: адрес %v, сервер %s", cfg.addresses, cfg.endpoint)
 +	clog.Printf("[SOCKS] Userspace WireGuard up (addr=%v endpoint=%s)", cfg.addresses, cfg.endpoint)
  	return dev, tnet, nil
  }
@@ -4692,7 +4830,7 @@ index e182ec0..d343359 100644
  )
  
 diff --git a/go_client/vk_account.go b/go_client/vk_account.go
-index bfdcfc1..d72d21c 100644
+index 23f7636..d72d21c 100644
 --- a/go_client/vk_account.go
 +++ b/go_client/vk_account.go
 @@ -1,229 +1,20 @@
@@ -4852,7 +4990,7 @@ index bfdcfc1..d72d21c 100644
 -	for link, payload := range file.Hashes {
 -		injectTurnCreds(link, payload.User, payload.Pass, payload.URLs)
 -	}
--	log.Printf("[VK Auth] Loaded %d account TURN credential set(s) from file", len(file.Hashes))
+-	log.Printf("[VK Auth] Из файла загружены TURN-креды аккаунта: %d", len(file.Hashes))
 -	return nil
 -}
 -
@@ -4871,16 +5009,16 @@ index bfdcfc1..d72d21c 100644
 -	link := strings.TrimSpace(parts[0])
 -	payloadRaw, err := base64.StdEncoding.DecodeString(parts[1])
 -	if err != nil {
--		log.Printf("[VK Auth] TURN_CREDS decode error: %v", err)
+-		log.Printf("[VK Auth] TURN_CREDS: ошибка декодирования: %v", err)
 -		return
 -	}
 -	var payload turnCredsPayload
 -	if err := json.Unmarshal(payloadRaw, &payload); err != nil {
--		log.Printf("[VK Auth] TURN_CREDS JSON error: %v", err)
+-		log.Printf("[VK Auth] TURN_CREDS: ошибка JSON: %v", err)
 -		return
 -	}
 -	if payload.User == "" || payload.Pass == "" || len(payload.URLs) == 0 {
--		log.Printf("[VK Auth] TURN_CREDS rejected: empty fields for link %s", link)
+-		log.Printf("[VK Auth] TURN_CREDS отброшены: пустые поля для ссылки %s", link)
 -		return
 -	}
 -		injectTurnCreds(link, payload.User, payload.Pass, payload.URLs)
@@ -4888,7 +5026,7 @@ index bfdcfc1..d72d21c 100644
 -		payload.URLs = cloneStringSlice(normalized)
 -		drainTurnCredsResult()
 -		TurnCredsResultChan <- payload
--	log.Printf("[VK Auth] Account TURN creds received for link %s (urls=%d)", link, len(payload.URLs))
+-	log.Printf("[VK Auth] TURN-креды аккаунта для ссылки %s: TURN %s", link, strings.Join(payload.URLs, ", "))
 -}
 -
 -func requestAccountTurnCreds(ctx context.Context, link string, streamID int) (string, string, []string, error) {
@@ -4899,7 +5037,7 @@ index bfdcfc1..d72d21c 100644
 -
 -	drainTurnCredsResult()
 -	fmt.Printf("VK_AUTH_REQUIRED|%s\n", link)
--	log.Printf("[STREAM %d] [VK Auth] Waiting for account TURN creds (link=%s...)", streamID, shortLink(link))
+-	log.Printf("[STREAM %d] [VK Auth] Жду TURN-креды аккаунта (ссылка %s…)", streamID, shortLink(link))
 -
 -	waitCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 -	defer cancel()
@@ -4928,7 +5066,7 @@ index bfdcfc1..d72d21c 100644
 -
 -func fetchAccountVkCreds(ctx context.Context, link string, streamID int) (string, string, []string, error) {
 -	if u, p, urls, ok := getInjectedTurnCreds(link); ok {
--		log.Printf("[STREAM %d] [VK Auth] Using injected account creds (urls=%d)", streamID, len(urls))
+-		log.Printf("[STREAM %d] [VK Auth] Креды аккаунта: TURN %s", streamID, strings.Join(urls, ", "))
 -		return u, p, urls, nil
 -	}
 -	return requestAccountTurnCreds(ctx, link, streamID)

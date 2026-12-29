@@ -14,7 +14,7 @@ cd "$(dirname "$0")/.."
 ROOT="$PWD"
 OUT="$ROOT/dist/wdtt-server"
 WORK="${WORK:-$(mktemp -d)}"
-WDTT_REF="${WDTT_REF:-3c5ccb6ae0e80c04a81c5177e4e2d8eb0d4cc649}"
+WDTT_REF="${WDTT_REF:-81179e5476d5a761872479383e82a7404f64beb0}"
 ARCHS=("$@"); [[ ${#ARCHS[@]} -gt 0 ]] || ARCHS=(amd64 arm64)
 
 rm -rf "$WORK/upstream" "$WORK/mod"

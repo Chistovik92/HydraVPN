@@ -17,8 +17,8 @@ class WdttServerPanelTest {
 
     @Test fun pinIsTheRawDeployScriptOfThePinnedUpstreamCommit() {
         assertEquals("7543a6f6b5eed820aa2ace16ecd39d18bf65298f36af24446a6f5ace6fbb176e", WdttServerPanel.pinnedSha256())
-        assertEquals("https://raw.githubusercontent.com/SpaceNeuroX/proxy-turn-vk-android/3c5ccb6ae0e80c04a81c5177e4e2d8eb0d4cc649/app/src/main/assets/deploy.sh", WdttServerPanel.SCRIPT_URL)
-        assertEquals("3c5ccb6ae0e80c04a81c5177e4e2d8eb0d4cc649", WdttServerPanel.UPSTREAM_REF)
+        assertEquals("https://raw.githubusercontent.com/SpaceNeuroX/proxy-turn-vk-android/81179e5476d5a761872479383e82a7404f64beb0/app/src/main/assets/deploy.sh", WdttServerPanel.SCRIPT_URL)
+        assertEquals("81179e5476d5a761872479383e82a7404f64beb0", WdttServerPanel.UPSTREAM_REF)
         // тот же коммит, что у встроенного клиента (scripts/build-wdtt.sh) — сервер и клиент не расходятся
         val script = java.io.File("scripts/build-wdtt.sh").takeIf { it.isFile }
         if (script != null) assertTrue(script.readText().contains(WdttServerPanel.UPSTREAM_REF), "scripts/build-wdtt.sh: другой коммит апстрима")

@@ -7,7 +7,7 @@
 # (см. WdttCore) с аргументами `-mode socks -peer … -password …`: клиент сам регистрирует гостя VK Teams, создаёт звонок,
 # получает TURN-креды и поднимает userspace-WireGuard + SOCKS5; tun ведёт sing-box.
 #
-# Сборка — из исходников метки v1.5.0 с патчем scripts/wdtt-hydra.patch (тот же патч применяет desktop/build.gradle.kts):
+# Сборка — из исходников метки v1.5.1 с патчем scripts/wdtt-hydra.patch (тот же патч применяет desktop/build.gradle.kts):
 # из клиента удалены режимы «Ссылки VK» и «Аккаунт VK», автоматический решатель капчи и ротация браузерных профилей —
 # в Hydra допустима только авторизация через VK Teams (без аккаунта VK и без капчи).
 #
@@ -31,8 +31,8 @@ HOST="$(ls "$NDK/toolchains/llvm/prebuilt" | head -1)"
 BIN="$NDK/toolchains/llvm/prebuilt/$HOST/bin"
 EXT=""; [[ "$HOST" == windows* ]] && EXT=".cmd"
 
-# Метка v1.5.0 (5 декабря 2026) — та же, что wdttCommit в desktop/build.gradle.kts. Сменить: WDTT_REF=<sha|tag>.
-WDTT_REF="${WDTT_REF:-3c5ccb6ae0e80c04a81c5177e4e2d8eb0d4cc649}"
+# Метка v1.5.1 — та же, что wdttCommit в desktop/build.gradle.kts. Сменить: WDTT_REF=<sha|tag>.
+WDTT_REF="${WDTT_REF:-81179e5476d5a761872479383e82a7404f64beb0}"
 if [[ ! -d "$WORK/.git" ]]; then
   git init -q "$WORK"
   git -C "$WORK" remote add origin https://github.com/SpaceNeuroX/proxy-turn-vk-android.git
