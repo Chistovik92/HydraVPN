@@ -12,6 +12,7 @@ VirtualBox и Hyper-V нет.
 | WSL2 `hydra-tt-wsl1` | дистро WSL2 | TrustTunnel |
 | AVD `hydra35` | эмулятор Android SDK (Android 15) | приложение вживую, скриншоты для README |
 | AVD `hydra35-clean` | эмулятор SDK без установленного приложения | чистая установка и обновление |
+| AVD `hydra35-dnsprox2` | рабочая копия `hydra35` (черновые проверки, 3,9 ГБ) | запасная; данные лежат в проекте: `E:\Git\HydraVPN\.claude\tmp\avd\hydra35-dnsprox2.avd` (перенесён с `C:\` 30.12.2026, регистрация — `hydra35-dnsprox2.ini` в каталоге AVD SDK). Не нужна — удалить папку `avd` в `.claude\tmp` и `.ini` |
 
 Список дистро: `wsl -l -v`. Список эмуляторов: `%LOCALAPPDATA%\Android\Sdk\emulator\emulator.exe -list-avds`.
 
