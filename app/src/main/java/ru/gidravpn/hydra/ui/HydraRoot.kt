@@ -90,7 +90,12 @@ fun HydraRoot(
                         Box(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
                             when (tab) {
                                 Tab.MAIN -> MainScreen(vm, onGoServers = { tab = Tab.SERVERS }, onOpenLog = openLog)
-                                Tab.SERVERS -> ServersScreen(vm, onSelected = { tab = Tab.MAIN }, onMyServers = { if (BuildConfig.HYDRA_PRO) myServers = true })
+                                // «Мои серверы» поверх вкладки «Серверы». Экран в каждом издании свой: в app/src/pro — настоящий,
+                                // в app/src/lite — заглушка `= Unit` с той же сигнатурой, поэтому общий код зовёт его одинаково.
+                                // 0.8.7: ветка `if (myServers)` потерялась при разделении изданий — иконка ставила флаг, который никто
+                                // не читал, экран не открывался, а R8 выбрасывал недостижимый модуль панелей из release-сборки Pro.
+                                Tab.SERVERS -> if (myServers) MyServersScreen(vm, onBack = { myServers = false })
+                                else ServersScreen(vm, onSelected = { tab = Tab.MAIN }, onMyServers = { if (BuildConfig.HYDRA_PRO) myServers = true })
                                 Tab.WDTT -> WdttScreen(vm)
                                 Tab.PROFILE -> ProfileScreen(vm)
                                 Tab.ROUTERS -> RoutersScreen(vm)

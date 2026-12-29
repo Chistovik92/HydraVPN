@@ -225,20 +225,22 @@ step "Сборка full-вариантов (native, с ядром sing-box)"
 
 # 0.7.2: full-APK — отдельный файл на каждую архитектуру (arm64-v8a, armeabi-v7a, x86_64, x86); stub — один (без ядра).
 # 0.8.7: два продукта — Hydra-Pro (префикс Hydra-) и Hydra (префикс HydraLite-).
+# Имена файлов: измерения флаворов два (edition + engine), поэтому AGP 8.5.2 склеивает их через дефис —
+# app-pro-native-<abi>-release.apk (в имени задачи — без дефиса: assembleProNativeRelease). См. docs/BUILD.md.
 ABIS=(arm64-v8a armeabi-v7a x86_64 x86)
-SRC_STUB="app/build/outputs/apk/proStub/release/app-proStub-arm64-v8a-release.apk"
-SRC_LITE_STUB="app/build/outputs/apk/liteStub/release/app-liteStub-arm64-v8a-release.apk"
+SRC_STUB="app/build/outputs/apk/proStub/release/app-pro-stub-arm64-v8a-release.apk"
+SRC_LITE_STUB="app/build/outputs/apk/liteStub/release/app-lite-stub-arm64-v8a-release.apk"
 STUB_LITE_APK="HydraLite-stub-$VERSION.apk"
 SRC_FULLS=()
 FULL_APKS=()
 SRC_LITE_FULLS=()
 LITE_FULL_APKS=()
 for abi in "${ABIS[@]}"; do
-  src="app/build/outputs/apk/proNative/release/app-proNative-$abi-release.apk"
+  src="app/build/outputs/apk/proNative/release/app-pro-native-$abi-release.apk"
   [[ -f "$src" ]] || err "full-APK ($abi) не собрался: $src"
   SRC_FULLS+=("$src")
   FULL_APKS+=("Hydra-full-$VERSION-$abi.apk")
-  lite="app/build/outputs/apk/liteNative/release/app-liteNative-$abi-release.apk"
+  lite="app/build/outputs/apk/liteNative/release/app-lite-native-$abi-release.apk"
   [[ -f "$lite" ]] || err "HydraLite full-APK ($abi) не собрался: $lite"
   SRC_LITE_FULLS+=("$lite")
   LITE_FULL_APKS+=("HydraLite-full-$VERSION-$abi.apk")
@@ -307,9 +309,18 @@ fi
 if apk_list "$SRC_LITE_STUB" | grep -q 'libbox\.so'; then
   err "в HydraLite stub-APK оказался libbox.so — артефакты перепутаны, публикация отменена"
 fi
-# 0.8.7: в Hydra (Lite) не должно быть кода установки панелей и JSch. Строка может оказаться в любом
-# из classes*.dex (в APK их больше двадцати; на debug-сборке proservers лежит в classes8.dex), поэтому
+# 0.8.7: в Hydra-Pro обязан быть код «Моих серверов», в Hydra (Lite) его и JSch быть не должно.
+# Release-сборка проходит через R8 (isMinifyEnabled): имена классов ru.gidravpn.hydra.proservers.* переименовываются,
+# и искать имя пакета в DEX бессмысленно. В 0.8.7-a так чуть не уехал Pro без «Моих серверов»: экран MyServersScreen
+# никто не вызывал, R8 выбросил весь модуль панелей как недостижимый, а проверка по имени пакета этого не видела.
+# Признаки, переживающие R8:
+#  - com.jcraft.jsch — имена сохранены правилом `-keep class com.jcraft.jsch.**` (app/proguard-rules.pro), а зависимость
+#    подключена только для Pro (proImplementation);
+#  - строковые литералы модуля панелей — R8 их не переименовывает; выброшен код — нет и литералов;
+#  - mapping.txt R8 перечисляет классы, реально вошедшие в сборку.
+# Строка может оказаться в любом classes*.dex (в release R8 сливает всё в один, в debug их больше двадцати), поэтому
 # проверяем все DEX сразу, без распаковки: unzip -p по маске либо python zipfile.
+PANEL_MARKS=('/opt/remnawave' '/panel/api/clients/add' '/opt/hiddify-manager')
 apk_dex_has() { # <apk> <строка-ascii> -> 0, если строка есть хотя бы в одном classes*.dex
   if command -v unzip >/dev/null 2>&1; then
     unzip -p "$1" 'classes*.dex' 2>/dev/null | grep -aqF -- "$2"
@@ -323,18 +334,31 @@ sys.exit(0 if hit else 1)
 PYEOF
   fi
 }
+for apk in "$SRC_STUB" "${SRC_FULLS[@]}"; do
+  apk_dex_has "$apk" 'com/jcraft/jsch' || err "в $apk нет JSch — код «Моих серверов» не попал в сборку. Это не Hydra-Pro."
+  for m in "${PANEL_MARKS[@]}"; do
+    apk_dex_has "$apk" "$m" || err "в $apk нет строки '$m' — модуль панелей выброшен из release-сборки (R8 считает его недостижимым:
+        экран «Мои серверы» не открывается). См. MyServersReachabilityGuardTest. Публикация отменена."
+  done
+done
 for apk in "$SRC_LITE_STUB" "${SRC_LITE_FULLS[@]}"; do
-  for needle in 'ru/gidravpn/hydra/proservers' 'com/jcraft/jsch'; do
+  for needle in 'com/jcraft/jsch' "${PANEL_MARKS[@]}"; do
     if apk_dex_has "$apk" "$needle"; then
-      err "в $apk оказался код «Моих серверов» ($needle) — разделение нарушено"
+      err "в $apk оказался код «Моих серверов» ($needle) — разделение изданий нарушено"
     fi
   done
 done
-# И обратное: в Hydra-Pro панельный код обязан быть — иначе в релиз уехал Lite под чужим именем.
-for apk in "$SRC_STUB" "${SRC_FULLS[@]}"; do
-  apk_dex_has "$apk" 'ru/gidravpn/hydra/proservers' || err "в $apk нет кода «Моих серверов» — это не Hydra-Pro"
+# mapping.txt R8: классы модуля панелей входят в сборку Hydra-Pro и не входят в Hydra (Lite).
+for v in proStubRelease proNativeRelease liteStubRelease liteNativeRelease; do
+  map="app/build/outputs/mapping/$v/mapping.txt"
+  [[ -f "$map" ]] || err "нет $map — нечем проверить, какие классы вошли в release-сборку"
+  n="$(grep -c '^ru\.gidravpn\.hydra\.proservers\.' "$map" || true)"
+  case "$v" in
+    pro*) [[ "$n" -ge 1 ]] || err "$map: нет классов ru.gidravpn.hydra.proservers — модуль панелей выброшен из release-сборки. Публикация отменлена." ;;
+    *)    [[ "$n" -eq 0 ]] || err "$map: $n классов модуля панелей — в Hydra (Lite) их быть не должно" ;;
+  esac
 done
-echo "    stub чист от ядра (как и ожидалось), Lite чист от панелей, Pro — с панелями"
+echo "    stub чист от ядра (как и ожидался); Hydra-Pro содержит код «Моих серверов» (JSch, литералы панелей, mapping), Hydra (Lite) — нет"
 
 # --- 4b. Проверка: подпись — не Android Debug ---------------------------------
 # История: релизы 0.5.1–0.6.1 уходили с автосгенерированным debug-ключом
