@@ -52,9 +52,18 @@ zip_entry() { # <архив> <запись> -> stdout; unzip, иначе python
     unzip -p "$zipf" "$entry"
   else
     python - "$zipf" "$entry" <<'PYEOF'
-import sys, zipfile
-with zipfile.ZipFile(sys.argv[1]) as z:
-    sys.stdout.buffer.write(z.read(sys.argv[2]))
+import os, sys, zipfile
+# Читатель (grep -q) может закрыться после первого совпадения, не дочитав запись до конца.
+# Это нормальная ситуация, а не ошибка: без обработки BrokenPipeError и с pipefail в скрипте
+# успешная проверка libwg-go.so выглядела как провал (dry-run 0.8.7-a). stderr при этом уводим
+# в /dev/null, иначе Python повторно упадёт при закрытии stdout на выходе.
+try:
+    with zipfile.ZipFile(sys.argv[1]) as z:
+        sys.stdout.buffer.write(z.read(sys.argv[2]))
+        sys.stdout.buffer.flush()
+except BrokenPipeError:
+    devnull = os.open(os.devnull, os.O_WRONLY)
+    os.dup2(devnull, sys.stdout.fileno())
 PYEOF
   fi
 }
