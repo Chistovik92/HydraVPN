@@ -70,6 +70,17 @@ private struct HomeContent: View {
             .navigationTitle(theme.osName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if zola {
+                    // 0.8.7: бейдж допуска Щ.И.Т. — уровень из реально включённых настроек (теми же факторами, что терминал);
+                    // в режиме Hail Hydra — 7 и «контроль потерян». Только отображение.
+                    ToolbarItem(placement: .topBarLeading) {
+                        let level = ShieldClearance.levelOf(ClearanceFactors.of(app: model.state.app, routing: model.state.routing, hydra: crimson))
+                        Text("SHIELD CLEARANCE \(level)")
+                            .font(.caption2.monospaced().bold())
+                            .foregroundStyle(crimson ? ZolaCrimson.accent : theme.secondary)
+                            .accessibilityLabel(ShieldClearance.title(level))
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     HStack(spacing: 6) {
                         if zola {
@@ -94,16 +105,10 @@ private struct HomeContent: View {
                     }
                 }
             }
-            .alert(L("zola_hail_title"), isPresented: Binding(get: { model.hail.dialog != .none }, set: { if !$0 { model.declineHail() } })) {
-                if model.hail.dialog == .askEnable {
-                    Button(L("zola_hail_enable")) { model.confirmHail() }
-                    Button(L("zola_hail_keep_ks"), role: .cancel) { model.declineHail() }
-                } else if model.hail.dialog == .askDisable {
-                    Button(L("zola_hail_disable"), role: .destructive) { model.confirmHail() }
-                    Button(L("zola_hail_keep_mode"), role: .cancel) { model.declineHail() }
-                }
-            } message: {
-                Text(L(model.hail.dialog == .askDisable ? "zola_hail_ask_disable" : "zola_hail_ask_enable"))
+            .hailHydraAlert(model)
+            .onChange(of: updates.checkResult) { _, line in
+                // 0.8.7: реальный итог проверки обновлений — в «Журнал наблюдений» консоли ZOLA-OS.
+                if let line { model.feedJournal(line) }
             }
             .task { await updates.checkIfDue() }
         }
@@ -572,4 +577,22 @@ private func bytes(_ n: Int64) -> String {
 
 private func speed(_ n: Int64) -> String {
     ByteCountFormatter.string(fromByteCount: n, countStyle: .binary) + "/s"
+}
+
+/// Диалоги «Hail Hydra» (0.8.7): включение «Паранойи» и её отключение — только с явного согласия. Один и тот же
+/// модификатор висит на каждом экране с полем ввода лора (главный, серверы), чтобы диалог открывался там, где введена фраза.
+extension View {
+    func hailHydraAlert(_ model: AppModel) -> some View {
+        alert(L("zola_hail_title"), isPresented: Binding(get: { model.hail.dialog != .none }, set: { if !$0 { model.declineHail() } })) {
+            if model.hail.dialog == .askEnable {
+                Button(L("zola_hail_enable")) { model.confirmHail() }
+                Button(L("zola_hail_keep_ks"), role: .cancel) { model.declineHail() }
+            } else if model.hail.dialog == .askDisable {
+                Button(L("zola_hail_disable"), role: .destructive) { model.confirmHail() }
+                Button(L("zola_hail_keep_mode"), role: .cancel) { model.declineHail() }
+            }
+        } message: {
+            Text(L(model.hail.dialog == .askDisable ? "zola_hail_ask_disable" : "zola_hail_ask_enable"))
+        }
+    }
 }

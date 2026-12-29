@@ -68,6 +68,9 @@ object LoreLint {
         return ShieldClearance.LABELS + listOf(
             ShieldClearance.CONTROL_LOST, ShieldClearance.badge(1), ShieldClearance.title(1),
             ShieldClearance.titleWithControl(ClearanceFactors(hydra = true)),
-        ) + LorePhrases.allLoreStrings() + LoreCodenames.NAMES + ObservationLog.allLoreStrings() + samples
+        ) + LorePhrases.allLoreStrings() + LoreCodenames.NAMES + ObservationLog.allLoreStrings() + samples +
+            // Хуки 0.8.7: строки консоли из «Журнала наблюдений» и пояснение кода доступа.
+            ZolaConsole.reduce(emptyList(), ZolaConsole.Event.Journal(ObservationLog.subscriptionSynced("s", 1))).map { it.text } +
+            listOf(AccessCode.of("install-id"), AccessCode.EMPTY_INPUT_CODE)
     }
 }

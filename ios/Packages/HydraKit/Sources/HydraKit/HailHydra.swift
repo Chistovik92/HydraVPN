@@ -36,6 +36,8 @@ public enum HailHydra {
         case confirm
         case decline
         case turnOff
+        /// Активационная фраза или кодовое слово в поле ввода: тот же диалог, что и пять касаний; ничего не включает само.
+        case activate
     }
 
     public enum Effect: Equatable, Sendable { case none, enableKillSwitch, disableKillSwitch }
@@ -76,6 +78,10 @@ public enum HailHydra {
             if s.paranoiaOwned && s.crimson { return Transition(state: State(crimson: s.crimson, paranoiaOwned: s.paranoiaOwned, dialog: .askDisable, taps: s.taps), effect: .none) }
             if s.crimson { return Transition(state: State(crimson: false), effect: .none) }
             return Transition(state: s, effect: .none)
+        case .activate:
+            guard s.dialog == .none else { return Transition(state: s, effect: .none) }
+            if s.crimson { return Transition(state: State(crimson: true, paranoiaOwned: s.paranoiaOwned, dialog: .askDisable), effect: .none) }
+            return Transition(state: State(crimson: true, dialog: .askEnable), effect: .none)
         }
     }
 }

@@ -13,6 +13,8 @@ final class UpdateModel: NSObject, ObservableObject {
     @Published private(set) var progress: Double?
     @Published var shareURL: URL?
     @Published var error: String?
+    /// 0.8.7: реальный итог последней проверки (канал и результат) — для «Журнала наблюдений» ZOLA-OS.
+    @Published private(set) var checkResult: String?
 
     private static let lastCheckKey = "update.lastCheck"
     nonisolated static let channelKey = "update.channel"
@@ -31,13 +33,18 @@ final class UpdateModel: NSObject, ObservableObject {
         req.setValue("Hydra-iOS-update-check", forHTTPHeaderField: "User-Agent")
         guard let (data, resp) = try? await URLSession.shared.data(for: req),
               (resp as? HTTPURLResponse)?.statusCode == 200,
-              let info = (ch == .stable ? try? UpdateFeed.parse(data) : UpdateFeed.pickNewest(UpdateFeed.parseList(data), channel: ch)) else { return }
+              let info = (ch == .stable ? try? UpdateFeed.parse(data) : UpdateFeed.pickNewest(UpdateFeed.parseList(data), channel: ch)) else {
+            checkResult = ObservationLog.updateChecked(channel: ch.rawValue, result: "ошибка: нет ответа")
+            return
+        }
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.lastCheckKey)
         if UpdateFeed.isNewer(info.version, than: current) {
             release = info
             asset = UpdateFeed.pickIOS(info)
+            checkResult = ObservationLog.updateChecked(channel: ch.rawValue, result: "доступна \(info.version)")
         } else {
             release = nil
+            checkResult = ObservationLog.updateChecked(channel: ch.rawValue, result: "обновлений нет")
         }
     }
 

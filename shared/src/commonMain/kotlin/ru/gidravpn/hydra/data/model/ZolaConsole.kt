@@ -30,6 +30,12 @@ object ZolaConsole {
 
         /** Пользователь выбрал другой сервер (или сбросил выбор). */
         data class Selected(val serverName: String?) : Event
+
+        /**
+         * Строка «Журнала наблюдений» ([ObservationLog] / док-панель): реальное событие, собранное хостом
+         * (синхронизация подписки, обновление geo-баз, проверка обновлений). Повтор подряд той же строки не дублируется.
+         */
+        data class Journal(val line: String) : Event
     }
 
     /** Строка консоли: [tag] и текст без выдуманных значений. */
@@ -54,6 +60,11 @@ object ZolaConsole {
             is Event.Selected -> listOf(
                 Line(Tag.TVA_MONITOR, "SELECT · ${event.serverName ?: "—"}"),
             )
+            is Event.Journal -> {
+                val clean = event.line.trim()
+                val line = Line(Tag.TVA_MONITOR, clean)
+                if (clean.isEmpty() || lines.lastOrNull() == line) emptyList() else listOf(line)
+            }
             is Event.Log -> {
                 val clean = event.line.trim()
                 if (clean.isEmpty()) emptyList()

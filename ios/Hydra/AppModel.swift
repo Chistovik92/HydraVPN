@@ -127,6 +127,16 @@ final class AppModel: ObservableObject {
     /// Явное выключение из настроек: Паранойю, включённую режимом, без диалога не гасим.
     func turnOffHail() { applyHail(HailHydra.reduce(hail, .turnOff)) }
 
+    /// Второй вход (0.8.7): активационная фраза или кодовое слово в поле ввода. Только распознаёт ввод и открывает
+    /// **тот же явный диалог**, что и пять касаний; вне темы Zola сигнал игнорируется. Ничего не включает.
+    func onLoreInput(_ text: String) {
+        guard LorePhrases.isActivationPhrase(text), HydraTheme(rawValue: state.app.theme) == .ambient else { return }
+        applyHail(HailHydra.reduce(hail, .activate))
+    }
+
+    /// Строка «Журнала наблюдений» — только реальное событие (синхронизация подписки, проверка обновлений).
+    func feedJournal(_ line: String) { feedConsole(.journal(line)) }
+
     private func applyHail(_ t: HailHydra.Transition) {
         hail = t.state
         if state.app.hailHydra != t.state.persistent {
@@ -281,8 +291,10 @@ final class AppModel: ObservableObject {
                 }
                 if let failure { throw failure }
                 let after = Set(result.profiles.map(SubscriptionSync.key))
-                message = L("sub_refreshed", state.subscriptions.first { $0.id == id }?.displayName ?? sub.name,
-                            result.profiles.count, after.subtracting(before).count, before.subtracting(after).count)
+                let synced = L("sub_refreshed", state.subscriptions.first { $0.id == id }?.displayName ?? sub.name,
+                               result.profiles.count, after.subtracting(before).count, before.subtracting(after).count)
+                message = synced
+                feedJournal(synced) // 0.8.7: тот же реальный итог — в «Журнал наблюдений» консоли
             } catch {
                 mutate { s in
                     if let i = s.subscriptions.firstIndex(where: { $0.id == id }) { s.subscriptions[i].lastError = error.localizedDescription }

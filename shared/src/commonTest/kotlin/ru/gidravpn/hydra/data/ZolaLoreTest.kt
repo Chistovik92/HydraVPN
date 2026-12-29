@@ -240,6 +240,30 @@ class HailHydraTest {
         assertEquals(HailHydra.Effect.None, t.effect)
     }
 
+    @Test
+    fun activationPhraseOpensTheSameDialogAndNeverTouchesProtection() {
+        // Вне режима: тот же диалог, что после пяти касаний; палитра — багровая, Kill Switch не тронут.
+        val off = HailHydra.reduce(HailHydra.State(taps = 2), HailHydra.Action.Activate)
+        assertEquals(HailHydra.State(crimson = true, dialog = HailHydra.Dialog.ASK_ENABLE), off.state)
+        assertEquals(HailHydra.Effect.None, off.effect)
+        // В режиме: предлагается выключение — тоже только через диалог.
+        val on = HailHydra.reduce(HailHydra.State(crimson = true, paranoiaOwned = true), HailHydra.Action.Activate)
+        assertEquals(HailHydra.Dialog.ASK_DISABLE, on.state.dialog)
+        assertTrue(on.state.crimson)
+        assertEquals(HailHydra.Effect.None, on.effect)
+        // Открытый диалог фраза не заменяет.
+        val open = HailHydra.State(crimson = true, dialog = HailHydra.Dialog.ASK_ENABLE)
+        assertEquals(open, HailHydra.reduce(open, HailHydra.Action.Activate).state)
+    }
+
+    @Test
+    fun journalEventIsRealLineWithoutConsecutiveDuplicates() {
+        val one = ZolaConsole.reduce(emptyList(), ZolaConsole.Event.Journal(" [QUADJET] ПОДПИСКА \"A\" :: СИНХРОНИЗИРОВАНА :: УЗЛОВ: 3 "))
+        assertEquals(listOf(ZolaConsole.Line(ZolaConsole.Tag.TVA_MONITOR, "[QUADJET] ПОДПИСКА \"A\" :: СИНХРОНИЗИРОВАНА :: УЗЛОВ: 3")), one)
+        assertEquals(one, ZolaConsole.reduce(one, ZolaConsole.Event.Journal("[QUADJET] ПОДПИСКА \"A\" :: СИНХРОНИЗИРОВАНА :: УЗЛОВ: 3")), "повтор подряд не дублируется")
+        assertEquals(2, ZolaConsole.reduce(one, ZolaConsole.Event.Journal("[INSIGHT] GEO-БАЗА geoip :: ОБНОВЛЕНА :: ЗАПИСЕЙ: 5")).size)
+        assertEquals(one, ZolaConsole.reduce(one, ZolaConsole.Event.Journal("   ")), "пустая строка — не событие")
+    }
 }
 
 class ZolaPaletteTest {

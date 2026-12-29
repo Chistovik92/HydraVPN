@@ -775,6 +775,8 @@
 "eng_olcrtc_desc" = "TCP over WebRTC through video-call services (Jitsi, Telemost, WB Stream). Needs your own olcrtc server.";
 "eng_openflux" = "OpenFlux";
 "eng_openflux_desc" = "TCP tunnel through document and messenger services (Yandex, MAX, Mail.ru, Cups). Needs your own exit node.";
+"slip_engine" = "Slipstream";
+"slip_engine_desc" = "Covert channel over DNS on QUIC multipath. Needs your own server. The client is built into Hydra for Android from upstream v0.1.1 and is not tested by its authors on phones.";
 "eng_wdtt" = "WDTT";
 "eng_wdtt_desc" = "WireGuard over VK TURN relays. Connects through a VK Teams guest account (no VK account or captcha). Needs your own wdtt-server.";
 "srv_engine_off" = "core is off";
@@ -884,6 +886,8 @@
 "dock_state_connected" = "connected";
 "dock_state_error" = "error";
 "dock_state_reconnecting" = "reconnecting";
+"zola_access_code_title" = "SHIELD ACCESS CODE // DOSSIER";
+"zola_access_code_hint" = "Identifies this installation: it is derived from the public HWID shown above. It is not a key or a secret and grants no access. Tap to copy.";
 /* iOS-only (ios/Shared/IOSStrings) */
 "ios_protocol_not_on_ios" = "%1$@ is not available on iOS yet. sing-box protocols work: VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard.";
 "ios_killswitch_desc" = "The system does not let any traffic past the tunnel while the VPN is on (includeAllNetworks). Local network devices stay reachable.";

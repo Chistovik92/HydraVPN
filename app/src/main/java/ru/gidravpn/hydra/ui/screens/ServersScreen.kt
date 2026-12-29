@@ -166,7 +166,7 @@ fun ServersScreen(vm: MainViewModel, onSelected: () -> Unit, onMyServers: () -> 
         if (searchOpen) {
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
-                value = query, onValueChange = { query = it },
+                value = query, onValueChange = { query = it; vm.onLoreInput(it) },
                 placeholder = { Text(stringResource(R.string.srv_search_hint), color = TextMuted, fontSize = 13.sp) },
                 leadingIcon = { Icon(Icons.Filled.Search, null, tint = TextMuted) },
                 singleLine = true, shape = RoundedCornerShape(14.dp),

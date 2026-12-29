@@ -55,5 +55,8 @@ public enum LoreLint {
             ShieldClearance.CONTROL_LOST, ShieldClearance.badge(1), ShieldClearance.title(1),
             ShieldClearance.titleWithControl(ClearanceFactors(hydra: true)),
         ] + LorePhrases.allLoreStrings() + LoreCodenames.NAMES + ObservationLog.allLoreStrings() + samples
+            // Хуки 0.8.7: строка консоли из «Журнала наблюдений» и код доступа.
+            + ZolaConsole.reduce(.journal(ObservationLog.subscriptionSynced(name: "s", count: 1))).map(\.text)
+            + [AccessCode.of("install-id"), AccessCode.EMPTY_INPUT_CODE]
     }
 }

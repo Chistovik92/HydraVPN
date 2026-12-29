@@ -131,6 +131,27 @@ final class HailHydraTests: XCTestCase {
         XCTAssertEqual(t.state.dialog, .askDisable)
         XCTAssertEqual(t.effect, .none)
     }
+
+    func testActivationPhraseOpensTheSameDialogAndNeverTouchesProtection() {
+        let off = HailHydra.reduce(HailHydra.State(taps: 2), .activate)
+        XCTAssertEqual(off.state, HailHydra.State(crimson: true, dialog: .askEnable))
+        XCTAssertEqual(off.effect, .none)
+        let on = HailHydra.reduce(HailHydra.State(crimson: true, paranoiaOwned: true), .activate)
+        XCTAssertEqual(on.state.dialog, .askDisable)
+        XCTAssertTrue(on.state.crimson)
+        XCTAssertEqual(on.effect, .none)
+        let open = HailHydra.State(crimson: true, dialog: .askEnable)
+        XCTAssertEqual(HailHydra.reduce(open, .activate).state, open)
+    }
+
+    func testJournalEventIsRealLineWithoutConsecutiveDuplicates() {
+        let line = "[QUADJET] ПОДПИСКА \"A\" :: СИНХРОНИЗИРОВАНА :: УЗЛОВ: 3"
+        let one = ZolaConsole.reduce([], .journal(" \(line) "))
+        XCTAssertEqual(one, [ZolaConsole.Line(tag: .tvaMonitor, text: line)])
+        XCTAssertEqual(ZolaConsole.reduce(one, .journal(line)), one)
+        XCTAssertEqual(ZolaConsole.reduce(one, .journal("another")).count, 2)
+        XCTAssertEqual(ZolaConsole.reduce(one, .journal("   ")), one)
+    }
 }
 
 private extension Array {

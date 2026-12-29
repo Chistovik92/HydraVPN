@@ -10,6 +10,8 @@ public enum ZolaConsole {
         case log(String)
         case servers(Int)
         case selected(String?)
+        /// Строка «Журнала наблюдений» — реальное событие, собранное хостом (подписка, geo-базы, проверка обновлений).
+        case journal(String)
     }
 
     public struct Line: Equatable, Sendable {
@@ -34,7 +36,21 @@ public enum ZolaConsole {
             let clean = line.trimmingCharacters(in: .whitespacesAndNewlines)
             if clean.isEmpty { return [] }
             return [Line(tag: .zolaAi, text: clean)] + (insightOf(clean).map { [$0] } ?? [])
+        case .journal(let line):
+            let clean = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            if clean.isEmpty { return [] }
+            return [Line(tag: .tvaMonitor, text: clean)]
         }
+    }
+
+    /// Полный шаг ленты (как `ZolaConsole.reduce(lines, event)` в Kotlin): новая лента после события.
+    /// Строка журнала повтором подряд не дублируется.
+    public static func reduce(_ lines: [Line], _ event: Event) -> [Line] {
+        if case .journal = event, let last = lines.last {
+            let added = reduce(event)
+            if added.count == 1 && added[0] == last { return lines }
+        }
+        return Array((lines + reduce(event)).suffix(MAX_LINES))
     }
 
     /// «Озарение»: строка журнала с ключевым словом получает отдельную строку `[INSIGHT]`.

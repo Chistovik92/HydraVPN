@@ -175,6 +175,31 @@ fun ZolaCrimsonBanner(vm: MainViewModel) {
     }
 }
 
+/**
+ * «Код доступа Щ.И.Т.» в Профиле (0.8.7, слой 3.3): `AccessCode.of(hwId)` — код только от **публичного**
+ * идентификатора установки (`x-hwid`, он показан карточкой выше). Это не ключ и не секрет; нажатие копирует код.
+ * Показывается только в теме Zola; в остальных темах карточки нет и раскладка Профиля не меняется.
+ */
+@Composable
+fun ZolaAccessCodeCard(vm: MainViewModel) {
+    if (!ZolaOs.active) return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val copiedMsg = stringResource(R.string.hotspot_copied)
+    val code = androidx.compose.runtime.remember(vm.hwid) { ru.gidravpn.hydra.data.model.AccessCode.of(vm.hwid) }
+    ZolaCard(Modifier.clickableNoRipple {
+        context.getSystemService(android.content.ClipboardManager::class.java)
+            ?.setPrimaryClip(android.content.ClipData.newPlainText("access-code", code))
+        android.widget.Toast.makeText(context, copiedMsg, android.widget.Toast.LENGTH_SHORT).show()
+    }) {
+        Text(stringResource(R.string.zola_access_code_title), color = TextMuted, fontFamily = FontFamily.Monospace,
+            fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(8.dp))
+        Text(code, color = AccentIndigo, fontFamily = FontFamily.Monospace, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        Text(stringResource(R.string.zola_access_code_hint), color = TextMuted, fontSize = 11.sp, maxLines = 2)
+    }
+}
+
 /** Карточка в стиле ZOLA-OS: те же рамки и фон, что у остальных карточек темы. */
 @Composable
 private fun ZolaCard(
