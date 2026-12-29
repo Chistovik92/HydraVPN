@@ -9,7 +9,7 @@
 | Каталог | Что внутри |
 |---|---|
 | `Packages/HydraKit` | Переносимая логика (только Foundation): модели, парсер ссылок и подписок, WireGuard/AmneziaWG `.conf`, конфиг sing-box, синхронизация подписок, резервная копия **в формате Android**, маска ключей, локация. Тесты — `swift test`. |
-| `HydraTunnel` | Network Extension (`NEPacketTunnelProvider`): собирает конфиг из общего состояния в App Group и поднимает Libbox. ByeDPI, SpoofDPI (0.8.6), TG WS, olcRTC/OpenFlux и TrustTunnel работают внутри расширения; TrustTunnel использует dynamic VpnClientFramework → loopback SOCKS5 → sing-box. geo-базы `.srs` — те же файлы, что в Android-ассетах. |
+| `HydraTunnel` | Network Extension (`NEPacketTunnelProvider`): собирает конфиг из общего состояния в App Group и поднимает Libbox. ByeDPI, SpoofDPI (0.8.6), TG WS, olcRTC/OpenFlux и TrustTunnel работают внутри расширения; TrustTunnel использует dynamic VpnClientFramework → loopback SOCKS5 → sing-box; Slipstream (0.8.7) — статическую SlipstreamNative.xcframework тем же способом. geo-базы `.srs` — те же файлы, что в Android-ассетах. |
 | `Hydra` | Приложение: Главная, Серверы, Профиль (аккаунт бота), Роутеры, Настройки; блокировка Face ID / кодом; фоновое автообновление подписок. |
 | `HydraAWG` | Network Extension для AmneziaWG: WireGuardKit и amneziawg-go из `Vendor/amneziawg-apple` (свой Go-рантайм — отдельный процесс). |
 | `HydraWidgets` | Виджет (экран «Домой» и экран блокировки: локация, статус, кнопка), кнопка Пункта управления (iOS 18). |
@@ -32,6 +32,7 @@
 | Обход DPI (ByeDPI), мастер подбора, правила, группы, цепочки, geo-базы (0.7.13) | ✅ ByeDPI — статической библиотекой `CiaDPI` внутри расширения; второй движок SpoofDPI (0.8.6) — в той же Go-сборке, что и ядро (пакет `hydraspoof`), тоже без подпроцесса; на устройстве не запускался |
 | Маршрутизации, ByeDPI, Telegram по WebSocket | ✅ ByeDPI, SpoofDPI (0.8.6) и olcRTC/OpenFlux — in-process; TG WS поднимает независимые loopback SOCKS5 и MTProto listeners |
 | TrustTunnel | ✅ in-process dynamic VpnClientFramework, AutoSetup SOCKS5 → sing-box; требуется проверка Network Extension на устройстве |
+| Slipstream (0.8.7) | ⚠️ in-process статическая SlipstreamNative.xcframework (`SlipstreamRunner`) → sing-box SOCKS `127.0.0.1:10813`; в CI собирается, на устройстве не запускался; без библиотеки в сборке протокол скрыт |
 | Автоподключение при запуске/загрузке, переподключение | ✅ правила On-Demand |
 | Плитка в шторке, виджет, ярлыки | ✅ виджет, Пункт управления, «Команды» |
 | Блокировка приложения, скрытие ключей | ✅ Face ID / Touch ID / код |
@@ -65,9 +66,13 @@ bash scripts/build-trusttunnel-ios.sh
 git clone https://github.com/amnezia-vpn/amneziawg-apple ios/Vendor/amneziawg-apple
 make -C ios/Vendor/amneziawg-apple/Sources/WireGuardKitGo PLATFORM_NAME=iphoneos ARCHS=arm64
 
-# 4. Локализации и проект
+# 4. Slipstream (0.8.7, необязательно): клиент v0.1.1 статической библиотекой SlipstreamNative.xcframework
+#    (коммиты закреплены в скрипте). Без этого шага протокол в приложении скрыт.
+bash scripts/build-slipstream-mobile.sh ios
+
+# 5. Локализации и проект; HYDRA_SLIPSTREAM=1 подключает ios/project.slipstream.yml (линковка библиотеки в HydraTunnel)
 bash scripts/android-strings-to-ios.sh
-brew install xcodegen && cd ios && xcodegen generate && open Hydra.xcodeproj
+brew install xcodegen && cd ios && HYDRA_SLIPSTREAM=1 xcodegen generate && open Hydra.xcodeproj
 ```
 
 ### Запуск на iPhone
