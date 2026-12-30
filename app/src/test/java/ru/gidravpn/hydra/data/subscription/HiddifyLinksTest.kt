@@ -26,8 +26,30 @@ class HiddifyLinksTest {
     private fun extra(p: ServerProfile) = JSONObject(p.extra)
 
     /** JSON равен по содержимому (порядок ключей не важен). */
-    private fun assertJson(expected: String, actual: String) =
-        assertTrue("expected=$expected actual=$actual", if (expected.startsWith("[")) JSONArray(expected).similar(JSONArray(actual)) else JSONObject(expected).similar(JSONObject(actual)))
+    private fun jsonEqual(expected: Any, actual: Any): Boolean = when {
+        expected is JSONObject && actual is JSONObject -> {
+            if (expected.length() != actual.length()) false
+            else {
+                val keys = expected.keys()
+                var ok = true
+                while (ok && keys.hasNext()) {
+                    val key = keys.next()
+                    ok = actual.has(key) && jsonEqual(expected.get(key), actual.get(key))
+                }
+                ok
+            }
+        }
+        expected is JSONArray && actual is JSONArray ->
+            expected.length() == actual.length() &&
+                (0 until expected.length()).all { jsonEqual(expected.opt(it), actual.opt(it)) }
+        expected is Number && actual is Number -> expected.toDouble() == actual.toDouble()
+        else -> expected == actual
+    }
+
+    private fun assertJson(expected: String, actual: String) {
+        fun parse(s: String): Any = if (s.startsWith("[")) JSONArray(s) else JSONObject(s)
+        assertTrue("expected=$expected actual=$actual", jsonEqual(parse(expected), parse(actual)))
+    }
 
     // ------------------------------------------------------------ разбор ссылок Hiddify
 
