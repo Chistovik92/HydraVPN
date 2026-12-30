@@ -186,7 +186,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
+    kotlin.compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 
     // Robolectric (0.6.23): тест миграций Room и прочие тесты, которым нужен настоящий
     // Context, гоняются на JVM — без устройства и эмулятора, в том числе в CI.
@@ -561,3 +561,5 @@ dependencies {
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
+
+

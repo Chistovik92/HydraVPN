@@ -44,23 +44,22 @@ SHORT="${HIDDIFY_COMMIT:0:7}"
     echo "ОШИБКА: singBoxVersion '$SING_BOX_VERSION' не соответствует hiddify-$SHORT (коммит $HIDDIFY_COMMIT)" >&2; exit 1; }
 echo "==> hiddify-sing-box $SHORT (hiddify/hiddify-sing-box, ветка v5), $(go version)"
 
-# gomobile закреплён в go.mod форка (v0.1.12).
+# Начиная с b6df084 форк перешёл с sagernet/gomobile на sagernet/sing-ffi:
+# генерируем Kotlin-привязки и 4 ABI из ffi.json инструментом `go tool sing-ffi`.
+# Закреплённые go.mod/go.sum (sing-ffi v0.1.0-beta.10) и конфиг с исключениями
+# несовместимых с Hydra API лежат рядом со скриптом.
+cp "$REPO/scripts/sing-box-ffi.json" "$WORK/experimental/libbox/ffi.json"
+cp "$REPO/scripts/sing-box-ffi.go.mod" "$WORK/go.mod"
+cp "$REPO/scripts/sing-box-ffi.go.sum" "$WORK/go.sum"
 cd "$WORK"
-GOBIN="$(mktemp -d)"
-export GOBIN
-go install github.com/sagernet/gomobile/cmd/gomobile github.com/sagernet/gomobile/cmd/gobind
-export PATH="$GOBIN:$PATH"
-gomobile init
-# with_gvisor — туннель (stack gvisor), with_quic/with_utls/with_wireguard/with_clash_api — как раньше;
-# with_awg, with_masque, with_kcp, with_sudoku, with_bond, with_call, with_xdrive — протоколы и группы Hiddify;
-# with_naive_outbound — исходящий Naive (0.8.6).
-# -checklinkname=0 и теги badlinkname,tfogo_checklinkname0 обязательны: иначе «invalid reference to os.checkPidfdOnce».
-TAGS="with_quic,with_wireguard,with_utls,with_clash_api,with_gvisor,with_awg,with_masque,with_kcp,with_sudoku,with_bond,with_call,with_xdrive,with_naive_outbound,badlinkname,tfogo_checklinkname0"
 export GOFLAGS=-mod=mod
-gomobile bind -v -androidapi 24 -javapkg=io.nekohasekai -libname=box \
-  -tags "$TAGS" -trimpath -buildvcs=false \
-  -ldflags="-X github.com/sagernet/sing-box/constant.Version=$SING_BOX_VERSION -s -w -checklinkname=0" \
-  -o "$REPO/app/libs/libbox.aar" ./experimental/libbox
+# sing-ffi требует Kotlin 2.2 для компиляции привязок; в приложении Kotlin 2.0.20, поэтому
+# котлин-компилятор можно запустить с -language-version 2.0 через обёртку kotlinc.
+sing_ffi=(go tool sing-ffi build experimental/libbox/ffi.json \
+  --set "VERSION=$SING_BOX_VERSION" \
+  --set "OUT=$REPO/app/libs" \
+  --platform android-main)
+"${sing_ffi[@]}"
 printf '%s\n' "$SING_BOX_VERSION" > "$REPO/app/libs/libbox.aar.version"
 # Маркер для release.sh: REALITY-патч не накладывается (фикс в апстриме с 1.14.5, в форке он тоже есть).
 printf 'UPSTREAM-FIXED\n' > "$REPO/app/libs/libbox.aar.patch"

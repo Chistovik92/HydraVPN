@@ -1,6 +1,6 @@
 plugins {
     id("java-library")
-    id("org.jetbrains.kotlin.jvm") version "2.0.20"
+    id("org.jetbrains.kotlin.jvm")
 }
 
 // 0.8.7: код «Моих серверов» и установки панелей выделен из :shared в отдельный модуль,
@@ -9,7 +9,7 @@ plugins {
 kotlin { jvmToolchain(17) }
 tasks.withType<JavaCompile>().configureEach { options.release.set(11) }
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-    kotlinOptions.jvmTarget = "11"
+    compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
 }
 
 // Зависимости — только implementation (как было в :shared до выделения модуля): api("org.json") через

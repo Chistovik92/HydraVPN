@@ -6,15 +6,17 @@ import io.nekohasekai.libbox.CommandClientOptions
 import io.nekohasekai.libbox.CommandServer
 import io.nekohasekai.libbox.CommandServerHandler
 import io.nekohasekai.libbox.ConnectionEvents
-import io.nekohasekai.libbox.Libbox
-import io.nekohasekai.libbox.LogIterator
-import io.nekohasekai.libbox.OutboundGroupItemIterator
-import io.nekohasekai.libbox.OutboundGroupIterator
+import io.nekohasekai.libbox.CommandStatus
+import io.nekohasekai.libbox.newCommandClient
+import io.nekohasekai.libbox.newCommandServer
+import io.nekohasekai.libbox.setup
+import io.nekohasekai.libbox.LogEntry
+import io.nekohasekai.libbox.OutboundGroup
+import io.nekohasekai.libbox.OutboundGroupItem
 import io.nekohasekai.libbox.OverrideOptions
 import io.nekohasekai.libbox.PlatformInterface
 import io.nekohasekai.libbox.SetupOptions
 import io.nekohasekai.libbox.StatusMessage
-import io.nekohasekai.libbox.StringIterator
 import io.nekohasekai.libbox.SystemProxyStatus
 import java.io.File
 
@@ -39,12 +41,25 @@ object SingBoxRuntime {
     @Synchronized
     fun ensureSetup() {
         if (isSetup) return
-        val opts = SetupOptions().apply {
-            basePath = baseDir.absolutePath
-            workingPath = File(baseDir, "work").apply { mkdirs() }.absolutePath
-            tempPath = File(baseDir, "tmp").apply { mkdirs() }.absolutePath
-        }
-        Libbox.setup(opts)
+        val opts = SetupOptions(
+            basePath = baseDir.absolutePath,
+            workingPath = File(baseDir, "work").apply { mkdirs() }.absolutePath,
+            tempPath = File(baseDir, "tmp").apply { mkdirs() }.absolutePath,
+            fixAndroidStack = false,
+            commandServerListenPort = 0,
+            commandServerSecret = "",
+            logMaxLines = 0L,
+            debug = false,
+            crashReportSource = "hydra",
+            appVersion = "",
+            appMarketingVersion = "",
+            oomKillerEnabled = false,
+            oomKillerDisabled = false,
+            oomMemoryLimit = 0L,
+            powerReportEnabled = false,
+            platformMetadata = "",
+        )
+        setup(opts)
         isSetup = true
     }
 
@@ -61,7 +76,7 @@ object SingBoxRuntime {
         stopping = false
         val handler = object : CommandServerHandler {
             override fun getSystemProxyStatus(): SystemProxyStatus =
-                SystemProxyStatus().apply { available = false; enabled = false }
+                SystemProxyStatus(available = false, enabled = false)
 
             override fun serviceStop() {
                 if (!stopping) onServiceClosed?.invoke("sing-box остановил сервис")
@@ -72,18 +87,19 @@ object SingBoxRuntime {
             override fun triggerNativeCrash() {
                 throw UnsupportedOperationException("native crash не поддерживается Hydra")
             }
-            override fun writeDebugMessage(message: String?) {
-                if (!message.isNullOrBlank()) onLog("sing-box: $message")
+            override fun writeDebugMessage(message: String) {
+                if (message.isNotBlank()) onLog("sing-box: $message")
             }
             override fun connectSSHAgent(): Int {
                 throw UnsupportedOperationException("SSH agent не поддерживается Android-клиентом Hydra")
             }
         }
-        val server = Libbox.newCommandServer(handler, platform)
+        val server = newCommandServer(handler, platform)
+            ?: error("sing-box: newCommandServer вернул null")
         try {
             server.start()
             commandServer = server
-            server.startOrReloadService(config, OverrideOptions())
+            server.startOrReloadService(config, OverrideOptions(false, emptyList(), emptyList()))
         } catch (e: Throwable) {
             commandServer = null
             runCatching { server.closeService() }
@@ -97,8 +113,8 @@ object SingBoxRuntime {
         if (statsClient != null) return
         var firstStatus = true
         val handler = object : CommandClientHandler {
-            override fun writeStatus(message: StatusMessage?) {
-                val m = message ?: return
+            override fun writeStatus(message: StatusMessage) {
+                val m = message
                 if (firstStatus) {
                     firstStatus = false
                     onLog("sing-box: статистика подключена (traffic_available=${m.trafficAvailable})")
@@ -107,24 +123,22 @@ object SingBoxRuntime {
             }
 
             override fun connected() {}
-            override fun disconnected(message: String?) {
-                onLog("sing-box: канал статистики отключён (${message ?: "без сообщения"})")
+            override fun disconnected(message: String) {
+                onLog("sing-box: канал статистики отключён (${message.ifBlank { "без сообщения" }})")
             }
             override fun setDefaultLogLevel(level: Int) {}
             override fun clearLogs() {}
-            override fun initializeClashMode(modes: StringIterator?, currentMode: String?) {}
-            override fun updateClashMode(newMode: String?) {}
+            override fun initializeClashMode(modes: List<String>, currentMode: String) {}
+            override fun updateClashMode(newMode: String) {}
             override fun writeConnectionEvents(events: ConnectionEvents?) {}
-            override fun writeGroups(message: OutboundGroupIterator?) {}
-            override fun writeOutbounds(message: OutboundGroupItemIterator?) {}
-            override fun writeLogs(messageList: LogIterator?) {}
+            override fun writeGroups(message: List<OutboundGroup>) {}
+            override fun writeOutbounds(message: List<OutboundGroupItem>) {}
+            override fun writeLogs(messageList: List<LogEntry>) {}
         }
-        val options = CommandClientOptions().apply {
-            addCommand(Libbox.CommandStatus)
-            statusInterval = 1_000_000_000L
-        }
+        val options = CommandClientOptions(listOf(CommandStatus), 1_000_000_000L)
         runCatching {
-            val client = CommandClient(handler, options)
+            val client = newCommandClient(handler, options)
+                ?: error("newCommandClient вернул null")
             client.connect()
             statsClient = client
         }.onFailure {

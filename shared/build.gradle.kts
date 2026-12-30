@@ -1,9 +1,10 @@
+import org.gradle.api.tasks.compile.JavaCompile
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 
 plugins {
     id("com.android.library")
-    id("org.jetbrains.kotlin.multiplatform") version "2.0.20"
-    id("com.google.devtools.ksp") version "2.0.20-1.0.25"
+    id("org.jetbrains.kotlin.multiplatform")
+    id("com.google.devtools.ksp")
 }
 
 kotlin {
@@ -11,8 +12,17 @@ kotlin {
     jvm("desktop") {
         compilations.all {
             // 11, а не 17: из этого модуля собирается и Hydra Classic, которая работает на Java 11 (Windows 7, 32-бит).
-            kotlinOptions.jvmTarget = "11"
+            compileTaskProvider.configure { compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11) }
         }
+    }
+
+    // Kotlin 2.2 проверяет совпадение JVM-target между Kotlin и Java-компиляцией.
+    // Desktop-цель намеренно остаётся на Java 11 (Hydra Classic / Windows 7), поэтому
+    // выравниваем и Java-задачу, иначе KSP падает с Inconsistent JVM Target Compatibility.
+    tasks.named<JavaCompile>("compileDesktopMainJava") {
+        sourceCompatibility = JavaVersion.VERSION_11.toString()
+        targetCompatibility = JavaVersion.VERSION_11.toString()
+        options.release.set(11)
     }
 
     sourceSets {

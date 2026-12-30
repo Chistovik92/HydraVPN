@@ -9,21 +9,23 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.HandlerThread
 import android.os.ParcelFileDescriptor
-import io.nekohasekai.libbox.AutoRedirectHandler
+import io.nekohasekai.libbox.AutoRedirectHandlerRef
 import io.nekohasekai.libbox.AutoRedirectSession
 import io.nekohasekai.libbox.BridgeOptions
 import io.nekohasekai.libbox.BridgeSession
 import io.nekohasekai.libbox.ConnectionOwner
-import io.nekohasekai.libbox.InterfaceUpdateListener
-import io.nekohasekai.libbox.Libbox
-import io.nekohasekai.libbox.NeighborUpdateListener
+import io.nekohasekai.libbox.InterfaceUpdateListenerRef
+import io.nekohasekai.libbox.CommandStatus
+import io.nekohasekai.libbox.InterfaceTypeOther
+import io.nekohasekai.libbox.findConnectionOwner
+import io.nekohasekai.libbox.setup
+import io.nekohasekai.libbox.version
+import io.nekohasekai.libbox.NeighborUpdateListenerRef
 import io.nekohasekai.libbox.NetworkInterface
-import io.nekohasekai.libbox.NetworkInterfaceIterator
 import io.nekohasekai.libbox.Notification
 import io.nekohasekai.libbox.PlatformInterface
 import io.nekohasekai.libbox.PlatformUser
 import io.nekohasekai.libbox.ShellSession
-import io.nekohasekai.libbox.StringIterator
 import io.nekohasekai.libbox.TunOptions
 import io.nekohasekai.libbox.WIFIState
 import kotlinx.coroutines.flow.firstOrNull
@@ -49,7 +51,7 @@ import ru.gidravpn.hydra.data.subscription.SingBoxConfigBuilder
  */
 class SingBoxCore : VpnCore {
 
-    override val name = "sing-box ${Libbox.version()}"
+    override val name = "sing-box ${version()}"
     private var sidecars: PreparedRoute? = null
 
     /** Внешняя RPC-команда остановки CommandServer; асинхронный core-death API в libbox 1.14 отсутствует. */
@@ -235,7 +237,7 @@ class HydraPlatformInterface(
     ): ConnectionOwner {
         val ctx = appContext
         if (ctx == null || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) {
-            return Libbox.findConnectionOwner(
+            return findConnectionOwner(
                 ipProtocol, sourceAddress, sourcePort, destinationAddress, destinationPort,
             )
         }
@@ -247,12 +249,14 @@ class HydraPlatformInterface(
             java.net.InetSocketAddress(destinationAddress, destinationPort),
         )
         if (uid == android.os.Process.INVALID_UID) error("владелец соединения не найден")
-        val packages = ctx.packageManager.getPackagesForUid(uid).orEmpty().toList()
-        return ConnectionOwner().apply {
-            userId = uid
-            userName = packages.firstOrNull().orEmpty()
-            setAndroidPackageNames(StringIteratorImpl(packages))
-        }
+        val packages: List<String> = ctx.packageManager.getPackagesForUid(uid)?.asList().orEmpty()
+        return ConnectionOwner(
+            userId = uid,
+            userName = packages.firstOrNull().orEmpty(),
+            processPath = "",
+            processPaths = emptyList(),
+            androidPackageNames = packages,
+        )
     }
 
     /**
@@ -266,7 +270,7 @@ class HydraPlatformInterface(
      * такой краш не перехватывается никаким try/catch/runCatching на
      * стороне Kotlin, так как это не JVM-исключение.
      */
-    override fun startDefaultInterfaceMonitor(listener: InterfaceUpdateListener) {
+    override fun startDefaultInterfaceMonitor(listener: InterfaceUpdateListenerRef?) {
         val ctx = appContext ?: run {
             onLogLine("sing-box: monitor интерфейса: нет AppCtx.appContext"); return
         }
@@ -317,7 +321,7 @@ class HydraPlatformInterface(
     /** Перепроверка выбора сети после события (см. [onEvent]); один токен — повторные события её переносят. */
     private val recheckToken = Any()
 
-    private fun onEvent(cm: ConnectivityManager, listener: InterfaceUpdateListener, handler: android.os.Handler, lost: Network?) {
+    private fun onEvent(cm: ConnectivityManager, listener: InterfaceUpdateListenerRef?, handler: android.os.Handler, lost: Network?) {
         reevaluate(cm, listener, lost)
         handler.removeCallbacksAndMessages(recheckToken)
         for (delayMs in longArrayOf(1_000, 3_000)) {
@@ -334,7 +338,7 @@ class HydraPlatformInterface(
      * монитора и один раз синхронно при старте (№9) — отсюда @Synchronized.
      */
     @Synchronized
-    private fun reevaluate(cm: ConnectivityManager, listener: InterfaceUpdateListener, lost: Network? = null) {
+    private fun reevaluate(cm: ConnectivityManager, listener: InterfaceUpdateListenerRef?, lost: Network? = null) {
         val best = PhysicalNetwork.pick(cm, exclude = lost)
         if (best == null) {
             underlyingNetwork = null
@@ -342,7 +346,7 @@ class HydraPlatformInterface(
                 lastIface = ""; lastIndex = -1
                 onLogLine("sing-box: физической сети нет — ждём появления")
                 // Так же поступает SagerNet/sing-box-for-android: пустой интерфейс = «сети нет».
-                runCatching { listener.updateDefaultInterface("", -1, false, false) }
+                runCatching { listener?.updateDefaultInterface("", -1, false, false) }
                     .onFailure { onLogLine("sing-box: notify: исключение: $it") }
             }
             return
@@ -350,7 +354,7 @@ class HydraPlatformInterface(
         notify(best, listener)
     }
 
-    override fun closeDefaultInterfaceMonitor(listener: InterfaceUpdateListener) {
+    override fun closeDefaultInterfaceMonitor(listener: InterfaceUpdateListenerRef?) {
         val ctx = appContext ?: return
         networkCallback?.let { cb ->
             runCatching {
@@ -365,7 +369,7 @@ class HydraPlatformInterface(
         synchronized(this) { lastIface = null; lastIndex = -2 }
     }
 
-    private fun notify(network: Network, listener: InterfaceUpdateListener) {
+    private fun notify(network: Network, listener: InterfaceUpdateListenerRef?) {
         runCatching {
             val ctx = appContext ?: run { onLogLine("sing-box: notify: нет appContext"); return }
             val cm = ctx.getSystemService(ConnectivityManager::class.java)
@@ -382,7 +386,7 @@ class HydraPlatformInterface(
             if (lastIface != null) onLogLine("sing-box: сеть сменилась → $name")
             lastIface = name
             lastIndex = index
-            listener.updateDefaultInterface(name, index, isMetered, false)
+            listener?.updateDefaultInterface(name, index, isMetered, false)
         }.onFailure { onLogLine("sing-box: notify: исключение: ${it}") }
     }
 
@@ -394,52 +398,52 @@ class HydraPlatformInterface(
      * весь процесс (а не просто соединение), поэтому вся логика — под
      * runCatching, как и в остальных методах этого класса.
      */
-    override fun getInterfaces(): NetworkInterfaceIterator {
-        val items = runCatching {
+    override fun getInterfaces(): List<NetworkInterface> {
+        return runCatching {
             java.net.NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().map { ni ->
-                NetworkInterface().apply {
-                    name = ni.name ?: ""
-                    index = ni.index
-                    mtu = ni.mtu
-                    // Go net.Flags: Up=1, Broadcast=2, Loopback=4, PointToPoint=8,
-                    // Multicast=16, Running=32. Поле не заполнялось вовсе (оставалось 0
-                    // = "интерфейс не поднят") — вероятная причина, по которой sing-box
-                    // отбрасывал абсолютно все интерфейсы как непригодные.
-                    flags = runCatching {
-                        var f = 0
-                        if (ni.isUp) f = f or 1 or 32
-                        if (ni.isLoopback) f = f or 4
-                        if (ni.isPointToPoint) f = f or 8
-                        if (ni.supportsMulticast()) f = f or 16
-                        f
-                    }.getOrDefault(0)
-                    // sing-box парсит каждую строку как netip.ParsePrefix("адрес/длина_маски").
-                    // Go явно отказывается парсить zone-id внутри префикса ("IPv6 zones cannot
-                    // be present in a prefix") — воспроизведено на link-local IPv6 rmnet_data0
-                    // вида "fe80::...%rmnet_data0" (hostAddress для scoped-адресов включает
-                    // "%zone" в Java) — обрезаем zone перед добавлением "/prefix".
-                    addresses = StringIteratorImpl(
-                        runCatching {
-                            ni.interfaceAddresses.mapNotNull { ia ->
-                                val host = ia.address?.hostAddress
-                                    ?.substringBefore('%')
-                                    ?: return@mapNotNull null
-                                "$host/${ia.networkPrefixLength}"
-                            }.toList()
-                        }.getOrDefault(emptyList())
-                    )
-                }
+                // Go net.Flags: Up=1, Broadcast=2, Loopback=4, PointToPoint=8,
+                // Multicast=16, Running=32. Поле не заполнялось вовсе (оставалось 0
+                // = "интерфейс не поднят") — вероятная причина, по которой sing-box
+                // отбрасывал абсолютно все интерфейсы как непригодные.
+                val flags = runCatching {
+                    var f = 0
+                    if (ni.isUp) f = f or 1 or 32
+                    if (ni.isLoopback) f = f or 4
+                    if (ni.isPointToPoint) f = f or 8
+                    if (ni.supportsMulticast()) f = f or 16
+                    f
+                }.getOrDefault(0)
+                // sing-box парсит каждую строку как netip.ParsePrefix("адрес/длина_маски").
+                // Go явно отказывается парсить zone-id внутри префикса ("IPv6 zones cannot
+                // be present in a prefix") — воспроизведено на link-local IPv6 rmnet_data0
+                // вида "fe80::...%rmnet_data0" (hostAddress для scoped-адресов включает
+                // "%zone" в Java) — обрезаем zone перед добавлением "/prefix".
+                val addresses = runCatching {
+                    ni.interfaceAddresses.mapNotNull { ia ->
+                        val host = ia.address?.hostAddress
+                            ?.substringBefore('%')
+                            ?: return@mapNotNull null
+                        "$host/${ia.networkPrefixLength}"
+                    }
+                }.getOrDefault(emptyList())
+                NetworkInterface(
+                    index = ni.index,
+                    mtu = ni.mtu,
+                    name = ni.name ?: "",
+                    addresses = addresses,
+                    flags = flags,
+                    type = InterfaceTypeOther,
+                    dnsServer = emptyList(),
+                    dnsSearchDomain = emptyList(),
+                    gateway = emptyList(),
+                    metered = false,
+                )
             }
         }.getOrDefault(emptyList())
-        return object : NetworkInterfaceIterator {
-            private var pos = 0
-            override fun hasNext() = pos < items.size
-            override fun next(): NetworkInterface = items[pos++]
-        }
     }
 
     /** Состояние Wi-Fi для маршрутизации policy-based (не используется). */
-    override fun readWIFIState(): WIFIState? = null
+    override fun readWIFIState(): WIFIState = WIFIState("", "")
 
     /** DNS-сервер `type: local` — на Android sing-box резолвит только через него (см. HydraLocalDns). */
     override fun localDNSTransport(): io.nekohasekai.libbox.LocalDNSTransport = localDns
@@ -452,15 +456,15 @@ class HydraPlatformInterface(
     override fun cancelNotification(identifier: String, typeID: Int) {}
 
     // Neighbor/tailscale/bridge и платформенный shell в Hydra не используются.
-    override fun startNeighborMonitor(listener: NeighborUpdateListener) {}
-    override fun closeNeighborMonitor(listener: NeighborUpdateListener) {}
+    override fun startNeighborMonitor(listener: NeighborUpdateListenerRef?) {}
+    override fun closeNeighborMonitor(listener: NeighborUpdateListenerRef?) {}
     override fun registerMyInterface(name: String) {}
     override fun usePlatformShell(): Boolean = false
     override fun checkPlatformShell(): Unit = error("платформенный shell не поддерживается Hydra")
     override fun openShellSession(
         user: PlatformUser,
         command: String,
-        environ: StringIterator,
+        environ: List<String>,
         term: String,
         rows: Int,
         cols: Int,
@@ -479,20 +483,14 @@ class HydraPlatformInterface(
 
     // 0.8.6: три новых метода PlatformInterface форка hiddify-sing-box.
 
+    override fun underAppStore(): Boolean = false
+
     /** Системные корневые сертификаты: пусто — ядро берёт собственное хранилище (как в исходном sing-box). */
-    override fun systemCertificates(): StringIterator = StringIteratorImpl(emptyList())
+    override fun systemCertificates(): List<String> = emptyList()
 
     /** Авто-редирект (Linux, nftables) на Android не используется — туннель открывает VpnService. */
     override fun usePlatformAutoRedirect(): Boolean = false
 
-    override fun createAutoRedirect(options: ByteArray, handler: AutoRedirectHandler): AutoRedirectSession =
+    override fun createAutoRedirect(options: ByteArray, handler: AutoRedirectHandlerRef?): AutoRedirectSession =
         error("авто-редирект не поддерживается Hydra")
-}
-
-/** java.util.List<String> → libbox StringIterator. */
-internal class StringIteratorImpl(private val items: List<String>) : StringIterator {
-    private var pos = 0
-    override fun hasNext() = pos < items.size
-    override fun next(): String = items[pos++]
-    override fun len(): Int = items.size
 }
