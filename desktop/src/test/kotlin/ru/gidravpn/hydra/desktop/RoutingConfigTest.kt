@@ -88,7 +88,9 @@ class RoutingConfigTest {
                 assertEquals("127.0.0.1", inbound.getString("listen"))
                 assertEquals("password", inbound.getJSONObject("settings").getString("auth"))
                 val out = xr.getJSONArray("outbounds").getJSONObject(0)
-                val server = out.getJSONObject("settings").let { it.optJSONArray("vnext") ?: it.getJSONArray("servers") }.getJSONObject(0)
+                // Xray 26.12.22: плоский settings без vnext/servers
+                val server = out.getJSONObject("settings")
+                assertFalse(server.has("vnext") || server.has("servers"), "Xray 26.12.22 не принимает вложенные vnext/servers")
                 if (mode == ConnectionMode.TUN) {
                     assertEquals("203.0.113.7", server.getString("address"), "в TUN адрес разрешён заранее")
                     out.optJSONObject("streamSettings")?.let { st ->

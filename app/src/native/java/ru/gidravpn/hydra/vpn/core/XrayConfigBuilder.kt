@@ -85,45 +85,36 @@ object XrayConfigBuilder {
         val outbound = JSONObject().put("tag", "proxy")
         val stream = streamSettings(p, extra)
 
+        // Xray-core 26.12.22 (0.8.7-a): вложенные settings.vnext / settings.servers
+        // удалены для всех четырёх протоколов — адрес, порт и параметры пользователя
+        // кладутся прямо в settings (проверено на xray 26.12.22 run -test).
+        val settings = JSONObject().put("address", p.address).put("port", p.port)
         when (p.protocol) {
             Protocol.VMESS -> {
                 outbound.put("protocol", "vmess")
-                val vnext = JSONObject().put("address", p.address).put("port", p.port)
-                vnext.put("users", JSONArray().put(JSONObject().apply {
-                    put("id", p.uuidOrPassword)
-                    put("security", "auto")
-                    put("alterId", extra.optInt("aid", 0))
-                    put("encryption", "auto")
-                }))
-                outbound.put("settings", JSONObject().put("vnext", JSONArray().put(vnext)))
+                settings.put("id", p.uuidOrPassword)
+                    .put("security", "auto")
+                // alterId сохранён в extra для обратной совместимости конфигов; сам Xray его игнорирует.
+                extra.optInt("aid", 0)
             }
             Protocol.TROJAN -> {
                 outbound.put("protocol", "trojan")
-                outbound.put("settings", JSONObject().put("servers", JSONArray().put(JSONObject().apply {
-                    put("address", p.address)
-                    put("port", p.port)
-                    put("password", p.uuidOrPassword)
-                })))
+                settings.put("password", p.uuidOrPassword)
             }
             Protocol.SHADOWSOCKS -> {
                 outbound.put("protocol", "shadowsocks")
-                outbound.put("settings", JSONObject().put("servers", JSONArray().put(JSONObject().apply {
-                    put("address", p.address)
-                    put("port", p.port)
-                    put("method", extra.optString("method", "aes-256-gcm"))
-                    put("password", p.uuidOrPassword)
-                })))
+                settings.put("method", extra.optString("method", "aes-256-gcm"))
+                    .put("password", p.uuidOrPassword)
             }
             else -> {
                 // VLESS по умолчанию
                 outbound.put("protocol", "vless")
-                val vnext = JSONObject().put("address", p.address).put("port", p.port)
-                val user = JSONObject().put("id", p.uuidOrPassword).put("encryption", "none")
-                if (p.flow.isNotEmpty()) user.put("flow", p.flow)
-                vnext.put("users", JSONArray().put(user))
-                outbound.put("settings", JSONObject().put("vnext", JSONArray().put(vnext)))
+                settings.put("id", p.uuidOrPassword)
+                    .put("encryption", "none")
+                if (p.flow.isNotEmpty()) settings.put("flow", p.flow)
             }
         }
+        outbound.put("settings", settings)
 
         outbound.put("streamSettings", stream)
         return outbound
