@@ -67,8 +67,8 @@ val linuxPkgVersion: String = winPkgVersion
 // singBoxVersion — строка, вшитая в ядро (проверяется release.sh в libbox.aar); та же для Android (libbox)
 // и iOS (Libbox.xcframework). Архивов у форка нет: scripts/build-core.sh собирает их из исходников и
 // scripts/mirror-deps.sh --publish кладёт в релиз `deps`; SHA-256 ниже — этих архивов.
-val singBoxVersion = "hiddify-8bbc71e"
-val hiddifyCommit = "8bbc71eefc85ae996c79ce36bd338a5926092114"
+val singBoxVersion = "hiddify-b6df084"
+val hiddifyCommit = "b6df084ab067a30b58f1ce4d32201de23752f614"
 
 data class CoreArchive(val target: String, val archive: String, val sha256: String) {
     val isZip get() = archive.endsWith(".zip")
@@ -76,12 +76,12 @@ data class CoreArchive(val target: String, val archive: String, val sha256: Stri
 }
 
 val coreArchives = listOf(
-    CoreArchive("windows-x64", "windows-amd64.zip", "735cfdfbd42a0d0aa571823f331965df5788049ea6d54412aec2d1f21655e38d"),
-    CoreArchive("windows-arm64", "windows-arm64.zip", "a02750a23b8e5cb777c3df535d76e8b4e0688459a3e8be60e62a6e3e58e4f11a"),
-    CoreArchive("linux-x64", "linux-amd64.tar.gz", "2219c3c75975494c649b4e98804bcca182de7d7083e5e5fe652032a24be826a7"),
-    CoreArchive("linux-arm64", "linux-arm64.tar.gz", "3e0aca5f0df54dcbe0ccf5d2c6cf2a540995bec345a63936dc3c22f787e1df6a"),
-    CoreArchive("macos-x64", "darwin-amd64.tar.gz", "470e933291e954548284e939c04cc8fbc9242c053e21786821a7edcc8b3a5c34"),
-    CoreArchive("macos-arm64", "darwin-arm64.tar.gz", "82ca41689580be6a88eecf2d27ff38675488913ba24a37014acbe27e3e1f0f13"),
+    CoreArchive("windows-x64", "windows-amd64.zip", "75725b2779b6a3d78890c376082cec3d041156787b725a7ec69674cb51e9c9ad"),
+    CoreArchive("windows-arm64", "windows-arm64.zip", "0ddeb7148038e0ad69f485b6bf7c58804e3f7e348e6d7b5e2567d51d54d13b73"),
+    CoreArchive("linux-x64", "linux-amd64.tar.gz", "aa209725ae690891d29e0a2f71b997a04ebebe915d7eee1d938f5e5ef49b0bb6"),
+    CoreArchive("linux-arm64", "linux-arm64.tar.gz", "53f595c1cd456d81aa540041a2d28c66f31ef0a6cc95d6622f1506ac2e7aa92b"),
+    CoreArchive("macos-x64", "darwin-amd64.tar.gz", "f5ce07d88903c5bf4fd10c904225d3cf11e78a008a7635fd11d6ced9c48f2565"),
+    CoreArchive("macos-arm64", "darwin-arm64.tar.gz", "a4e3af8955d9b2c9e9715ca987bc49a82772b81b8ae0466872b140ef17276b8e"),
 )
 
 /** Классический sing-box для Windows 7 (Classic, 32/64 бита): форк требует Go 1.27, а тот на Windows 7 не работает. */
@@ -1040,13 +1040,13 @@ val classicTargets = listOf(
         jre = Triple("https://github.com/adoptium/temurin11-binaries/releases/download/jdk-11.0.32.1%2B1/OpenJDK11U-jre_x64_windows_hotspot_11.0.32.1_1.zip",
             "OpenJDK11U-jre_x64_windows_hotspot_11.0.32.1_1.zip", "f8c7da672f5dba36b6f870608820b6b598cfae91296929f1b8f21ef2f1e8a0dd")),
     Classic("linux-x86", "LinuxX86", "linux", "x86",
-        "sing-box-$singBoxVersion-linux-386.tar.gz", "b9a89c99ac5682169a52dd4f6b56a36013ac13333de68360319d7625b204f9db",
+        "sing-box-$singBoxVersion-linux-386.tar.gz", "8e6312d702b658d075dc1e990bc7ab82d7c5f3172631721f0de634c71961eb90",
         "Xray-linux-32.zip", "7278989980b02dabd7935bfa43de8a970b5f3cd5695df80b69dbf20953bdb774",
         olcRtc = Triple("linux", "386", ""), openFluxSrc = Triple("linux", "386", ""),
         byeDpi = "byedpi-17.3-i686.tar.gz" to "655452c2f8e1e3a99b021043b0a68f57927c97010efe19b06ac3b9949fd784ed",
         trustTunnelSource = true),
     Classic("linux-armv7", "LinuxArmv7", "linux", "armv7",
-        "sing-box-$singBoxVersion-linux-armv7.tar.gz", "0b7e90dbd379a1953774beffbbbd8ef20380b3d3d742507ee3dcbf1e488f4a52",
+        "sing-box-$singBoxVersion-linux-armv7.tar.gz", "bb343264c79adfd83aaea08b7f81724f2d8c6c4eaa849f5e5ac14e49e13cd206",
         "Xray-linux-arm32-v7a.zip", "e3cc6a228c80c19083cb5a4499d84c060bfa27f8273af22ef88a74ca0aa3cfe6",
         openFlux = "openflux-linux-arm" to "1a6aed5fa8044e758e0a9c542781d2c307af5170d8648b2bd2d336b4d47acf12",
         olcRtc = Triple("linux", "arm", "7"),

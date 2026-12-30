@@ -14,8 +14,8 @@ env:
   HAS_ASC: ${{ secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' && secrets.ASC_KEY_P8 != '' && secrets.APPLE_TEAM_ID != '' }}
   # Приватный DNS Hydra VPN (секрет репозитория): нужен сборке, в исходниках его нет. Пусто — пункт DNS скрыт.
   HYDRA_PRIVATE_DNS: ${{ secrets.HYDRA_PRIVATE_DNS }}
-  SING_BOX_VERSION: "hiddify-8bbc71e"
-  HIDDIFY_COMMIT: "8bbc71eefc85ae996c79ce36bd338a5926092114"
+  SING_BOX_VERSION: "hiddify-b6df084"
+  HIDDIFY_COMMIT: "b6df084ab067a30b58f1ce4d32201de23752f614"
   AWG_APPLE_COMMIT: "9d5ee60edefa95b933a738dd7cda671dd18021fc"
   TRUSTTUNNEL_CLIENT_COMMIT: "232f151ea9864849a422666f1ce73ddc1bb4de3a"
   # Slipstream v0.1.1 (397850b): клиент для iOS собирается из исходников (picoquic и picotls закреплены в скрипте).

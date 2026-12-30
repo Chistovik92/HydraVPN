@@ -110,7 +110,7 @@ systemctl enable --now trusttunnel        # или: /opt/trusttunnel/trusttunnel
 
 - Additive: старые `Protocol`/`Engine`, `protocolId`, `.conf`, подписки, ссылки
   не изменены; TrustTunnel выбирается напрямую по протоколу и имеет отдельную engine identity.
-- sing-box **не имеет** `trusttunnel`-outbound (проверено hiddify-sing-box libbox `8bbc71e`) — отсюда
+- sing-box **не имеет** `trusttunnel`-outbound (проверено hiddify-sing-box libbox `b6df084`) — отсюда
   отдельный нативный движок + SOCKS5-мост, а не `SingBoxConfigBuilder.outboundFor`.
 - `upstream_protocol` http2/http3; пустое значение означает http2. iOS и общий Kotlin-парсер
   отклоняют `auto` и неизвестный транспорт вместо молчаливой подмены другим протоколом.
@@ -130,5 +130,5 @@ systemctl enable --now trusttunnel        # или: /opt/trusttunnel/trusttunnel
 
 ## Лицензии
 HydraVPN (см. `LICENSE`); TrustTunnel + TrustTunnelClient — **Apache-2.0**;
-добавить attribution в `THIRD_PARTY_NOTICES.md`. hiddify-sing-box libbox `8bbc71e` — GPL-3.0
+добавить attribution в `THIRD_PARTY_NOTICES.md`. hiddify-sing-box libbox `b6df084` — GPL-3.0
 (уже учтён в проекте).

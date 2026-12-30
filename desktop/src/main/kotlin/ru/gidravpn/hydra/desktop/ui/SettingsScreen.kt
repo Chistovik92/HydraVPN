@@ -267,7 +267,7 @@ internal fun SettingsScreen(c: AppController, ui: UiState) {
 
         item {
             Section("О программе") {
-                Text("Hydra ${Platform.version} · sing-box hiddify-8bbc71e · Xray-core 26.12.22 · ${System.getProperty("os.name")} ${System.getProperty("os.arch")}", fontSize = 13.sp)
+                Text("Hydra ${Platform.version} · sing-box hiddify-b6df084 · Xray-core 26.12.22 · ${System.getProperty("os.name")} ${System.getProperty("os.arch")}", fontSize = 13.sp)
                 Text("Данные: ${Platform.dataDir.absolutePath}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("На ПК поддерживаются: VLESS (в т.ч. REALITY), VMess, Trojan, Shadowsocks (sing-box или Xray), Hysteria2, TUIC, WireGuard (sing-box), " +
                     "olcRTC и OpenFlux (бета), AmneziaWG 1.0–3.x (все — ядро sing-box). SSTP и L2TP пока только в Android.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

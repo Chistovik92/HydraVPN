@@ -3,7 +3,7 @@ import XCTest
 
 /// 0.8.6: протоколы только форка hiddify-sing-box (порт `HiddifyLinksTest.kt`). Ссылка → профиль → outbound
 /// (и обратно в ссылку), `hydra://node1/…` и единый вход `hydra://`. Формы outbound закреплены по `sing-box check`
-/// форка (hiddify-8bbc71e) на Android/ПК; здесь те же векторы, чтобы обе платформы собирали одинаковый конфиг.
+/// форка (hiddify-b6df084) на Android/ПК; здесь те же векторы, чтобы обе платформы собирали одинаковый конфиг.
 final class HiddifyLinksTests: XCTestCase {
     private let tunKey = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
     private let edPub = "O2onvM62pC1io6jQKm8Nc2UyFXcd4kOmOsBIoYtZ2ik"

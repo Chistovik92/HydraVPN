@@ -1,6 +1,6 @@
 # Hydra для компьютера (Windows · Linux · macOS)
 
-Клиент на Compose Desktop; ядро hiddify-sing-box `8bbc71e` (и Xray-core как второе) запускается отдельным процессом. Данные,
+Клиент на Compose Desktop; ядро hiddify-sing-box `b6df084` (и Xray-core как второе) запускается отдельным процессом. Данные,
 парсеры ссылок, конфиг sing-box, клиенты бота и роутера и поиск обновлений — общий модуль [`:shared`](../shared).
 Общая стратегия — [docs/MULTIPLATFORM.md](../docs/MULTIPLATFORM.md).
 
@@ -11,7 +11,7 @@
   **Запуск от администратора** (0.7.16, Windows): «Настройки → Права администратора» и меню трея — в любом режиме, не только для TUN. Системный прокси при
   отключении, выходе и аварийном завершении (скрытый «страж» PowerShell) возвращается к прежним настройкам; прежний ручной прокси GNOME/KDE сохраняется целиком.
   Kill switch, автопереподключение, автозапуск (сразу в трей), раздача VPN в локальную сеть.
-- **Протоколы (0.8.6):** VLESS (REALITY/Vision), VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard и протоколы/транспорты Hiddify-Manager (AnyTLS, SSH, Snell, Mieru, Naive, ECH, WARP и др.). Движки hiddify-sing-box `8bbc71e` и Xray 26.11.9 переключаются в Настройки → Движки. AmneziaWG, SSTP, L2TP — пока только Android; **olcRTC, OpenFlux 0.17.1, WDTT, Slipstream (Linux), TrustTunnel** — клиенты-подпроцессы, sing-box работает мостом к их SOCKS5. «Мои серверы» — установка панелей (3x-ui, s-ui, x-ui, PasarGuard, Remnawave, Nexora, Hiddify-Manager, WDTT), ноды и копии баз.
+- **Протоколы (0.8.6):** VLESS (REALITY/Vision), VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard и протоколы/транспорты Hiddify-Manager (AnyTLS, SSH, Snell, Mieru, Naive, ECH, WARP и др.). Движки hiddify-sing-box `b6df084` и Xray 26.12.22 переключаются в Настройки → Движки. AmneziaWG, SSTP, L2TP — пока только Android; **olcRTC, OpenFlux 0.17.1, WDTT, Slipstream (Linux), TrustTunnel** — клиенты-подпроцессы, sing-box работает мостом к их SOCKS5. «Мои серверы» — установка панелей (3x-ui, s-ui, x-ui, PasarGuard, Remnawave, Nexora, Hiddify-Manager, WDTT), ноды и копии баз.
 - **Подписки и аккаунт:** импорт из буфера/ссылки, автообновление, **вход через бота «Радар»**
   (Настройки → «Аккаунт Hydra VPN»), срок и трафик на главной, приватный DNS для вошедших.
 - **Маршруты** (вкладки «Программы · Сайты и IP · Обход DPI · Выходы · Страны и профили», выпадающие списки): по программам (процесс/путь), по сайтам и IP,

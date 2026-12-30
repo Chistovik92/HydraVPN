@@ -508,7 +508,7 @@ Content-Type: application/json
 ### Планируется (0.8.7+)
 
 - ⏳ WebSocket для push-уведомлений об изменениях подписок
-- ✅ Поддержка MASQUE (реализована в 0.8.6 через форк hiddify-sing-box `8bbc71e`)
+- ✅ Поддержка MASQUE (реализована в 0.8.6 через форк hiddify-sing-box `b6df084`)
 - ⏳ Групповые подписки (несколько серверов в одной ссылке)
 - ⏳ Автоматическое переключение на резервный сервер при недоступности
 - ⏳ Статистика использования трафика по подпискам
@@ -523,7 +523,7 @@ Content-Type: application/json
 | Radar Bot API | 5.9.1+ | HydraVPN 0.8.0+ |
 | HydraVPN Android/Desktop | 0.8.6 | Radar 5.9.1+ |
 | HydraVPN for Routers | 1.2.5+ | Radar 5.9.1+ |
-| sing-box (client) | hiddify-sing-box `8bbc71e` | любая панель |
+| sing-box (client) | hiddify-sing-box `b6df084` | любая панель |
 | sing-box (routers) | 1.13.1 | любая панель |
 
 ---

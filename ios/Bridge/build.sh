@@ -62,11 +62,11 @@ echo "    olcRTC: $OLCRTC_REF + transport/v5 compatibility"
 
 # Ядро — клоном (go.mod: replace → third_party/sing-box); 15 подмодулей (replace/…) — вместе с ним.
 rm -rf third_party/sing-box
-git -c advice.detachedHead=false clone -q --depth 1 --branch v5 https://github.com/hiddify/hiddify-sing-box third_party/sing-box
-# Закреплённый коммит может быть не вершиной ветки — дочитываем его отдельно.
+# Полная история ветки v5: закреплённый коммит может отставать от вершины, а
+# `git fetch origin <короткий-SHA>` отклоняется сервером («couldn't find remote ref»).
+git -c advice.detachedHead=false clone -q --branch v5 https://github.com/hiddify/hiddify-sing-box third_party/sing-box
 if [[ "$(git -C third_party/sing-box rev-parse HEAD)" != "$HIDDIFY_COMMIT" ]]; then
-  git -C third_party/sing-box fetch -q --depth 1 origin "$HIDDIFY_COMMIT"
-  git -C third_party/sing-box -c advice.detachedHead=false checkout -q FETCH_HEAD
+  git -C third_party/sing-box -c advice.detachedHead=false checkout -q "$HIDDIFY_COMMIT"
 fi
 [[ "$(git -C third_party/sing-box rev-parse HEAD)" == "$HIDDIFY_COMMIT" ]] || { echo "ОШИБКА: не получен коммит $HIDDIFY_COMMIT" >&2; exit 1; }
 # Нужны только подмодули replace/ (go.mod: replace → third_party/sing-box/replace/…); клиенты из clients/ мост не

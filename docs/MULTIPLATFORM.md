@@ -5,7 +5,7 @@
 
 | Платформа | Клиент | Ядро | Сборка / проверка |
 |---|---|---|---|
-| Android | `app/` (Jetpack Compose) | libbox (hiddify-sing-box `8bbc71e`), Xray, AWG, olcRTC, OpenFlux, SSTP/L2TP | локально `scripts/release.sh` (подпись) + `android.yml` |
+| Android | `app/` (Jetpack Compose) | libbox (hiddify-sing-box `b6df084`), Xray, AWG, olcRTC, OpenFlux, SSTP/L2TP | локально `scripts/release.sh` (подпись) + `android.yml` |
 | Windows 10/11 x64 | `desktop/` (Compose Desktop) | sing-box (форк hiddify-sing-box) + Xray-core 26.11.9 + TrustTunnel процессами | `desktop.yml` на `windows-latest`: MSI, EXE, portable ZIP |
 | Linux x64 / arm64 | `desktop/` | sing-box (форк hiddify-sing-box) + Xray-core 26.11.9 + TrustTunnel процессами | `ubuntu-24.04`, `ubuntu-24.04-arm`: DEB, RPM, AppImage, tar.gz |
 | macOS 12+ arm64 / x64 | `desktop/` | sing-box (форк hiddify-sing-box) + Xray-core 26.11.9 + TrustTunnel процессами | `macos-15`, `macos-15-intel`: DMG (ad-hoc подпись) |
@@ -36,7 +36,7 @@ HydraVPN/
   `find_process`; INCLUDE — логическое правило с `invert`, ограниченное локальным inbound, чтобы
   не задеть раздачу в LAN), по сайтам/IP (те же `netRules`, что на Android), по странам, профили.
   Все значения проходят `core/Rules.kt` (валидация) — и из UI, и из `hydra.json`/резервной копии.
-- **Ядра** — sing-box (форк hiddify-sing-box `8bbc71e`, та же сборка, что libbox в Android/iOS; для Classic под Windows 7 — стоковый 1.14.7) и Xray-core 26.11.9.
+- **Ядра** — sing-box (форк hiddify-sing-box `b6df084`, та же сборка, что libbox в Android/iOS; для Classic под Windows 7 — стоковый 1.14.7) и Xray-core 26.12.22.
   Архивы форка собирает `scripts/build-core.sh` и публикует в релиз `deps`; Gradle-задача `downloadSingBox` скачивает их с зеркала, **сверяет SHA-256**
   (закреплены в `desktop/build.gradle.kts`) и кладёт в ресурсы пакета своей ОС/архитектуры.
 - **Конфиг** — `DesktopConfig` поверх общего `SingBoxConfigBuilder`: outbound, DNS,

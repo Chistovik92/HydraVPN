@@ -13,7 +13,7 @@ import ru.gidravpn.hydra.data.model.ServerProfile
 /**
  * 0.8.6: протоколы только форка hiddify-sing-box. Ссылка → профиль → outbound (и обратно в ссылку),
  * `hydra://node1/…` и единый вход `hydra://`. Формы outbound закреплены по `sing-box check` форка
- * (hiddify-8bbc71e): конфиг с отклонённым ядром полем здесь не появился бы.
+ * (hiddify-b6df084): конфиг с отклонённым ядром полем здесь не появился бы.
  */
 class HiddifyLinksTest {
     private val tunKey = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
