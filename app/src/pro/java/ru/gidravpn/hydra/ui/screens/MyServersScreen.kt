@@ -37,6 +37,7 @@ import kotlinx.coroutines.launch
 import ru.gidravpn.hydra.R
 import ru.gidravpn.hydra.data.net.PingMeasurer
 import ru.gidravpn.hydra.proservers.AwgGeneration
+import ru.gidravpn.hydra.proservers.AdGuardTls
 import ru.gidravpn.hydra.proservers.FriendlyText
 import ru.gidravpn.hydra.proservers.InstallStage
 import ru.gidravpn.hydra.proservers.InstallUi
@@ -375,12 +376,16 @@ private fun ServerCard(srv: MyServer, m: MyServersManager, s: MyServersUi, onAdd
         Divider()
         PanelSection(srv, st, m, s, onAddUser, onConfirm) { k -> installKind = k }
         Divider()
+        // 0.8.7: сертификат на свой домен для AdGuard Home — отдельный шаг после установки панели
+        AdGuardTlsSection(srv, st, m, s, onConfirm) { installKind = ServerKind.ADGUARD_TLS }
+        Divider()
         // 0.8.6: сервер Slipstream можно поставить и с телефона — подключаться к нему нужно с ПК на Linux
         SlipstreamSection(srv, st, m, busy, onConfirm) { installKind = ServerKind.SLIPSTREAM }
         }
 
         val inst = s.install?.takeIf { it.serverId == srv.id }
-        if (installKind != null && inst == null) { Spacer(Modifier.height(8.dp)); InstallForm(installKind!!, busy, onCancel = { installKind = null }) { f -> m.prepareInstall(srv.id, f) } }
+        if (installKind == ServerKind.ADGUARD_TLS) { Spacer(Modifier.height(8.dp)); AdGuardTlsForm(busy, onCancel = { installKind = null }) { f -> m.prepareInstall(srv.id, f) } }
+        else if (installKind != null && inst == null) { Spacer(Modifier.height(8.dp)); InstallForm(installKind!!, busy, onCancel = { installKind = null }) { f -> m.prepareInstall(srv.id, f) } }
         if (inst != null) { Spacer(Modifier.height(8.dp)); InstallPanel(inst, s, m) { installKind = null; m.closeInstall() } }
 
         if (mine && busy && inst == null) { Spacer(Modifier.height(8.dp)); Busy(s.progress) }
@@ -869,6 +874,7 @@ private fun InstallForm(kind: ServerKind, busy: Boolean, onCancel: () -> Unit, o
                 ServerKind.AMNEZIAWG -> stringResource(R.string.ms_install_awg_title)
                 ServerKind.OPENFLUX -> stringResource(R.string.ms_install_ofx_title)
                 ServerKind.SLIPSTREAM -> stringResource(R.string.ms_install_slipstream_title)
+                ServerKind.ADGUARD_TLS -> stringResource(R.string.agt_title)
                 else -> stringResource(R.string.ms_install_panel_title, kind.panel!!.title)
             }, color = TextPrimary, fontWeight = FontWeight.SemiBold)
         if (kind == ServerKind.PANEL_SUI || kind == ServerKind.PANEL_XUI) {
@@ -943,6 +949,7 @@ private fun InstallForm(kind: ServerKind, busy: Boolean, onCancel: () -> Unit, o
             ServerKind.PANEL_SUI, ServerKind.PANEL_XUI, ServerKind.PANEL_PASARGUARD, ServerKind.PANEL_REMNAWAVE, ServerKind.PANEL_NEXORA, ServerKind.PANEL_HIDDIFY, ServerKind.PANEL_WDTT, ServerKind.PANEL_ADGUARD -> true
             // 0.8.6: Slipstream — та же проверка, что и в плане установки (домен + порт SOCKS5)
             ServerKind.SLIPSTREAM -> runCatching { SlipstreamServerSpec.create(slipDomain, slipSocks.toIntOrNull() ?: 0) }.isSuccess
+            ServerKind.ADGUARD_TLS -> true
         }
         Spacer(Modifier.height(8.dp))
         MsRow {
@@ -962,6 +969,7 @@ private fun InstallPanel(i: InstallUi, s: MyServersUi, m: MyServersManager, onCl
                 ServerKind.AMNEZIAWG -> stringResource(R.string.ms_installing_awg, i.form.generation.label)
                 ServerKind.OPENFLUX -> stringResource(R.string.ms_installing_ofx, i.form.channel)
                 ServerKind.SLIPSTREAM -> stringResource(R.string.ms_install_slipstream_title)
+                ServerKind.ADGUARD_TLS -> stringResource(R.string.agt_title)
                 else -> stringResource(R.string.ms_install_panel_title, i.form.kind.panel!!.title)
             },
             color = TextPrimary, fontWeight = FontWeight.SemiBold)
@@ -1002,7 +1010,8 @@ private fun InstallPanel(i: InstallUi, s: MyServersUi, m: MyServersManager, onCl
                 MsChip(stringResource(R.string.ms_stop), Danger) { m.stop() }
             }
             InstallStage.DONE -> {
-                Text(stringResource(if (i.form.kind.panel != null && i.form.kind != ServerKind.PANEL_3XUI) R.string.ms_install_done_panel else R.string.ms_install_done), color = Success, fontSize = 13.sp)
+                Text(stringResource(if (i.form.kind == ServerKind.ADGUARD_TLS) R.string.agt_done
+                    else if (i.form.kind.panel != null && i.form.kind != ServerKind.PANEL_3XUI) R.string.ms_install_done_panel else R.string.ms_install_done), color = Success, fontSize = 13.sp)
                 Spacer(Modifier.height(6.dp)); LogBox(s.log); Spacer(Modifier.height(6.dp))
                 MsChip(stringResource(R.string.ms_close), AccentCyan) { onClose() }
             }
@@ -1013,6 +1022,91 @@ private fun InstallPanel(i: InstallUi, s: MyServersUi, m: MyServersManager, onCl
             }
         }
         if (i.stage == InstallStage.CHECKING || i.stage == InstallStage.READY) s.error?.let { Spacer(Modifier.height(6.dp)); ErrorBox(it) }
+    }
+}
+
+/** Форма «Свой домен и сертификат» для AdGuard Home: отдельный шаг после установки панели (0.8.7). */
+@Composable
+private fun AdGuardTlsForm(busy: Boolean, onCancel: () -> Unit, onNext: (ServiceForm) -> Unit) {
+    var hosts by remember { mutableStateOf("") }
+    var method by remember { mutableStateOf(AdGuardTls.METHOD_HTTP) }
+    var token by remember { mutableStateOf("") }
+    var doh by remember { mutableStateOf(false) }
+    var dot by remember { mutableStateOf(true) }
+    var doq by remember { mutableStateOf(false) }
+    var openWeb by remember { mutableStateOf(false) }
+    val list = hosts.split(',', ' ', ';', '\n').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+    val hostsOk = list.isNotEmpty() && list.size <= AdGuardTls.MAX_HOSTS && list.distinct().size == list.size && list.all(AdGuardTls::validHost)
+    val methodOk = method == AdGuardTls.METHOD_HTTP || (method == AdGuardTls.METHOD_CLOUDFLARE && AdGuardTls.validToken(token))
+    val ok = hostsOk && methodOk && (doh || dot || doq) && (!openWeb || (doh && !busy))
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, Border, RoundedCornerShape(14.dp)).padding(12.dp)) {
+        Text(stringResource(R.string.agt_title), color = TextPrimary, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(R.string.agt_hint), color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
+        MsField(stringResource(R.string.agt_hosts), hosts, hint = "dns.example.com") { hosts = it.lowercase() }
+        Text(stringResource(R.string.agt_hosts_hint), color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 4.dp))
+        Text(stringResource(R.string.agt_method), color = TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+        MsRow {
+            MsChip(stringResource(R.string.agt_method_http), TextSecondary, selected = method == AdGuardTls.METHOD_HTTP) { method = AdGuardTls.METHOD_HTTP }
+            MsChip(stringResource(R.string.agt_method_cf), TextSecondary, selected = method == AdGuardTls.METHOD_CLOUDFLARE) { method = AdGuardTls.METHOD_CLOUDFLARE }
+        }
+        Text(stringResource(if (method == AdGuardTls.METHOD_CLOUDFLARE) R.string.agt_method_cf_hint else R.string.agt_method_http_hint), color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 4.dp))
+        if (method == AdGuardTls.METHOD_CLOUDFLARE) {
+            MsField(stringResource(R.string.agt_token), token) { token = it.trim() }
+        }
+        Text(stringResource(R.string.agt_services), color = TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+        Row(Modifier.clickableNoRipple { doh = !doh }, verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Checkbox(doh, { doh = it }); Text(stringResource(R.string.agt_doh), color = TextSecondary, fontSize = 13.sp)
+        }
+        Row(Modifier.clickableNoRipple { dot = !dot }, verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Checkbox(dot, { dot = it }); Text(stringResource(R.string.agt_dot), color = TextSecondary, fontSize = 13.sp)
+        }
+        Row(Modifier.clickableNoRipple { doq = !doq }, verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Checkbox(doq, { doq = it }); Text(stringResource(R.string.agt_doq), color = TextSecondary, fontSize = 13.sp)
+        }
+        Row(Modifier.clickableNoRipple { openWeb = !openWeb }, verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Checkbox(openWeb, { openWeb = it }); Text(stringResource(R.string.agt_open_web), color = TextSecondary, fontSize = 13.sp)
+        }
+        Spacer(Modifier.height(8.dp))
+        MsRow {
+            if (ok) MsChip(stringResource(R.string.ms_check_plan), AccentCyan) {
+                onNext(ServiceForm(ServerKind.ADGUARD_TLS, tlsHosts = hosts, tlsMethod = method,
+                    tlsCloudflareToken = token, tlsDoh = doh, tlsDot = dot, tlsDoq = doq, tlsOpenWeb = openWeb))
+            }
+            MsChip(stringResource(R.string.ms_cancel), TextSecondary) { onCancel() }
+        }
+    }
+}
+
+/** Адреса и откат для настроенного «Своего домена» на карточке сервера. */
+@Composable
+private fun AdGuardTlsSection(srv: ru.gidravpn.hydra.proservers.MyServer, st: ru.gidravpn.hydra.proservers.ServerStatus?, m: MyServersManager, s: ru.gidravpn.hydra.proservers.MyServersUi, onConfirm: (Confirm) -> Unit, onInstall: () -> Unit) {
+    val ctx = LocalContext.current
+    val ep = st?.adguardTls
+    Text(stringResource(R.string.agt_title), color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+    if (ep?.configured != true) {
+        Text(stringResource(R.string.agt_none), color = TextMuted, fontSize = 12.sp)
+        Spacer(Modifier.height(6.dp))
+        if (srv.panel?.kind == ru.gidravpn.hydra.proservers.PanelKind.ADGUARD)
+            MsChip(stringResource(R.string.agt_install), AccentViolet) { if (!s.busy) onInstall() }
+        return
+    }
+    val clip = LocalClipboardManager.current
+    val copied = stringResource(R.string.agt_copied)
+    SelectionContainer {
+        Column {
+            ep.dohUrl?.let { Text("DoH: $it", color = TextSecondary, fontSize = 12.sp, fontFamily = FontFamily.Monospace) }
+            ep.dotUrl?.let { Text("DoT: $it", color = TextSecondary, fontSize = 12.sp, fontFamily = FontFamily.Monospace) }
+        }
+    }
+    Spacer(Modifier.height(6.dp))
+    MsRow {
+        ep.dohUrl?.let { MsChip(stringResource(R.string.agt_copy_doh), TextSecondary) { copySecret(clip, it); Toast.makeText(ctx, copied, Toast.LENGTH_SHORT).show() } }
+        ep.dotUrl?.let { MsChip(stringResource(R.string.agt_copy_dot), TextSecondary) { copySecret(clip, it); Toast.makeText(ctx, copied, Toast.LENGTH_SHORT).show() } }
+        MsChip(stringResource(R.string.agt_remove), Danger) {
+            if (!s.busy) onConfirm(Confirm(ctx.getString(R.string.agt_remove_q), ctx.getString(R.string.agt_remove_msg), ctx.getString(R.string.agt_remove)) {
+                m.uninstallService(srv.id, ServerKind.ADGUARD_TLS)
+            })
+        }
     }
 }
 

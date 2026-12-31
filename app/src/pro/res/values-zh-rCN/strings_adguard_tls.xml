@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agt_title">自有域名与 AdGuard Home 证书</string>
+    <string name="agt_hint">Hydra 将为您的域名签发真正的 Let\'s Encrypt 证书，并启用您选择的加密 DNS 服务（DoH、DoT、DNS-over-QUIC）。域名必须已指向此服务器，且已安装 AdGuard Home。密钥以仅 root 可读的文件保存在服务器上；每天自动续期。</string>
+    <string name="agt_none">尚未设置。可以为自有域名签发真正的 Let\'s Encrypt 证书，并启用加密 DNS（DoH、DoT、DNS-over-QUIC）。</string>
+    <string name="agt_install">设置自有域名</string>
+    <string name="agt_hosts">域名（逗号分隔，最多 5 个）</string>
+    <string name="agt_hosts_hint">第一个域名为主域名，也用于 DoH 和 DoT 地址。不要填写 https:// 或端口。</string>
+    <string name="agt_method">域名验证方式</string>
+    <string name="agt_method_http">通过网站（HTTP-01）</string>
+    <string name="agt_method_cf">Cloudflare（DNS-01）</string>
+    <string name="agt_method_http_hint">端口 80 必须可从互联网访问（服务器防火墙和云防火墙）。</string>
+    <string name="agt_method_cf_hint">需要具有此域名 Zone:Read 和 DNS:Edit 权限的 Cloudflare 令牌——以 0600 文件保存在服务器上并用于续期。</string>
+    <string name="agt_token">Cloudflare 令牌</string>
+    <string name="agt_services">要启用的服务</string>
+    <string name="agt_doh">DoH — https://域名/dns-query（443/tcp）</string>
+    <string name="agt_dot">DoT — tls://域名（853/tcp）</string>
+    <string name="agt_doq">DNS-over-QUIC（853/udp）</string>
+    <string name="agt_open_web">在所有服务器地址上启用 DoH（否则仅通过 Hydra 隧道；需要 ufw 或 firewalld）</string>
+    <string name="agt_copy_doh">复制 DoH</string>
+    <string name="agt_copy_dot">复制 DoT</string>
+    <string name="agt_copied">已复制，30 秒后清除</string>
+    <string name="agt_done">完成：证书已签发并自动续期——DoH/DoT 地址在服务器卡片上（点击“检查”）</string>
+    <string name="agt_remove">移除证书</string>
+    <string name="agt_remove_q">从「%1$s」移除自有域名与证书？</string>
+    <string name="agt_remove_msg">证书、ACME 密钥和续期定时器将被删除，如果端口由 Hydra 打开则会被关闭。AdGuard Home 与普通 DNS 继续正常工作。</string>
+</resources>

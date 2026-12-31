@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agt_title">Own domain and certificate for AdGuard Home</string>
+    <string name="agt_hint">Hydra issues a real Let\'s Encrypt certificate for your domain and enables the encrypted DNS services you pick (DoH, DoT, DNS-over-QUIC). The domain must already point to this server, and AdGuard Home must be installed. Secrets are kept on the server in root-only files; renewal runs automatically every day.</string>
+    <string name="agt_none">Not configured. Issue a real Let\'s Encrypt certificate for your own domain and enable encrypted DNS (DoH, DoT, DNS-over-QUIC).</string>
+    <string name="agt_install">Set up own domain</string>
+    <string name="agt_hosts">Domains (comma-separated, up to 5)</string>
+    <string name="agt_hosts_hint">The first domain is the primary one and is used in the DoH and DoT addresses. Without https:// or a port.</string>
+    <string name="agt_method">Domain validation method</string>
+    <string name="agt_method_http">Through website (HTTP-01)</string>
+    <string name="agt_method_cf">Via Cloudflare DNS (DNS-01)</string>
+    <string name="agt_method_http_hint">Port 80 must be reachable from the Internet (server firewall and cloud firewall).</string>
+    <string name="agt_method_cf_hint">A Cloudflare token with Zone:Read and DNS:Edit for this domain is needed — it is kept on the server as a 0600 file and used for renewal.</string>
+    <string name="agt_token">Cloudflare API token</string>
+    <string name="agt_services">Services to enable</string>
+    <string name="agt_doh">DoH — https://domain/dns-query (443/tcp)</string>
+    <string name="agt_dot">DoT — tls://domain (853/tcp)</string>
+    <string name="agt_doq">DNS-over-QUIC (853/udp)</string>
+    <string name="agt_open_web">DoH on all server addresses (otherwise only through Hydra\'s tunnel; requires ufw or firewalld)</string>
+    <string name="agt_copy_doh">Copy DoH</string>
+    <string name="agt_copy_dot">Copy DoT</string>
+    <string name="agt_copied">Copied for 30 seconds</string>
+    <string name="agt_done">Done: certificate issued and renews itself — DoH/DoT addresses are on the server card (tap “Check”)</string>
+    <string name="agt_remove">Remove certificate</string>
+    <string name="agt_remove_q">Remove own domain and certificate from «%1$s»?</string>
+    <string name="agt_remove_msg">The certificate, ACME keys and renewal timer will be removed and the encrypted DNS ports closed if Hydra opened them. AdGuard Home and plain DNS keep working.</string>
+</resources>

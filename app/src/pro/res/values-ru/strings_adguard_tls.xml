@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agt_title">Свой домен и сертификат для AdGuard Home</string>
+    <string name="agt_hint">Hydra выпустит настоящий сертификат Let\'s Encrypt для вашего домена и включит выбранные службы шифрованного DNS (DoH, DoT, DNS-over-QUIC). Домен должен уже указывать на этот сервер, AdGuard Home должна быть установлена. Секреты хранятся на сервере файлами с правами только для root; продление — автоматически раз в сутки.</string>
+    <string name="agt_none">Не настроен. Можно выпустить настоящий сертификат Let\'s Encrypt на свой домен и включить шифрованный DNS (DoH, DoT, DNS-over-QUIC).</string>
+    <string name="agt_install">Настроить свой домен</string>
+    <string name="agt_hosts">Домены (через запятую, до 5)</string>
+    <string name="agt_hosts_hint">Первый домен — основной, он же в адресах DoH и DoT. Без https:// и порта.</string>
+    <string name="agt_method">Способ проверки домена</string>
+    <string name="agt_method_http">Через сайт (HTTP-01)</string>
+    <string name="agt_method_cf">Cloudflare (DNS-01)</string>
+    <string name="agt_method_http_hint">Порт 80 должен быть доступен из интернета (файрвол сервера и облачный файрвол).</string>
+    <string name="agt_method_cf_hint">Нужен токен Cloudflare с правами Zone:Read и DNS:Edit для этого домена — он сохранится на сервере файлом 0600 и используется для продления.</string>
+    <string name="agt_token">Токен API Cloudflare</string>
+    <string name="agt_services">Какие службы включить</string>
+    <string name="agt_doh">DoH — https://домен/dns-query (443/tcp)</string>
+    <string name="agt_dot">DoT — tls://домен (853/tcp)</string>
+    <string name="agt_doq">DNS-over-QUIC (UDP 853)</string>
+    <string name="agt_open_web">DoH на всех адресах сервера (иначе — только через туннель Hydra; требует ufw или firewalld)</string>
+    <string name="agt_copy_doh">Скопировать DoH</string>
+    <string name="agt_copy_dot">Скопировать DoT</string>
+    <string name="agt_copied">Скопировано на 30 секунд</string>
+    <string name="agt_done">Готово: сертификат выпущен и продлевается сам — адреса DoH/DoT на карточке сервера (кнопка «Проверить»)</string>
+    <string name="agt_remove">Убрать сертификат</string>
+    <string name="agt_remove_q">Убрать свой домен и сертификат с «%1$s»?</string>
+    <string name="agt_remove_msg">Сертификат, ключи ACME и таймер продления будут удалены, порты шифрованного DNS закроются, если их открывала Hydra. Сам AdGuard Home и обычный DNS продолжат работать.</string>
+</resources>

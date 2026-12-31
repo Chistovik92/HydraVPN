@@ -58,6 +58,8 @@ data class ServerStatus(
     val adguardInstalled: Boolean = false,
     val adguardByHydra: Boolean = false,
     val adguardState: String = "",
+    /** «Свой домен и сертификат» (0.8.7): настроенный домен и какие службы шифрованного DNS включены; null — не настроен. */
+    val adguardTls: AdGuardTls.Endpoints? = null,
     /** Сервер Slipstream (`slipstream-server`, 0.8.6) и метка «поставила Hydra». */
     val slipstreamInstalled: Boolean = false,
     val slipstreamByHydra: Boolean = false,
@@ -144,6 +146,9 @@ object ServerOps {
         append("echo ADGUARD=\$([ -x ${AdGuardPanel.BIN} ] && echo 1 || echo 0); ")
         append("echo ADGUARD_MARK=\$([ -f ${AdGuardPanel.MARK} ] && echo 1 || echo 0); ")
         append("echo ADGUARD_STATE=\$(systemctl is-active ${AdGuardPanel.SERVICE} 2>/dev/null); ")
+        // «Свой домен и сертификат» (0.8.7, [AdGuardTls]): имя из памятки, порты шифрованного DNS — из настроек панели
+        append("echo ADGUARD_TLS=\$([ -f ${AdGuardTls.STATE} ] && cut -d' ' -f1 ${AdGuardTls.STATE} 2>/dev/null); ")
+        append("echo ADGUARD_TLS_PORTS=\$(awk '/^tls:/{f=1;next} /^[^ ]/{f=0} f&&\$1==\"port_https:\"{h=\$2} f&&\$1==\"port_dns_over_tls:\"{t=\$2} f&&\$1==\"port_dns_over_quic:\"{q=\$2} END{printf \"%s %s %s\",h,t,q}' ${AdGuardPanel.CONFIG} 2>/dev/null); ")
         append("echo SLIPSTREAM=\$([ -f /etc/systemd/system/${SlipstreamServerPanel.SERVICE}.service ] && echo 1 || echo 0); ")
         append("echo SLIPSTREAM_MARK=\$([ -f ${SlipstreamServerPanel.MARK} ] && echo 1 || echo 0); ")
         append("echo SLIPSTREAM_STATE=\$(systemctl is-active ${SlipstreamServerPanel.SERVICE} 2>/dev/null); ")
@@ -206,6 +211,7 @@ object ServerOps {
             hiddifyInstalled = kv["HIDDIFY"] == "1", hiddifyByHydra = kv["HIDDIFY_MARK"] == "1", hiddifyState = kv["HIDDIFY_STATE"].orEmpty(),
             wdttInstalled = kv["WDTT"] == "1", wdttByHydra = kv["WDTT_MARK"] == "1", wdttState = kv["WDTT_STATE"].orEmpty(),
             adguardInstalled = kv["ADGUARD"] == "1", adguardByHydra = kv["ADGUARD_MARK"] == "1", adguardState = kv["ADGUARD_STATE"].orEmpty(),
+            adguardTls = AdGuardTls.parseEndpoints(kv["ADGUARD_TLS"].orEmpty(), kv["ADGUARD_TLS_PORTS"].orEmpty()),
             slipstreamInstalled = kv["SLIPSTREAM"] == "1", slipstreamByHydra = kv["SLIPSTREAM_MARK"] == "1", slipstreamState = kv["SLIPSTREAM_STATE"].orEmpty(),
             slipstreamStateJson = sections["SLIPSTREAMSTATE"].orEmpty().joinToString("\n").trim(),
             panelStateJson = sections["PANELSTATE"].orEmpty().joinToString("\n").trim(),

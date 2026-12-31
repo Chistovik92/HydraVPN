@@ -64,7 +64,8 @@ object AdGuardPanel {
     /** Тело `POST /control/login` — только логин и пароль; файл 0600, удаляется сразу после запроса. */
     private const val LOGIN_TMP = "/tmp/.hydra-adguard-login.json"
     private const val LOG = "/tmp/.hydra-adguard-install.log"
-
+    /** Файл-памятка настроенного домена ([AdGuardTls.STATE]). */
+    private const val TLS_STATE = AdGuardTls.STATE
     /** Архитектуры, под которых у выпуска есть готовые архивы. */
     val ARCHS = setOf("amd64", "arm64")
 
@@ -273,8 +274,12 @@ object AdGuardPanel {
     /**
      * Удаление и откат (0.8.7): сертификат на домен, выпущенный Hydra, снимается вместе с панелью — запись acme.sh и файлы
      * ([PanelCert.revokeCommand]); чужие сертификаты и другие записи acme.sh (например, 3x-ui) не трогаются.
+     * «Свой домен» ([AdGuardTls]) убирает таймер продления и памятку $TLS_STATE; ключи лежат в [AdGuardTls.ACME_DIR] внутри [DIR].
      */
-    fun uninstallCommand(fqdn: String): String = uninstallCommand() + (PanelCert.revokeCommand(PanelKind.ADGUARD, fqdn)?.let { "; $it" } ?: "")
+    fun uninstallCommand(fqdn: String): String = uninstallCommand() +
+        (PanelCert.revokeCommand(PanelKind.ADGUARD, fqdn)?.let { "; $it" } ?: "") +
+        "; systemctl disable --now ${AdGuardTls.TIMER}.timer >/dev/null 2>&1; " +
+        "rm -f /etc/systemd/system/${AdGuardTls.TIMER}.service /etc/systemd/system/${AdGuardTls.TIMER}.timer $TLS_STATE; true"
 
     fun uninstallSteps(fqdn: String = ""): List<Step> = listOf(
         Step("ag-backup", "Сохранить копию настроек AdGuard Home в ${ServerOps.BACKUP_DIR}", backupCommand()),
@@ -287,13 +292,15 @@ object AdGuardPanel {
     /** Ждать, пока панель ответит после запуска: `401` — работает и требует входа, `200` — отвечает. */
     const val WAIT_UP = "for i in \$(seq 1 20); do c=\$(curl -s -o /dev/null -w '%{http_code}' -m 3 http://127.0.0.1:$WEB_PORT/control/status); case \$c in 200|401) break;; esac; sleep 1; done; "
 
-    /** Копия состояния: `AdGuardHome.yaml` + `data/` архивом `adguard-<дата>-<время>.tgz`; код `tar` и содержимое архива проверяются. */
+    /** Копия состояния: `AdGuardHome.yaml` + `data/` архивом `adguard-<дата>-<время>.tgz`; код `tar` и содержимое архива проверяются.
+     *  Настроен «Свой домен» ([AdGuardTls]) — в архив попадает и каталог `acme/` (сертификат, ключи ACME, сценарий продления). */
     fun backupCommand(): String {
         // код tar проверяется явно (0.8.7, аудит): при сбое (нет места, файл исчез при чтении) архив с одним AdGuardHome.yaml
         // мог сойти за копию — восстановление из него потеряло бы data/
         return "mkdir -p ${ServerOps.BACKUP_DIR} && chmod 700 ${ServerOps.BACKUP_DIR}; if [ ! -f $CONFIG ]; then echo 'нет настроек — копии не нужно'; exit 0; fi; " +
             "t=${ServerOps.BACKUP_DIR}/adguard-\$(date +%Y%m%d-%H%M%S).tgz; " +      // имя — один раз: три отдельных $(date) дали бы разные имена на границе секунды
-            "tar -czf \$t -C $DIR AdGuardHome.yaml data 2>/dev/null; rc=\$?; chmod 600 \$t; " +
+            "tls=; [ -d ${AdGuardTls.ACME_DIR} ] && tls=acme; " +
+            "tar -czf \$t -C $DIR AdGuardHome.yaml data \$tls 2>/dev/null; rc=\$?; chmod 600 \$t; " +
             "if [ \$rc -eq 0 ] && tar -tzf \$t 2>/dev/null | grep -qx AdGuardHome.yaml; then echo \"копия AdGuard Home: \$t\"; else rm -f \$t; echo 'ОШИБКА: копия AdGuard Home не создана'; exit 1; fi"
     }
 }

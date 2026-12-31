@@ -36,6 +36,16 @@ class Rc2PanelsTest {
         assertTrue(missing.isEmpty(), "нет перевода: $missing")
     }
 
+    @Test fun placeholderParityAcrossLocales() {
+        val ph = Regex("%[sdfx]")
+        for ((en, trio) in FriendlyI18n.translations) {
+            val expected = ph.findAll(en).map { it.value }.toSet()
+            assertEquals(expected, ph.findAll(trio[0]).map { it.value }.toSet(), "uk: $en")
+            assertEquals(expected, ph.findAll(trio[1]).map { it.value }.toSet(), "fa: $en")
+            assertEquals(expected, ph.findAll(trio[2]).map { it.value }.toSet(), "zh: $en")
+        }
+    }
+
     @Test fun ukFaZhAreShownAndDifferFromEnglish() {
         val cyr = Regex("[а-яА-ЯёЁ]")
         for (l in listOf(UiLang.UK, UiLang.FA, UiLang.ZH)) {

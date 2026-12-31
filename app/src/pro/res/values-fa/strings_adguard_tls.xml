@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agt_title">دامنه و گواهی خودتان برای AdGuard Home</string>
+    <string name="agt_hint">Hydra یک گواهی واقعی Let\'s Encrypt برای دامنهٔ شما صادر می‌کند و سرویس‌های DNS رمزگذاری‌شده‌ای را که انتخاب کنید (DoH، DoT، DNS-over-QUIC) فعال می‌کند. دامنه باید از پیش به این سرور اشاره کند و AdGuard Home نصب شده باشد. اسرار به‌صورت فایلی فقط برای root روی سرور نگه‌داری می‌شوند؛ تمدید هر روز به‌خودکار انجام می‌شود.</string>
+    <string name="agt_none">تنظیم نشده. می‌توانید گواهی واقعی Let\'s Encrypt برای دامنهٔ خود صادر کنید و DNS رمزگذاری‌شده (DoH، DoT، DNS-over-QUIC) را فعال کنید.</string>
+    <string name="agt_install">تنظیم دامنهٔ خودتان</string>
+    <string name="agt_hosts">دامنه‌ها (با کاما، تا ۵ مورد)</string>
+    <string name="agt_hosts_hint">اولین دامنه، دامنهٔ اصلی و مورد استفاده در نشانی‌های DoH و DoT است. بدون https:// یا پورت.</string>
+    <string name="agt_method">روش اعتبارسنجی دامنه</string>
+    <string name="agt_method_http">از طریق وب‌سایت (HTTP-01)</string>
+    <string name="agt_method_cf">Cloudflare (DNS-01)</string>
+    <string name="agt_method_http_hint">پورت ۸۰ باید از اینترنت در دسترس باشد (فایروال سرور و فایروال ابری).</string>
+    <string name="agt_method_cf_hint">به توکن Cloudflare با مجوزهای Zone:Read و DNS:Edit برای این دامنه نیاز است — به‌صورت فایل ۰۶۰۰ روی سرور نگه‌داری می‌شود و برای تمدید استفاده می‌شود.</string>
+    <string name="agt_token">توکن Cloudflare</string>
+    <string name="agt_services">سرویس‌هایی که باید فعال شوند</string>
+    <string name="agt_doh">DoH — https://دامنه/dns-query (TCP ۴۴۳)</string>
+    <string name="agt_dot">DoT — tls://دامنه (TCP ۸۵۳)</string>
+    <string name="agt_doq">DNS-over-QUIC (UDP ۸۵۳)</string>
+    <string name="agt_open_web">DoH روی همهٔ نشانی‌های سرور (در غیر این صورت فقط از طریق تونل Hydra؛ نیاز به ufw یا firewalld)</string>
+    <string name="agt_copy_doh">کپی DoH</string>
+    <string name="agt_copy_dot">کپی DoT</string>
+    <string name="agt_copied">به مدت ۳۰ ثانیه کپی شد</string>
+    <string name="agt_done">انجام شد: گواهی صادر شد و خودکار تمدید می‌شود — نشانی‌های DoH/DoT روی کارت سرور («بررسی») هستند</string>
+    <string name="agt_remove">حذف گواهی</string>
+    <string name="agt_remove_q">دامنه و گواهی خودتان را از «%1$s» حذف کنید؟</string>
+    <string name="agt_remove_msg">گواهی، کلیدهای ACME و تایمر تمدید حذف می‌شوند و پورت‌های DNS رمزگذاری‌شده بسته می‌شوند، اگر Hydra آن‌ها را باز کرده باشد. خود AdGuard Home و DNS معمولی به کار خود ادامه می‌دهند.</string>
+</resources>

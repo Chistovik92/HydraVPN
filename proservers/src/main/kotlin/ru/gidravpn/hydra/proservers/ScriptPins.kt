@@ -45,8 +45,8 @@ object ScriptPins {
         // Сертификат для AdGuard Home (0.8.7, [AdGuardTls]): ACME-клиент lego v5.10.3 (в самой AdGuard Home v1.0.3 клиента нет) — архивы
         // с github.com/…/releases/download; хеши — из lego_5.10.3_checksums.txt, совпадают с полем digest ассетов (amd64 сверен
         // при загрузке на стенде 29.12.2026).
-        "go-acme/lego@v5.10.3/lego_v5.10.3_linux_amd64.tar.gz" to "7cc659e72831edb002a772269b8c23eddb258f620ab2b3406bda52ea3223aa24",
-        "go-acme/lego@v5.10.3/lego_v5.10.3_linux_arm64.tar.gz" to "0332bfe7917da3799c1d0e0cba9e4720bdcb757cd7bd2d25495580079be42999",
+        "go-acme/lego@v5.10.3/lego_5.10.3_linux_amd64.tar.gz" to "7cc659e72831edb002a772269b8c23eddb258f620ab2b3406bda52ea3223aa24",
+        "go-acme/lego@v5.10.3/lego_5.10.3_linux_arm64.tar.gz" to "0332bfe7917da3799c1d0e0cba9e4720bdcb757cd7bd2d25495580079be42999",
     )
 
     fun sha256(repo: String, ref: String, file: String): String? = SHA256["$repo@$ref/$file"]

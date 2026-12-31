@@ -39,6 +39,7 @@ class ScriptPinsTest {
         val ag = AdGuardPanel.installSteps("amd64", "none", "hyabc123", "p" + "x".repeat(39)).first { it.id == "ag-fetch" }.command!!
         assertTrue("sha256sum -c" in ag && AdGuardPanel.pinnedSha256("amd64")!! in ag, ag)
         assertNotNull(ScriptPins.sha256(AdGuardPanel.REPO, AdGuardPanel.VERSION, "AdGuardHome_linux_arm64.tar.gz"), "AdGuard Home arm64")
+        for (arch in listOf("amd64", "arm64")) assertNotNull(AdGuardTls.pinnedSha256(arch), "lego ${AdGuardTls.LEGO_VERSION} $arch")
     }
 
     @Test fun pinsAreSha256HexOfRawFileNotGitBlobSha() {

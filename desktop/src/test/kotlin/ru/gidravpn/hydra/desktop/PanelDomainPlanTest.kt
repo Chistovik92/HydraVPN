@@ -174,7 +174,9 @@ class PanelDomainPlanTest {
         val ids = AdGuardPanel.installSteps("amd64", "ufw", "hyabc123", pw).ids()
         assertFalse(ids.any { it.startsWith("cert-") || it.startsWith("ag-tls") || it.startsWith("ag-fw-tls") }, ids.toString())
         assertEquals(ids, AdGuardPanel.installSteps("amd64", "ufw", "hyabc123", pw, fqdn = "").ids())
-        assertEquals(AdGuardPanel.uninstallCommand(""), AdGuardPanel.uninstallCommand())
+        assertTrue(AdGuardPanel.uninstallCommand("").startsWith(AdGuardPanel.uninstallCommand() + ";"))
+        assertTrue(AdGuardPanel.uninstallCommand("").contains("systemctl disable --now ${AdGuardTls.TIMER}.timer"))
+        assertFalse(AdGuardPanel.uninstallCommand("").contains("--remove -d"))
         // план удаления без домена — прежний: только 53/udp и 53/tcp; 443/853 закрываются лишь когда домен был
         assertEquals(listOf("ag-fw-0", "ag-fw-1"), AdGuardPanel.uninstallSteps().filter { it.id.startsWith("ag-fw") }.ids())
         assertEquals(listOf("ag-fw-0", "ag-fw-1", "ag-fw-2", "ag-fw-3"), AdGuardPanel.uninstallSteps(d).filter { it.id.startsWith("ag-fw") }.ids())
