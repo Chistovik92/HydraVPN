@@ -1,0 +1,41 @@
+--- a/experimental/libbox/dns.go
++++ b/experimental/libbox/dns.go
+@@ -22,13 +22,13 @@
+ type LocalDNSExchangeResult struct {
+ 	Message []byte
+ 	Rcode   int32
+-	Errno   int32
++	DNSErrno int32
+ }
+ 
+ type LocalDNSLookupResult struct {
+ 	Addresses []string
+ 	Rcode     int32
+-	Errno     int32
++	DNSErrno int32
+ }
+ 
+ type LocalDNSTransport interface {
+@@ -132,8 +132,8 @@ func (p *platformTransport) Exchange(ctx context.Context, message *mDNS.Msg) (*m
+ 		if err != nil {
+ 			return nil, err
+ 		}
+-		if result.Errno != 0 {
+-			return nil, syscall.Errno(result.Errno)
++		if result.DNSErrno != 0 {
++			return nil, syscall.Errno(result.DNSErrno)
+ 		}
+ 		if result.Rcode != 0 {
+ 			return nil, dns.RcodeError(result.Rcode)
+@@ -158,8 +158,8 @@
+ 		result, err := p.iif.Lookup(ctx, network, question.Name)
+ 		if err != nil {
+ 			return nil, err
+ 		}
+-		if result.Errno != 0 {
+-			return nil, syscall.Errno(result.Errno)
++		if result.DNSErrno != 0 {
++			return nil, syscall.Errno(result.DNSErrno)
+ 		}
+ 		if result.Rcode != 0 {
+ 			return nil, dns.RcodeError(result.Rcode)

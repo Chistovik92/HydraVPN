@@ -69,6 +69,9 @@ if [[ "$(git -C third_party/sing-box rev-parse HEAD)" != "$HIDDIFY_COMMIT" ]]; t
   git -C third_party/sing-box -c advice.detachedHead=false checkout -q "$HIDDIFY_COMMIT"
 fi
 [[ "$(git -C third_party/sing-box rev-parse HEAD)" == "$HIDDIFY_COMMIT" ]] || { echo "ОШИБКА: не получен коммит $HIDDIFY_COMMIT" >&2; exit 1; }
+# b6df084 экспортирует поле Errno в LocalDNS{Exchange,Lookup}Result; gobind генерирует ObjC-свойство `errno`,
+# которое макросится системным sys/errno.h и ломает Libbox.objc.h / Libbox_darwin.m. Swift это поле не использует.
+git -C third_party/sing-box apply --whitespace=nowarn "$ROOT/scripts/ios-errno-hygiene.patch"
 # Нужны только подмодули replace/ (go.mod: replace → third_party/sing-box/replace/…); клиенты из clients/ мост не
 # использует, а на Windows их длинные пути не выкачиваются. core.longpaths — перестраховка для replace/.
 git -C third_party/sing-box -c core.longpaths=true submodule update -q --init --depth 1 -- replace
