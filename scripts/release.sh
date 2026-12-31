@@ -7,9 +7,11 @@
 #     проверка, что внутри full-APK реально лежит ядро sing-box, и что подпись
 #     не Android Debug. Предыстория — docs/HANDOFF.md, «Честные оговорки» (0.6.0).
 #   * Тег + ЧЕРНОВИК релиза с APK. Тег запускает .github/workflows/release.yml:
-#     Windows / Linux (x64, arm64) / macOS (arm64, x64) и iOS собираются и
-#     проверяются на своих ОС, докладываются в черновик, и только когда на месте
-#     КАЖДАЯ платформа — релиз публикуется. Иначе он так и остаётся черновиком.
+#     Windows / Linux (x64, arm64) / macOS (arm64, x64) и серверные бинарники
+#     собираются и проверяются на своих ОС, докладываются в черновик, и только
+#     когда на месте КАЖДАЯ платформа — релиз публикуется. Иначе он так и
+#     остаётся черновиком. С 0.8.7-a iOS не входит в релиз (код iOS собирается
+#     отдельным workflow .github/workflows/ios.yml).
 #
 # Использование:
 #   scripts/release.sh                 # собрать, проверить, выпустить (со спросом)
@@ -74,7 +76,7 @@ TAG="v$VERSION"
 STUB_APK="Hydra-stub-$VERSION.apk"
 
 echo "Релиз Hydra $VERSION (тег $TAG)"
-echo "Платформы: Android (здесь), Windows, Linux x64/arm64, macOS arm64/x64, iOS (в CI)"
+echo "Платформы: Android (здесь), Windows, Linux x64/arm64, macOS arm64/x64 (в CI); iOS — отдельный workflow"
 
 # --- 2. Предполётные проверки ------------------------------------------------
 step "Предполётные проверки"
@@ -450,7 +452,7 @@ trap 'rm -f "${ALL_APKS[@]}"' EXIT
 
 if [[ $DRY_RUN -eq 1 ]]; then
   step "--dry-run: публикация пропущена"
-  echo "    Android-проверки пройдены. Desktop/iOS проверяются в CI (desktop.yml, ios.yml)."
+  echo "    Android-проверки пройдены. Desktop проверяется в CI (desktop.yml), iOS — отдельно (ios.yml)."
   exit 0
 fi
 
@@ -474,12 +476,12 @@ if [[ -z "$NOTES_FILE" ]]; then
 
 ### Скачать — Hydra Pro (\`ru.gidravpn.hydra\`)
 Полный клиент: «Мои серверы», установка панелей, AmneziaWG, все протоколы. Обновляется поверх установленной Hydra.
-| Процессор | Windows | macOS | Debian, Ubuntu, Mint | Fedora, RHEL, openSUSE | Любой Linux | Android | iPhone, iPad |
-|---|---|---|---|---|---|---|---|
-| x86-64 — Intel, AMD | [MSI](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-windows-x64.msi) · [EXE](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-windows-x64.exe) · [ZIP](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-windows-x64-portable.zip) | [DMG](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-macos-x64.dmg) | [DEB](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-linux-x64.deb) | [RPM](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-linux-x64.rpm) | [AppImage](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-linux-x64.AppImage) · [tar.gz](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-linux-x64.tar.gz) | [APK](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-full-$VERSION-x86_64.apk) (эмуляторы, Chromebook) | |
-| ARM64 — Snapdragon, Apple Silicon, телефоны | | [DMG](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-macos-arm64.dmg) | [DEB](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-linux-arm64.deb) | [RPM](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-linux-arm64.rpm) | [AppImage](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-linux-arm64.AppImage) · [tar.gz](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-linux-arm64.tar.gz) | [**APK**](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-full-$VERSION-arm64-v8a.apk) (почти все телефоны) | [IPA](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-ios-$VERSION-unsigned.ipa) ¹ |
-| x86 — 32-бит Intel, AMD | [ZIP Classic](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-windows-x86-classic.zip) ² | | | | [tar.gz Classic](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-linux-x86-classic.tar.gz) ² | [APK](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-full-$VERSION-x86.apk) (старые планшеты, приставки) | |
-| ARM32 — приставки Android TV, Raspberry Pi | | | | | [tar.gz Classic](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-linux-armv7-classic.tar.gz) ² | [APK](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-full-$VERSION-armeabi-v7a.apk) | |
+| Процессор | Windows | macOS | Debian, Ubuntu, Mint | Fedora, RHEL, openSUSE | Любой Linux | Android |
+|---|---|---|---|---|---|---|
+| x86-64 — Intel, AMD | [MSI](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-windows-x64.msi) · [EXE](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-windows-x64.exe) · [ZIP](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-windows-x64-portable.zip) | [DMG](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-macos-x64.dmg) | [DEB](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-linux-x64.deb) | [RPM](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-linux-x64.rpm) | [AppImage](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-linux-x64.AppImage) · [tar.gz](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-linux-x64.tar.gz) | [APK](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-full-$VERSION-x86_64.apk) (эмуляторы, Chromebook) |
+| ARM64 — Snapdragon, Apple Silicon, телефоны | | [DMG](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-macos-arm64.dmg) | [DEB](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-linux-arm64.deb) | [RPM](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-linux-arm64.rpm) | [AppImage](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-linux-arm64.AppImage) · [tar.gz](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-linux-arm64.tar.gz) | [**APK**](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-full-$VERSION-arm64-v8a.apk) (почти все телефоны) |
+| x86 — 32-бит Intel, AMD | [ZIP Classic](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-windows-x86-classic.zip) ¹ | | | | [tar.gz Classic](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-linux-x86-classic.tar.gz) ¹ | [APK](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-full-$VERSION-x86.apk) (старые планшеты, приставки) |
+| ARM32 — приставки Android TV, Raspberry Pi | | | | | [tar.gz Classic](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-linux-armv7-classic.tar.gz) ¹ | [APK](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-full-$VERSION-armeabi-v7a.apk) |
 
 ### Скачать — Hydra, Lite (\`ru.gidravpn.hydralite\`)
 Только клиент, Android. Без «Моих серверов» и установки панелей. Ставится рядом с Hydra Pro.
@@ -493,8 +495,7 @@ if [[ -z "$NOTES_FILE" ]]; then
 **Какой у меня процессор.** Windows: «Параметры» → «Система» → «О системе», строка «Тип системы». Mac: меню Apple → «Об этом Mac» — «Чип Apple M…» значит Apple Silicon, «Процессор Intel» — Intel. Телефоны на Android почти все ARM64; приставки Android TV и старые телефоны — чаще ARM32 (\`armeabi-v7a\`).
 **Windows 7 и 64-бит:** \`Hydra-desktop-$VERSION-windows-x64-classic.zip\` — Hydra Classic для Windows 7 SP1 x64.
 
-¹ Без подписи Apple: установить можно только после переподписи сертификатом платного Apple Developer Program, в App Store приложения пока нет.
-² Hydra Classic — упрощённая оболочка на Swing для Windows 7, 32-битных систем и Raspberry Pi OS 32-бит: те же ядра и настройки, без раздела «Роутеры». В Windows-архиве Java внутри (запуск \`Hydra.vbs\`); на Linux нужна Java 11+ (\`./Hydra/hydra.sh\`). Windows XP не поддерживается — обходные пути в [docs/LEGACY.md](https://github.com/Chistovik92/HydraVPN/blob/master/docs/LEGACY.md).
+¹ Hydra Classic — упрощённая оболочка на Swing для Windows 7, 32-битных систем и Raspberry Pi OS 32-бит: те же ядра и настройки, без раздела «Роутеры». В Windows-архиве Java внутри (запуск \`Hydra.vbs\`); на Linux нужна Java 11+ (\`./Hydra/hydra.sh\`). Windows XP не поддерживается — обходные пути в [docs/LEGACY.md](https://github.com/Chistovik92/HydraVPN/blob/master/docs/LEGACY.md).
 
 \`Hydra-stub-$VERSION.apk\` и \`HydraLite-stub-$VERSION.apk\` — только для разработки: соединение в них симулируется.
 
@@ -566,7 +567,7 @@ if [[ $WAIT -eq 0 ]]; then
   exit 0
 fi
 
-step "Жду release.yml (desktop ×5, iOS, проверка состава)"
+step "Жду release.yml (desktop ×5, серверные бинарники, проверка состава)"
 RUN_ID=""
 for _ in $(seq 1 30); do
   RUN_ID="$("$GH" run list --workflow release.yml --branch "$TAG" --limit 1 --json databaseId --jq '.[0].databaseId' 2>/dev/null || true)"
