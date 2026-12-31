@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  AGP 8.5.2 + Compose 1.9 / Kotlin 2.2.21: встроенный RememberReturnType ложно помечает
+  remember-блоки, возвращающие Map/List/Set (все 7 срабатываний проверены вручную:
+  ни один из блоков не возвращает Unit и не мутирует состояние).
+-->
+<lint>
+    <issue id="RememberReturnType" severity="warning" />
+</lint>

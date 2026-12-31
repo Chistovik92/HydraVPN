@@ -134,7 +134,7 @@ object WdttServerPanel {
                 rollback = "rm -f $ZIP $ZIP.sha256", failHint = "Не удалось скачать сервер WDTT $ASSET_VERSION ($arch) с GitHub или его SHA-256 не совпал"),
             Step("wdtt-unpack", "Распаковать бинарник и проверить, что он запускается на этом сервере",
                 "rm -rf $UNPACK && mkdir -p $UNPACK && unzip -o -q $ZIP -d $UNPACK && rm -f $ZIP && " +
-                    "test -x $UNPACK/wdtt-server && mv -f $UNPACK/wdtt-server $BIN_TMP && rm -rf $UNPACK && chmod 755 $BIN_TMP && " +
+                    "chmod 755 $UNPACK/wdtt-server && mv -f $UNPACK/wdtt-server $BIN_TMP && rm -rf $UNPACK && " +
                     "$BIN_TMP -h >/dev/null 2>&1; [ \$? -lt 126 ]",
                 rollback = "rm -f $BIN_TMP", failHint = "Бинарник wdtt-server не распаковался или не запускается на этом сервере (другая архитектура?)"),
             Step("wdtt-password", "Записать пароль владельца (придуман Hydra; файл 0600)",
