@@ -1060,7 +1060,7 @@ val classicTargets = listOf(
     // не предлагает (Platform.goClientsSupported), на 32-битной Windows 10 — работают.
     Classic("windows-x86", "WindowsX86", "windows", "x86",
         "sing-box-$singBoxClassicVersion-windows-386-legacy-windows-7.zip", "55def80876b7f27a9fd23fc8cf24a7fb1219829feca15a277e37865094a13cd2",
-        "Xray-win7-32.zip", "5c17b33cebec665acf2615c3a4084b2899a67b2e0aa25156ab746c5f709f47f7",
+        "Xray-win7-32.zip", "5b57d2612a2654c9f24e8efa140147e60e0f2ca074f8cd36f1669701b2331185",
         olcRtc = Triple("windows", "386", ""), openFluxSrc = Triple("windows", "386", ""),
         byeDpi = "byedpi-17.3-i686-w64.zip" to "3f3d0af999371cfa623bd641738a42785e107a9d829b38480ed3d942dafea28a",
         packetArch = "windows-x86",
@@ -1069,7 +1069,7 @@ val classicTargets = listOf(
             "OpenJDK11U-jre_x86-32_windows_hotspot_11.0.29_7.zip", "b747698a05a39391a58b9caac30310275e4e6bd9fef92d6c149cba310d91d2be")),
     Classic("windows-x64", "WindowsX64", "windows", "x64",
         "sing-box-$singBoxClassicVersion-windows-amd64-legacy-windows-7.zip", "99dd26468b805cdfa735f49d8bdfc762d2ca05c0b2d8e570edd7fb7f94e7e756",
-        "Xray-win7-64.zip", "9a27beb0bed3513a8384b2cf9377a9260d957a64e4c9ea2212bef07839db2cc8",
+        "Xray-win7-64.zip", "b2576bb75bb5a236426da3bae93f68f3a839c8e5a2acd59481081c7068e8504b",
         olcRtc = Triple("windows", "amd64", ""), openFluxSrc = Triple("windows", "amd64", ""),
         byeDpi = "byedpi-17.3-x86_64-w64.zip" to "70d2c94147193cb915f9c6eb5144b8d404dacbcfa90bda2383b6b211afafa456",
         packetArch = "windows-x86_64",

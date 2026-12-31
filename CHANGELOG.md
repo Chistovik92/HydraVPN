@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.8.7-b] — бета: Pro и Lite на всех платформах, 100% переводов, обновлённые ядра и панели
+
+Дата: 31.12.2026. Ветка `claude/0-8-7-b` (пре-релиз из ветки, без слияния в `master`). Android `versionCode = 101`,
+`versionName = 0.8.7-b`; ПК — `0.8.7-b` (пакеты Windows/Linux `0.8.7101`); iOS — `0.8.7-b` / `101`.
+Ассеты (56): `Hydra-*` и `HydraLite-*` — по 5 full-APK + stub на Android, по 12 установщиков на ПК +
+Classic, 10 server-бинарей, `Hydra-ios-0.8.7-b-unsigned.ipa` и `HydraLite-ios-0.8.7-b-unsigned.ipa`.
+
+### Изменено
+
+- **Pro и Lite на всех мобильных и десктопных платформах.** Android: `Hydra Pro` (`ru.gidravpn.hydra`) и
+  `Hydra` (`ru.gidravpn.hydralite`) — как в 0.8.7-a. ПК: `Hydra-desktop-*` (Pro) и рядом `HydraLite-desktop-*`
+  (отдельные package name, UpgradeCode MSI, каталог данных, схема `hydralite://`, иконки и TUN-интерфейс).
+  iOS: `Hydra-ios-*unsigned.ipa` (Pro, `ru.gidravpn.hydra`) и `HydraLite-ios-*unsigned.ipa`
+  (`ru.gidravpn.hydralite`, свой App Group и каталог данных). Lite не содержит кода «Моих серверов», панелей и `:proservers`.
+- **100% перевода на заявленные языки (`en`, `ru`, `uk`, `fa`, `zh`)** во всех платформах: Android (все 5 локалей,
+  устранены 89 русских дублей в `values-uk`, пропуски в `fa`/`zh-rCN`, русская заглушка в Lite, «Kill Switch»),
+  Desktop и `:shared` (каталог локалей на 5 языков, выбор языка в Настройках, замена русских литералов,
+  локализация трея, диалогов, `.desktop`-файлов и ZOLA-OS), iOS (`tab_wdtt`, `InfoPlist.strings` для разрешений,
+  Shortcuts/Intents/Widgets, `ManualLink.swift`, 1260 ключей на локаль). Добавлены guard-тесты покрытия локалей.
+- **Обновлены ядра:** hiddify-sing-box `9b9a3c25` (`hiddify-9b9a3c2`), Xray-core / libXray `26.12.31`,
+  dnsproxy `0.87.2`, AmneziaWG-go `v3.1.20261221` и AmneziaWG-apple `v3.1.6`. Пакеты и хеши пересобраны и
+  опубликованы в релиз `deps`.
+- **Обновлены панели (Hydra Pro):** 3x-ui `v3.13.5` с закреплённой суммой установочного скрипта.
+- **Pro: «Свой AdGuard Home»** — покупка домена, DNS-01 Cloudflare и сертификат Let's Encrypt для панели.
+
+Подробности составления 0.8.7 — в черновике `[0.8.7]` ниже; что проверено вживую и что нет — в тексте релиза.
+
 ## [0.8.7-a] — альфа: Hydra Pro и Hydra, AdGuard, ZOLA-OS, AmneziaWG на ПК
 
 Дата: 30.12.2026. Ветка `claude/0-8-7` (пре-релиз из ветки, без слияния в `master`). Android `versionCode = 100`,
