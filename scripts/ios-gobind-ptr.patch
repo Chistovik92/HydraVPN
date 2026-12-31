@@ -552,7 +552,7 @@
  	CheckPlatformShell() error
 -	OpenShellSession(user PlatformUser, command string, environ []string, term string, rows int32, cols int32) (ShellSession, error)
 -	LookupUser(username string) (PlatformUser, error)
-+	OpenShellSession(user *PlatformUser, command string, environ []string, term string, rows int32, cols int32) (ShellSession, error)
++	OpenShellSession(user *PlatformUser, command string, environ *StringIterator, term string, rows int32, cols int32) (ShellSession, error)
 +	LookupUser(username string) (*PlatformUser, error)
  	LookupSFTPServer() (string, error)
  	ReadSystemSSHHostKey() (string, error)
@@ -572,10 +572,28 @@
  }
  
  type ConnectionOwner struct {
-@@ -98,6 +98,20 @@
+@@ -98,6 +98,38 @@
  	InterfaceTypeEthernet = int32(C.InterfaceTypeEthernet)
  	InterfaceTypeOther    = int32(C.InterfaceTypeOther)
  )
++
++type StringIterator struct {
++	entries []string
++	index   int
++}
++
++func (it *StringIterator) HasNext() bool {
++	return it.index < len(it.entries)
++}
++
++func (it *StringIterator) Next() string {
++	if it.index >= len(it.entries) {
++		return ""
++	}
++	value := it.entries[it.index]
++	it.index++
++	return value
++}
 +
 +type NetworkInterfaceIterator struct {
 +	entries []NetworkInterface
@@ -631,7 +649,22 @@
  		Username: user.Username,
  		Uid:      int32(user.Uid),
  		Gid:      int32(user.Gid),
-@@ -283,7 +283,7 @@
+@@ -255,7 +255,13 @@
+ 		Shell:    user.Shell,
+ 		Groups:   common.Map(user.Groups, func(g int) int32 { return int32(g) }),
+ 	}
+-	session, err := w.iif.OpenShellSession(libboxUser, command, environ, term, rows, cols)
++	var envValues []string
++	if environ != nil {
++		for environ.HasNext() {
++			envValues = append(envValues, environ.Next())
++		}
++	}
++	session, err := w.iif.OpenShellSession(libboxUser, command, envValues, term, rows, cols)
+ 	if err != nil {
+ 		return nil, err
+ 	}
+@@ -283,7 +289,7 @@
  }
  
  func (w *platformInterfaceWrapper) CreateBridge(options adapter.BridgeOptions) (adapter.BridgeSession, error) {
@@ -640,7 +673,7 @@
  		BridgeName: options.BridgeName,
  		MTU:        int32(options.MTU),
  		Interface:  options.Interface,
-@@ -335,6 +335,9 @@
+@@ -335,6 +341,9 @@
  	platformUser, err := w.iif.LookupUser(username)
  	if err != nil {
  		return nil, err
@@ -650,7 +683,7 @@
  	}
  	return &adapter.PlatformUser{
  		Username: platformUser.Username,
-@@ -350,9 +353,9 @@
+@@ -350,9 +359,9 @@
  	listener adapter.NeighborUpdateListener
  }
  
