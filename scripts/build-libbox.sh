@@ -51,6 +51,32 @@ echo "==> hiddify-sing-box $SHORT (hiddify/hiddify-sing-box, ветка v5), $(g
 cp "$REPO/scripts/sing-box-ffi.json" "$WORK/experimental/libbox/ffi.json"
 cp "$REPO/scripts/sing-box-ffi.go.mod" "$WORK/go.mod"
 cp "$REPO/scripts/sing-box-ffi.go.sum" "$WORK/go.sum"
+# sing-ffi v0.1.0-beta.10 не принимает func() в экспортируемых методах и не позволяет
+# записывать один и тот же тип одновременно record и object (FindConnectionOwner).
+# Правка нужна только для Android-сборки libbox.aar; iOS-патчи (ios-errno-hygiene.patch,
+# ios-gobind-ptr.patch) применяются в ios/Bridge/build.sh и здесь не трогаются.
+python3 - "$WORK" <<'PY'
+import os, sys
+root = sys.argv[1]
+dns = os.path.join(root, "experimental", "libbox", "dns.go")
+s = open(dns, encoding="utf-8").read()
+s = s.replace("""func (c *ExchangeContext) OnCancel(callback func()) {
+	go func() {
+		<-c.context.Done()
+		callback()
+	}()
+}
+
+""", "")
+open(dns, "w", encoding="utf-8", newline="\n").write(s)
+for rel in ["experimental/libbox/platform.go", "experimental/libbox/connection_owner_android.go",
+            "experimental/libbox/connection_owner_darwin.go"]:
+    fp = os.path.join(root, rel)
+    s = open(fp, encoding="utf-8").read()
+    s = s.replace("(ipProtocol int32, sourceAddress string, sourcePort int32, destinationAddress string, destinationPort int32) (*ConnectionOwner, error)",
+                  "(ipProtocol int32, sourceAddress string, sourcePort int32, destinationAddress string, destinationPort int32) (ConnectionOwner, error)")
+    open(fp, "w", encoding="utf-8", newline="\n").write(s)
+PY
 cd "$WORK"
 export GOFLAGS=-mod=mod
 # sing-ffi требует Kotlin 2.2 для компиляции привязок; в приложении Kotlin 2.0.20, поэтому

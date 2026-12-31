@@ -67,8 +67,8 @@ val linuxPkgVersion: String = winPkgVersion
 // singBoxVersion — строка, вшитая в ядро (проверяется release.sh в libbox.aar); та же для Android (libbox)
 // и iOS (Libbox.xcframework). Архивов у форка нет: scripts/build-core.sh собирает их из исходников и
 // scripts/mirror-deps.sh --publish кладёт в релиз `deps`; SHA-256 ниже — этих архивов.
-val singBoxVersion = "hiddify-b6df084"
-val hiddifyCommit = "b6df084ab067a30b58f1ce4d32201de23752f614"
+val singBoxVersion = "hiddify-9b9a3c2"
+val hiddifyCommit = "9b9a3c25a7160d719ab5a3dae193d5bee946f56c"
 
 data class CoreArchive(val target: String, val archive: String, val sha256: String) {
     val isZip get() = archive.endsWith(".zip")
@@ -76,12 +76,12 @@ data class CoreArchive(val target: String, val archive: String, val sha256: Stri
 }
 
 val coreArchives = listOf(
-    CoreArchive("windows-x64", "windows-amd64.zip", "75725b2779b6a3d78890c376082cec3d041156787b725a7ec69674cb51e9c9ad"),
-    CoreArchive("windows-arm64", "windows-arm64.zip", "0ddeb7148038e0ad69f485b6bf7c58804e3f7e348e6d7b5e2567d51d54d13b73"),
-    CoreArchive("linux-x64", "linux-amd64.tar.gz", "aa209725ae690891d29e0a2f71b997a04ebebe915d7eee1d938f5e5ef49b0bb6"),
-    CoreArchive("linux-arm64", "linux-arm64.tar.gz", "53f595c1cd456d81aa540041a2d28c66f31ef0a6cc95d6622f1506ac2e7aa92b"),
-    CoreArchive("macos-x64", "darwin-amd64.tar.gz", "f5ce07d88903c5bf4fd10c904225d3cf11e78a008a7635fd11d6ced9c48f2565"),
-    CoreArchive("macos-arm64", "darwin-arm64.tar.gz", "a4e3af8955d9b2c9e9715ca987bc49a82772b81b8ae0466872b140ef17276b8e"),
+    CoreArchive("windows-x64", "windows-amd64.zip", "30ee03ab7c1b98623cd6fb80d2b7f3d04abb04bf373b60458b8ff2369a958b17"),
+    CoreArchive("windows-arm64", "windows-arm64.zip", "94327326c8952222b652f5fcde4663a98f4af6b2d4b7d54314726f40a9b64102"),
+    CoreArchive("linux-x64", "linux-amd64.tar.gz", "e3111d11803664e3bd07935e4c81b1c9cea94956b219fc31177a47eb95841655"),
+    CoreArchive("linux-arm64", "linux-arm64.tar.gz", "bb8afa2fcaf3d1c46294d916eea13f2f34f7e52d53cb1bce8b8f23608ecb23ff"),
+    CoreArchive("macos-x64", "darwin-amd64.tar.gz", "d0dfdac849ac8852b428b16d815b726dbf80c5191b5ef028bbec0c80d21591cc"),
+    CoreArchive("macos-arm64", "darwin-arm64.tar.gz", "9173e79724e8f41d5c8a6eb3ce142e1bc686234ef919179047db417efe6e1e4c"),
 )
 
 /** Классический sing-box для Windows 7 (Classic, 32/64 бита): форк требует Go 1.27, а тот на Windows 7 не работает. */
@@ -156,21 +156,21 @@ val downloadSingBox by tasks.registering {
 }
 
 // ---- Ядро Xray-core (второй движок, как на Android) ------------------------------
-// 26.12.22 (0.8.7-a), коммит cb0b20ee851d — тот же, что в libXray v26.12.22 на Android
+// 26.12.31 (0.8.7-b), коммит b1ed35bdafa1 — тот же, что в libXray v26.12.31 на Android
 // (scripts/fetch-libxray.sh), так что на всех платформах один и тот же Xray. Панели выдают настройки под свежий Xray.
-// SHA-256 — дайджесты ассетов релиза https://github.com/XTLS/Xray-core/releases/tag/v26.12.22 .
-val xrayVersion = "26.12.22"
+// SHA-256 — дайджесты ассетов релиза https://github.com/XTLS/Xray-core/releases/tag/v26.12.31 .
+val xrayVersion = "26.12.31"
 
 /** Зеркало сторонних сборок: релиз `deps` в нашем репозитории (scripts/mirror-deps.sh); имена — `Xray-<версия>-<архив>.zip`. */
 val depsMirror = (System.getenv("HYDRA_DEPS_MIRROR") ?: "https://github.com/Chistovik92/HydraVPN/releases/download/deps").trimEnd('/')
 
 val xrayArchives = mapOf(
-    "windows-x64" to ("windows-64" to "911102b2e68f91e38c44a54081657c25c586a1f4119a809b68e24c2e382a369d"),
-    "windows-arm64" to ("windows-arm64-v8a" to "7617ed02a0cbe8c1257d042b3adc0ce480df148fbd60dce72259341e606811db"),
-    "linux-x64" to ("linux-64" to "70d9c5eaee8950b117c1a00ee118ae1e65d3bfd4217c7447a4b37b0cb9d7d34e"),
-    "linux-arm64" to ("linux-arm64-v8a" to "8285bb6947cd549abdee391ec022860bdf1230a410b4fc57bd2ecbedbe9c4bd6"),
-    "macos-x64" to ("macos-64" to "feb840618e02b5df981a920f19b00222c5ff939dfde8e56ac2f7b2cf5a91e6da"),
-    "macos-arm64" to ("macos-arm64-v8a" to "c3557df4142391c5d10e9f05ef35bd7ed5ea0bb6e6d847eeb03ec350db2f130d"),
+    "windows-x64" to ("windows-64" to "541f954e95784443e84a0fe5fd09d636d139e155273b095cd810adc008bcd4b3"),
+    "windows-arm64" to ("windows-arm64-v8a" to "79d7a4c270e22d763a8107d1e69b8d1ead834158650285d83c852f936ae5897d"),
+    "linux-x64" to ("linux-64" to "0bbcb82064445b3bac014f36769a5edb0450572648663980b37348c4ecd2b6dd"),
+    "linux-arm64" to ("linux-arm64-v8a" to "4ec39fc76592cc756f213157852600e2b973721367f84cae63015ddffa8b3b03"),
+    "macos-x64" to ("macos-64" to "b0867179d26375fbb77849e4e55bcd82a153646eb240d462b78cf5d78ba5ad1d"),
+    "macos-arm64" to ("macos-arm64-v8a" to "02636a54a2ebc5c2783eff93607c038940eb60105a53ecf94e7fc3501d63a069"),
 )
 
 /** Xray-core своей платформы в тот же каталог ресурсов, что и sing-box. */
@@ -655,8 +655,8 @@ val buildSlipstream by tasks.registering {
 // мобильной сборке scripts/build-dnsproxy-mobile.sh): готовые архивы релиза патча не содержат.
 // В Desktop режим блокировки через dnsproxy пока не выбран ни одним движком (все идут через sing-box с rule_set),
 // бинарь кладётся в пакет рядом с остальными клиентами. Без git/go файла нет — на работу приложения это не влияет.
-val dnsproxyVersion = "v0.87.1"
-val dnsproxyCommit = "ca821e3fcaf2f419712d7e23698ed66759dddc51"   // тот же, что в scripts/build-dnsproxy*.sh и THIRD_PARTY_NOTICES.md
+val dnsproxyVersion = "v0.87.2"
+val dnsproxyCommit = "98aad48380236dec184b7c2be6284e44b4d7eae0"   // тот же, что в scripts/build-dnsproxy*.sh и THIRD_PARTY_NOTICES.md
 val dnsproxyPatch = rootProject.file("scripts/dnsproxy-hydra.patch")
 val dnsproxyLicenseFile = File(licenseDir, "LICENSE-dnsproxy")
 
@@ -983,6 +983,7 @@ tasks.named<JavaCompile>("compileLiteJava") {
     targetCompatibility = "11"
 }
 tasks.named<ProcessResources>("processLiteResources") {
+    from("src/main/resources/i18n") { into("i18n") }
     from(rootProject.file("ios/Hydra/Assets.xcassets/AppIcon.appiconset/icon-1024.png")) { rename { "hydra-icon.png" } }
     // Иконки тем (0.7.9) — общие с обычной Hydra.
     from("src/main/resources/icons") { into("icons") }
@@ -1076,14 +1077,14 @@ val classicTargets = listOf(
         jre = Triple("https://github.com/adoptium/temurin11-binaries/releases/download/jdk-11.0.32.1%2B1/OpenJDK11U-jre_x64_windows_hotspot_11.0.32.1_1.zip",
             "OpenJDK11U-jre_x64_windows_hotspot_11.0.32.1_1.zip", "f8c7da672f5dba36b6f870608820b6b598cfae91296929f1b8f21ef2f1e8a0dd")),
     Classic("linux-x86", "LinuxX86", "linux", "x86",
-        "sing-box-$singBoxVersion-linux-386.tar.gz", "8e6312d702b658d075dc1e990bc7ab82d7c5f3172631721f0de634c71961eb90",
-        "Xray-linux-32.zip", "7278989980b02dabd7935bfa43de8a970b5f3cd5695df80b69dbf20953bdb774",
+        "sing-box-$singBoxVersion-linux-386.tar.gz", "c04f7bc25184a65c1c13e5a838d9023373900cb1d6ee81f529ee2a09436c8da5",
+        "Xray-linux-32.zip", "3182ca8f62f1cdb5e6a9c4739bb007c72159bdd8738f674241e74581fe7e1ff8",
         olcRtc = Triple("linux", "386", ""), openFluxSrc = Triple("linux", "386", ""),
         byeDpi = "byedpi-17.3-i686.tar.gz" to "655452c2f8e1e3a99b021043b0a68f57927c97010efe19b06ac3b9949fd784ed",
         trustTunnelSource = true),
     Classic("linux-armv7", "LinuxArmv7", "linux", "armv7",
-        "sing-box-$singBoxVersion-linux-armv7.tar.gz", "bb343264c79adfd83aaea08b7f81724f2d8c6c4eaa849f5e5ac14e49e13cd206",
-        "Xray-linux-arm32-v7a.zip", "e3cc6a228c80c19083cb5a4499d84c060bfa27f8273af22ef88a74ca0aa3cfe6",
+        "sing-box-$singBoxVersion-linux-armv7.tar.gz", "ba50e2e606a267e8fa48dfe065815d01c3adedc0af9d217382b8888214b138cd",
+        "Xray-linux-arm32-v7a.zip", "b912e3b77a1bced1ed2f5657cd6061eb6982d92ad2ec45cb35abc05b04d42fc5",
         openFlux = "openflux-linux-arm" to "1a6aed5fa8044e758e0a9c542781d2c307af5170d8648b2bd2d336b4d47acf12",
         olcRtc = Triple("linux", "arm", "7"),
         byeDpi = "byedpi-17.3-armv7l.tar.gz" to "d231b95fc130a40994ef593ac87498ad8614e003b263e3a453bd62af096abb0c",

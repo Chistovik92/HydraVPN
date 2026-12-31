@@ -12,10 +12,10 @@
 set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-LIBXRAY_VERSION="26.12.22"
-LIBXRAY_SHA256="7625550ef0fae72b5687caf4966bb85341fd0f040c70b51d1e3aadbaac300c00"
-# Коммит Xray-core внутри (метка Xray-core v26.12.22; в libgojni.so строка версии содержит cb0b20ee851d). release.sh сверяет его с app/libs/libXray.aar.
-LIBXRAY_XRAY_COMMIT="cb0b20ee851d"
+LIBXRAY_VERSION="26.12.31"
+LIBXRAY_SHA256="df683072476742bb16b1849dac2134f37ac4ace97fa4d53d18c60577f086bc0d"
+# Коммит Xray-core внутри (метка Xray-core v26.12.31; в libgojni.so строка версии содержит b1ed35bdafa1). release.sh сверяет его с app/libs/libXray.aar.
+LIBXRAY_XRAY_COMMIT="b1ed35bdafa1"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT

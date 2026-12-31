@@ -76,8 +76,8 @@ jobs:
   build-native:
     runs-on: ubuntu-latest
     env:
-      SING_BOX_VERSION: "hiddify-b6df084"
-      HIDDIFY_COMMIT: "b6df084ab067a30b58f1ce4d32201de23752f614"
+      SING_BOX_VERSION: "hiddify-9b9a3c2"
+      HIDDIFY_COMMIT: "9b9a3c25a7160d719ab5a3dae193d5bee946f56c"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4

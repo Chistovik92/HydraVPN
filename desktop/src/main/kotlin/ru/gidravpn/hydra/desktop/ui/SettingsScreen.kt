@@ -43,6 +43,8 @@ import ru.gidravpn.hydra.data.model.TlsFragmentMode
 import ru.gidravpn.hydra.desktop.AppController
 import ru.gidravpn.hydra.desktop.AppIcon
 import ru.gidravpn.hydra.desktop.AppTheme
+import ru.gidravpn.hydra.desktop.i18n.AppLang
+import ru.gidravpn.hydra.desktop.i18n.tr
 import ru.gidravpn.hydra.desktop.ConnectionMode
 import ru.gidravpn.hydra.desktop.Os
 import ru.gidravpn.hydra.desktop.Platform
@@ -61,13 +63,21 @@ internal fun SettingsScreen(c: AppController, ui: UiState) {
     val s = ui.data.settings
     val r = s.routing
     ScrollLazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { Header("Настройки") {} }
-        if (ui.active || ui.blocked) item { Text("Режим подключения применяется сразу — с переподключением. Остальные изменения — при следующем подключении.", color = Warn, fontSize = 13.sp) }
+        item { Header(tr("settings.title", "Настройки")) {} }
+        if (ui.active || ui.blocked) item { Text(tr("settings.mode.apply", "Режим подключения применяется сразу — с переподключением. Остальные изменения — при следующем подключении."), color = Warn, fontSize = 13.sp) }
 
         item {
-            // 0.7.9: темы и иконки как в Android-приложении.
-            Section("Оформление") {
-                Text("Тема", fontSize = 13.sp)
+            Section(tr("settings.appearance", "Оформление")) {
+                Text(tr("settings.language", "Язык интерфейса"), fontSize = 13.sp)
+                ChipRow {
+                    AppLang.entries.forEach { lang ->
+                        FilterChip(selected = s.language == lang, onClick = { c.updateSettings { it.copy(language = lang) } },
+                            label = { Text(lang.label) })
+                    }
+                }
+                Text(tr("settings.language.hint", "Язык применяется сразу ко всем вкладкам и сохраняется в hydra.json."),
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr("settings.theme", "Тема"), fontSize = 13.sp)
                 ChipRow {
                     AppTheme.entries.forEach { t ->
                         FilterChip(selected = s.theme == t, onClick = { c.updateSettings { it.copy(theme = t) } },
@@ -267,7 +277,7 @@ internal fun SettingsScreen(c: AppController, ui: UiState) {
 
         item {
             Section("О программе") {
-                Text("${Platform.appName} ${Platform.version} · sing-box hiddify-b6df084 · Xray-core 26.12.22 · ${System.getProperty("os.name")} ${System.getProperty("os.arch")}", fontSize = 13.sp)
+                Text("${Platform.appName} ${Platform.version} · sing-box hiddify-9b9a3c2 · Xray-core 26.12.31 · ${System.getProperty("os.name")} ${System.getProperty("os.arch")}", fontSize = 13.sp)
                 Text("Данные: ${Platform.dataDir.absolutePath}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("На ПК поддерживаются: VLESS (в т.ч. REALITY), VMess, Trojan, Shadowsocks (sing-box или Xray), Hysteria2, TUIC, WireGuard (sing-box), " +
                     "olcRTC и OpenFlux (бета), AmneziaWG 1.0–3.x (все — ядро sing-box). SSTP и L2TP пока только в Android.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

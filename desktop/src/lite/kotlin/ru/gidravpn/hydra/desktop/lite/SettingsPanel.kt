@@ -13,6 +13,10 @@ import ru.gidravpn.hydra.desktop.UiState
 import ru.gidravpn.hydra.desktop.displayLanShare
 import ru.gidravpn.hydra.desktop.displayProxyEndpoint
 import ru.gidravpn.hydra.desktop.core.Autostart
+import ru.gidravpn.hydra.desktop.i18n.AppLang
+import ru.gidravpn.hydra.desktop.i18n.Strings
+import ru.gidravpn.hydra.desktop.i18n.tr
+import ru.gidravpn.hydra.desktop.i18n.tr
 import java.awt.Component
 import java.io.File
 import java.net.Inet4Address
@@ -46,6 +50,9 @@ internal class SettingsPanel(private val c: AppController) : Renderable {
     private val enginesNote = note("")
 
     // ---- оформление (0.7.9): темы и иконки как на Android
+    private val langBox = javax.swing.JComboBox(AppLang.entries.map { it.label }.toTypedArray()).apply {
+        addActionListener { if (!quiet.on) c.updateSettings { it.copy(language = AppLang.entries[selectedIndex]) } }
+    }
     private val themeBox = javax.swing.JComboBox(ru.gidravpn.hydra.desktop.AppTheme.entries.map { it.title }.toTypedArray()).apply {
         addActionListener { if (!quiet.on) c.updateSettings { it.copy(theme = ru.gidravpn.hydra.desktop.AppTheme.entries[selectedIndex]) } }
     }
@@ -136,10 +143,11 @@ internal class SettingsPanel(private val c: AppController) : Renderable {
             note("Серверы, подписки, настройки и профили в одном файле. В файле пароли серверов — храните его в надёжном месте."),
             row(button("Сохранить в файл…") { chooseFile(save = true)?.let { c.exportBackup(it) } },
                 restoreButton())),
-        section("Оформление", row(JLabel("Тема:"), themeBox), row(JLabel("Иконка окна и трея:"), iconBox),
+        section("Оформление", row(JLabel(tr("settings.language", "Язык интерфейса:")), langBox),
+            row(JLabel("Тема:"), themeBox), row(JLabel("Иконка окна и трея:"), iconBox),
             note("Иконка меняется сразу; цвет акцента темы в Classic — после перезапуска. Classic светлая: тёмный фон тем есть в обычной Hydra.")),
         section("О программе",
-            JLabel("Hydra ${Platform.version} (Classic) · sing-box (Windows 7: 1.14.7) · Xray-core 26.12.22 · ${System.getProperty("os.name")} ${System.getProperty("os.arch")}"),
+            JLabel("Hydra ${Platform.version} (Classic) · sing-box (Windows 7: 1.14.7) · Xray-core 26.12.31 · ${System.getProperty("os.name")} ${System.getProperty("os.arch")}"),
             note("Данные: ${Platform.dataDir.absolutePath}"),
             note("Classic — упрощённая оболочка для 32-битных систем и Windows 7: те же ядра и настройки, что у обычной Hydra. " +
                 "Нет управления роутерами HydraVPN for Router (оно есть в обычной Hydra и на Android). " +
@@ -239,6 +247,7 @@ internal class SettingsPanel(private val c: AppController) : Renderable {
         ipv6.set(r.ipv6)
         checkUpdates.set(s.checkUpdates)
         quiet.run {
+            langBox.selectedIndex = s.language.ordinal
             themeBox.selectedIndex = s.theme.ordinal
             iconBox.selectedIndex = s.appIcon.ordinal
         }

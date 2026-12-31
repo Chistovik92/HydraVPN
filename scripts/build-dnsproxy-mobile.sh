@@ -32,9 +32,9 @@ HOST="$(ls "$NDK/toolchains/llvm/prebuilt" | head -1)"
 BIN="$NDK/toolchains/llvm/prebuilt/$HOST/bin"
 EXT=""; [[ "$HOST" == windows* ]] && EXT=".cmd"
 
-# Метка v0.87.1 (7 декабря 2026) — та же, что dnsproxyVersion / dnsproxyCommit в desktop/build.gradle.kts.
+# Метка v0.87.2 — та же, что dnsproxyVersion / dnsproxyCommit в desktop/build.gradle.kts.
 # Сменить: DNSPROXY_REF=<sha|tag> (и обновить версии в THIRD_PARTY_NOTICES.md и desktop/build.gradle.kts).
-DNSPROXY_REF="${DNSPROXY_REF:-ca821e3fcaf2f419712d7e23698ed66759dddc51}"
+DNSPROXY_REF="${DNSPROXY_REF:-98aad48380236dec184b7c2be6284e44b4d7eae0}"
 if [[ ! -d "$WORK/.git" ]]; then
   mkdir -p "$WORK"
   git init -q "$WORK"

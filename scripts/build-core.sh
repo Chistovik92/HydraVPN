@@ -40,6 +40,9 @@ echo "==> hiddify-sing-box ${HIDDIFY_COMMIT:0:7}, $(go version)"
 # Те же теги, что в Android и iOS (без with_gvisor: на ПК туннель — системный, stack system).
 # b6df084: Windows-сборки с with_naive_outbound требуют with_purego (cronet-go), а
 # -checklinkname=0 нужен для linkname-патчей под Go 1.27.5.
+# 9b9a3c25: Go 1.27.5 toolchain объявляет _IsProcessorFeaturePresent и в os_windows.go,
+# и в cpu_windows_arm64.go, из-за чего windows/arm64 не собирается; для этой цели
+# используем Go 1.27.4 (в apk-сборках Android/iOS это не затрагивает).
 TAGS_BASE="with_quic,with_wireguard,with_utls,with_clash_api,with_awg,with_masque,with_kcp,with_sudoku,with_bond,with_call,with_xdrive,with_naive_outbound,badlinkname,tfogo_checklinkname0"
 # Портативные сборки без CGO: cronet-go/lib/* берёт purego-реализацию.
 TAGS="$TAGS_BASE,with_purego"
@@ -51,6 +54,8 @@ LDF="-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$SI
 cd "$WORK"
 STAGE="$(mktemp -d)"
 for t in windows-amd64 windows-arm64 windows-386 linux-amd64 linux-arm64 linux-386 linux-armv7 darwin-amd64 darwin-arm64; do
+  export GOTOOLCHAIN=go1.27.5
+  [ "$t" = "windows-arm64" ] && export GOTOOLCHAIN=go1.27.4
   export GOOS="${t%-*}"
   case "$t" in
     linux-armv7) export GOARCH=arm GOARM=7 ;;

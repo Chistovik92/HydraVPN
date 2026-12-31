@@ -12,7 +12,7 @@ package ru.gidravpn.hydra.proservers
  * из поля `sha` GitHub API — такие пины никогда не совпадают; страж длины в `ScriptPinsTest`).
  */
 object ScriptPins {
-    const val XUI3_TAG = "v3.13.0"
+    const val XUI3_TAG = "v3.13.5"
     const val SUI_TAG = "v1.7.2"
     const val XUI_TAG = "v1.16.0"
     const val NEXORA_TAG = "v0.4.2"
@@ -21,7 +21,7 @@ object ScriptPins {
 
     /** Ключ — `репозиторий@тег/файл`. */
     private val SHA256 = mapOf(
-        "MHSanaei/3x-ui@v3.13.0/install.sh" to "e49438bffd86e2dce46ea61cb612e622fb9e109cdcfc46661b20f76d9eff4238",
+        "MHSanaei/3x-ui@v3.13.5/install.sh" to "4173b87fb4227701d2db9def2801643d724b5e7c6ffb8134fed77febe68d3671",
         "alireza0/s-ui@v1.7.2/install.sh" to "dd006096233be273514f476fcc804b17c158d9133de5192f86a61c80415abcdb",
         "alireza0/x-ui@v1.16.0/install.sh" to "309c5d2c5ea9be3851e389933fb1eff53bf08cc6baab5cf4b280fc87726f3568",
         "nx-panel/panel@v0.4.2/install.sh" to "d83493dc3dc37c57b85528bafbcc7ef0281cb53c4e40e57d0d4b9c80965501c2",
@@ -42,6 +42,11 @@ object ScriptPins {
         // выпуска, совпадают с полем digest ассетов GitHub.
         "AdguardTeam/AdGuardHome@v1.0.3/AdGuardHome_linux_amd64.tar.gz" to "a0c599480f511178abec1fe1c05a7a7656a9772611618f1968243bd62ccabd2e",
         "AdguardTeam/AdGuardHome@v1.0.3/AdGuardHome_linux_arm64.tar.gz" to "87ccc0d235f4d6b1746ca173d4df9e6badda0a03ff91c499c4bf6d2df78cee45",
+        // Сертификат для AdGuard Home (0.8.7, [AdGuardTls]): ACME-клиент lego v5.10.3 (в самой AdGuard Home v1.0.3 клиента нет) — архивы
+        // с github.com/…/releases/download; хеши — из lego_5.10.3_checksums.txt, совпадают с полем digest ассетов (amd64 сверен
+        // при загрузке на стенде 29.12.2026).
+        "go-acme/lego@v5.10.3/lego_v5.10.3_linux_amd64.tar.gz" to "7cc659e72831edb002a772269b8c23eddb258f620ab2b3406bda52ea3223aa24",
+        "go-acme/lego@v5.10.3/lego_v5.10.3_linux_arm64.tar.gz" to "0332bfe7917da3799c1d0e0cba9e4720bdcb757cd7bd2d25495580079be42999",
     )
 
     fun sha256(repo: String, ref: String, file: String): String? = SHA256["$repo@$ref/$file"]

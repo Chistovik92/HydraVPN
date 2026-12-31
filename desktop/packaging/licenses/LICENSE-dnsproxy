@@ -2,7 +2,7 @@ dnsproxy (dnsproxy / dnsproxy.exe, libdnsproxy.so) — Apache License, Version 2
 dnsproxy (dnsproxy / dnsproxy.exe, libdnsproxy.so) — Apache License, версия 2.0
 
 Upstream project / исходный проект: https://github.com/AdguardTeam/dnsproxy
-Version / версия: v0.87.1, commit / коммит ca821e3fcaf2f419712d7e23698ed66759dddc51
+Version / версия: v0.87.2, commit / коммит 98aad48380236dec184b7c2be6284e44b4d7eae0
 
 Changes made by Hydra VPN / изменения, внесённые Hydra VPN:
   patch scripts/dnsproxy-hydra.patch of https://github.com/Chistovik92/HydraVPN — adds the
@@ -21,7 +21,7 @@ Build / сборка: package . (module root); CGO_ENABLED=0;
   Android: 4 ABI через NDK, scripts/build-dnsproxy-mobile.sh; бинарь поставляется как libdnsproxy.so.
 
 Source code / исходный код: the upstream commit plus the patch —
-  https://github.com/AdguardTeam/dnsproxy/tree/ca821e3fcaf2f419712d7e23698ed66759dddc51
+  https://github.com/AdguardTeam/dnsproxy/tree/98aad48380236dec184b7c2be6284e44b4d7eae0
   https://github.com/Chistovik92/HydraVPN — файл scripts/dnsproxy-hydra.patch
   коммит upstream плюс патч — по адресам выше.
 

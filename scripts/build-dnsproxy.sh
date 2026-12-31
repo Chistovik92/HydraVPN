@@ -13,13 +13,13 @@
 # сборке). Кэш Go по умолчанию лежит в профиле пользователя — чтобы всё осталось в дереве проекта, задайте
 # GOCACHE/GOMODCACHE/GOPATH и GOTMPDIR (недостающий Go Go скачивает сам; задача Gradle задаёт их внутри .gradle/hydra/go).
 #
-# Нужны: git и Go ≥ 1.27.4 (версия из go.mod апстрима на ca821e3). Без Go скрипт выходит с кодом 3 — сборка ПК просто
+# Нужны: git и Go ≥ 1.27.4 (версия из go.mod апстрима на 98aad483). Без Go скрипт выходит с кодом 3 — сборка ПК просто
 # не кладёт dnsproxy в пакет, и режим в приложении недоступен.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="v0.87.1"
-COMMIT="ca821e3fcaf2f419712d7e23698ed66759dddc51"   # тот же, что dnsproxyCommit в desktop/build.gradle.kts
+VERSION="v0.87.2"
+COMMIT="98aad48380236dec184b7c2be6284e44b4d7eae0"   # тот же, что dnsproxyCommit в desktop/build.gradle.kts
 OUT="${1:?usage: build-dnsproxy.sh <output-dir> [work-dir] [arch]}"
 WORK="${2:-$REPO/build/dnsproxy-src}"
 ARCH="${3:-amd64}"
