@@ -932,6 +932,8 @@ extensions.getByType<KotlinJvmProjectExtension>().sourceSets.getByName("lite").k
 }
 dependencies {
     add("liteImplementation", project(":shared"))
+    // 0.8.7: общий код «Моих серверов» вынесен в :proservers (AppController, Store, DesktopVault и др.).
+    add("liteImplementation", project(":proservers"))
     add("liteImplementation", "org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.8.1")
     add("liteImplementation", "com.squareup.okhttp3:okhttp:4.12.0")
     add("liteImplementation", "org.json:json:20240303")
