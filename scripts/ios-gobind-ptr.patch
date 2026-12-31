@@ -284,3 +284,41 @@
  }
  
  func (w *platformInterfaceWrapper) CancelNotification(identifier string, typeID int32) error {
+--- a/experimental/libbox/command_types.go
++++ b/experimental/libbox/command_types.go
+@@ -101,11 +101,11 @@
+ 	return destination
+ }
+ 
+-func statusMessageFromGRPC(status *daemon.Status) StatusMessage {
++func statusMessageFromGRPC(status *daemon.Status) *StatusMessage {
+ 	if status == nil {
+-		return StatusMessage{}
+-	}
+-	return StatusMessage{
++		return &StatusMessage{}
++	}
++	return &StatusMessage{
+ 		Memory:           int64(status.Memory),
+ 		Goroutines:       status.Goroutines,
+ 		ConnectionsIn:    status.ConnectionsIn,
+--- a/experimental/libbox/command_types_usbip.go
++++ b/experimental/libbox/command_types_usbip.go
+@@ -85,7 +85,7 @@
+ 	IsoPackets           []USBIsoPacket
+ }
+ 
+-func usbURBRequestFromGRPC(request *daemon.USBURBRequest) USBURBRequest {
++func usbURBRequestFromGRPC(request *daemon.USBURBRequest) *USBURBRequest {
+ 	rawPackets := request.GetIsoPackets()
+ 	isoPackets := make([]USBIsoPacket, len(rawPackets))
+ 	for i, packet := range rawPackets {
+@@ -96,7 +96,7 @@
+ 			Status:       packet.GetStatus(),
+ 		}
+ 	}
+-	return USBURBRequest{
++	return &USBURBRequest{
+ 		DeviceID:             request.GetDeviceId(),
+ 		Seq:                  int64(request.GetSeq()),
+ 		Endpoint:             int32(request.GetEndpoint()),
