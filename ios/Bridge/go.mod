@@ -390,6 +390,7 @@ replace (
 	github.com/ameshkov/dnscrypt/v2 => github.com/shtorm-7/dnscrypt/v2 v2.4.0-extended-1.0.0
 	github.com/amnezia-vpn/amneziawg-go/v3 => ./third_party/sing-box/replace/amneziawg-go
 	github.com/getlantern/soar => ./third_party/sing-box/replace/soar
+	github.com/hiddify/hmrd_multi_resolver_dns => ./third_party/sing-box/replace/hmrd_multi_resolver_dns
 	github.com/kianmhz/GooseRelayVPN => github.com/hiddify/GooseRelayVPN v1.3.1-0.20261224080511-55c8a01862d3
 	github.com/kulikov0/headless-client => ./third_party/headless-client
 	github.com/metacubex/utls => github.com/hiddify/utls v0.0.0-20261226075552-86188fb5fbdc

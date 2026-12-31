@@ -325,8 +325,6 @@ github.com/hiddify/GooseRelayVPN v1.3.1-0.20261224080511-55c8a01862d3 h1:AtN9xIx
 github.com/hiddify/GooseRelayVPN v1.3.1-0.20261224080511-55c8a01862d3/go.mod h1:VsOGP2In1Q82JHew/KCvAd2lfuENpo02OpPC+qobRDs=
 github.com/hiddify/dynbuf v0.1.1 h1:nJxrazs/mWWQNsDOt4FCMGidbWl8STielToEXSwg4rY=
 github.com/hiddify/dynbuf v0.1.1/go.mod h1:GkKX3RGwmzBkuk4JlpgkpJUu/L8WV/A7ovRxLLX1qEg=
-github.com/hiddify/hmrd_multi_resolver_dns v0.0.0-20261205151447-0309b48ddac1 h1:bzHU8tKVHvcdIKLl6fkJQC3u2u4JBATazuK2uLNZHQI=
-github.com/hiddify/hmrd_multi_resolver_dns v0.0.0-20261205151447-0309b48ddac1/go.mod h1:7u9Ece+I3gvMFzcpqhROWaykNUyoE21g/fYQMBasAWY=
 github.com/hiddify/psiphon-tunnel-core v0.0.0-20261225021640-08f5dc1a8c67 h1:sQ9ybbKghxV6bMSkQcd5IgPFBVAlKjly1GxxybUyu+g=
 github.com/hiddify/psiphon-tunnel-core v0.0.0-20261225021640-08f5dc1a8c67/go.mod h1:kZ033pArybf1fBPWQN6huODQRa3C5pym1nZtGo81q8k=
 github.com/hiddify/utls v0.0.0-20261226075552-86188fb5fbdc h1:gCZeVpjOIfYy8GU1Tt6p2Mf6Yd4xSyF0d48US2iEqeE=
