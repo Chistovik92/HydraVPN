@@ -23,8 +23,9 @@ env:
 
 jobs:
   # Переносимая логика: парсеры, конфиг sing-box, резервная копия, маска ключей.
+  # 0.8.7-a: macos-13 retired 04.12.2025 — задачи с этим label вечно висят в queued.
   hydrakit:
-    runs-on: macos-13
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - name: swift test
@@ -35,7 +36,7 @@ jobs:
   # Приложение + Network Extension + виджеты. Сборка без подписи: без аккаунта Apple Developer
   # приложение на iPhone не поставить, но компиляция всех трёх таргетов проверяется.
   app:
-    runs-on: macos-13
+    runs-on: macos-15
     needs: hydrakit
     steps:
       - uses: actions/checkout@v4

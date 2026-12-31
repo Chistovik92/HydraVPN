@@ -23,7 +23,7 @@ jobs:
         include:
           # arm64-раннеры (macos-14/15) на тарифе репозитория недоступны («configuration is not supported», 29.12.2026)
           # — пока проверяется только x64; arm64 собирается тем же скриптом на Mac владельца.
-          - { os: macos-13, arch: x64 }
+          - { os: macos-15-intel, arch: x64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
