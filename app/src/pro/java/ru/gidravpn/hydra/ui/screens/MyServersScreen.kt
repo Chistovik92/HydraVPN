@@ -128,7 +128,9 @@ fun MyServersScreen(vm: MainViewModel, onBack: () -> Unit, mvm: MyServersViewMod
             if (!wizard && s.stage == Stage.IDLE && s.opServer == null) {
                 if (s.busy) { Spacer(Modifier.height(8.dp)); Busy(s.progress) }
                 s.error?.let { Spacer(Modifier.height(8.dp)); ErrorBox(it) }
-                if (!s.busy && s.progress == "Панель подключена") Text(stringResource(R.string.ms_panel_connected), color = Success, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+                // progress приходит из общего proservers на русском; не сравниваем с русской строкой в UI —
+                // проверяем стабильный маркер и наличие только что сохранённой панели в списке.
+                if (!s.busy && s.progress.startsWith("Панель подключена") && servers.isNotEmpty()) Text(stringResource(R.string.ms_panel_connected), color = Success, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
             }
         }
         if (wizard || s.stage != Stage.IDLE) item { AddServerCard(m, s) { wizard = false; m.reset() } }

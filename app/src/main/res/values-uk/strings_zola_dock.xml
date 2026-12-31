@@ -9,7 +9,7 @@
     <string name="dock_idle">ПРОЕКТ ІНСАЙТ // спостереження без активації</string>
 
     <!-- Журнал: кожен рядок — реальна подія. %s — реальні значення. -->
-    <string name="dock_conn_state">канал %1$s → %2$s</string>
+    <string name="dock_conn_state">з\'єднання %1$s → %2$s</string>
     <string name="dock_geo_update">geo-бази оновлено: %s</string>
     <string name="dock_update_check">перевірка оновлень, канал %1$s: %2$s</string>
     <string name="dock_update_up_to_date">актуальна версія</string>

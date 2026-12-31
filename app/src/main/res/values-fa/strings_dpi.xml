@@ -67,7 +67,7 @@
     <string name="geo_custom_add">ذخیره</string>
     <string name="geo_downloaded">دانلودشده</string>
     <string name="geo_none">هنوز چیزی دانلود نشده — فهرست‌های داخلی فعال‌اند</string>
-    <string name="dpi_k_regex">Regex</string>
+    <string name="dpi_k_regex">عبارت باقاعده</string>
     <string name="dpi_k_src">IP کلاینت</string>
     <string name="dpi_k_protocol">پروتکل (tls، http، quic…)</string>
     <string name="dpi_k_network">شبکه (tcp/udp)</string>

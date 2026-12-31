@@ -11,7 +11,7 @@
     <string name="rh_exits_intro">出口是流量离开的通道：VPN、直连、DPI 绕过、Telegram WebSocket 或任意服务器。在这里可以组合出口分组并串联服务器。</string>
     <string name="rh_apps_vpn_title">哪些应用走 VPN</string>
     <string name="rh_apps_vpn_sub">基本开关：全部、仅勾选的应用，或除勾选应用以外的全部。</string>
-    <string name="rh_apps_mode">Mode</string>
+    <string name="rh_apps_mode">模式</string>
     <string name="rh_net_title">哪些网站和地址走 VPN</string>
     <string name="rh_net_sub">用法相同，但按域名或 IP 段而不是按应用区分。</string>
     <string name="rh_app_rules_title">为应用单独指定出口</string>
@@ -57,7 +57,7 @@
     <string name="tgws_cf_note">如果 Telegram 服务器被按 IP 封锁，WebSocket 将经由 Cloudflare：通过代理域名或你自己的 Worker。MTProto 端到端加密，Cloudflare 只能看到密文。</string>
     <string name="tgws_cf_proxy">CfProxy 域名（可选；留空即关闭）</string>
     <string name="tgws_cf_worker">你自己的 Cloudflare Worker（可选），多个用逗号分隔</string>
-    <string name="tgws_preset">Telegram → WebSocket</string>
+    <string name="tgws_preset">Telegram → WebSocket（经由 WebSocket）</string>
     <string name="tgws_runtime_unavailable">已配置。本地端口只会在随 VPN 成功启动后显示。</string>
     <string name="tgws_runtime_failed">未启动：%1$s。请重新连接 VPN；若仍无效，请关闭再开启该路由。</string>
     <string name="tgws_wizard_hint">所有 DPI 策略都无法打开 Telegram。请改用 WebSocket 方式：</string>

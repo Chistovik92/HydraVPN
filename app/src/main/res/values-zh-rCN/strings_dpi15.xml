@@ -2,7 +2,7 @@
 <resources>
     <string name="dpi_ps_title">探测设置</string>
     <string name="dpi_ps_sub">如何检测策略。请求次数越多、间隔越长越稳定；并发请求越多越快。</string>
-    <string name="dpi_ps_sec">s</string>
+    <string name="dpi_ps_sec">秒</string>
     <string name="dpi_ps_delay">检测间隔</string>
     <string name="dpi_ps_delay_hint">数值越大，在弱网下越稳定</string>
     <string name="dpi_ps_requests">每个域名的请求次数</string>
@@ -11,7 +11,7 @@
     <string name="dpi_ps_parallel_hint">数值越大越快，但可能降低稳定性</string>
     <string name="dpi_ps_timeout">域名响应超时</string>
     <string name="dpi_ps_timeout_hint">数值越大越慢，但更稳定、更准确</string>
-    <string name="dpi_ps_sni">SNI for fake packets</string>
+    <string name="dpi_ps_sni">伪造数据包的 SNI</string>
     <string name="dpi_ps_sni_hint">在策略中替换 {sni}，检测和实际使用时均生效</string>
     <string name="dpi_ps_lists">域名列表</string>
     <string name="dpi_ps_none">未选择任何内容</string>

@@ -16,7 +16,7 @@
     <string name="theme_amoled_desc">Темрява таємних операцій Зимового Солдата — економить заряд OLED</string>
     <string name="theme_material_you">Hydra Material You</string>
     <string name="theme_material_you_desc">Комірка Гідри переймає кольори ваших шпалер (Android 12+)</string>
-    <string name="theme_title">Тема</string>
+    <string name="theme_title">Тема оформлення</string>
     <string name="theme_unsupported">Недоступно на цій версії Android</string>
 
     <!-- Launcher icon -->
@@ -25,7 +25,7 @@
     <string name="icon_follow_theme">За темою</string>
     <string name="icon_ambient">Смарагд</string>
     <string name="icon_stealth">Багрянець</string>
-    <string name="icon_ocean">Океан</string>
+    <string name="icon_ocean">Океанський</string>
     <string name="icon_amber">Бурштин</string>
 
     <!-- Hotspot proxy -->
@@ -34,9 +34,9 @@
     <string name="hotspot_title">Проксі для точки доступу</string>
     <string name="hotspot_enable">Увімкнути проксі</string>
     <string name="hotspot_enable_desc">Локальний SOCKS5/HTTP-сервер на всіх інтерфейсах. Інші пристрої в тій самій мережі (точка доступу телефона, Wi-Fi) підключаються до нього й отримують трафік через VPN. Логін і пароль обов\'язкові.</string>
-    <string name="hotspot_port">Порт</string>
+    <string name="hotspot_port">Порт підключення</string>
     <string name="hotspot_login">Логін</string>
-    <string name="hotspot_password">Пароль</string>
+    <string name="hotspot_password">Пароль доступу</string>
     <string name="hotspot_save">Зберегти</string>
     <string name="hotspot_regenerate">Новий пароль</string>
     <string name="hotspot_copy">Копіювати</string>
@@ -59,7 +59,7 @@
     <string name="zola_two_heads_via">Друга голова: %1$s — цей вузол виходить у мережу через нього (глибина ланцюжка %2$d).</string>
     <string name="zola_console_title">ZOLA TAPE BANKS // LIVE</string>
     <string name="zola_console_empty">Подій поки немає. Стрічка пишеться лише за реальними станами з\'єднання та рядками журналу ядра.</string>
-    <string name="zola_console_open_log">Весь журнал →</string>
+    <string name="zola_console_open_log">Повний журнал →</string>
     <string name="zola_hail_title">Hail Hydra</string>
     <string name="zola_hail_ask_enable">Багровий режим увімкнено. Увімкнути Kill Switch «Параноя»? При розриві тунелю трафік буде заблоковано.</string>
     <string name="zola_hail_ask_disable">Вимкнути багровий режим і відключити Kill Switch «Параноя»? При розриві тунелю трафік зможе йти напряму.</string>

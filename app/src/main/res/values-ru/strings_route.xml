@@ -57,7 +57,7 @@
     <string name="tgws_cf_note">Если серверы Telegram заблокированы по IP, WebSocket идёт через Cloudflare: через домен проекта или через ваш Worker. MTProto зашифрован end-to-end, Cloudflare видит только шифротекст.</string>
     <string name="tgws_cf_proxy">Домен CfProxy (необязательно; пусто — выключено)</string>
     <string name="tgws_cf_worker">Свой Cloudflare Worker (необязательно), несколько — через запятую</string>
-    <string name="tgws_preset">Telegram → WebSocket</string>
+    <string name="tgws_preset">Telegram → WebSocket (через WebSocket)</string>
     <string name="tgws_runtime_unavailable">Настроено. Локальные порты появятся только после успешного запуска вместе с VPN.</string>
     <string name="tgws_runtime_failed">Не запущен: %1$s. Переподключите VPN; если не помогло — выключите маршрут и включите снова.</string>
     <string name="tgws_wizard_hint">Telegram не открылся ни с одной стратегией DPI. Попробуйте путь через WebSocket:</string>

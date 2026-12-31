@@ -2,7 +2,7 @@
 <resources>
     <string name="dpi_ps_title">تنظیمات آزمایش</string>
     <string name="dpi_ps_sub">نحوه بررسی استراتژی‌ها. درخواست‌های بیشتر و مکث طولانی‌تر پایدارتر است؛ درخواست‌های موازی بیشتر سریع‌تر است.</string>
-    <string name="dpi_ps_sec">s</string>
+    <string name="dpi_ps_sec">ثانیه</string>
     <string name="dpi_ps_delay">مکث بین بررسی‌ها</string>
     <string name="dpi_ps_delay_hint">مقدار بیشتر در شبکه ضعیف پایدارتر است</string>
     <string name="dpi_ps_requests">تعداد درخواست برای هر دامنه</string>
@@ -11,7 +11,7 @@
     <string name="dpi_ps_parallel_hint">مقدار بیشتر سریع‌تر است اما ممکن است پایداری را کم کند</string>
     <string name="dpi_ps_timeout">مهلت پاسخ دامنه</string>
     <string name="dpi_ps_timeout_hint">مقدار بیشتر کندتر است اما پایدارتر و دقیق‌تر</string>
-    <string name="dpi_ps_sni">SNI for fake packets</string>
+    <string name="dpi_ps_sni">SNI بسته‌های جعلی</string>
     <string name="dpi_ps_sni_hint">در استراتژی‌ها به جای {sni} قرار می‌گیرد، هم هنگام بررسی و هم در استفاده معمولی</string>
     <string name="dpi_ps_lists">فهرست دامنه‌ها</string>
     <string name="dpi_ps_none">چیزی انتخاب نشده است</string>

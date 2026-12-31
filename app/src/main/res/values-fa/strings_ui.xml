@@ -140,7 +140,7 @@
     <string name="geo_via_proxy">کشورهای انتخاب‌شده از پراکسی، بقیه مستقیم</string>
     <string name="geo_via_proxy_desc">فقط IPها و سایت‌های آن‌ها از VPN — کمترین بار روی پراکسی.</string>
     <string name="mtu_auto">خودکار (9000)</string>
-    <string name="mtu_1500">1500 — Ethernet/Wi-Fi</string>
+    <string name="mtu_1500">1500 — اترنت/Wi-Fi</string>
     <string name="mtu_1400">1400 — شبکه‌های همراه</string>
     <string name="mtu_1280">1280 — حداقل IPv6</string>
     <string name="frag_off_desc">دست‌دهی مثل همیشه فرستاده می‌شود.</string>
@@ -182,6 +182,7 @@
     <string name="xray_toggle_missing">به app/libs/libXray.aar نیاز دارد — docs/BUILD.md، بخش ۲.۲ را ببینید.</string>
 
     <!-- Security -->
+    <string name="sec_killswitch_title">Kill Switch (مسدود کردن هنگام قطع اتصال)</string>
     <string name="sec_killswitch_desc">اگر تلاش اتصال ناموفق باشد، تونل به اتصال مستقیم برنمی‌گردد — ترافیک تا وقتی VPN را دستی قطع کنید مسدود می‌ماند. در برابر لغو VPN توسط سیستم (برنامه VPN دیگر، «قطع» در تنظیمات) محافظت نمی‌کند — برای تضمین کامل در سطح سیستم، «مسدود کردن اتصال‌های بدون VPN» را در پایین روشن کنید.</string>
     <string name="sec_app_through">ترافیک خود Hydra از طریق VPN</string>
     <string name="sec_app_through_desc">SSH به سرورهای شما، دانلود اشتراک‌ها و به‌روزرسانی‌ها تا زمانی که VPN روشن است از تونل عبور می‌کنند؛ به این ترتیب سرورهایی که بدون VPN در دسترس نیستند هم باز می‌شوند. در حالت‌های دارای فرایند کمکی (ByeDPI، SpoofDPI، OpenFlux، olcRTC، Xray) Hydra بیرون از تونل می‌ماند. در اتصال بعدی اعمال می‌شود.</string>
@@ -225,8 +226,8 @@
     <string name="bot_err_rate">تلاش‌های زیاد. چند دقیقه صبر کنید.</string>
     <string name="dns_invalid">شبیه نشانی DNS نیست. نمونه‌ها: 94.140.14.14، dns.example.com، https://dns.example.com/dns-query/token، tls://dns.example.com</string>
     <string name="dns_supported">پشتیبانی می‌شود: IP، میزبان (← DoH)، https://… (DoH، با مسیر و توکن)، tls://… (DoT)، udp://…</string>
-    <string name="dns_adguard_family">AdGuard Family</string>
-    <string name="dns_adguard_unfiltered">AdGuard Non-filtering</string>
+    <string name="dns_adguard_family">AdGuard Family (خانوادگی)</string>
+    <string name="dns_adguard_unfiltered">AdGuard Non-filtering (بدون فیلتر)</string>
     <string name="dns_adguard_hint">dns.adguard-dns.com از طریق DoH — پرس‌وجوها به سرورهای AdGuard (یک سرویس شخص ثالث) می‌روند و تبلیغ‌ها و ردیاب‌ها مسدود می‌شوند</string>
     <string name="dns_adguard_family_hint">family.adguard-dns.com از طریق DoH — پرس‌وجوها به سرورهای AdGuard (یک سرویس شخص ثالث) می‌روند؛ تبلیغ‌ها، ردیاب‌ها و وب‌سایت‌های بزرگسالان مسدود می‌شوند</string>
     <string name="dns_adguard_unfiltered_hint">unfiltered.adguard-dns.com از طریق DoH — پرس‌وجوها به سرورهای AdGuard (یک سرویس شخص ثالث) می‌روند؛ چیزی مسدود نمی‌شود</string>
@@ -376,7 +377,7 @@
     <string name="slip_engine">Slipstream</string>
     <string name="slip_engine_desc">کانال پنهان روی DNS با QUIC multipath. به سرور خودتان نیاز دارد. کلاینت برای Android درون Hydra از کد منبع نسخه v0.1.1 ساخته شده و سازندگان آن را روی گوشی آزمایش نکرده‌اند.</string>
     <string name="eng_wdtt">WDTT</string>
-    <string name="eng_wdtt_desc">WireGuard روی رله‌های TURN ВКонтакте. از طریق حساب مهمان VK Teams وصل می‌شود (حساب VK و کپچا لازم نیست). به سرور wdtt-server خودتان نیاز دارد.</string>
+    <string name="eng_wdtt_desc">WireGuard از طریق رله‌های TURN VK (ВКонтакте). از طریق حساب مهمان VK Teams وصل می‌شود (حساب VK و کپچا لازم نیست). به سرور wdtt-server خودتان نیاز دارد.</string>
     <string name="srv_engine_off">هسته خاموش است</string>
     <string name="srv_summary">%1$d سرور · %2$d اشتراک</string>
     <string name="srv_search">جست‌وجو</string>

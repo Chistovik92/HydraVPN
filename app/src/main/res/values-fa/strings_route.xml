@@ -11,7 +11,7 @@
     <string name="rh_exits_intro">خروجی جایی است که ترافیک از آن خارج می‌شود: VPN، اتصال مستقیم، دورزدن DPI، Telegram از طریق WebSocket یا هر سرور دیگری. این‌جا گروه‌های خروجی و زنجیره‌های سرور را می‌سازید.</string>
     <string name="rh_apps_vpn_title">کدام برنامه‌ها از VPN استفاده کنند</string>
     <string name="rh_apps_vpn_sub">کلید اصلی: همه، فقط برنامه‌های علامت‌خورده، یا همه به جز آن‌ها.</string>
-    <string name="rh_apps_mode">Mode</string>
+    <string name="rh_apps_mode">حالت</string>
     <string name="rh_net_title">کدام سایت‌ها و نشانی‌ها از VPN استفاده کنند</string>
     <string name="rh_net_sub">همان ایده، اما بر اساس دامنه یا بازه IP به جای برنامه.</string>
     <string name="rh_app_rules_title">خروجی جداگانه برای یک برنامه</string>
@@ -57,7 +57,7 @@
     <string name="tgws_cf_note">اگر سرورهای Telegram بر اساس IP مسدود شده باشند، WebSocket از طریق Cloudflare ارسال می‌شود: از طریق دامنهٔ پروژه یا Worker خودتان. MTProto به‌صورت end-to-end رمزگذاری می‌شود و Cloudflare فقط متن رمزشده را می‌بیند.</string>
     <string name="tgws_cf_proxy">دامنهٔ CfProxy (اختیاری؛ خالی = خاموش)</string>
     <string name="tgws_cf_worker">Worker خودتان در Cloudflare (اختیاری)؛ چند مورد را با ویرگول از هم جدا کنید</string>
-    <string name="tgws_preset">Telegram → WebSocket</string>
+    <string name="tgws_preset">Telegram → WebSocket (از طریق WebSocket)</string>
     <string name="tgws_runtime_unavailable">پیکربندی شده است. پورت‌های محلی فقط پس از راه‌اندازی موفق همراه VPN نمایش داده می‌شوند.</string>
     <string name="tgws_runtime_failed">راه‌اندازی نشد: %1$s. VPN را دوباره وصل کنید؛ اگر ادامه داشت، این مسیر را یک‌بار خاموش و دوباره روشن کنید.</string>
     <string name="tgws_wizard_hint">Telegram با هیچ استراتژی DPI باز نشد. به جای آن مسیر WebSocket را بیازمایید:</string>

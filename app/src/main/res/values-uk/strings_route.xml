@@ -11,7 +11,7 @@
     <string name="rh_exits_intro">Вихід — це те, звідки трафік виходить у мережу: VPN, напряму, обхід DPI, Telegram через WebSocket або будь-який сервер. Тут збираються групи виходів і ланцюжки серверів.</string>
     <string name="rh_apps_vpn_title">Які додатки йдуть через VPN</string>
     <string name="rh_apps_vpn_sub">Основний перемикач: усі, лише позначені або всі, крім позначених.</string>
-    <string name="rh_apps_mode">Режим</string>
+    <string name="rh_apps_mode">Режим роботи</string>
     <string name="rh_net_title">Які сайти й адреси йдуть через VPN</string>
     <string name="rh_net_sub">Те саме, але за доменами й діапазонами IP, а не за додатками.</string>
     <string name="rh_app_rules_title">Окремий вихід для додатка</string>
@@ -23,14 +23,14 @@
     <string name="rh_kind">Умова</string>
     <string name="rh_exit">Вихід</string>
     <string name="rh_more">Додатково</string>
-    <string name="rh_rule_not_fmt">НЕ %1$s</string>
+    <string name="rh_rule_not_fmt">НІ %1$s</string>
     <string name="rh_more_hint">«НЕ» перевертає умову. Правила з однією міткою поєднуються за «І» (наприклад, порт 443 І країна).</string>
     <string name="rh_group_type">Тип групи</string>
     <string name="rh_group_auto_full">Авто — найшвидший робочий вихід, з перемиканням при збої</string>
     <string name="rh_group_manual_full">Ручний — вихід обираєте ви</string>
     <string name="rh_group_members">Склад групи</string>
     <string name="rh_group_pick">Натисніть, щоб вибрати виходи</string>
-    <string name="rh_done">Готово</string>
+    <string name="rh_done">Завершено</string>
     <string name="rh_hint_domain">Домен, наприклад example.com</string>
     <string name="rh_hint_suffix">Закінчення домену, наприклад .ru</string>
     <string name="rh_hint_keyword">Слово в домені, наприклад google</string>
@@ -38,7 +38,7 @@
     <string name="rh_hint_cidr">Діапазон IP, наприклад 149.154.160.0/20</string>
     <string name="rh_hint_src">IP клієнта або діапазон (роздача в мережу)</string>
     <string name="rh_hint_port">Порт або діапазон, наприклад 443 або 6881-6889</string>
-    <string name="rh_hint_protocol">Протокол: tls, http, quic, dns…</string>
+    <string name="rh_hint_protocol">Тип протоколу: tls, http, quic, dns…</string>
     <string name="rh_hint_network">tcp або udp</string>
     <string name="rh_hint_geoip">Код країни або набір, наприклад ru</string>
     <string name="rh_hint_geosite">Набір доменів, наприклад category-ru, youtube</string>
@@ -50,14 +50,14 @@
     <string name="dpi_strategy_manual_spoofdpi">Або впишіть свою (аргументи spoofdpi, для досвідчених)</string>
     <string name="dpi_pick_strategy">Виберіть стратегію</string>
     <string name="dpi_wiz_depth">Глибина перевірки</string>
-    <string name="dpi_t_tgws">Telegram по WebSocket</string>
-    <string name="tgws_title">Telegram по WebSocket</string>
+    <string name="dpi_t_tgws">Telegram через WebSocket</string>
+    <string name="tgws_title">Telegram через WebSocket</string>
     <string name="tgws_sub">Коли Telegram не завантажується навіть з обходом DPI</string>
     <string name="tgws_note">Трафік Telegram іде до його серверів через WebSocket поверх TLS (kws*.web.telegram.org) замість звичайного TCP, який провайдери обмежують. Власний сервер не потрібен. Android і ПК.</string>
     <string name="tgws_cf_note">Якщо сервери Telegram заблоковані за IP, WebSocket йде через Cloudflare: через домен проєкту або через ваш Worker. MTProto зашифрований end-to-end, Cloudflare бачить лише шифротекст.</string>
     <string name="tgws_cf_proxy">Домен CfProxy (необов\'язково; порожньо — вимкнено)</string>
     <string name="tgws_cf_worker">Свій Cloudflare Worker (необов\'язково), кілька — через кому</string>
-    <string name="tgws_preset">Telegram → WebSocket</string>
+    <string name="tgws_preset">Telegram → WebSocket (через WS-канал)</string>
     <string name="tgws_runtime_unavailable">Налаштовано. Локальні порти зʼявляться лише після успішного запуску разом із VPN.</string>
     <string name="tgws_runtime_failed">Не запущено: %1$s. Перепідключіть VPN; якщо не допомогло — вимкніть маршрут і увімкніть знову.</string>
     <string name="tgws_wizard_hint">Telegram не відкрився з жодною стратегією DPI. Спробуйте шлях через WebSocket:</string>
@@ -67,5 +67,5 @@
     <string name="dpi_wiz_engine_failed">Рушій обходу DPI не запустився, сайти не перевірялися: %1$s</string>
     <string name="dpi_wiz_unresolved">%1$s: домени не резолвляться в IP-адреси. Перевірте підключення та DNS.</string>
     <string name="dpi_wiz_redirect">%1$s: зі звичайного HTTP провайдер відповідає редиректом на чужий сайт — DPI підміняє відповіді, обхід потрібен.</string>
-    <string name="servers_unreachable">недоступно</string>
+    <string name="servers_unreachable">недоступний</string>
 </resources>

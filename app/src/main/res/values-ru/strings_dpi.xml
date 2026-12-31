@@ -67,7 +67,7 @@
     <string name="geo_custom_add">Сохранить</string>
     <string name="geo_downloaded">Скачано</string>
     <string name="geo_none">Пока ничего не скачано — работают вшитые списки</string>
-    <string name="dpi_k_regex">Regex</string>
+    <string name="dpi_k_regex">Регулярное выражение</string>
     <string name="dpi_k_src">IP клиента</string>
     <string name="dpi_k_protocol">Протокол (tls, http, quic…)</string>
     <string name="dpi_k_network">Сеть (tcp/udp)</string>

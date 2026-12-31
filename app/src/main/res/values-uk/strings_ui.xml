@@ -16,28 +16,28 @@
     <string name="status_error">Помилка</string>
 
     <!-- Main screen -->
-    <string name="main_protocol">Протокол</string>
+    <string name="main_protocol">Тип протоколу</string>
     <string name="main_account">Акаунт</string>
     <string name="main_current_config">Поточна конфігурація</string>
     <string name="main_change">Змінити →</string>
-    <string name="main_cfg">Сервер: %1$s\nПорт: %2$d\nТип: %3$s</string>
+    <string name="main_cfg">Сервер: %1$s\nНомер порту: %2$d\nТип: %3$s</string>
     <string name="main_no_server">Сервер не вибрано</string>
     <string name="btn_error_retry">ПОМИЛКА — ПОВТОРИТИ</string>
     <string name="btn_disconnect">ВІДКЛЮЧИТИ</string>
     <string name="btn_connecting">ПІДКЛЮЧЕННЯ…</string>
     <string name="btn_connect">ПІДКЛЮЧИТИ</string>
     <string name="info_status">Стан</string>
-    <string name="info_server">Сервер</string>
+    <string name="info_server">Адреса сервера</string>
     <string name="info_time">Час</string>
     <string name="info_down">↓ Завантажено</string>
     <string name="info_up">↑ Відправлено</string>
 
     <!-- Profile -->
-    <string name="profile_stats">Статистика</string>
+    <string name="profile_stats">Статистика з\'єднання</string>
     <string name="profile_session">Сеанс</string>
     <string name="profile_virtual_ip">Віртуальна IP</string>
     <string name="profile_hidden">[приховано]</string>
-    <string name="profile_site">Сайт</string>
+    <string name="profile_site">Вебсайт</string>
     <string name="profile_repo">Репозиторій</string>
     <string name="profile_open_site">Відкрити сайт</string>
     <string name="profile_open_github">Відкрити на GitHub</string>
@@ -61,7 +61,7 @@
     <string name="logmode_errors_desc">Без адрес сайтів — достатньо, щоб потім розібратися зі збоєм підключення.</string>
     <string name="logmode_all">Повний журнал</string>
     <string name="logmode_all_desc">Містить адресу кожного з\'єднання — це ваша історія відвідувань на пристрої.</string>
-    <string name="retention_d1">1 день</string>
+    <string name="retention_d1">1 доба</string>
     <string name="retention_d3">3 дні</string>
     <string name="retention_d7">7 днів</string>
 
@@ -77,27 +77,27 @@
     <string name="domain_profile_relay">Ретранслятор — доступ через інший вузол Hydra</string>
     <string name="domain_profile_reality">REALITY — свого домену немає, маскування під чужий SNI</string>
     <string name="domain_profile_direct_short">Прямий</string>
-    <string name="domain_profile_relay_short">Ретранслятор</string>
+    <string name="domain_profile_relay_short">Ретрансляція</string>
     <string name="domain_profile_close">Закрити</string>
     <string name="servers_delete_title">Видалити сервер?</string>
     <string name="servers_delete_msg">«%1$s» буде видалено без можливості відновлення.</string>
     <string name="servers_measuring">вимірювання…</string>
-    <string name="servers_ping_ms">%1$d мс</string>
+    <string name="servers_ping_ms">%1$d мільйсек</string>
     <string name="servers_measure">виміряти</string>
-    <string name="default_server_name">Сервер</string>
+    <string name="default_server_name">Сервер за замовчуванням</string>
     <string name="servers_new_title">Новий сервер</string>
     <string name="field_name">Назва</string>
     <string name="field_address">Адреса</string>
-    <string name="field_port">Порт</string>
+    <string name="field_port">Номер порту</string>
     <string name="field_uuid">UUID</string>
-    <string name="field_password">Пароль</string>
+    <string name="field_password">Пароль доступу</string>
     <string name="field_username">Ім’я користувача</string>
-    <string name="field_cipher">Шифр (метод)</string>
+    <string name="field_cipher">Шифр (метод шифрування)</string>
     <string name="field_sni">SNI (ім’я сервера, необов’язково)</string>
     <string name="manual_conf_field">Вміст .conf</string>
     <string name="manual_conf_hint">Вставте весь конфіг WireGuard / AmneziaWG: від [Interface] до кінця [Peer].</string>
     <string name="manual_link_only">Цей протокол додається лише з посилання або підписки — скористайтеся «Імпортом».</string>
-    <string name="servers_protocol">Протокол: %1$s</string>
+    <string name="servers_protocol">Тип протоколу: %1$s</string>
     <string name="default_subscription_name">Підписка</string>
     <string name="import_title">Імпорт</string>
     <string name="import_hint">Вставте посилання (vless://, vmess://, trojan://, ss://, hysteria2://, tuic://, wireguard://, awg://, sstp://, l2tp://), .conf WireGuard/AmneziaWG або URL підписки.</string>
@@ -128,7 +128,7 @@
     <string name="split_net_sum_include">Лише через VPN: %1$d правил</string>
     <string name="split_net_sum_exclude">Повз VPN: %1$d правил</string>
     <string name="rule_ip_cidr">IP/CIDR</string>
-    <string name="rule_domain">Домен</string>
+    <string name="rule_domain">Домене ім’я</string>
     <string name="rule_domain_suffix">Піддомени</string>
     <string name="rule_domain_keyword">Ключове слово</string>
 
@@ -139,8 +139,8 @@
     <string name="geo_direct_desc">Їхні IP і сайти йдуть повз VPN — швидше для місцевих сервісів.</string>
     <string name="geo_via_proxy">Вибрані країни через проксі, решта напряму</string>
     <string name="geo_via_proxy_desc">Лише їхні IP і сайти йдуть через VPN — мінімальне навантаження на проксі.</string>
-    <string name="mtu_auto">Авто (9000)</string>
-    <string name="mtu_1500">1500 — Ethernet/Wi-Fi</string>
+    <string name="mtu_auto">Автоматично (9000)</string>
+    <string name="mtu_1500">1500 — Ethernet/Wi-Fi (мережа)</string>
     <string name="mtu_1400">1400 — мобільні мережі</string>
     <string name="mtu_1280">1280 — мінімум IPv6</string>
     <string name="frag_off_desc">Рукостискання надсилається як завжди.</string>
@@ -168,7 +168,7 @@
     <string name="set_about">Про застосунок</string>
     <string name="set_about_sub">Версія, оновлення, ліцензія</string>
     <string name="set_language">Мова</string>
-    <string name="set_language_sub">Системна, Українська, Русский, English, فارسی, 中文</string>
+    <string name="set_language_sub">Системна, Українська, English, Русский, فارسی, 中文</string>
 
     <!-- Tunnel info -->
     <string name="tunnel_sstp_l2tp">Чистий Kotlin, без нативних .aar: PPP-стек (LCP, MS-CHAPv2, IPCP), SSTP поверх TLS із crypto-binding, L2TP поверх UDP (без IPsec/ESP). Потребує перевірки на пристрої.</string>
@@ -177,11 +177,12 @@
     <string name="tunnel_singbox">Протоколи: VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC v5. Рушій: libbox.aar.</string>
     <string name="tunnel_wg">Звичайний WireGuard працює через sing-box (libbox.aar). AmneziaWG 1.0/1.5/2.0 — власний рушій amneziawg-go.aar: обфускація Jc/Jmin/Jmax/S1/S2/H1–H4 і маркери I1–I5. Генерація .conf/uapi готова.</string>
     <string name="tunnel_beta">Експериментальні рушії. WDTT — WireGuard через TURN-ретранслятор хмари VK (libclient.so + вхід VK). olcRTC — TCP поверх WebRTC DataChannel (olcrtc.aar + tun2socks). В інтерфейсі позначені бейджем BETA.</string>
-    <string name="xray_toggle_title">Xray Core для VLESS/VMess/Trojan/SS</string>
+    <string name="xray_toggle_title">Xray Core для протоколів VLESS/VMess/Trojan/SS</string>
     <string name="xray_toggle_desc">Замість sing-box — заради його реалізації XTLS Vision (окремий процес, sing-box лишається мостом до TUN). VLESS перевірено на реальному пристрої; VMess/Trojan/SS і тривала стабільність — ще ні.</string>
     <string name="xray_toggle_missing">Потрібен app/libs/libXray.aar — див. docs/BUILD.md, розділ 2.2.</string>
 
     <!-- Security -->
+    <string name="sec_killswitch_title">Kill Switch (блокування при розриві)</string>
     <string name="sec_killswitch_desc">Якщо спроба підключення не вдалася, тунель не відкочується на пряме з\'єднання — трафік блокується, доки ви не вимкнете VPN вручну. Не захищає від відкликання VPN системою (інший VPN-застосунок, «Відключити» в налаштуваннях) — для повної гарантії на рівні ОС увімкніть «Блокувати з\'єднання без VPN» нижче.</string>
     <string name="sec_app_through">Трафік Hydra через VPN</string>
     <string name="sec_app_through_desc">SSH до ваших серверів, завантаження підписок і оновлення йдуть через тунель, поки VPN увімкнено, — так відкриваються й сервери, недоступні без VPN. У режимах із підпроцесами (ByeDPI, SpoofDPI, OpenFlux, olcRTC, Xray) і з AmneziaWG Hydra лишається поза тунелем. Застосовується під час наступного підключення.</string>
@@ -225,8 +226,8 @@
     <string name="bot_err_rate">Забагато спроб. Зачекайте кілька хвилин.</string>
     <string name="dns_invalid">Не схоже на адресу DNS. Приклади: 94.140.14.14, dns.example.com, https://dns.example.com/dns-query/token, tls://dns.example.com</string>
     <string name="dns_supported">Підтримуються: IP, хост (→ DoH), https://… (DoH, можна зі шляхом і токеном), tls://… (DoT), udp://…</string>
-    <string name="dns_adguard_family">AdGuard Family</string>
-    <string name="dns_adguard_unfiltered">AdGuard Non-filtering</string>
+    <string name="dns_adguard_family">AdGuard Family (сімейний)</string>
+    <string name="dns_adguard_unfiltered">AdGuard Non-filtering (без фільтрації)</string>
     <string name="dns_adguard_hint">dns.adguard-dns.com через DoH — запити йдуть серверам AdGuard (сторонній сервіс), реклама і трекери блокуються</string>
     <string name="dns_adguard_family_hint">family.adguard-dns.com через DoH — запити йдуть серверам AdGuard (сторонній сервіс); блокуються реклама, трекери та сайти для дорослих</string>
     <string name="dns_adguard_unfiltered_hint">unfiltered.adguard-dns.com через DoH — запити йдуть серверам AdGuard (сторонній сервіс); нічого не блокується</string>
@@ -263,7 +264,7 @@
     <string name="mtu_label">MTU тунелю</string>
     <string name="mtu_desc">Змінюйте, лише якщо частина сайтів зависає під час завантаження, а дрібні запити проходять — ознака втрати великих пакетів. Для SSTP/L2TP не більше 1400.</string>
     <string name="mtu_auto_sub">Як було до появи налаштування</string>
-    <string name="mtu_bytes">%1$d байт</string>
+    <string name="mtu_bytes">%1$d байтів</string>
     <string name="geo_countries">Країни</string>
     <string name="geo_none_selected">Нічого не вибрано — правило не діє</string>
     <string name="geo_domains_note">Розпізнавання за доменами (а не лише IP) є тільки для %1$s: для решти доменних баз немає. Сайти на закордонних CDN вважатимуться «не своїми».</string>
@@ -337,7 +338,7 @@
     <string name="import_unknown">Не вдалося розпізнати як посилання на сервер, підписку чи конфіг.</string>
     <string name="import_hydra_link">Посилання hydra:// пошкоджене або створене іншою версією Hydra — скопіюйте його заново повністю.</string>
     <string name="share_action">Поділитися</string>
-    <string name="share_qr_desc">QR-код</string>
+    <string name="share_qr_desc">QR-зображення</string>
     <string name="share_send">Надіслати посилання + QR</string>
     <string name="share_too_long">Посилання задовге для QR-коду — надішліть його текстом.</string>
     <string name="share_no_link">Для цього протоколу немає формату посилання.</string>
@@ -348,7 +349,7 @@
     <string name="sub_ping">Пінг</string>
     <string name="sub_standalone">Окремі сервери</string>
     <string name="sub_servers_count">серверів: %1$d</string>
-    <string name="sub_until">до %1$s</string>
+    <string name="sub_until">дія до %1$s</string>
     <string name="sub_updated">Оновлено %1$s</string>
     <string name="sub_never">ніколи</string>
     <string name="sub_auto_every">авто кожні %1$d год</string>
@@ -364,7 +365,7 @@
     <string name="eng_xray">Xray Core</string>
     <string name="eng_xray_desc">VLESS, VMess, Trojan, Shadowsocks з XTLS Vision / REALITY в окремому процесі. Обслуговує ці протоколи, якщо вибрано нижче або якщо sing-box вимкнено.</string>
     <string name="eng_prefer_xray">Xray замість sing-box</string>
-    <string name="eng_prefer_xray_desc">Для VLESS / VMess / Trojan / SS.</string>
+    <string name="eng_prefer_xray_desc">Для протоколів VLESS / VMess / Trojan / SS.</string>
     <string name="eng_awg">AmneziaWG 1.0 – 3.1</string>
     <string name="eng_awg_desc">Обфускований WireGuard, усі покоління протоколу: 1.0 (Jc/Jmin/Jmax, S1/S2, H1–H4), 1.5 (I1–I5), 2.0 (S3/S4, діапазони заголовків) і 3.x (ключ захисту заголовків, доповнення вмісту, випадкові хвости, таймери). Ядро: amneziawg-go 3.1.</string>
     <string name="eng_ppp">SSTP / L2TP</string>
@@ -411,7 +412,7 @@
     <string name="split_preset_done">Додано до винятків: %1$d. Режим: усе, крім вибраних.</string>
     <string name="split_preset_none">Відповідних російських застосунків не знайдено</string>
     <string name="manual_bad">Із цих полів не виходить робочий сервер — перевірте адресу, ключі й порт.</string>
-    <string name="main_engine">Ядро: %1$s</string>
+    <string name="main_engine">Ядро обробки: %1$s</string>
     <string name="ms_nodes">Ноди</string>
     <string name="ms_nodes_none">Нод поки немає. Нода — другий сервер, на якому працюють підключення цієї панелі.</string>
     <string name="ms_node_add">Додати ноду</string>
@@ -438,7 +439,7 @@
     <string name="ms_node_of_hint">Підключення панелі працюють і через цей сервер. Прибрати ноду — на картці «%1$s».</string>
     <string name="wdtt_connect_title">Підключення без профілю</string>
     <string name="wdtt_connect_about">WDTT підключається гостем VK Teams: акаунт ВКонтакте та капча не потрібні. Потрібне посилання qwdtt:// від власника сервера wdtt-server.</string>
-    <string name="wdtt_server">Сервер WDTT</string>
+    <string name="wdtt_server">Власний сервер WDTT</string>
     <string name="wdtt_no_servers">Серверів WDTT поки немає. Додайте посилання qwdtt:// нижче.</string>
     <string name="wdtt_add_hint">Посилання qwdtt:// або wdtt://</string>
     <string name="wdtt_status_title">Статус і журнал</string>

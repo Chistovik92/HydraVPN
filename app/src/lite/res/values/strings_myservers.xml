@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Заглушка: ServersScreen.kt ссылается на ms_open, но в Hydra кнопка «Мои серверы» скрыта (BuildConfig.HYDRA_PRO). -->
-    <string name="ms_open" translatable="false">Мои серверы</string>
+    <!-- Заглушка: ServersScreen.kt ссылается на ms_open, но в Hydra кнопка скрыта (BuildConfig.HYDRA_PRO). -->
+    <string name="ms_open" translatable="false">—</string>
 </resources>

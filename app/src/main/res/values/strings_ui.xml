@@ -184,6 +184,7 @@
     <string name="xray_toggle_missing">Requires app/libs/libXray.aar — see docs/BUILD.md, section 2.2.</string>
 
     <!-- Security -->
+    <string name="sec_killswitch_title">Kill Switch</string>
     <string name="sec_killswitch_desc">If a connection attempt fails, the tunnel does not fall back to a direct connection — traffic is blocked until you disconnect the VPN manually. It does not protect against the system revoking the VPN (another VPN app, \"Disconnect\" in system settings) — for a full guarantee at OS level enable \"Block connections without VPN\" below.</string>
     <string name="sec_app_through">Hydra traffic through the VPN</string>
     <string name="sec_app_through_desc">SSH to your servers, subscription downloads and updates go through the tunnel while the VPN is on — so servers that are blocked without a VPN open too. Modes with helper processes (ByeDPI, SpoofDPI, OpenFlux, olcRTC, Xray) and AmneziaWG keep Hydra outside the tunnel. Applied on the next connection.</string>
@@ -207,8 +208,8 @@
     <string name="dns_hydra_hint">Private encrypted DNS of the project — for accounts signed in through the bot</string>
     <string name="dns_invalid">Doesn\'t look like a DNS address. Examples: 94.140.14.14, dns.example.com, https://dns.example.com/dns-query/token, tls://dns.example.com</string>
     <string name="dns_supported">Supported: IP, host (→ DoH), https://… (DoH, path and token allowed), tls://… (DoT), udp://…</string>
-    <string name="dns_adguard_family">AdGuard Family</string>
-    <string name="dns_adguard_unfiltered">AdGuard Non-filtering</string>
+    <string name="dns_adguard_family">AdGuard Family (family protection)</string>
+    <string name="dns_adguard_unfiltered">AdGuard Non-filtering (no filtering)</string>
     <string name="dns_adguard_hint">dns.adguard-dns.com over DoH — queries go to AdGuard (a third-party service) that blocks ads and trackers</string>
     <string name="dns_adguard_family_hint">family.adguard-dns.com over DoH — queries go to AdGuard (a third-party service); blocks ads, trackers and adult websites</string>
     <string name="dns_adguard_unfiltered_hint">unfiltered.adguard-dns.com over DoH — queries go to AdGuard (a third-party service); blocks nothing</string>

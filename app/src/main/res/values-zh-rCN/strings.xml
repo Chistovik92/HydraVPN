@@ -57,7 +57,7 @@
     <string name="zola_two_heads_title">双头 // 节点备用</string>
     <string name="zola_two_heads_none">没有备用节点。Hydra 不会自行切换到其他服务器：自动重连只会重试当前节点。</string>
     <string name="zola_two_heads_via">第二个头：%1$s — 此节点通过它接入网络（链路深度 %2$d）。</string>
-    <string name="zola_console_title">ZOLA TAPE BANKS // 实时</string>
+    <string name="zola_console_title">ZOLA TAPE BANKS // LIVE</string>
     <string name="zola_console_empty">暂无事件。磁带仅记录真实的连接状态和核心日志行。</string>
     <string name="zola_console_open_log">完整日志 →</string>
     <string name="zola_hail_title">Hail Hydra</string>

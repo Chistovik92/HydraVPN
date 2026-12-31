@@ -182,6 +182,7 @@
     <string name="xray_toggle_missing">需要 app/libs/libXray.aar — 见 docs/BUILD.md 第 2.2 节。</string>
 
     <!-- Security -->
+    <string name="sec_killswitch_title">Kill Switch（断线时阻断流量）</string>
     <string name="sec_killswitch_desc">连接尝试失败时，隧道不会退回直连 — 流量会被阻断，直到你手动断开 VPN。它无法防止系统撤销 VPN（其他 VPN 应用、系统设置中的“断开”）— 如需系统级完全保障，请在下方开启“阻止未使用 VPN 的连接”。</string>
     <string name="sec_app_through">Hydra 自身流量走 VPN</string>
     <string name="sec_app_through_desc">VPN 开启时，连接您服务器的 SSH、订阅下载和更新都会经过隧道，因此没有 VPN 就打不开的服务器也能访问。使用辅助进程的模式（ByeDPI、SpoofDPI、OpenFlux、olcRTC、Xray）下 Hydra 仍留在隧道之外。下次连接时生效。</string>
@@ -225,8 +226,8 @@
     <string name="bot_err_rate">尝试次数过多，请等待几分钟。</string>
     <string name="dns_invalid">不像是 DNS 地址。示例：94.140.14.14、dns.example.com、https://dns.example.com/dns-query/token、tls://dns.example.com</string>
     <string name="dns_supported">支持：IP、主机名（→ DoH）、https://…（DoH，可带路径和令牌）、tls://…（DoT）、udp://…</string>
-    <string name="dns_adguard_family">AdGuard Family</string>
-    <string name="dns_adguard_unfiltered">AdGuard Non-filtering</string>
+    <string name="dns_adguard_family">AdGuard Family（家庭版）</string>
+    <string name="dns_adguard_unfiltered">AdGuard Non-filtering（不过滤）</string>
     <string name="dns_adguard_hint">dns.adguard-dns.com（DoH）— 请求发送给 AdGuard（第三方服务），拦截广告和跟踪器</string>
     <string name="dns_adguard_family_hint">family.adguard-dns.com（DoH）— 请求发送给 AdGuard（第三方服务）；拦截广告、跟踪器和成人网站</string>
     <string name="dns_adguard_unfiltered_hint">unfiltered.adguard-dns.com（DoH）— 请求发送给 AdGuard（第三方服务）；不拦截任何内容</string>

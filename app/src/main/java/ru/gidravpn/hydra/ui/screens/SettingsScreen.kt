@@ -248,7 +248,7 @@ private fun SecurityContent(vm: MainViewModel) {
         Text(stringResource(R.string.set_security), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
 
         SecurityToggleCard(
-            title = "Kill Switch",
+            title = stringResource(R.string.sec_killswitch_title),
 description = stringResource(R.string.sec_killswitch_desc),
             checked = killSwitch,
             onCheckedChange = { vm.setKillSwitch(it) }
