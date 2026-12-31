@@ -183,11 +183,11 @@ public enum WdttArgs {
 
     /// [cacheFile] — файл кэша кредов VK Teams (`-teams-cache`); nil — без кэша.
     public static func build(profile p: ServerProfile, socksPort: Int, cacheFile: String?) throws -> [String] {
-        guard (1...65535).contains(socksPort) else { throw WdttError("SOCKS-порт вне диапазона: \(socksPort)") }
+        guard (1...65535).contains(socksPort) else { throw WdttError(LL("hk_wdtt_socks_port", socksPort, fallback: "SOCKS-порт вне диапазона: %@")) }
         var host = p.address.trimmingCharacters(in: .whitespaces)
         if host.hasPrefix("["), host.hasSuffix("]") { host = String(host.dropFirst().dropLast()) }
-        guard !host.isEmpty else { throw WdttError("WDTT: не задан адрес сервера") }
-        guard !p.uuidOrPassword.isEmpty else { throw WdttError("WDTT: не задан пароль подключения") }
+        guard !host.isEmpty else { throw WdttError(LL("hk_wdtt_no_server", fallback: "WDTT: не задан адрес сервера")) }
+        guard !p.uuidOrPassword.isEmpty else { throw WdttError(LL("hk_wdtt_no_password", fallback: "WDTT: не задан пароль подключения")) }
         let extra = p.extraObject
         let prt = (1...65535).contains(p.port) ? p.port : WdttLink.defaultPort
         let localPort = ((extra["listenPort"] as? NSNumber)?.intValue).flatMap { (1...65535).contains($0) ? $0 : nil }

@@ -12,8 +12,8 @@ final class ByeDpiRunner: DpiRunning, @unchecked Sendable {
         case busy, notReady(Int)
         var errorDescription: String? {
             switch self {
-            case .busy: "ByeDPI уже запущен"
-            case .notReady(let p): "ByeDPI: порт \(p) не открылся"
+            case .busy: TL("tun_088")
+            case .notReady(let p): TL("tun_089", p)
             }
         }
     }

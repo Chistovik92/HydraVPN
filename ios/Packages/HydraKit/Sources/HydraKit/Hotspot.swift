@@ -29,9 +29,9 @@ public struct HotspotSettings: Equatable, Sendable {
 
         public var errorDescription: String? {
             switch self {
-            case .invalidPort: return "порт хотспот-прокси должен быть 1024…65535"
-            case .emptyUsername: return "логин хотспот-прокси не должен быть пустым"
-            case .shortPassword: return "пароль хотспот-прокси должен содержать не менее 6 символов"
+            case .invalidPort: return LL("hk_hotspot_port", fallback: "порт хотспот-прокси должен быть 1024…65535")
+            case .emptyUsername: return LL("hk_hotspot_login", fallback: "логин хотспот-прокси не должен быть пустым")
+            case .shortPassword: return LL("hk_hotspot_password", fallback: "пароль хотспот-прокси должен содержать не менее 6 символов")
             }
         }
     }

@@ -5,18 +5,18 @@ import Foundation
 public enum ShieldClearance {
     /// Метки уровней 1..7 — по порядку, как в «Радаре» и в Kotlin.
     public static let LABELS: [String] = [
-        "КУРЬЕР",
-        "АГЕНТ",
-        "ОПЕРАТИВНИК",
-        "АНАЛИТИК",
-        "РУКОВОДИТЕЛЬ СТАНЦИИ",
-        "ДИРЕКТОРАТ",
-        "СОВЕТ Щ.И.Т. // УРОВЕНЬ 7",
+        LL("lor_000", fallback: "КУРЬЕР"),
+        LL("lor_001", fallback: "АГЕНТ"),
+        LL("lor_002", fallback: "ОПЕРАТИВНИК"),
+        LL("lor_003", fallback: "АНАЛИТИК"),
+        LL("lor_004", fallback: "РУКОВОДИТЕЛЬ СТАНЦИИ"),
+        LL("lor_005", fallback: "ДИРЕКТОРАТ"),
+        LL("lor_006", fallback: "СОВЕТ Щ.И.Т. // УРОВЕНЬ 7"),
     ]
 
     public static let MAX_LEVEL = 7
     public static let MAX_HARDENED = 6
-    public static let CONTROL_LOST = "КОНТРОЛЬ ПОТЕРЯН"
+    public static let CONTROL_LOST = LL("lor_007", fallback: "КОНТРОЛЬ ПОТЕРЯН")
 
     /// Формула уровня: чистая, детерминированная, монотонная.
     public static func levelOf(_ f: ClearanceFactors) -> Int {
@@ -33,7 +33,7 @@ public enum ShieldClearance {
     public static func label(_ level: Int) -> String { LABELS[max(0, min(LABELS.count - 1, level - 1))] }
 
     /// Всплывающая подпись бейджа: `Щ.И.Т. // уровень допуска 3: ОПЕРАТИВНИК`.
-    public static func title(_ level: Int) -> String { "Щ.И.Т. // уровень допуска \(clamped(level)): \(label(level))" }
+    public static func title(_ level: Int) -> String { LL("lor_008", clamped(level), label(level), fallback: "Щ.И.Т. // уровень допуска \(clamped(level)): \(label(level))") }
 
     /// Подпись с пометкой режима Hail Hydra.
     public static func titleWithControl(_ f: ClearanceFactors) -> String {
@@ -43,7 +43,7 @@ public enum ShieldClearance {
     /// Строка для `/clearance`: какие реальные факторы включены. Пусто — «базовая защита».
     public static func factorsLine(_ f: ClearanceFactors) -> String {
         let on = f.enabledNames()
-        return on.isEmpty ? "базовая защита" : on.joined(separator: " · ")
+        return on.isEmpty ? LL("lor_009", fallback: "базовая защита") : on.joined(separator: " · ")
     }
 
     private static func clamped(_ level: Int) -> Int { max(1, min(MAX_LEVEL, level)) }
@@ -84,10 +84,10 @@ public struct ClearanceFactors: Hashable, Sendable {
     public func enabledNames() -> [String] {
         var out: [String] = []
         if killSwitch { out.append("Kill Switch") }
-        if dnsLocked { out.append("DNS закреплён") }
-        if ipv6Blocked { out.append("IPv6 заблокирован") }
-        if strictGuard { out.append("Always-on / строгая защита") }
-        if tlsFragment { out.append("Фрагментация TLS") }
+        if dnsLocked { out.append(LL("lor_010", fallback: "DNS закреплён")) }
+        if ipv6Blocked { out.append(LL("lor_011", fallback: "IPv6 заблокирован")) }
+        if strictGuard { out.append(LL("lor_012", fallback: "Always-on / строгая защита")) }
+        if tlsFragment { out.append(LL("lor_013", fallback: "Фрагментация TLS")) }
         return out
     }
 

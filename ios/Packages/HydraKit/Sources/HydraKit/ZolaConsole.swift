@@ -27,11 +27,12 @@ public enum ZolaConsole {
     public static func reduce(_ event: Event) -> [Line] {
         switch event {
         case .state(let state, let serverName):
-            return [Line(tag: .tvaMonitor, text: "STATUS → \(state)\(serverName.map { " · \($0)" } ?? "")")]
+            let suffix = serverName.map { " · \($0)" } ?? ""
+            return [Line(tag: .tvaMonitor, text: LL("lor_059", state, suffix, fallback: "STATUS → \(state)\(suffix)"))]
         case .servers(let count):
-            return [Line(tag: .tvaMonitor, text: "REGISTRY · \(count) node(s)")]
+            return [Line(tag: .tvaMonitor, text: LL("lor_060", count, fallback: "REGISTRY · %@ node(s)"))]
         case .selected(let serverName):
-            return [Line(tag: .tvaMonitor, text: "SELECT · \(serverName ?? "—")")]
+            return [Line(tag: .tvaMonitor, text: LL("lor_061", serverName ?? "—", fallback: "SELECT · \(serverName ?? "—")"))]
         case .log(let line):
             let clean = line.trimmingCharacters(in: .whitespacesAndNewlines)
             if clean.isEmpty { return [] }

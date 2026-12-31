@@ -1,0 +1,4 @@
+/* Описания разрешений Info.plist — локализованы для всех 5 языков (0.8.7-b). */
+"NSCameraUsageDescription" = "Hydra 会扫描包含服务器链接和订阅链接的二维码。";
+"NSFaceIDUsageDescription" = "开启“应用锁”后，Hydra 会使用 Face ID 解锁应用。";
+"NSPhotoLibraryUsageDescription" = "Hydra 会从您选择的图片中读取二维码。";

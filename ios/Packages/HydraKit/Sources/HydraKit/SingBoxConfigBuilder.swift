@@ -179,7 +179,7 @@ public enum SingBoxConfigBuilder {
     public enum BuildError: Error, LocalizedError {
         case unsupported(String)
         public var errorDescription: String? {
-            switch self { case .unsupported(let p): "\(p): протокол пока не поддерживается на iOS" }
+            switch self { case .unsupported(let p): LL("hk_sb_proto_unsupported", p, fallback: "%@: протокол пока не поддерживается на iOS") }
         }
     }
 
@@ -196,7 +196,7 @@ public enum SingBoxConfigBuilder {
             // Подставлять сюда `direct` нельзя (0.8.7, аудит, паритет с Kotlin): с `final: proxy` весь трафик ушёл бы
             // мимо туннеля при статусе «Подключено».
             guard var o = HiddifyLinks.outbound(p) else {
-                throw BuildError.unsupported("в профиле не хватает данных протокола \(proto.rawValue)")
+                throw BuildError.unsupported(LL("hk_sb_missing_data", proto.rawValue, fallback: "в профиле не хватает данных протокола %@"))
             }
             o["tag"] = "proxy"
             return o

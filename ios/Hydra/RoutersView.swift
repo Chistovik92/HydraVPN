@@ -63,7 +63,7 @@ struct RoutersView: View {
                 Button(L("action_cancel"), role: .cancel) { deleteIndex = nil }
             } message: { Text(L("rt_delete_sub_msg")) }
             .alert(model.message ?? "", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) {
-                Button("OK", role: .cancel) {}
+                Button(L("action_ok"), role: .cancel) {}
             }
             // Пока вкладка открыта — опрашиваем выбранный роутер.
             .task(id: model.selected) {

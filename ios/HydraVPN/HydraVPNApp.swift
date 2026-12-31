@@ -1,3 +1,4 @@
+import HydraKit
 import SwiftUI
 
 @main
@@ -37,7 +38,7 @@ struct ContentView: View {
                 NavigationLink(destination: ServerListView(vpnManager: vpnManager)) {
                     HStack {
                         Image(systemName: "server.rack")
-                        Text("Servers")
+                        Text(L("shortcut_servers_short"))
                         Spacer()
                         Text("\(vpnManager.servers.count)")
                             .foregroundColor(.secondary)
@@ -69,7 +70,7 @@ struct ContentView: View {
                 Spacer()
             }
             .padding()
-            .navigationTitle("HydraVPN")
+            .navigationTitle(L("ios_widget_name"))
         }
     }
     
@@ -91,7 +92,7 @@ struct ServerListView: View {
                     vpnManager.selectedServerId = server.id
                 }
         }
-        .navigationTitle("Servers")
+        .navigationTitle(L("shortcut_servers_short"))
     }
 }
 

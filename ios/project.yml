@@ -45,6 +45,10 @@ targets:
       - path: ByeDpi
       - path: Shared
         excludes: ["IOSStrings/**"]
+      # InfoPlist.strings: локализация описаний разрешений камеры / Face ID / фото для Pro и Lite.
+      - path: Shared/Resources
+        excludes: ["*/Localizable.strings"]
+        buildPhase: resources
       - path: ../app/src/main/assets/adguard-dns-filter.txt
         buildPhase: resources
     dependencies:

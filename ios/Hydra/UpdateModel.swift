@@ -38,17 +38,17 @@ final class UpdateModel: NSObject, ObservableObject {
         guard let (data, resp) = try? await URLSession.shared.data(for: req),
               (resp as? HTTPURLResponse)?.statusCode == 200,
               let info = (ch == .stable ? try? UpdateFeed.parse(data) : UpdateFeed.pickNewest(UpdateFeed.parseList(data), channel: ch)) else {
-            checkResult = ObservationLog.updateChecked(channel: ch.rawValue, result: "ошибка: нет ответа")
+            checkResult = ObservationLog.updateChecked(channel: ch.rawValue, result: L("ios_upd_no_response"))
             return
         }
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.lastCheckKey)
         if UpdateFeed.isNewer(info.version, than: current) {
             release = info
             asset = UpdateFeed.pickIOS(info, edition: isLite ? "lite" : "pro")
-            checkResult = ObservationLog.updateChecked(channel: ch.rawValue, result: "доступна \(info.version)")
+            checkResult = ObservationLog.updateChecked(channel: ch.rawValue, result: L("ios_upd_available", info.version))
         } else {
             release = nil
-            checkResult = ObservationLog.updateChecked(channel: ch.rawValue, result: "обновлений нет")
+            checkResult = ObservationLog.updateChecked(channel: ch.rawValue, result: L("ios_upd_none"))
         }
     }
 

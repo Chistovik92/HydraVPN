@@ -75,7 +75,7 @@ private struct HomeContent: View {
                     // в режиме Hail Hydra — 7 и «контроль потерян». Только отображение.
                     ToolbarItem(placement: .topBarLeading) {
                         let level = ShieldClearance.levelOf(ClearanceFactors.of(app: model.state.app, routing: model.state.routing, hydra: crimson))
-                        Text("SHIELD CLEARANCE \(level)")
+                        Text(L("ios_shield_clearance", Int32(level)))
                             .font(.caption2.monospaced().bold())
                             .foregroundStyle(crimson ? ZolaCrimson.accent : theme.secondary)
                             .accessibilityLabel(ShieldClearance.title(level))
@@ -241,7 +241,7 @@ private struct HomeContent: View {
                     Text(L("split_all_traffic"))
                         .font(.caption.bold())
                         .foregroundStyle(theme.terminalText)
-                    Text("IOS PACKET TUNNEL // FULL ROUTE")
+                    Text(L("ios_full_route"))
                         .font(.caption2.monospaced())
                         .foregroundStyle(Color.hydraMuted)
                 }
@@ -263,7 +263,7 @@ private struct HomeContent: View {
                     Text(L("zola_hail_crimson_on"))
                         .font(.caption2.monospaced().bold())
                         .foregroundStyle(ZolaCrimson.accent)
-                    Text(model.state.app.killSwitch ? "\(L("zola_hail_hint")) · Kill Switch: ON" : L("zola_hail_hint"))
+                    Text(model.state.app.killSwitch ? "\(L("zola_hail_hint")) · \(L("ios_kill_switch_on"))" : L("zola_hail_hint"))
                         .font(.caption2)
                         .foregroundStyle(Color.hydraMuted)
                         .lineLimit(2)

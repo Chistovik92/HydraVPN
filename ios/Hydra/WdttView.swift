@@ -78,7 +78,7 @@ struct WdttView: View {
 
     /// Одна строка журнала: ошибки — цветом опасности.
     private func logLine(_ l: String) -> some View {
-        let bad = l.contains("Ошибка") || l.contains("ERROR")
+        let bad = l.contains(L("ios_log_error_marker")) || l.contains("ERROR")
         return Text(l).font(.caption2.monospaced()).foregroundStyle(bad ? Color.hydraDanger : Color.primary)
     }
 

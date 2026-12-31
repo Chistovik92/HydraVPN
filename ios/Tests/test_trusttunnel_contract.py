@@ -55,7 +55,7 @@ class TrustTunnelIOSContractTests(unittest.TestCase):
     def test_required_dpi_route_is_fail_closed(self):
         provider = read("ios/HydraTunnel/PacketTunnelProvider.swift")
         self.assertNotIn("plan = plan.withoutDpi()", provider)
-        self.assertIn("обязательный \\(dpi.label)", provider)
+        self.assertIn('TL("tun_019", dpi.label)', provider)
         dpi_block = provider[provider.index("if plan.needsDpi"):provider.index("if plan.needsTgWs")]
         self.assertIn("if engine == .byeDpi && DpiEngine.of(server) == dpi", dpi_block)
         self.assertIn("dpi.runner.start(args: DpiArgs.build(plan.dpi.strategy", dpi_block)
@@ -115,10 +115,10 @@ class TrustTunnelIOSContractTests(unittest.TestCase):
         self.assertIn("private func prepareForStart() -> UInt64", provider)
         self.assertIn("nextSessionID += 1", provider)
         self.assertIn("private let startGate = DispatchSemaphore(value: 1)", provider)
-        rollback = provider[provider.index("defer {", provider.index("let session = prepareForStart()")):provider.index("store.appendLog(\"Туннель: запуск\")")]
+        rollback = provider[provider.index("defer {", provider.index("let session = prepareForStart()")):provider.index('store.appendLog(TL("tun_000"))')]
         self.assertIn("cleanupTunnel(session: session, final: true)", rollback)
         self.assertIn("startGate.signal()", rollback)
-        self.assertLess(provider.index("startGate.signal()"), provider.index("store.appendLog(\"Туннель: запуск\")"))
+        self.assertLess(provider.index("startGate.signal()"), provider.index('store.appendLog(TL("tun_000"))'))
         publication_unlock = provider.index("cleanupLock.unlock()", provider.index("commandServer = server0"))
         native_block = provider[provider.index("commandServer = server0"):provider.index("override func stopTunnel")]
         operation_lock = native_block.index("cleanupExecutionLock.lock()")

@@ -1,0 +1,4 @@
+/* Описания разрешений Info.plist — локализованы для всех 5 языков (0.8.7-b). */
+"NSCameraUsageDescription" = "Hydra کدهای QR حاوی پیوند سرور و اشتراک را اسکن می‌کند.";
+"NSFaceIDUsageDescription" = "Hydra برای باز کردن قفل برنامه وقتی «قفل برنامه» فعال است از Face ID استفاده می‌کند.";
+"NSPhotoLibraryUsageDescription" = "Hydra کدهای QR را از تصویری که انتخاب می‌کنید می‌خواند.";

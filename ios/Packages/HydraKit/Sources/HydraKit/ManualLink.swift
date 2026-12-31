@@ -8,68 +8,70 @@ public enum ManualLink {
 
     public struct Field: Sendable, Identifiable {
         public let key: String
-        public let ru: String
-        public let en: String
+        /// Ключ локализованной подписи в Localizable.strings (5 языков).
+        public let labelKey: String
+        public let hintKey: String?
         public var kind: Kind = .text
         public var required = false
         public var defaultValue = ""
         public var choices: [String] = []
-        public var hintRu = ""
-        public var hintEn = ""
         /// Поле видно, только если поле `showIf.0` имеет одно из значений `showIf.1`.
         public var showIf: (String, Set<String>)? = nil
         public var id: String { key }
 
-        public func label(en english: Bool) -> String { english ? en : ru }
-        public func hint(en english: Bool) -> String { english ? hintEn : hintRu }
+        public func label() -> String { ML(labelKey) }
+        public func hint() -> String { hintKey.map(ML) ?? "" }
         public func visible(_ v: [String: String]) -> Bool {
             guard let (k, set) = showIf else { return true }
             return set.contains(v[k] ?? "")
         }
-        public func choiceLabel(_ c: String, en english: Bool) -> String {
+        public func choiceLabel(_ c: String) -> String {
             switch c {
-            case "": return "—"
-            case "no": return english ? "no" : "нет"
-            case "yes": return english ? "yes" : "да"
+            case "": return ML("ios_dash")
+            case "no": return ML("ios_choice_no")
+            case "yes": return ML("ios_choice_yes")
             default: return c
             }
         }
     }
 
-    private static func f(_ key: String, _ ru: String, _ en: String, _ kind: Kind = .text, required: Bool = false, def: String = "",
-                          choices: [String] = [], hintRu: String = "", hintEn: String = "", showIf: (String, Set<String>)? = nil) -> Field {
-        var x = Field(key: key, ru: ru, en: en)
-        x.kind = kind; x.required = required; x.defaultValue = def; x.choices = choices
-        x.hintRu = hintRu; x.hintEn = hintEn; x.showIf = showIf
-        return x
+    /// Локализация из main bundle (Localizable.strings), с запасным значением из модуля HydraKit.
+    private static func ML(_ key: String) -> String {
+        NSLocalizedString(key, bundle: .main, comment: "")
+    }
+
+    private static func f(_ key: String, _ label: String, _ kind: Kind = .text, required: Bool = false, def: String = "",
+                          choices: [String] = [], hint: String? = nil, showIf: (String, Set<String>)? = nil) -> Field {
+        Field(key: key, labelKey: label, hintKey: hint, kind: kind, required: required,
+              defaultValue: def, choices: choices, showIf: showIf)
     }
 
     private static func address(_ port: Int) -> [Field] {
-        [f("address", "Адрес сервера", "Server address", required: true, hintRu: "IP или домен", hintEn: "IP or domain"),
-         f("port", "Порт", "Port", .number, required: true, def: String(port))]
+        [f("address", ML("ml_server_address"), required: true, hint: "ml_server_address_hint"),
+         f("port", ML("ml_port"), .number, required: true, def: String(port))]
     }
     private static let tlsTransports: Set<String> = ["ws", "grpc", "httpupgrade", "xhttp", "h2"]
-    private static let transport = f("type", "Транспорт", "Transport", .choice, def: "tcp", choices: ["tcp", "ws", "grpc", "httpupgrade", "xhttp", "h2"])
-    private static let path = f("path", "Путь / serviceName", "Path / serviceName", showIf: ("type", tlsTransports))
-    private static let host = f("host", "Host (заголовок)", "Host header", showIf: ("type", ["ws", "httpupgrade", "xhttp", "h2"]))
-    private static func sni(_ showIf: (String, Set<String>)? = nil) -> Field { f("sni", "SNI (имя сервера TLS)", "SNI (TLS server name)", showIf: showIf) }
-    private static let upstreamTrustTunnel = f("upstream", "Транспорт", "Transport", .choice, def: "http2", choices: ["http2", "http3"])
-    private static let tlsProfileTrustTunnel = f("tls_profile", "Отпечаток TLS", "TLS fingerprint", .choice, def: "chrome",
+    private static let transport = f("type", ML("ml_transport"), .choice, def: "tcp", choices: ["tcp", "ws", "grpc", "httpupgrade", "xhttp", "h2"])
+    private static let path = f("path", ML("ml_path"), showIf: ("type", tlsTransports))
+    private static let host = f("host", ML("ml_host_header"), showIf: ("type", ["ws", "httpupgrade", "xhttp", "h2"]))
+    private static func sni(_ showIf: (String, Set<String>)? = nil) -> Field { f("sni", ML("ml_sni"), showIf: showIf) }
+    private static let upstreamTrustTunnel = f("upstream", ML("ml_transport"), .choice, def: "http2", choices: ["http2", "http3"])
+    private static let tlsProfileTrustTunnel = f("tls_profile", ML("ml_tls_fingerprint"), .choice, def: "chrome",
         choices: ["chrome", "chrome_canary", "safari", "firefox", "okhttp", "openssl", "boringssl"])
     private static func fp(_ showIf: (String, Set<String>)? = nil) -> Field {
-        f("fp", "Отпечаток TLS (uTLS)", "TLS fingerprint (uTLS)", .choice, def: "chrome", choices: ["chrome", "firefox", "safari", "ios", "edge", "random"], showIf: showIf)
+        f("fp", ML("ml_tls_fingerprint_utls"), .choice, def: "chrome", choices: ["chrome", "firefox", "safari", "ios", "edge", "random"], showIf: showIf)
     }
     private static func insecure(_ showIf: (String, Set<String>)? = nil) -> Field {
-        f("insecure", "Не проверять сертификат", "Skip certificate check", .choice, def: "no", choices: ["no", "yes"], showIf: showIf)
+        f("insecure", ML("ml_skip_cert_check"), .choice, def: "no", choices: ["no", "yes"], showIf: showIf)
     }
     private static func ech(_ showIf: (String, Set<String>)? = nil) -> Field {
-        f("ech", "ECH — конфиг из DNS-записи HTTPS (пусто — нет)", "ECH — config from DNS HTTPS record (empty = none)",
-          hintRu: "С REALITY не сочетается: останется REALITY", hintEn: "Not combined with REALITY: REALITY wins", showIf: showIf)
+        f("ech", ML("ml_ech_config"),
+          hint: "ml_ech_config_hint", showIf: showIf)
     }
     private static func echQuery(_ showIf: (String, Set<String>)? = nil) -> Field {
-        f("ech_query", "ECH — имя, по которому запросить конфиг (пусто — не запрашивать)", "ECH — name to fetch the config (empty = don't query)", showIf: showIf)
+        f("ech_query", ML("ml_ech_query"), showIf: showIf)
     }
-    private static let quic = f("quic", "QUIC вместо TCP+TLS", "QUIC instead of TCP+TLS", .choice, def: "no", choices: ["no", "yes"])
+    private static let quic = f("quic", ML("ml_quic"), .choice, def: "no", choices: ["no", "yes"])
 
     public static let supported = ["vless", "vmess", "trojan", "ss", "hysteria2", "tuic", "wireguard", "awg", "sstp", "l2tp", "pptp", "openflux", "olcrtc", "byedpi", "trusttunnel", "anytls", "snell", "ssh", "mieru", "sudoku", "shadowtls", "naive", "slipstream"]
 
@@ -77,133 +79,131 @@ public enum ManualLink {
         switch id {
         case "vless":
             return address(443) + [
-                f("uuid", "UUID", "UUID", required: true),
-                f("security", "Шифрование", "Security", .choice, def: "reality", choices: ["reality", "tls", "none"]),
+                f("uuid", ML("ml_uuid"), required: true),
+                f("security", ML("ml_security"), .choice, def: "reality", choices: ["reality", "tls", "none"]),
                 sni(("security", ["tls", "reality"])),
-                f("pbk", "Открытый ключ Reality (pbk)", "Reality public key (pbk)", required: true, showIf: ("security", ["reality"])),
-                f("sid", "Short ID Reality (sid)", "Reality short ID (sid)", showIf: ("security", ["reality"])),
-                f("flow", "Flow", "Flow", .choice, def: "xtls-rprx-vision", choices: ["xtls-rprx-vision", ""]),
+                f("pbk", ML("ml_reality_pbk"), required: true, showIf: ("security", ["reality"])),
+                f("sid", ML("ml_reality_sid"), showIf: ("security", ["reality"])),
+                f("flow", ML("ml_flow"), .choice, def: "xtls-rprx-vision", choices: ["xtls-rprx-vision", ""]),
                 fp(("security", ["tls", "reality"])), transport, path, host, insecure(("security", ["tls"])),
                 ech(("security", ["tls"])), echQuery(("security", ["tls"])),
             ]
         case "vmess":
             var t = transport; t.defaultValue = "ws"
             return address(443) + [
-                f("uuid", "UUID", "UUID", required: true), f("aid", "alterId", "alterId", .number, def: "0"),
-                f("security", "Шифрование", "Security", .choice, def: "tls", choices: ["tls", "none"]),
+                f("uuid", ML("ml_uuid"), required: true), f("aid", ML("ml_alterid"), .number, def: "0"),
+                f("security", ML("ml_security"), .choice, def: "tls", choices: ["tls", "none"]),
                 sni(("security", ["tls"])), t, path, host,
             ]
         case "trojan":
-            return address(443) + [f("password", "Пароль", "Password", .secret, required: true), sni(), fp(), transport, path, host, insecure(), ech(), echQuery()]
+            return address(443) + [f("password", ML("ml_password"), .secret, required: true), sni(), fp(), transport, path, host, insecure(), ech(), echQuery()]
         case "ss":
             return address(8388) + [
-                f("method", "Шифр", "Cipher", .choice, def: "aes-256-gcm", choices: ["aes-256-gcm", "aes-128-gcm", "chacha20-ietf-poly1305",
+                f("method", ML("ml_cipher"), .choice, def: "aes-256-gcm", choices: ["aes-256-gcm", "aes-128-gcm", "chacha20-ietf-poly1305",
                                                                                   "2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm", "2022-blake3-chacha20-poly1305"]),
-                f("password", "Пароль", "Password", .secret, required: true),
+                f("password", ML("ml_password"), .secret, required: true),
             ]
         case "hysteria2":
-            return address(443) + [f("password", "Пароль", "Password", .secret, required: true), sni(),
-                                   f("obfs-password", "Пароль обфускации salamander (если задан)", "Salamander obfuscation password (if set)", .secret), insecure(), ech(), echQuery()]
+            return address(443) + [f("password", ML("ml_password"), .secret, required: true), sni(),
+                                   f("obfs-password", ML("ml_salamander_password"), .secret), insecure(), ech(), echQuery()]
         case "tuic":
-            return address(443) + [f("uuid", "UUID", "UUID", required: true), f("password", "Пароль", "Password", .secret, required: true), sni(),
-                                   f("congestion_control", "Управление перегрузкой", "Congestion control", .choice, def: "bbr", choices: ["bbr", "cubic", "new_reno"]), insecure(), ech(), echQuery()]
+            return address(443) + [f("uuid", ML("ml_uuid"), required: true), f("password", ML("ml_password"), .secret, required: true), sni(),
+                                   f("congestion_control", ML("ml_congestion_control"), .choice, def: "bbr", choices: ["bbr", "cubic", "new_reno"]), insecure(), ech(), echQuery()]
         // 0.8.6: протоколы из самого sing-box 1.14.7
         case "anytls":
-            return address(443) + [f("password", "Пароль", "Password", .secret, required: true), sni(), fp(), insecure(), ech(), echQuery()]
+            return address(443) + [f("password", ML("ml_password"), .secret, required: true), sni(), fp(), insecure(), ech(), echQuery()]
         // 0.8.6: Naive — только форк (тег with_naive_outbound)
         case "naive":
-            return address(443) + [f("username", "Пользователь", "Username", required: true),
-                                   f("password", "Пароль", "Password", .secret, required: true), sni(), insecure(), quic]
+            return address(443) + [f("username", ML("ml_username"), required: true),
+                                   f("password", ML("ml_password"), .secret, required: true), sni(), insecure(), quic]
         case "snell":
-            return address(443) + [f("psk", "PSK (предварительный общий ключ)", "PSK (pre-shared key)", .secret, required: true),
-                                    f("version", "Версия", "Version", .choice, def: "4", choices: ["4", "6"])]
+            return address(443) + [f("psk", ML("ml_psk"), .secret, required: true),
+                                    f("version", ML("ml_version"), .choice, def: "4", choices: ["4", "6"])]
         case "ssh":
             return address(22) + [
-                f("user", "Пользователь", "Username", required: true),
-                f("password", "Пароль (если вход по паролю)", "Password (if password auth)", .secret),
-                f("private_key", "Приватный ключ (если вход по ключу; целиком)", "Private key (if key auth; whole key)", .multiline),
-                f("host_key", "Ключ хоста (SHA256:…; пусто — не проверять)", "Host key (SHA256:…; empty = no check)"),
+                f("user", ML("ml_username"), required: true),
+                f("password", ML("ml_password_auth"), .secret),
+                f("private_key", ML("ml_private_key_auth"), .multiline),
+                f("host_key", ML("ml_host_key")),
             ]
         // 0.8.6: только форк hiddify-sing-box. Sudoku и ShadowTLS собираются сразу в hydra://node1/ (общей ссылки нет)
         case "mieru":
             return address(2000) + [
-                f("username", "Пользователь", "Username", required: true),
-                f("password", "Пароль", "Password", .secret, required: true),
+                f("username", ML("ml_username"), required: true),
+                f("password", ML("ml_password"), .secret, required: true),
             ]
         case "sudoku":
             return address(2000) + [
-                f("key", "Ключ", "Key", .secret, required: true),
-                f("aead_method", "Шифр AEAD (пусто — как на сервере)", "AEAD method (empty = server default)", .choice,
+                f("key", ML("ml_key"), .secret, required: true),
+                f("aead_method", ML("ml_aead_method"), .choice,
                   choices: ["", "aes-128-gcm", "aes-256-gcm", "chacha20-poly1305"]),
             ]
         case "shadowtls":
             return address(443) + [
-                f("password", "Пароль ShadowTLS", "ShadowTLS password", .secret, required: true),
-                f("ss_password", "Пароль Shadowsocks (внутри)", "Inner Shadowsocks password", .secret, required: true),
-                f("method", "Шифр Shadowsocks", "Shadowsocks method", .choice, def: "aes-128-gcm",
+                f("password", ML("ml_shadowtls_password"), .secret, required: true),
+                f("ss_password", ML("ml_inner_ss_password"), .secret, required: true),
+                f("method", ML("ml_shadowsocks_method"), .choice, def: "aes-128-gcm",
                   choices: ["aes-128-gcm", "aes-256-gcm", "chacha20-ietf-poly1305"]),
-                f("version", "Версия ShadowTLS", "ShadowTLS version", .choice, def: "3", choices: ["3", "2", "1"]),
+                f("version", ML("ml_shadowtls_version"), .choice, def: "3", choices: ["3", "2", "1"]),
                 sni(), fp(), insecure(),
             ]
         case "sstp", "l2tp", "pptp":
             var r = address(id == "sstp" ? 443 : id == "l2tp" ? 1701 : 1723) +
-                [f("user", "Пользователь", "User", required: true), f("password", "Пароль", "Password", .secret)]
-            if id == "l2tp" { r.append(f("tunnel_secret", "Секрет туннеля L2TP (если задан)", "L2TP tunnel secret (if set)", .secret)) }
+                [f("user", ML("ml_user"), required: true), f("password", ML("ml_password"), .secret)]
+            if id == "l2tp" { r.append(f("tunnel_secret", ML("ml_l2tp_secret"), .secret)) }
             return r
         case "wireguard", "awg":
             let byFields: (String, Set<String>) = ("conf", [""])
             var r = [
-                f("conf", "Конфиг целиком (.conf) — или заполните поля ниже", "Whole .conf — or fill in the fields below", .multiline),
-                f("privatekey", "Закрытый ключ (PrivateKey)", "PrivateKey", .secret, showIf: byFields),
-                f("ifaddress", "Адрес в туннеле (Address)", "Tunnel address (Address)", def: "10.8.1.2/32", showIf: byFields),
-                f("dns", "DNS", "DNS", def: "1.1.1.1", showIf: byFields),
-                f("publickey", "Открытый ключ сервера (PublicKey)", "Server PublicKey", showIf: byFields),
-                f("presharedkey", "PresharedKey (если есть)", "PresharedKey (if any)", .secret, showIf: byFields),
-                f("endpoint", "Сервер:порт (Endpoint)", "Endpoint host:port", showIf: byFields),
+                f("conf", ML("ml_whole_conf"), .multiline),
+                f("privatekey", ML("ml_private_key"), .secret, showIf: byFields),
+                f("ifaddress", ML("ml_tunnel_address"), def: "10.8.1.2/32", showIf: byFields),
+                f("dns", ML("ml_dns"), def: "1.1.1.1", showIf: byFields),
+                f("publickey", ML("ml_server_public_key"), showIf: byFields),
+                f("presharedkey", ML("ml_preshared_key"), .secret, showIf: byFields),
+                f("endpoint", ML("ml_endpoint"), showIf: byFields),
             ]
             if id == "awg" {
-                r.append(f("awgparams", "Параметры AmneziaWG (Jc, Jmin, Jmax, S1–S4, H1–H4, I1–I5 — по строке «ключ = значение»)",
-                           "AmneziaWG parameters (Jc, Jmin, Jmax, S1–S4, H1–H4, I1–I5 — one «key = value» per line)", .multiline, showIf: byFields))
+                r.append(f("awgparams", ML("ml_awg_params"), .multiline, showIf: byFields))
             }
             return r
         case "openflux":
             return [
-                f("transport", "Транспорт", "Transport", .choice, def: "direct", choices: ["direct", "vyandex", "yandex", "mailru", "cupsonline", "avito", "telemost", "oneme"]),
-                f("url", "Адрес узла host:порт / ссылка на документ", "Node host:port / document link", required: true,
-                  hintRu: "direct — 203.0.113.5:24680; Яндекс — https://docs.yandex.ru/edit/d/…", hintEn: "direct — 203.0.113.5:24680; Yandex — https://docs.yandex.ru/edit/d/…",
+                f("transport", ML("ml_transport"), .choice, def: "direct", choices: ["direct", "vyandex", "yandex", "mailru", "cupsonline", "avito", "telemost", "oneme"]),
+                f("url", ML("ml_node_url"), required: true,
+                  hint: "ml_node_url_hint",
                   showIf: ("transport", ["direct", "vyandex", "yandex", "mailru", "cupsonline", "avito", "telemost"])),
-                f("maxToken", "Токен MAX", "MAX token", .secret, required: true, showIf: ("transport", ["oneme"])),
-                f("maxUid", "ID пользователя MAX", "MAX user ID", required: true, showIf: ("transport", ["oneme"])),
-                f("key", "Ключ шифрования (64 hex или пароль)", "Encryption key (64 hex or password)", .secret),
+                f("maxToken", ML("ml_max_token"), .secret, required: true, showIf: ("transport", ["oneme"])),
+                f("maxUid", ML("ml_max_uid"), required: true, showIf: ("transport", ["oneme"])),
+                f("key", ML("ml_encryption_key_any"), .secret),
             ]
         case "olcrtc":
             return [
-                f("provider", "Сервис комнаты", "Room provider", .choice, def: "telemost", choices: ["telemost", "jazz", "wbstream"]),
-                f("transport", "Транспорт", "Transport", .choice, def: "datachannel", choices: ["datachannel", "videochannel"]),
-                f("room", "ID комнаты", "Room ID", required: true),
-                f("key", "Ключ шифрования (64 hex)", "Encryption key (64 hex)", .secret, required: true),
+                f("provider", ML("ml_room_provider"), .choice, def: "telemost", choices: ["telemost", "jazz", "wbstream"]),
+                f("transport", ML("ml_transport"), .choice, def: "datachannel", choices: ["datachannel", "videochannel"]),
+                f("room", ML("ml_room_id"), required: true),
+                f("key", ML("ml_encryption_key_hex"), .secret, required: true),
             ]
         case "byedpi":
-            return [f("strategy", "Стратегия (аргументы ciadpi; пусто — по умолчанию)", "Strategy (ciadpi arguments; empty = default)", .multiline,
-                      hintRu: "Например: -o1 -At,r,s -d1", hintEn: "E.g. -o1 -At,r,s -d1")]
+            return [f("strategy", ML("ml_ciadpi_strategy"), .multiline,
+                      hint: "ml_ciadpi_strategy_hint")]
         case "trusttunnel":
             return address(443) + [
-                f("username", "Пользователь", "Username", required: true),
-                f("password", "Пароль", "Password", .secret, required: true),
+                f("username", ML("ml_username"), required: true),
+                f("password", ML("ml_password"), .secret, required: true),
                 sni(), upstreamTrustTunnel, tlsProfileTrustTunnel, insecure(),
             ]
         // 0.8.7: Slipstream — те же поля, что ManualLink.kt (slipstream://домен@резолвер[:порт])
         case "slipstream":
             return [
-                f("domain", "Домен туннеля", "Tunnel domain", required: true,
-                  hintRu: "Имя, для которого сервер Slipstream отвечает как DNS: например, tunnel.example.com",
-                  hintEn: "Name the Slipstream server answers for as DNS, e.g. tunnel.example.com"),
-                f("address", "Резолвер", "Resolver", required: true,
-                  hintRu: "Адрес сервера или публичный DNS", hintEn: "Server address or a public DNS"),
-                f("port", "Порт", "Port", .number, required: true, def: String(SlipstreamLink.defaultPort)),
-                f("cc", "Управление перегрузкой", "Congestion control", .choice, def: SlipstreamLink.defaultCc, choices: SlipstreamLink.congestion),
-                f("ka", "Keep-alive, мс (0 — выкл.)", "Keep-alive, ms (0 = off)", .number, def: String(SlipstreamLink.defaultKaMs)),
-                f("more", "Дополнительные резолверы (host[:port], по одному в строке)", "Extra resolvers (host[:port], one per line)", .multiline),
+                f("domain", ML("ml_tunnel_domain"), required: true,
+                  hint: "ml_tunnel_domain_hint"),
+                f("address", ML("ml_resolver"), required: true,
+                  hint: "ml_resolver_hint"),
+                f("port", ML("ml_port"), .number, required: true, def: String(SlipstreamLink.defaultPort)),
+                f("cc", ML("ml_congestion_control"), .choice, def: SlipstreamLink.defaultCc, choices: SlipstreamLink.congestion),
+                f("ka", ML("ml_keepalive"), .number, def: String(SlipstreamLink.defaultKaMs)),
+                f("more", ML("ml_extra_resolvers"), .multiline),
             ]
         default:
             return []
@@ -222,7 +222,7 @@ public enum ManualLink {
         if wg, !(v["conf"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return [] }
         return fields(id).filter { $0.visible(v) && ($0.required || (wg && wgRequired.contains($0.key))) }
             .filter { (v[$0.key] ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
-            .map { $0.label(en: en) }
+            .map { $0.label() }
     }
 
     /// Ссылка или `.conf` из полей; nil — не хватает обязательного.
@@ -320,7 +320,7 @@ public enum ManualLink {
             return "olcrtc://\(s("provider"))?\(s("transport"))@\(s("room"))#\(s("key"))" + (n.isEmpty ? "" : "$" + n)
         case "byedpi":
             let strat = s("strategy").replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
-            return "byedpi://?s=\(LinkBuilder.enc(strat))" + (n.isEmpty ? "#" + LinkBuilder.enc("Обход DPI") : frag)
+            return "byedpi://?s=\(LinkBuilder.enc(strat))" + (n.isEmpty ? "#" + LinkBuilder.enc(ML("ios_dpi_default_name")) : frag)
         case "trusttunnel":
             return "trusttunnel://\(LinkBuilder.enc(s("username"))):\(LinkBuilder.enc(s("password")))@\(addr)?" + q([
                 ("sni", s("sni")), ("hostname", s("sni")), ("upstream", s("upstream")),

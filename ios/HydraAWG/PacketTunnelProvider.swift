@@ -16,23 +16,23 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         let id = (options?["serverId"] as? NSNumber)?.int64Value ?? state.app.lastServerId
         guard let server = state.servers.first(where: { $0.id == id }) ?? state.selectedServer,
               server.serverProtocol == .amneziaWG || server.serverProtocol == .wireguard else {
-            completionHandler(fail("сервер AmneziaWG не выбран")); return
+            completionHandler(fail(TL("tun_046"))); return
         }
         let config: TunnelConfiguration
         do { config = try Self.configuration(server) } catch { completionHandler(fail(error.localizedDescription)); return }
-        store.appendLog("AmneziaWG: подключение к \(server.address):\(server.port)")
+        store.appendLog(TL("tun_047", server.address, server.port))
         adapter.start(tunnelConfiguration: config) { [weak self] error in
             if let error {
-                completionHandler(self?.fail("AmneziaWG: \(error)"))
+                completionHandler(self?.fail(TL("tun_048", error)))
             } else {
-                self?.store.appendLog("Подключено: \(ServerLocation.label(server))")
+                self?.store.appendLog(TL("tun_016", ServerLocation.label(server)))
                 completionHandler(nil)
             }
         }
     }
 
     override func stopTunnel(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {
-        store.appendLog("AmneziaWG: остановка (\(reason.rawValue))")
+        store.appendLog(TL("tun_049", reason.rawValue))
         adapter.stop { _ in completionHandler() }
     }
 
@@ -42,7 +42,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     private func fail(_ m: String) -> NSError {
-        store.appendLog("Ошибка: \(m)")
+        store.appendLog(TL("tun_039", m))
         return NSError(domain: "HydraAWG", code: 1, userInfo: [NSLocalizedDescriptionKey: m])
     }
 
@@ -61,7 +61,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         }
         func u16(_ k: String) -> UInt16? { s(k).flatMap { UInt16($0) } }
 
-        guard let key = PrivateKey(base64Key: p.uuidOrPassword) else { throw ConfigError.bad("неверный PrivateKey") }
+        guard let key = PrivateKey(base64Key: p.uuidOrPassword) else { throw ConfigError.bad(TL("tun_050")) }
         var iface = InterfaceConfiguration(privateKey: key)
         iface.addresses = (s("local_address") ?? "").split(separator: ",").compactMap { IPAddressRange(from: $0.trimmingCharacters(in: .whitespaces)) }
         iface.dns = (s("dns") ?? "1.1.1.1").split(separator: ",").compactMap { DNSServer(from: $0.trimmingCharacters(in: .whitespaces)) }
@@ -89,7 +89,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         iface.randomTrailers = s("randomtrailers")
         iface.disableCookies = s("disablecookies")
 
-        guard let pub = s("public_key").flatMap({ PublicKey(base64Key: $0) }) else { throw ConfigError.bad("неверный PublicKey пира") }
+        guard let pub = s("public_key").flatMap({ PublicKey(base64Key: $0) }) else { throw ConfigError.bad(TL("tun_051")) }
         var peer = PeerConfiguration(publicKey: pub)
         peer.preSharedKey = s("preshared_key").flatMap { PreSharedKey(base64Key: $0) }
         peer.allowedIPs = (s("allowed_ips") ?? "0.0.0.0/0, ::/0").split(separator: ",")

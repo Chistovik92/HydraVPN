@@ -150,7 +150,11 @@ jobs:
           path: ios/Vendor/amneziawg-apple
           key: amneziawg-apple-${{ env.AWG_APPLE_COMMIT }}-ios-v1
       - name: Localizations from Android strings (no ms_* Pro keys)
-        run: bash scripts/android-strings-to-ios.sh
+        run: |
+          set -euo pipefail
+          bash scripts/android-strings-to-ios.sh
+          python3 -m unittest discover -s ios/Tests -p 'test_localization_guard.py'
+          git diff --exit-code -- ios/Shared/Resources
 
       # ---- Издание Pro: Hydra.xcodeproj / scheme Hydra -------------------------------------------------------
       # HYDRA_SLIPSTREAM=1 — подключить project.slipstream.yml (линковка SlipstreamNative.xcframework в HydraTunnel).

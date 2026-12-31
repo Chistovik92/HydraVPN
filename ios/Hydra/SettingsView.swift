@@ -82,7 +82,7 @@ struct SecuritySettings: View {
     var body: some View {
         List {
             Section(footer: Text(L("ios_killswitch_desc"))) {
-                Toggle("Kill Switch", isOn: bind(\.app.killSwitch, reconnect: true))
+                Toggle(L("ios_kill_switch"), isOn: bind(\.app.killSwitch, reconnect: true))
             }
             Section(footer: Text(L("ios_ondemand_desc"))) {
                 Toggle(L("ios_ondemand"), isOn: bind(\.app.onDemand, reconnect: false))
@@ -212,8 +212,8 @@ struct RoutingSettingsView: View {
                 }.pickerStyle(.inline).labelsHidden()
             }
 
-            Section(header: Text("IPv6"), footer: Text(L("ipv6_desc"))) {
-                Picker("IPv6", selection: set(\.ipv6)) {
+            Section(header: Text(L("rt_set_ipv6")), footer: Text(L("ipv6_desc"))) {
+                Picker(L("rt_set_ipv6"), selection: set(\.ipv6)) {
                     Text(L("ipv6_block")).tag(Ipv6Mode.block)
                     Text(L("ipv6_enable")).tag(Ipv6Mode.enable)
                 }.pickerStyle(.inline).labelsHidden()
@@ -407,7 +407,7 @@ struct LogsView: View {
                 Text(L("log_filter_all")).tag(0); Text(L("log_filter_warn")).tag(1); Text(L("log_filter_error")).tag(2)
             }.pickerStyle(.segmented)
             ForEach(Array(shown.enumerated()), id: \.offset) { _, l in
-                Text(l).font(.caption2.monospaced()).foregroundStyle(l.contains("Ошибка") || l.contains("ERROR") ? Color.hydraDanger : .primary)
+                Text(l).font(.caption2.monospaced()).foregroundStyle(l.contains(L("ios_log_error_marker")) || l.contains("ERROR") ? Color.hydraDanger : .primary)
             }
         }
         .navigationTitle(L("log_title"))
@@ -420,8 +420,8 @@ struct LogsView: View {
     }
     var shown: [String] {
         let filtered: [String] = switch filter {
-        case 1: lines.filter { $0.contains("WARN") || $0.contains("Ошибка") || $0.contains("ERROR") }
-        case 2: lines.filter { $0.contains("Ошибка") || $0.contains("ERROR") }
+        case 1: lines.filter { $0.contains("WARN") || $0.contains(L("ios_log_error_marker")) || $0.contains("ERROR") }
+        case 2: lines.filter { $0.contains(L("ios_log_error_marker")) || $0.contains("ERROR") }
         default: lines
         }
         return filtered.reversed()

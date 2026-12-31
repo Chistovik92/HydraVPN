@@ -345,7 +345,6 @@ struct ManualServerSheet: View {
     @State private var proto = "vless"
     @State private var values: [String: String] = ManualLink.defaults("vless")
     @State private var error: String?
-    private var en: Bool { !(Locale.current.language.languageCode?.identifier ?? "ru").hasPrefix("ru") }
 
     private func binding(_ key: String) -> Binding<String> {
         Binding(get: { values[key] ?? "" }, set: { values[key] = $0 })
@@ -360,12 +359,12 @@ struct ManualServerSheet: View {
                 .onChange(of: proto) { _, p in values = ManualLink.defaults(p); error = nil }
                 TextField(L("field_name"), text: $name)
                 ForEach(ManualLink.fields(proto).filter { $0.visible(values) }) { f in
-                    let label = f.label(en: en) + (f.required ? " *" : "")
+                    let label = f.label() + (f.required ? " *" : "")
                     Section {
                         switch f.kind {
                         case .choice:
                             Picker(label, selection: binding(f.key)) {
-                                ForEach(f.choices, id: \.self) { c in Text(f.choiceLabel(c, en: en)).tag(c) }
+                                ForEach(f.choices, id: \.self) { c in Text(f.choiceLabel(c)).tag(c) }
                             }
                         case .multiline:
                             VStack(alignment: .leading) {
@@ -381,7 +380,7 @@ struct ManualServerSheet: View {
                             TextField(label, text: binding(f.key)).textInputAutocapitalization(.never).autocorrectionDisabled()
                         }
                     } footer: {
-                        if !f.hint(en: en).isEmpty { Text(f.hint(en: en)) }
+                        if !f.hint().isEmpty { Text(f.hint()) }
                     }
                 }
                 if let error { Text(error).foregroundStyle(.red).font(.footnote) }

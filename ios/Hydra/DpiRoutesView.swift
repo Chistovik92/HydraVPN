@@ -587,7 +587,7 @@ struct GeoView: View {
                     HStack {
                         VStack(alignment: .leading) {
                             Text("\(e.kind.rawValue)/\(e.name)")
-                            Text("\(e.source) · \(e.size / 1024) КБ · \(e.updatedAt.formatted(date: .abbreviated, time: .shortened)) · \(e.sha256.prefix(8))")
+                            Text("\(e.source) · \(e.size / 1024) \(L("ios_kb")) · \(e.updatedAt.formatted(date: .abbreviated, time: .shortened)) · \(e.sha256.prefix(8))")
                                 .font(.caption2).foregroundStyle(Color.hydraMuted)
                         }
                         Spacer()

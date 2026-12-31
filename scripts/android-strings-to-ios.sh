@@ -6,8 +6,8 @@ converter="$(mktemp)"
 trap 'rm -f "$converter"' EXIT
 cat > "$converter" <<'PERL'
 while (<>) {
-    next unless /<string name="([^"]+)">(.*)<\/string>/;
-    my ($k, $v) = ($1, $2);
+    next unless /<string name="([^"]+)"( translatable="false")?>(.*)<\/string>/;
+    my ($k, $v) = ($1, $3);
     $v =~ s/\\'/'/g;                 # \'  -> '
     $v =~ s/\\"/"/g;                 # \"  -> "
     $v =~ s/&lt;/</g; $v =~ s/&gt;/>/g; $v =~ s/&amp;/&/g;
@@ -31,7 +31,13 @@ for pair in "values:en" "values-ru:ru" "values-uk:uk" "values-fa:fa" "values-zh-
     echo "/* Сгенерировано scripts/android-strings-to-ios.sh из app/src/main/res/$dir — не править вручную. */"
     sources="$(find app/src/main/res/"$dir" app/src/pro/res/"$dir" -maxdepth 1 -name 'strings*.xml' ! -name 'strings_myservers.xml' 2>/dev/null | sort)"
     cat $sources | perl -CSD "$converter" \
-      | grep -Ev "^\"($keys|ms_)" || true
+      | grep -Ev "^\"($keys|ms_|app_name)\"" || true
+    # translatable="false" в Android даёт ключ только в values/; в iOS он нужен во всех 5 локалях
+    # (tab_wdtt — имя вкладки, буквальное "WDTT").
+    if [ "$dir" != "values" ]; then
+      grep -h 'translatable="false"' app/src/main/res/values/strings*.xml | perl -CSD "$converter" \
+        | grep -Ev "^\"($keys|ms_|app_name)\"" || true
+    fi
     echo "/* iOS-only (ios/Shared/IOSStrings) */"
     cat "ios/Shared/IOSStrings/$lang.strings"
   } > "$out"

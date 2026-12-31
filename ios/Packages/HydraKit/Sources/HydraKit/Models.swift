@@ -53,7 +53,7 @@ public enum ServerProtocol: String, Codable, CaseIterable, Sendable {
         case .olcrtc: "olcRTC"
         case .openflux: "OpenFlux"
         case .trusttunnel: "TrustTunnel"
-        case .byedpi: "Обход DPI (ByeDPI)"
+        case .byedpi: LL("hk_proto_bydpi", fallback: "Обход DPI (ByeDPI)")
         case .slipstream: "Slipstream (DNS/QUIC)"
         case .anytls: "AnyTLS"
         case .ssh: "SSH"
@@ -62,7 +62,7 @@ public enum ServerProtocol: String, Codable, CaseIterable, Sendable {
         case .shadowtls: "ShadowTLS"
         case .soar: "SOAR (DNS)"
         case .sudoku: "Sudoku"
-        case .bond: "Bond (несколько серверов)"
+        case .bond: LL("hk_proto_bond", fallback: "Bond (несколько серверов)")
         case .gooserelay: "GooseRelay"
         case .psiphon: "Psiphon"
         case .dnstt: "DNSTT (DNS)"
@@ -70,7 +70,7 @@ public enum ServerProtocol: String, Codable, CaseIterable, Sendable {
         case .masque: "WARP over MASQUE"
         case .warp: "Cloudflare WARP"
         case .call: "Call tunnel"
-        case .tunnel: "Tunnel (обратный)"
+        case .tunnel: LL("hk_proto_tunnel", fallback: "Tunnel (обратный)")
         case .naive: "Naive"
         }
     }

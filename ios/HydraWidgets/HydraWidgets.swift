@@ -25,7 +25,7 @@ struct StatusEntry: TimelineEntry {
 
 struct StatusProvider: TimelineProvider {
     func placeholder(in _: Context) -> StatusEntry {
-        StatusEntry(date: .now, location: "🇩🇪 Germany · Frankfurt-1", up: true, status: L("connected"))
+        StatusEntry(date: .now, location: L("widget_placeholder_location"), up: true, status: L("connected"))
     }
 
     func getSnapshot(in context: Context, completion: @escaping (StatusEntry) -> Void) {
@@ -60,7 +60,7 @@ struct StatusWidget: Widget {
                 .containerBackground(HydraTheme.ambient.bg, for: .widget)
                 .widgetURL(URL(string: "hydra://open"))
         }
-        .configurationDisplayName("Hydra VPN")
+        .configurationDisplayName(L("ios_widget_name"))
         .description(L("widget_description"))
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryInline])
     }
@@ -74,10 +74,10 @@ struct StatusWidgetView: View {
     var body: some View {
         switch family {
         case .accessoryInline:
-            Text(entry.up ? entry.location : "Hydra · \(entry.status)")
+            Text(entry.up ? entry.location : "\(L("ios_widget_name")) · \(entry.status)")
         case .accessoryRectangular:
             VStack(alignment: .leading) {
-                Text("Hydra VPN").font(.headline)
+                Text(L("ios_widget_name")).font(.headline)
                 Text(entry.location).lineLimit(1)
                 Text(entry.status).font(.caption)
             }
@@ -85,7 +85,7 @@ struct StatusWidgetView: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Image(systemName: entry.up ? "lock.shield.fill" : "lock.open").foregroundStyle(entry.up ? accent : .gray)
-                    Text("Hydra").font(.caption.weight(.bold)).foregroundStyle(.white)
+                    Text(L("ios_widget_brand")).font(.caption.weight(.bold)).foregroundStyle(.white)
                 }
                 Text(entry.location).font(.subheadline.weight(.semibold)).foregroundStyle(.white).lineLimit(2)
                 Text(entry.status).font(.caption).foregroundStyle(entry.up ? accent : .gray)
@@ -106,11 +106,11 @@ struct StatusWidgetView: View {
 struct HydraControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "HydraControl", provider: HydraControlValue()) { up in
-            ControlWidgetToggle("Hydra VPN", isOn: up, action: SetHydraIntent()) { on in
+            ControlWidgetToggle(L("ios_widget_name"), isOn: up, action: SetHydraIntent()) { on in
                 Label(on ? L("connected") : L("disconnected"), systemImage: on ? "lock.shield.fill" : "lock.open")
             }
         }
-        .displayName("Hydra VPN")
+        .displayName(L("ios_widget_name"))
     }
 }
 
@@ -122,8 +122,8 @@ struct HydraControlValue: ControlValueProvider {
 
 @available(iOSApplicationExtension 18.0, *)
 struct SetHydraIntent: SetValueIntent {
-    static var title: LocalizedStringResource = "Hydra VPN"
-    @Parameter(title: "Connected") var value: Bool
+    static var title: LocalizedStringResource = LR("ios_widget_name")
+    @Parameter(title: LR("ios_widget_connected")) var value: Bool
 
     @MainActor
     func perform() async throws -> some IntentResult {

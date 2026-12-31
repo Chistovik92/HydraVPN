@@ -2,11 +2,15 @@ import AppIntents
 import HydraKit
 import WidgetKit
 
+/// Возвращает LocalizedStringResource по ключу из Localizable.strings — для AppIntents/Shortcuts,
+/// где строковые литералы не проходят через L().
+func LR(_ key: String) -> LocalizedStringResource { LocalizedStringResource(stringLiteral: key) }
+
 /// Подключить / отключить Hydra — для виджета, Пункта управления и приложения «Команды»
 /// (аналог ярлыков на иконке и плитки в шторке на Android).
 struct ConnectHydraIntent: AppIntent {
-    static var title: LocalizedStringResource = "Connect Hydra"
-    static var description = IntentDescription("Connects to the last selected Hydra server.")
+    static var title: LocalizedStringResource = LR("ios_intent_connect_title")
+    static var description = IntentDescription(LR("ios_intent_connect_desc"))
 
     @MainActor
     func perform() async throws -> some IntentResult {
@@ -17,7 +21,7 @@ struct ConnectHydraIntent: AppIntent {
 }
 
 struct DisconnectHydraIntent: AppIntent {
-    static var title: LocalizedStringResource = "Disconnect Hydra"
+    static var title: LocalizedStringResource = LR("ios_intent_disconnect_title")
 
     @MainActor
     func perform() async throws -> some IntentResult {
@@ -28,7 +32,7 @@ struct DisconnectHydraIntent: AppIntent {
 }
 
 struct ToggleHydraIntent: AppIntent {
-    static var title: LocalizedStringResource = "Toggle Hydra"
+    static var title: LocalizedStringResource = LR("ios_intent_toggle_title")
 
     @MainActor
     func perform() async throws -> some IntentResult {

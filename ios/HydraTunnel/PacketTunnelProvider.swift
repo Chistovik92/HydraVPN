@@ -43,7 +43,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             if !started { cleanupTunnel(session: session, final: true) }
             startGate.signal()
         }
-        store.appendLog("Туннель: запуск")
+        store.appendLog(TL("tun_000"))
         var setupError: NSError?
         let setup = LibboxSetupOptions()
         setup.basePath = store.directory.path
@@ -54,28 +54,28 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         setup.oomKillerEnabled = true
         try? FileManager.default.createDirectory(atPath: setup.workingPath, withIntermediateDirectories: true)
         LibboxSetup(setup, &setupError)
-        if let setupError { throw fail("настройка libbox: \(setupError.localizedDescription)") }
+        if let setupError { throw fail(TL("tun_001", setupError.localizedDescription)) }
 
         let state = store.load()
         let serverId = (options?["serverId"] as? NSNumber)?.int64Value ?? state.app.lastServerId
         guard let server = state.servers.first(where: { $0.id == serverId }) ?? state.selectedServer else {
-            throw fail("сервер не выбран")
+            throw fail(TL("tun_002"))
         }
         let engine = server.serverProtocol?.engine
         guard engine == .singBox || engine == .socksBridge || engine == .byeDpi else {
-            throw fail("\(server.serverProtocol?.displayName ?? server.protocolId): протокол пока не поддерживается на iOS")
+            throw fail(TL("tun_003", server.serverProtocol?.displayName ?? server.protocolId))
         }
         // detour на loopback SOCKS не заставляет независимый native sidecar идти через предыдущий узел.
         // Не запускаем такой sidecar вообще: иначе endpoint успеет выйти напрямую до проверки конфига.
         guard viaOf(server) == nil || engine == .singBox else {
-            throw fail("Маршрутизация: цепочка для \(server.serverProtocol?.displayName ?? server.protocolId) не поддерживается на iOS")
+            throw fail(TL("tun_004", server.serverProtocol?.displayName ?? server.protocolId))
         }
 
         var o = SingBoxConfigBuilder.Options()
         let hotspot = HotspotSettings(enabled: state.app.hotspotEnabled, port: state.app.hotspotPort,
                                       username: state.app.hotspotUser, password: state.app.hotspotPassword)
         do { try hotspot.validate() }
-        catch { throw fail("Хотспот-прокси: \(error.localizedDescription)") }
+        catch { throw fail(TL("tun_005", error.localizedDescription)) }
         o.hotspot = hotspot
         if server.serverProtocol == .trusttunnel {
             // Сначала ждём upstream connected И listener; только затем разрешаем sing-box SOCKS outbound.
@@ -88,7 +88,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             cleanupLock.unlock()
             guard !publishCancelled else {
                 runner.stop()
-                throw fail("TrustTunnel: туннель отменён до запуска")
+                throw fail(TL("tun_006"))
             }
             do {
                 try await runner.start(profile: server, port: Self.trustTunnelPort)
@@ -98,7 +98,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                 throw fail(reason.hasPrefix("TrustTunnel: ") ? reason : "TrustTunnel: \(reason)")
             }
             guard isSessionActive(session) else {
-                throw fail("TrustTunnel: отключён во время запуска")
+                throw fail(TL("tun_007"))
             }
             o.socksBridgePort = Self.trustTunnelPort
         } else if engine == .socksBridge {
@@ -125,30 +125,30 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                 try dpi.runner.start(args: DpiArgs.build(strategy, port: Self.byeDpiPort, sni: state.routing.routes?.dpi.fakeSni ?? DpiStrategies.fakeSni, engine: dpi),
                                      port: Self.byeDpiPort)
             } catch { throw fail(error.localizedDescription) }   // ошибки движка уже начинаются с его имени
-            store.appendLog("\(dpi.label): запущен, SOCKS5 127.0.0.1:\(Self.byeDpiPort)")
+            store.appendLog(TL("tun_009", dpi.label, Self.byeDpiPort))
             o.socksBridgePort = Self.byeDpiPort
         }
         o.routing = state.routing
         o.geo = geoCountries(state.routing)
         let config = try buildConfig(server, o, state: state, engine: engine, session: session)
-        store.appendLog("Подключение к \(server.address)… (sing-box \(LibboxVersion()))")
+        store.appendLog(TL("tun_010", server.address, LibboxVersion()))
 
         // Каждая сессия получает собственный handler: поздний serviceStop старого server не отменит новую сессию.
         let sessionPlatform = TunnelPlatformInterface(self, session: session)
         var serverError: NSError?
         let createdServer = LibboxNewCommandServer(sessionPlatform, sessionPlatform, &serverError)
         if let serverError {
-            throw fail("создание командного сервера: \(serverError.localizedDescription)")
+            throw fail(TL("tun_011", serverError.localizedDescription))
         }
         guard let server0 = createdServer else {
-            throw fail("создание командного сервера: неизвестная ошибка")
+            throw fail(TL("tun_012"))
         }
         cleanupLock.lock()
         guard isSessionActiveLocked(session) else {
             cleanupLock.unlock()
             server0.close()
             sessionPlatform.reset()
-            throw fail("запуск отменён до старта sing-box")
+            throw fail(TL("tun_013"))
         }
         commandServer = server0
         platform = sessionPlatform
@@ -159,28 +159,28 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         defer { cleanupExecutionLock.unlock() }
         // Cleanup мог закрыть server сразу после publication, до получения operation lock этим запуском.
         guard isSessionActive(session) else {
-            throw fail("запуск отменён до старта sing-box")
+            throw fail(TL("tun_013"))
         }
         do { try server0.start() }
-        catch { throw fail("запуск: \(error.localizedDescription)") }
+        catch { throw fail(TL("tun_014", error.localizedDescription)) }
         // serviceClosed синхронно выставляет pending stop, поэтому reload после stop не выполняется.
         guard isSessionActive(session) else {
-            throw fail("запуск отменён во время старта sing-box")
+            throw fail(TL("tun_015"))
         }
         do { try server0.startOrReloadService(config, options: LibboxOverrideOptions()) }
-        catch { throw fail("запуск: \(error.localizedDescription)") }
+        catch { throw fail(TL("tun_014", error.localizedDescription)) }
         cleanupLock.lock()
         guard isSessionActiveLocked(session) else {
             cleanupLock.unlock()
-            throw fail("запуск отменён во время старта sing-box")
+            throw fail(TL("tun_015"))
         }
         started = true
         cleanupLock.unlock()
-        store.appendLog("Подключено: \(ServerLocation.label(server))")
+        store.appendLog(TL("tun_016", ServerLocation.label(server)))
     }
 
     override func stopTunnel(with reason: NEProviderStopReason) async {
-        store.appendLog("Туннель: остановка (\(reason.rawValue))")
+        store.appendLog(TL("tun_017", reason.rawValue))
         cleanupLock.lock()
         let session = activeSessionID
         cleanupLock.unlock()
@@ -231,7 +231,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                                           lookup: { id in state.servers.first { $0.id == id } },
                                           nodeOutbound: { p, tag in
                                               let n = SingBoxConfigBuilder.nodeOutbound(p, tag, fragment: fragment)
-                                              if n == nil { self.store.appendLog("Маршрутизация: «\(p.name)» нельзя использовать как выход на iOS (нужен протокол sing-box)") }
+                                              if n == nil { self.store.appendLog(TL("tun_018", p.name)) }
                                               return n
                                           })
         if plan.needsDpi {
@@ -239,13 +239,13 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             // конфликт только с профилем «Обход DPI» на том же движке. Обязательный маршрут нельзя молча исключить.
             let dpi = plan.dpi.engine
             if engine == .byeDpi && DpiEngine.of(server) == dpi {
-                throw fail("Маршрутизация: обязательный \(dpi.label) недоступен — профиль «Обход DPI» уже использует этот движок")
+                throw fail(TL("tun_019", dpi.label))
             }
             do {
                 try dpi.runner.start(args: DpiArgs.build(plan.dpi.strategy, port: plan.dpi.port, sni: plan.dpi.fakeSni, engine: dpi), port: plan.dpi.port)
-                store.appendLog("\(dpi.label): запущен (\(plan.dpi.strategy))")
+                store.appendLog(TL("tun_020", dpi.label, plan.dpi.strategy))
             } catch {
-                throw fail("Маршрутизация: обязательный \(dpi.label) не запущен — \(error.localizedDescription)")
+                throw fail(TL("tun_021", dpi.label, error.localizedDescription))
             }
         }
         if plan.needsTgWs {
@@ -259,11 +259,11 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                 do {
                     try tg.startMtProto(port: UInt16(RouteTarget.tgwsMtPort))
                     mtProtoPort = RouteTarget.tgwsMtPort
-                } catch { store.appendLog("TG WS: MTProto-прокси не запущен (\(error.localizedDescription)) - работает только SOCKS5") }
+                } catch { store.appendLog(TL("tun_022", error.localizedDescription)) }
                 endpoints = TelegramProxyEndpoints(mtProtoPort: mtProtoPort, socksPort: RouteTarget.tgwsPort)
             } catch {
                 TelegramProxyRuntime.clear(session: tgWsSession, store: store)
-                store.appendLog("TG WS: не запущен (\(error.localizedDescription)) - продолжаем без него")
+                store.appendLog(TL("tun_023", error.localizedDescription))
                 tg.stop()
                 plan = try plan.withoutTgWs()
             }
@@ -278,7 +278,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                 cleanupLock.unlock()
                 guard publish else {
                     tg.stop()
-                    throw fail("запуск отменён во время запуска TG WS")
+                    throw fail(TL("tun_024"))
                 }
             }
         }
@@ -293,11 +293,11 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             var adBlock = false
             if state.routing.adblock {
                 if let d = AdGuardDnsFilter.shippedDomains() { o.adBlockDomains = d; adBlock = true }
-                else { store.appendLog("Блокировка рекламы: список не читается из этой сборки — правила не добавлены") }
+                else { store.appendLog(TL("tun_025")) }
             }
             AdBlockRuntime.publish(active: adBlock, session: adBlockSession, store: store)
             let r = try SingBoxConfigBuilder.buildJSON(server, o, plan: plan, geoPath: geoPath)
-            r.warnings.forEach { store.appendLog("Маршрутизация: \($0)") }
+            r.warnings.forEach { store.appendLog(TL("tun_026", $0)) }
             return r.json
         } catch { throw fail(error.localizedDescription) }
     }
@@ -318,34 +318,34 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         case .olcrtc:
             let provider = str("provider").isEmpty ? "telemost" : str("provider")
             let transport = s.transport.isEmpty ? "datachannel" : s.transport
-            store.appendLog("olcRTC: подключение к комнате (\(provider), \(transport))…")
+            store.appendLog(TL("tun_027", provider, transport))
             // Как на Android: явный резолвер — системного у Go-клиента в расширении может не оказаться.
             _ = HydraolcStart(provider, transport, s.address, s.uuidOrPassword, "1.1.1.1:53", port, 30_000, &err)
-            if let err { throw fail("olcRTC: \(err.localizedDescription)") }
+            if let err { throw fail(TL("tun_028", err.localizedDescription)) }
         case .openflux:
             if let specs = OpenFluxSession.specsJSON(extra) {
                 // Профиль из официальной ссылки openflux://v1/ — сессия из нескольких транспортов.
-                store.appendLog("OpenFlux: сессия, транспортов — \(OpenFluxSession.count(extra))…")
+                store.appendLog(TL("tun_029", OpenFluxSession.count(extra)))
                 _ = HydrafluxStartSession(specs, s.uuidOrPassword, port, &err)
             } else {
-                store.appendLog("OpenFlux: запуск транспорта \(s.transport)…")
+                store.appendLog(TL("tun_030", s.transport))
                 _ = HydrafluxStart(s.transport, s.address, s.uuidOrPassword, str("codec"), str("maxToken"), str("maxUid"), port, &err)
             }
             if let err {
                 let tail = HydrafluxLogs().split(separator: "\n").suffix(3).joined(separator: " · ")
-                throw fail("OpenFlux: \(err.localizedDescription)" + (tail.isEmpty ? "" : " (\(tail))"))
+                throw fail(TL("tun_031", err.localizedDescription) + (tail.isEmpty ? "" : " (\(tail))"))
             }
         default:
-            throw fail("\(s.protocolId): нет клиента-моста")
+            throw fail(TL("tun_032", s.protocolId))
         }
-        store.appendLog("\(s.serverProtocol?.displayName ?? s.protocolId): клиент запущен, SOCKS5 127.0.0.1:\(port)")
+        store.appendLog(TL("tun_033", s.serverProtocol?.displayName ?? s.protocolId, port))
     }
 
     /// Поднимает клиент WDTT: SOCKS5 на петле (Libbox.xcframework, пакет hydrawdtt — ios/Bridge). Остановка или сбой
     /// другой сессии во время запуска не должны оставить клиент висеть.
     private func startWdtt(_ s: ServerProfile, session: UInt64) async throws {
         let cache = store.directory.appendingPathComponent(WdttArgs.cacheFileName).path
-        store.appendLog("WDTT: регистрация гостя VK Teams и подключение к \(s.address)…")
+        store.appendLog(TL("tun_034", s.address))
         do {
             try await Task.detached(priority: .userInitiated) { try WdttRunner.shared.start(profile: s, cacheFile: cache) }.value
         } catch {
@@ -354,10 +354,10 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         }
         guard isSessionActive(session) else {
             WdttRunner.shared.stop()
-            throw fail("WDTT: туннель отменён во время запуска")
+            throw fail(TL("tun_035"))
         }
         startWdttLogPump(session: session)
-        store.appendLog("WDTT: клиент запущен, SOCKS5 127.0.0.1:\(WdttRunner.port)")
+        store.appendLog(TL("tun_036", WdttRunner.port))
     }
 
     /// Журнал клиента — в общий журнал туннеля (вкладка WDTT читает его из App Group): только новые строки.
@@ -469,7 +469,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             do {
                 try server.closeService()
             } catch {
-                store.appendLog("Ошибка остановки sing-box: \(error.localizedDescription)")
+                store.appendLog(TL("tun_037", error.localizedDescription))
             }
             server.close()
         }
@@ -494,9 +494,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
     private func trustTunnelFailed(_ message: String, session: UInt64) {
         guard cleanupTunnel(session: session) else { return }
-        store.appendLog("Ошибка: \(message)")
+        store.appendLog(TL("tun_038", message))
         cancelTunnelWithError(NSError(domain: "Hydra", code: 3,
-            userInfo: [NSLocalizedDescriptionKey: "TrustTunnel disconnected"]))
+            userInfo: [NSLocalizedDescriptionKey: TL("tun_008")]))
     }
 
     #if canImport(SlipstreamNative)
@@ -512,7 +512,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         cleanupLock.unlock()
         guard !publishCancelled else {
             runner.stop()
-            throw fail("Slipstream: туннель отменён до запуска")
+            throw fail(TL("tun_040"))
         }
         do {
             try await runner.start(profile: s, port: SlipstreamRuntime.port)
@@ -522,22 +522,22 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             throw fail(reason.hasPrefix("Slipstream: ") ? reason : "Slipstream: \(reason)")
         }
         guard isSessionActive(session) else {
-            throw fail("Slipstream: отключён во время запуска")
+            throw fail(TL("tun_041"))
         }
         return SlipstreamRuntime.port
     }
 
     private func slipstreamFailed(_ message: String, session: UInt64) {
         guard cleanupTunnel(session: session) else { return }
-        store.appendLog("Ошибка: \(message)")
+        store.appendLog(TL("tun_038", message))
         cancelTunnelWithError(NSError(domain: "Hydra", code: 4,
-            userInfo: [NSLocalizedDescriptionKey: "Slipstream disconnected"]))
+            userInfo: [NSLocalizedDescriptionKey: TL("tun_042")]))
     }
     #else
     /// Сборка без SlipstreamNative.xcframework: протокол скрыт (ServerProtocol.slipstream.engine == .notYetOnIOS),
     /// сюда попадают только изменённые вручную данные — честная ошибка вместо «нет клиента-моста».
     private func startSlipstream(_ s: ServerProfile, session: UInt64) async throws -> Int {
-        throw fail("Slipstream: клиент не включён в эту сборку")
+        throw fail(TL("tun_043"))
     }
     #endif
 
@@ -549,12 +549,12 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         if shouldCancel { pendingStopSessionID = nil }
         cleanupLock.unlock()
         guard shouldCancel else { return }
-        store.appendLog("Ошибка: ядро sing-box остановилось")
-        cancelTunnelWithError(NSError(domain: "Hydra", code: 2, userInfo: [NSLocalizedDescriptionKey: "sing-box stopped"]))
+        store.appendLog(TL("tun_044"))
+        cancelTunnelWithError(NSError(domain: "Hydra", code: 2, userInfo: [NSLocalizedDescriptionKey: TL("tun_045")]))
     }
 
     private func fail(_ message: String) -> NSError {
-        store.appendLog("Ошибка: \(message)")
+        store.appendLog(TL("tun_038", message))
         return NSError(domain: "Hydra", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
     }
 

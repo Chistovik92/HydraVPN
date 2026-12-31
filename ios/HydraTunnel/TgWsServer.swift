@@ -25,13 +25,13 @@ final class TgWsServer: @unchecked Sendable {
     /// Поднимает слушатель на 127.0.0.1; бросает, если порт не удалось занять.
     func start(port: UInt16) throws {
         listener = try makeListener(port) { [weak self] c in self?.accept(c, mtProto: false) }
-        log("TG WS: слушаю 127.0.0.1:\(port)")
+        log(TL("tun_073", port))
     }
 
     /// MTProto-прокси (0.7.20): `tg://proxy` с секретом - так Telegram для Android подключается без сбоев.
     func startMtProto(port: UInt16) throws {
         mtListener = try makeListener(port) { [weak self] c in self?.accept(c, mtProto: true) }
-        log("TG WS: MTProto-прокси 127.0.0.1:\(port)")
+        log(TL("tun_074", port))
     }
 
     private func makeListener(_ port: UInt16, _ onConnection: @escaping (NWConnection) -> Void) throws -> NWListener {
@@ -49,7 +49,7 @@ final class TgWsServer: @unchecked Sendable {
         }
         l.newConnectionHandler = onConnection
         l.start(queue: queue)
-        if ready.wait(timeout: .now() + 3) == .timedOut { l.cancel(); throw NSError(domain: "TgWs", code: 1, userInfo: [NSLocalizedDescriptionKey: "слушатель не запустился"]) }
+        if ready.wait(timeout: .now() + 3) == .timedOut { l.cancel(); throw NSError(domain: "TgWs", code: 1, userInfo: [NSLocalizedDescriptionKey: TL("tun_075")]) }
         if let e = box.error { l.cancel(); throw e }
         return l
     }
@@ -86,10 +86,10 @@ final class TgWsServer: @unchecked Sendable {
         do {
             try await client.ready(queue)
             let hs = try await client.readExactly(64)
-            guard let s = TgWs.MtSession(handshake: hs) else { log("TG WS: MTProto-прокси: неверный секрет или протокол"); return }
+            guard let s = TgWs.MtSession(handshake: hs) else { log(TL("tun_076")); return }
             let dc = abs(s.dcRaw)
             let media = s.dcRaw < 0
-            guard let fallbackIp = TgWs.defaultDcIps[dc] else { log("TG WS: MTProto-прокси: неизвестный ЦОД \(dc)"); return }
+            guard let fallbackIp = TgWs.defaultDcIps[dc] else { log(TL("tun_077", dc)); return }
             let obf = TgWs.ObfClient(tag: s.tag, dc: s.dcRaw)
             if let ws = await openWs(dc: dc, media: media) {
                 try await ws.send(Data(obf.initBytes))
@@ -97,7 +97,7 @@ final class TgWsServer: @unchecked Sendable {
                 return
             }
             // WebSocket недоступен - прямой TCP до ЦОД с тем же перешифрованием потока.
-            log("TG WS: MTProto-прокси: WebSocket недоступен → прямой TCP до ЦОД\(dc)")
+            log(TL("tun_078", dc))
             let remote = NWConnection(host: NWEndpoint.Host(fallbackIp), port: 443, using: .tcp)
             try await remote.ready(queue)
             defer { remote.cancel() }
@@ -171,10 +171,10 @@ final class TgWsServer: @unchecked Sendable {
 
             if let tag = plainTag {
                 guard let b = byIp, TgWs.defaultDcIps[b.dc] != nil else {
-                    try await tcpFallback(client, dst: dst, port: port, first: Data(prefix), why: "неизвестный ЦОД"); return
+                    try await tcpFallback(client, dst: dst, port: port, first: Data(prefix), why: TL("tun_079")); return
                 }
                 guard let ws = await openWs(dc: b.dc, media: b.media) else {
-                    try await tcpFallback(client, dst: dst, port: port, first: Data(prefix), why: "WebSocket недоступен"); return
+                    try await tcpFallback(client, dst: dst, port: port, first: Data(prefix), why: TL("tun_080")); return
                 }
                 // Ретранслятор Telegram ждёт obfuscated2, а клиент говорит открытым текстом - обфускацию строим сами.
                 let obf = TgWs.ObfClient(tag: tag, dc: b.media ? -b.dc : b.dc)
@@ -197,10 +197,10 @@ final class TgWsServer: @unchecked Sendable {
                 if TgWs.defaultDcIps[b.dc] != nil { initB = TgWs.patchInitDc(initB, dc: media ? -b.dc : b.dc); patched = true }
             }
             guard let dcn = dc, TgWs.defaultDcIps[dcn] != nil else {
-                try await tcpFallback(client, dst: dst, port: port, first: Data(initB), why: "неизвестный ЦОД"); return
+                try await tcpFallback(client, dst: dst, port: port, first: Data(initB), why: TL("tun_079")); return
             }
             guard let ws = await openWs(dc: dcn, media: media) else {
-                try await tcpFallback(client, dst: dst, port: port, first: Data(initB), why: "WebSocket недоступен"); return
+                try await tcpFallback(client, dst: dst, port: port, first: Data(initB), why: TL("tun_080")); return
             }
             let splitter = patched ? TgWs.MsgSplitter(initBytes: initB) : nil
             try await ws.send(Data(initB))
@@ -220,8 +220,8 @@ final class TgWsServer: @unchecked Sendable {
         for domain in TgWs.wsDomains(dc: dc, media: media) {
             for ip in await candidateIps(domain, fallback: TgWs.defaultDcIps[dc]!) {
                 do { return try await WebSocketConn.connect(ip: ip, domain: domain, timeout: timeout, queue: queue) }
-                catch WebSocketConn.Failure.redirect(let code) { log("TG WS: ЦОД\(dc) \(domain) (\(ip)) → редирект \(code)") }
-                catch { allRedirects = false; log("TG WS: ЦОД\(dc) \(domain) (\(ip)): \(error.localizedDescription)") }
+                catch WebSocketConn.Failure.redirect(let code) { log(TL("tun_081", dc, domain, ip, code)) }
+                catch { allRedirects = false; log(TL("tun_082", dc, domain, ip, error.localizedDescription)) }
             }
         }
         lock.lock()
@@ -290,7 +290,7 @@ final class TgWsServer: @unchecked Sendable {
     }
 
     private func tcpFallback(_ client: NWConnection, dst: String, port: Int, first: Data, why: String) async throws {
-        log("TG WS: \(why) → прямой TCP до \(dst):\(port)")
+        log(TL("tun_083", why, dst, port))
         try await passthrough(client, dst: dst, port: port, first: first, reply: false)
     }
 

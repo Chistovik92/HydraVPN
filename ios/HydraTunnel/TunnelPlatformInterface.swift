@@ -34,7 +34,7 @@ final class TunnelPlatformInterface: NSObject, LibboxPlatformInterfaceProtocol, 
     }
 
     private func openTun0(_ options: LibboxTunOptionsProtocol?, _ ret0_: UnsafeMutablePointer<Int32>?) async throws {
-        guard let options, let ret0_ else { throw NSError(domain: "Hydra", code: 10, userInfo: [NSLocalizedDescriptionKey: "openTun: nil"]) }
+        guard let options, let ret0_ else { throw NSError(domain: "Hydra", code: 10, userInfo: [NSLocalizedDescriptionKey: TL("tun_084")]) }
         let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "127.0.0.1")
         if options.getAutoRoute() {
             settings.mtu = NSNumber(value: options.getMTU())
@@ -100,7 +100,7 @@ final class TunnelPlatformInterface: NSObject, LibboxPlatformInterfaceProtocol, 
             return
         }
         let fd = LibboxGetTunnelFileDescriptor()
-        guard fd != -1 else { throw NSError(domain: "Hydra", code: 11, userInfo: [NSLocalizedDescriptionKey: "нет fd туннеля"]) }
+        guard fd != -1 else { throw NSError(domain: "Hydra", code: 11, userInfo: [NSLocalizedDescriptionKey: TL("tun_085")]) }
         ret0_.pointee = fd
     }
 
@@ -156,7 +156,7 @@ final class TunnelPlatformInterface: NSObject, LibboxPlatformInterfaceProtocol, 
     }
 
     func getInterfaces() throws -> LibboxNetworkInterfaceIteratorProtocol {
-        guard let monitor else { throw NSError(domain: "Hydra", code: 12, userInfo: [NSLocalizedDescriptionKey: "монитор сети не запущен"]) }
+        guard let monitor else { throw NSError(domain: "Hydra", code: 12, userInfo: [NSLocalizedDescriptionKey: TL("tun_086")]) }
         let path = monitor.currentPath
         guard path.status != .unsatisfied else { return InterfaceIterator([]) }
         return InterfaceIterator(path.availableInterfaces.map { it in
@@ -187,7 +187,7 @@ final class TunnelPlatformInterface: NSObject, LibboxPlatformInterfaceProtocol, 
     func usePlatformAutoDetectControl() -> Bool { false }
     func autoDetectControl(_: Int32) throws {}
     private var unsupportedPlatformError: NSError {
-        NSError(domain: "Hydra", code: 13, userInfo: [NSLocalizedDescriptionKey: "not supported on iOS"])
+        NSError(domain: "Hydra", code: 13, userInfo: [NSLocalizedDescriptionKey: TL("tun_087")])
     }
 
     func findConnectionOwner(_: Int32, sourceAddress _: String?, sourcePort _: Int32, destinationAddress _: String?,

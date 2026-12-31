@@ -193,7 +193,7 @@ public final class BotClient: NSObject, URLSessionTaskDelegate, @unchecked Senda
 /// Сопоставление подписок бота с подписками приложения (как BotSyncPlanner на Android и ПК): связь по панели,
 /// ранее заведённые подхватываются по URL; выключенные в боте помечаются; ничего не удаляется.
 public enum BotSyncPlanner {
-    public static let disabledMark = "отключена в боте"
+    public static let disabledMark = LL("hk_bot_disabled", fallback: "отключена в боте")
 
     public enum Step: Equatable, Sendable {
         case add(BotSubscription)

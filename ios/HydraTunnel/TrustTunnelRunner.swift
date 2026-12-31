@@ -18,14 +18,14 @@ final class TrustTunnelRunner {
 
         var errorDescription: String? {
             switch self {
-            case .invalidPort: "TrustTunnel: некорректный SOCKS-порт"
-            case .physicalInterfaceTimeout: "TrustTunnel: физический wifi/cellular/wired интерфейс не найден"
-            case .invalidConfiguration: "TrustTunnel: нативный клиент отклонил конфигурацию"
-            case .startRejected: "TrustTunnel: AutoSetup SOCKS не запустился"
-            case .disconnectedDuringStart: "TrustTunnel: клиент отключился до готовности SOCKS"
-            case .invalidNativeState: "TrustTunnel: неизвестное состояние нативного клиента"
-            case .readinessTimeout: "TrustTunnel: таймаут ожидания connected и SOCKS listener"
-            case .stopped: "TrustTunnel: запуск отменён"
+            case .invalidPort: TL("tun_061")
+            case .physicalInterfaceTimeout: TL("tun_062")
+            case .invalidConfiguration: TL("tun_063")
+            case .startRejected: TL("tun_064")
+            case .disconnectedDuringStart: TL("tun_065")
+            case .invalidNativeState: TL("tun_066")
+            case .readinessTimeout: TL("tun_067")
+            case .stopped: TL("tun_068")
             }
         }
     }
@@ -92,7 +92,7 @@ final class TrustTunnelRunner {
                     return
                 }
                 native.setOutboundInterfaceIndex(index)
-                log("TrustTunnel: запуск in-process AutoSetup, SOCKS5 127.0.0.1:\(port)")
+                log(TL("tun_069", port))
                 // startSocks и stop сериализованы: stopped native нельзя запустить повторно из гонки.
                 let accepted = native.startSocks()
                 lock.unlock()
@@ -102,7 +102,7 @@ final class TrustTunnelRunner {
                 }
                 startReadinessTasks(port: socksPort, timeout: timeout)
             }
-            log("TrustTunnel: connected, SOCKS5 listener готов")
+            log(TL("tun_070"))
         } catch {
             stop()
             throw error
@@ -137,7 +137,7 @@ final class TrustTunnelRunner {
         monitor?.cancel()
         pathWait?.resume(throwing: RunnerError.stopped)
         startWait?.resume(throwing: RunnerError.stopped)
-        if let native, !native.stop() { log("TrustTunnel: нативный disconnect вернул ошибку") }
+        if let native, !native.stop() { log(TL("tun_071")) }
     }
 
     func notifySleep() {
@@ -283,7 +283,7 @@ final class TrustTunnelRunner {
         case .invalidState:
             failStartOrRunning(RunnerError.invalidNativeState, wasRunning: wasRunning)
         case .unexpectedDisconnect:
-            onFailure("TrustTunnel: неожиданное отключение нативного клиента")
+            onFailure(TL("tun_072"))
         }
     }
 

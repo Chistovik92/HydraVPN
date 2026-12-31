@@ -196,15 +196,15 @@ public final class GeoStore: @unchecked Sendable {
 
     /// null — файл годится.
     public static func validate(_ b: Data, source: Bool) -> String? {
-        if b.count < 8 { return "файл слишком короткий" }
-        if b.count > maxBytes { return "файл слишком большой" }
+        if b.count < 8 { return LL("hk_geo_short", fallback: "файл слишком короткий") }
+        if b.count > maxBytes { return LL("hk_geo_large", fallback: "файл слишком большой") }
         if source {
-            guard let o = try? JSONSerialization.jsonObject(with: b) as? [String: Any], let r = o["rules"] as? [Any] else { return "не rule-set JSON" }
-            return r.isEmpty ? "в списке нет правил" : nil
+            guard let o = try? JSONSerialization.jsonObject(with: b) as? [String: Any], let r = o["rules"] as? [Any] else { return LL("hk_geo_not_json", fallback: "не rule-set JSON") }
+            return r.isEmpty ? LL("hk_geo_no_rules", fallback: "в списке нет правил") : nil
         }
         let a = [UInt8](b.prefix(4))
-        if a[0] != 0x53 || a[1] != 0x52 || a[2] != 0x53 { return "это не rule-set sing-box (.srs)" }
-        return (1...3).contains(Int(a[3])) ? nil : "версия rule-set \(a[3]) не поддерживается ядром"
+        if a[0] != 0x53 || a[1] != 0x52 || a[2] != 0x53 { return LL("hk_geo_not_srs", fallback: "это не rule-set sing-box (.srs)") }
+        return (1...3).contains(Int(a[3])) ? nil : LL("hk_geo_bad_version", a[3], fallback: "версия rule-set %@ не поддерживается ядром")
     }
 
     public func install(_ k: GeoKind, _ name: String, _ bytes: Data, source: Bool, from: String, now: Date = Date()) -> Installed {
@@ -224,7 +224,7 @@ public final class GeoStore: @unchecked Sendable {
         }
         if let old, let oldFile, fm.fileExists(atPath: oldFile.path), (old["format"] as? String) == (source ? "source" : "srs"),
            let sz = (try? fm.attributesOfItem(atPath: oldFile.path))?[.size] as? NSNumber, Double(bytes.count) < sz.doubleValue * 0.4 {
-            return Installed(outcome: .rejected, reason: "новая база подозрительно мала (\(bytes.count) Б против \(sz.intValue) Б)")
+            return Installed(outcome: .rejected, reason: LL("hk_geo_too_small", bytes.count, sz.intValue, fallback: "новая база подозрительно мала (%1$@ Б против %2$@ Б)"))
         }
         do {
             try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -238,7 +238,7 @@ public final class GeoStore: @unchecked Sendable {
             if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
             try fm.moveItem(at: tmp, to: target)
         } catch {
-            return Installed(outcome: .rejected, reason: "не удалось записать: \(error.localizedDescription)")
+            return Installed(outcome: .rejected, reason: LL("hk_geo_write_failed", error.localizedDescription, fallback: "не удалось записать: %@"))
         }
         m[kk] = ["sha256": sha, "size": bytes.count, "updated": nowMs, "checked": nowMs, "source": from, "format": source ? "source" : "srs"]
         saveMeta(m)
@@ -467,7 +467,7 @@ public struct GeoUpdater: Sendable {
             let name = raw.trimmingCharacters(in: .whitespaces).lowercased()
             if name.isEmpty || !seen.insert("\(kind.rawValue)/\(name)").inserted { continue }
             let item = await updateOne(s, kind, name, &dat, log)
-            log("Geo-базы: \(kind.rawValue)/\(name) — \(item.outcome.map { "\($0)" } ?? "ошибка")\(item.message.isEmpty ? "" : " (\(item.message))")")
+            log(LL("hk_geo_log", "\(kind.rawValue)/\(name)", item.outcome.map { "\($0)" } ?? LL("status_error", fallback: "ошибка"), item.message.isEmpty ? "" : " (\(item.message))", fallback: "Geo-базы: %1$@/%2$@ — %3$@"))
             items.append(item)
         }
         return Report(items: items)
@@ -489,15 +489,16 @@ public struct GeoUpdater: Sendable {
                 let url = src.templates(kind)[0]
                 return fromDat(try await datFile(url, &dat), kind, name, src.id)
             }
+            let statusError = LL("status_error", fallback: "ошибка")
             let remotes = (kind == .site && name.count == 2) ? [name, "category-\(name)"] : [name]
-            var last = "нет ответа"
+            var last = LL("hk_geo_no_response", fallback: "нет ответа")
             for remote in remotes {
                 for t in src.templates(kind) {
                     let url = t.replacingOccurrences(of: "{name}", with: remote)
                     do {
                         let r = store.install(kind, name, try await http.get(url, maxBytes: GeoStore.maxBytes), source: false, from: src.id)
                         return Item(kind: kind, name: name, outcome: r.outcome, message: r.reason)
-                    } catch { last = error.localizedDescription; log("Geo-базы: \(url) — \(last)") }
+                    } catch { last = error.localizedDescription; log(LL("hk_geo_download_log", url, last, fallback: "Geo-базы: %1$@ — %2$@")) }
                 }
             }
             return Item(kind: kind, name: name, outcome: nil, message: last)
@@ -524,11 +525,11 @@ public struct GeoUpdater: Sendable {
 
     private func fromDat(_ file: URL, _ kind: GeoKind, _ name: String, _ from: String) -> Item {
         guard let data = try? Data(contentsOf: file, options: .mappedIfSafe) else {
-            return Item(kind: kind, name: name, outcome: nil, message: "не удалось прочитать скачанный .dat")
+            return Item(kind: kind, name: name, outcome: nil, message: LL("hk_geo_dat_read_failed", fallback: "не удалось прочитать скачанный .dat"))
         }
         let json = (kind == .site && name.count == 2 ? DatConverter.extract(data, kind: kind, name: "category-\(name)") : nil)
             ?? DatConverter.extract(data, kind: kind, name: name)
-        guard let json else { return Item(kind: kind, name: name, outcome: nil, message: "в .dat нет записи «\(name)»") }
+        guard let json else { return Item(kind: kind, name: name, outcome: nil, message: LL("hk_geo_dat_no_entry", name, fallback: "в .dat нет записи «%@»")) }
         let r = store.install(kind, name, json, source: true, from: from)
         return Item(kind: kind, name: name, outcome: r.outcome, message: r.reason)
     }

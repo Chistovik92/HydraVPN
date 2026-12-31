@@ -117,12 +117,12 @@ public final class PppSession: @unchecked Sendable {
         switch phase {
         case .lcp where !lcpAcked && now.timeIntervalSince(lastLcpTx) >= Self.restart:
             lcpRetries += 1
-            if lcpRetries > Self.maxConfigure { terminate("LCP: сервер не ответил на Configure-Request") } else { sendLcpRequest() }
+            if lcpRetries > Self.maxConfigure { terminate(LL("hk_ppp_lcp_no_reply", fallback: "LCP: сервер не ответил на Configure-Request")) } else { sendLcpRequest() }
         case .ipcp where !ipcpAcked && now.timeIntervalSince(lastIpcpTx) >= Self.restart:
             ipcpRetries += 1
-            if ipcpRetries > Self.maxConfigure { terminate("IPCP: сервер не ответил на Configure-Request") } else { sendIpcpRequest() }
+            if ipcpRetries > Self.maxConfigure { terminate(LL("hk_ppp_ipcp_no_reply", fallback: "IPCP: сервер не ответил на Configure-Request")) } else { sendIpcpRequest() }
         case .open where now.timeIntervalSince(lastRx) >= Self.echoIdle && now.timeIntervalSince(lastEcho) >= Self.echoIdle:
-            if echoMisses >= Self.maxEchoMisses { terminate("LCP: сервер не отвечает на Echo-Request"); return }
+            if echoMisses >= Self.maxEchoMisses { terminate(LL("hk_ppp_lcp_no_echo", fallback: "LCP: сервер не отвечает на Echo-Request")); return }
             echoMisses += 1; lastEcho = now
             send(Ppp.controlFrame(Ppp.protoLCP, Ppp.echoReq, id(), Ppp.u32(magic)))
         default: break
@@ -139,7 +139,7 @@ public final class PppSession: @unchecked Sendable {
         case Ppp.protoIPCP: onIpcp(info)
         case Ppp.protoCCP: onCcp(info)
         case Ppp.protoIP: if phase == .open { onIpPacket?(info) }
-        default: if phase != .open { log(String(format: "PPP: неизвестный протокол 0x%04X", proto)) }
+        default: if phase != .open { log(LL("hk_ppp_unknown_proto", String(format: "0x%04X", proto), fallback: "PPP: неизвестный протокол %@")) }
         }
     }
 
@@ -179,7 +179,7 @@ public final class PppSession: @unchecked Sendable {
             sendLcpRequest()
         case Ppp.termReq:
             send(Ppp.controlFrame(Ppp.protoLCP, Ppp.termAck, p.id, []))
-            terminate("LCP Terminate-Request от сервера")
+            terminate(LL("hk_ppp_lcp_term", fallback: "LCP Terminate-Request от сервера"))
         case Ppp.termAck: terminate("LCP Terminate-Ack")
         case Ppp.echoReq: send(Ppp.controlFrame(Ppp.protoLCP, Ppp.echoRep, p.id, Ppp.u32(magic)))
         case Ppp.codeRej: terminate("LCP Code-Reject")
@@ -208,9 +208,9 @@ public final class PppSession: @unchecked Sendable {
 
     private func advanceFromLcp() {
         guard lcpAcked, peerAcked, phase == .lcp else { return }
-        if auth == 0 { log("PPP LCP: поднято, аутентификация не требуется"); startIpcp(); return }
+        if auth == 0 { log(LL("hk_ppp_lcp_up_no_auth", fallback: "PPP LCP: поднято, аутентификация не требуется")); startIpcp(); return }
         phase = .auth
-        log("PPP LCP: поднято, auth = \(auth == Ppp.authCHAP ? "MS-CHAPv2" : "PAP")")
+        log(LL("hk_ppp_lcp_up_auth", auth == Ppp.authCHAP ? "MS-CHAPv2" : "PAP", fallback: "PPP LCP: поднято, auth = %@"))
         if auth == Ppp.authPAP {
             let u = Array(user.utf8), pw = Array(password.utf8)
             send(Ppp.controlFrame(Ppp.protoPAP, 1, id(), [UInt8(u.count)] + u + [UInt8(pw.count)] + pw))
@@ -231,15 +231,15 @@ public final class PppSession: @unchecked Sendable {
             // Value-Size(49) + PeerChallenge(16) + Reserved(8) + NT-Response(24) + Flags(1) + Name
             let value = peerChallenge + [UInt8](repeating: 0, count: 8) + a.ntResponse + [0]
             send(Ppp.controlFrame(Ppp.protoCHAP, 2, p.id, [UInt8(value.count)] + value + Array(user.utf8)))
-            log("PPP CHAP: MS-CHAPv2 Response отправлен")
+            log(LL("hk_ppp_chap_sent", fallback: "PPP CHAP: MS-CHAPv2 Response отправлен"))
         case 3:
             let msg = String(decoding: p.data, as: UTF8.self)
             if let r = msg.range(of: #"S=[0-9A-Fa-f]{40}"#, options: .regularExpression), let a = lastAuth,
                msg[r].uppercased() != a.authenticatorResponse.uppercased() {
-                log("PPP CHAP: authenticator response не совпал (возможен MITM) — разрыв")
+                log(LL("hk_ppp_chap_mismatch", fallback: "PPP CHAP: authenticator response не совпал (возможен MITM) — разрыв"))
                 terminate("CHAP authenticator mismatch"); return
             }
-            log("PPP CHAP: аутентификация успешна ✓")
+            log(LL("hk_ppp_chap_ok", fallback: "PPP CHAP: аутентификация успешна ✓"))
             onAuthenticated?(lastAuth)
             startIpcp()
         case 4:
@@ -250,7 +250,7 @@ public final class PppSession: @unchecked Sendable {
 
     private func onPap(_ info: [UInt8]) {
         guard let p = Ppp.parseControl(info) else { return }
-        if p.code == 2 { log("PPP PAP: аутентификация успешна ✓"); onAuthenticated?(nil); startIpcp() }
+        if p.code == 2 { log(LL("hk_ppp_pap_ok", fallback: "PPP PAP: аутентификация успешна ✓")); onAuthenticated?(nil); startIpcp() }
         if p.code == 3 { terminate("PAP failure") }
     }
 
@@ -289,10 +289,10 @@ public final class PppSession: @unchecked Sendable {
 
     private func ipcpUp() {
         guard ipcpAcked, peerIpcpAcked, phase == .ipcp else { return }
-        guard requestedIp != "0.0.0.0" else { terminate("сервер не назначил IP"); return }
+        guard requestedIp != "0.0.0.0" else { terminate(LL("hk_ppp_no_ip", fallback: "сервер не назначил IP")); return }
         assignedIp = requestedIp
         phase = .open
-        log("PPP IPCP: поднят ✓ IP=\(requestedIp) DNS=\(dns.joined(separator: ", "))")
+        log(LL("hk_ppp_ipcp_up", requestedIp, dns.joined(separator: ", "), fallback: "PPP IPCP: поднят ✓ IP=%1$@ DNS=%2$@"))
         onUp?(requestedIp, dns.filter { $0 != "0.0.0.0" })
     }
 
@@ -306,7 +306,7 @@ public final class PppSession: @unchecked Sendable {
     private func terminate(_ reason: String) {
         timer?.cancel(); timer = nil
         phase = .dead
-        log("PPP: сессия завершена: \(reason)")
+        log(LL("hk_ppp_session_end", reason, fallback: "PPP: сессия завершена: %@"))
         onDown?(reason)
     }
 }

@@ -50,10 +50,10 @@ public enum SlipstreamRuntime {
 
         public var errorDescription: String? {
             switch self {
-            case .port(let p): "Slipstream: порт слушателя вне диапазона: \(p)"
-            case .domain: "Slipstream: не задан домен туннеля (например, tunnel.example.com)"
-            case .resolvers: "Slipstream: не задан резолвер"
-            case .tooManyResolvers(let n): "Slipstream: резолверов слишком много (\(n), максимум \(maxResolvers))"
+            case .port(let p): LL("hk_slip_port", p, fallback: "Slipstream: порт слушателя вне диапазона: %@")
+            case .domain: LL("hk_slip_no_domain", fallback: "Slipstream: не задан домен туннеля (например, tunnel.example.com)")
+            case .resolvers: LL("hk_slip_no_resolver", fallback: "Slipstream: не задан резолвер")
+            case .tooManyResolvers(let n): LL("hk_slip_too_many", n, maxResolvers, fallback: "Slipstream: резолверов слишком много (%1$@, максимум %2$@)")
             }
         }
     }

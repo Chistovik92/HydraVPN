@@ -60,7 +60,7 @@ public final class HydraStore: @unchecked Sendable {
         public var errorDescription: String? {
             switch self {
             case .unreadable(let why):
-                "Файл настроек не удалось прочитать (\(why)) — сохранение отключено, чтобы не потерять серверы и подписки. Обновите Hydra. «Сбросить настройки» начнёт с чистого файла."
+                LL("hk_store_load_failed", why, fallback: "Файл настроек не удалось прочитать (%1$@) — сохранение отключено, чтобы не потерять серверы и подписки. Обновите Hydra. «Сбросить настройки» начнёт с чистого файла.")
             }
         }
     }
@@ -159,9 +159,9 @@ public enum SubscriptionClient {
         public var errorDescription: String? {
             switch self {
             case .http(let c): "HTTP \(c)"
-            case .tooLarge: "ответ подписки больше 8 МБ"
-            case .badURL: "некорректный адрес подписки"
-            case .empty: "подписка не вернула ни одного сервера — прежний список сохранён"
+            case .tooLarge: LL("hk_sub_too_large", fallback: "ответ подписки больше 8 МБ")
+            case .badURL: LL("hk_sub_bad_url", fallback: "некорректный адрес подписки")
+            case .empty: LL("hk_sub_empty", fallback: "подписка не вернула ни одного сервера — прежний список сохранён")
             }
         }
     }
@@ -184,7 +184,7 @@ public enum SubscriptionClient {
     public static func apply(_ result: Result, subscriptionId: Int64, to state: inout HydraState, now: Date = Date()) throws {
         guard let i = state.subscriptions.firstIndex(where: { $0.id == subscriptionId }) else { return }
         guard !result.profiles.isEmpty else {
-            state.subscriptions[i].lastError = "подписка не вернула ни одного сервера — прежний список сохранён"
+            state.subscriptions[i].lastError = LL("hk_sub_empty", fallback: "подписка не вернула ни одного сервера — прежний список сохранён")
             throw FetchError.empty
         }
         let existing = state.servers.filter { $0.subscriptionId == subscriptionId }

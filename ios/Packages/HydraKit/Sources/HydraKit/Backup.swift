@@ -13,9 +13,9 @@ public enum BackupCodec {
         case notBackup, newerVersion, corrupted(String)
         public var errorDescription: String? {
             switch self {
-            case .notBackup: "Файл не является резервной копией Hydra"
-            case .newerVersion: "Копия сделана в более новой версии Hydra либо зашифрована паролем (Android). iOS пока не открывает такие копии."
-            case .corrupted(let m): "Резервная копия повреждена: \(m)"
+            case .notBackup: LL("hk_backup_not", fallback: "Файл не является резервной копией Hydra")
+            case .newerVersion: LL("hk_backup_newer", fallback: "Копия сделана в более новой версии Hydra либо зашифрована паролем (Android). iOS пока не открывает такие копии.")
+            case .corrupted(let m): LL("hk_backup_corrupt", m, fallback: "Резервная копия повреждена: %@")
             }
         }
     }
@@ -55,10 +55,10 @@ public enum BackupCodec {
         if let v = root["version"] as? Int, v > version { throw BackupError.newerVersion }
 
         var s = base
-        guard let servers = root["servers"] as? [[String: Any]] else { throw BackupError.corrupted("нет списка серверов") }
+        guard let servers = root["servers"] as? [[String: Any]] else { throw BackupError.corrupted(LL("hk_backup_no_servers", fallback: "нет списка серверов")) }
         s.servers = try servers.map(decodeServer)
         // 0.8.7 (аудит): подписки, как и серверы, либо читаются целиком, либо копия отклоняется — тихая потеря запрещена
-        guard let subs = root["subscriptions"] as? [[String: Any]] else { throw BackupError.corrupted("нет списка подписок") }
+        guard let subs = root["subscriptions"] as? [[String: Any]] else { throw BackupError.corrupted(LL("hk_backup_no_subs", fallback: "нет списка подписок")) }
         s.subscriptions = try subs.map(decodeSubscription)
 
         let prefs = root["prefs"] as? [String: [String: Any]] ?? [:]
@@ -109,7 +109,7 @@ public enum BackupCodec {
     static func decodeServer(_ o: [String: Any]) throws -> ServerProfile {
         guard let name = o["name"] as? String, let proto = o["protocolId"] as? String,
               let address = o["address"] as? String, let port = (o["port"] as? NSNumber)?.intValue else {
-            throw BackupError.corrupted("сервер без имени, протокола или адреса")
+            throw BackupError.corrupted(LL("hk_backup_bad_server", fallback: "сервер без имени, протокола или адреса"))
         }
         let d = ServerProfile(name: "", protocolId: "", address: "", port: 0)
         return ServerProfile(
@@ -138,7 +138,7 @@ public enum BackupCodec {
 
     static func decodeSubscription(_ o: [String: Any]) throws -> Subscription {
         guard let name = o["name"] as? String, let url = o["url"] as? String, !url.isEmpty else {
-            throw BackupError.corrupted("подписка без имени или адреса")
+            throw BackupError.corrupted(LL("hk_backup_bad_sub", fallback: "подписка без имени или адреса"))
         }
         let botPanel = (o["botPanel"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         // Типы — явно: длинный список аргументов с ?? не выводится за разумное время

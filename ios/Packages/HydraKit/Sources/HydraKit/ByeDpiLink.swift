@@ -11,7 +11,7 @@ public enum ByeDpiLink {
         guard link.lowercased().hasPrefix(prefix) else { return nil }
         let body = String(link.dropFirst(prefix.count))
         let namePart = body.contains("#") ? String(body[body.index(after: body.firstIndex(of: "#")!)...]) : ""
-        let name = namePart.removingPercentEncoding.flatMap { $0.isEmpty ? nil : $0 } ?? "Обход DPI"
+        let name = namePart.removingPercentEncoding.flatMap { $0.isEmpty ? nil : $0 } ?? LL("hk_dpi_bypass", fallback: "Обход DPI")
         let head = body.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
         let query = head.contains("?") ? String(head[head.index(after: head.firstIndex(of: "?")!)...]) : ""
         let params = query.split(separator: "&").map(String.init)

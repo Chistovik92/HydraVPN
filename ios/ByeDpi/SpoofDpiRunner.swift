@@ -25,9 +25,9 @@ final class SpoofDpiRunner: DpiRunning, @unchecked Sendable {
         // Ошибки движка уже начинаются с «spoofdpi: ».
         let data: Data
         do { data = try JSONEncoder().encode(args) }
-        catch { throw RunnerError.failed("spoofdpi: не удалось передать аргументы движку") }
+        catch { throw RunnerError.failed(TL("tun_090")) }
         guard let text = String(data: data, encoding: .utf8) else {
-            throw RunnerError.failed("spoofdpi: не удалось передать аргументы движку")
+            throw RunnerError.failed(TL("tun_090"))
         }
         var err: NSError?
         _ = HydraspoofStart(text, Int(timeout * 1000), &err)

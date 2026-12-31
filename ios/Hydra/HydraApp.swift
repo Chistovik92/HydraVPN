@@ -151,7 +151,7 @@ struct RootView: View {
         .toolbarBackground(theme.card, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
         .alert(model.message ?? "", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) {
-            Button("OK", role: .cancel) {}
+            Button(L("action_ok"), role: .cancel) {}
         }
     }
 }

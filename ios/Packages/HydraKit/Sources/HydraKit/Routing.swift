@@ -105,11 +105,11 @@ public enum RoutePlanError: Error, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .tgWsExplicitChainRequired:
-            return "явная цепочка требует TG WS, но он не запустился"
+            return LL("hk_route_tgws_required", fallback: "явная цепочка требует TG WS, но он не запустился")
         case .tgWsChainNotApplied(let tag):
-            return "явная цепочка «tgws → \(tag)» не применена — подключение без неё запрещено"
+            return LL("hk_route_chain_forbidden_fmt", "tgws", tag, fallback: "явная цепочка «%1$@ → %2$@» не применена — подключение без неё запрещено")
         case .explicitChainNotApplied(let tag, let via):
-            return "явная цепочка «\(via) → \(tag)» не применена — подключение без неё запрещено"
+            return LL("hk_route_chain_forbidden_fmt", via, tag, fallback: "явная цепочка «%1$@ → %2$@» не применена — подключение без неё запрещено")
         }
     }
 }
@@ -204,10 +204,10 @@ public enum RoutePlanApplier {
         func chain(_ tag: String, _ via: String?) {
             guard let via, let i = index(tag) else { return }
             let type = outbounds[i]["type"] as? String ?? ""
-            if !tags.contains(via) { warn.append("цепочка «\(via) → \(tag)» не применена: выхода «\(via)» нет") }
-            else if via == tag { warn.append("цепочка «\(tag) → \(tag)» не применена: выход ведёт сам в себя") }
-            else if !chainable.contains(type) { warn.append("цепочка не применена к «\(tag)»: протокол \(type) работает по UDP — через другой выход его не провести") }
-            else if loops(tag, via) { warn.append("цепочка «\(via) → \(tag)» не применена: получилась бы петля") }
+            if !tags.contains(via) { warn.append(LL("hk_route_no_exit", via, tag, via, fallback: "цепочка «%1$@ → %2$@» не применена: выхода «%1$@» нет")) }
+            else if via == tag { warn.append(LL("hk_route_self_exit", tag, tag, fallback: "цепочка «%1$@ → %2$@» не применена: выход ведёт сам в себя")) }
+            else if !chainable.contains(type) { warn.append(LL("hk_route_udp_chain", tag, type, fallback: "цепочка не применена к «%1$@»: протокол %2$@ работает по UDP — через другой выход его не провести")) }
+            else if loops(tag, via) { warn.append(LL("hk_route_loop", via, tag, fallback: "цепочка «%1$@ → %2$@» не применена: получилась бы петля")) }
             else { outbounds[i]["detour"] = via }
         }
         for n in plan.nodes {
@@ -234,7 +234,7 @@ public enum RoutePlanApplier {
         // Группы выходов.
         for g in plan.groups {
             let members = g.members.filter { tags.contains($0) && $0 != g.tag }
-            if members.isEmpty { warn.append("группа «\(g.name)» пропущена: в ней нет доступных выходов"); continue }
+            if members.isEmpty { warn.append(LL("hk_route_empty_group", g.name, fallback: "группа «%@» пропущена: в ней нет доступных выходов")); continue }
             var o: [String: Any] = ["tag": g.tag, "outbounds": members]
             if g.type == RouteGroup.selector { o["type"] = "selector"; o["default"] = members[0] }
             else {
@@ -273,7 +273,7 @@ public enum RoutePlanApplier {
                 let name = v.lowercased()
                 let tag = "\(r.kind.rawValue)-\(name)"
                 if !known.contains(tag) {
-                    guard let path = geoPath(r.kind, name) else { warn.append("правило «\(r.kind.rawValue) \(name)» пропущено: нет базы"); return nil }
+                    guard let path = geoPath(r.kind, name) else { warn.append(LL("hk_route_no_base", r.kind.rawValue, name, fallback: "правило «%1$@ %2$@» пропущено: нет базы")); return nil }
                     ruleSets.append(["type": "local", "tag": tag, "format": path.hasSuffix(".json") ? "source" : "binary", "path": path])
                     known.insert(tag)
                 }
@@ -287,7 +287,7 @@ public enum RoutePlanApplier {
         for r in plan.rules {
             if r.value.trimmingCharacters(in: .whitespaces).isEmpty { continue }
             if r.target != RouteTarget.block && !tags.contains(r.target) {
-                warn.append("правило «\(r.kind.rawValue) \(r.value)» пропущено: выхода «\(r.target)» нет"); continue
+                warn.append(LL("hk_route_no_target", r.kind.rawValue, r.value, r.target, fallback: "правило «%1$@ %2$@» пропущено: выхода «%3$@» нет")); continue
             }
             if r.group.isEmpty { sequence.append([r]) }
             else {
@@ -325,7 +325,7 @@ public enum RoutePlanApplier {
                 plain.removeValue(forKey: "network")
                 negated.removeValue(forKey: "network")
                 if allowed.isEmpty {
-                    warn.append("правило TG WS пропущено: условия сети исключают единственный поддерживаемый TCP")
+                    warn.append(LL("hk_route_tgws_tcp", fallback: "правило TG WS пропущено: условия сети исключают единственный поддерживаемый TCP"))
                     continue
                 }
                 plain["network"] = allowed.sorted()

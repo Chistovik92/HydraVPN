@@ -24,12 +24,12 @@ final class SlipstreamRunner {
 
         var errorDescription: String? {
             switch self {
-            case .invalidPort: "Slipstream: некорректный порт слушателя"
-            case .physicalInterfaceTimeout: "Slipstream: физический wifi/cellular/wired интерфейс не найден"
-            case .startRejected(let code): "Slipstream: клиент не запустился (код \(code))"
-            case .stopped: "Slipstream: запуск отменён"
-            case .readinessTimeout: "Slipstream: туннель не ответил за отведённое время (сервер недоступен?)"
-            case .clientLeft: "Slipstream: клиент завершил работу"
+            case .invalidPort: TL("tun_052")
+            case .physicalInterfaceTimeout: TL("tun_053")
+            case .startRejected(let code): TL("tun_054", code)
+            case .stopped: TL("tun_055")
+            case .readinessTimeout: TL("tun_056")
+            case .clientLeft: TL("tun_057")
             }
         }
     }
@@ -76,7 +76,7 @@ final class SlipstreamRunner {
         lock.unlock()
         do {
             try await launch(timeout: timeout)
-            log("Slipstream: туннель готов, SOCKS5 127.0.0.1:\(port)")
+            log(TL("tun_058", port))
         } catch {
             stop()
             throw error
@@ -117,7 +117,7 @@ final class SlipstreamRunner {
         let args = try launchArgs(interface: index)
         let code = nativeStart(args)
         guard code == 0 else { throw RunnerError.startRejected(code) }
-        log("Slipstream: клиент запущен, SOCKS5 127.0.0.1:\(args.listenPort) (интерфейс \(index))")
+        log(TL("tun_059", args.listenPort, index))
         try await waitUntilReady(timeout: timeout)
         lock.lock()
         starting = false
@@ -156,7 +156,7 @@ final class SlipstreamRunner {
             guard let self else { return }
             self.stopNative()
             do {
-                self.log("Slipstream: сменился сетевой интерфейс — клиент перезапускается")
+                self.log(TL("tun_060"))
                 try await self.launch(timeout: SlipstreamRuntime.readyTimeout)
             } catch {
                 self.failRunning(error)

@@ -84,13 +84,12 @@ public enum ServerLocation {
 public enum Format {
     /// Скорость «4,2 МБ/с».
     public static func speed(_ bytesPerSec: Int64) -> String {
-        bytes(bytesPerSec) + (Locale.current.identifier.hasPrefix("ru") ? "/с" : "/s")
+        bytes(bytesPerSec) + LL("hk_speed_sec", fallback: "/s")
     }
 
     /// Байты в человекочитаемый вид (как `humanBytes` на Android).
     public static func bytes(_ b: Int64) -> String {
-        let ru = Locale.current.identifier.hasPrefix("ru")
-        let u = ru ? ["Б", "КБ", "МБ", "ГБ"] : ["B", "KB", "MB", "GB"]
+        let u = [LL("hk_speed_b", fallback: "B"), LL("hk_speed_kb", fallback: "KB"), LL("hk_speed_mb", fallback: "MB"), LL("hk_speed_gb", fallback: "GB")]
         switch b {
         case 1_000_000_000...: return String(format: "%.2f", Double(b) / 1e9) + " " + u[3]
         case 1_000_000...: return String(format: "%.1f", Double(b) / 1e6) + " " + u[2]

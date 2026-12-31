@@ -1,0 +1,4 @@
+/* Описания разрешений Info.plist — локализованы для всех 5 языков (0.8.7-b). */
+"NSCameraUsageDescription" = "Hydra сканує QR-коди з посиланнями на сервери та підписки.";
+"NSFaceIDUsageDescription" = "Hydra використовує Face ID для розблокування застосунку, коли ввімкнено блокування застосунку.";
+"NSPhotoLibraryUsageDescription" = "Hydra зчитує QR-коди з вибраного вами зображення.";
