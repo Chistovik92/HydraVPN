@@ -72,6 +72,9 @@ fi
 # b6df084 экспортирует поле Errno в LocalDNS{Exchange,Lookup}Result; gobind генерирует ObjC-свойство `errno`,
 # которое макросится системным sys/errno.h и ломает Libbox.objc.h / Libbox_darwin.m. Swift это поле не использует.
 git -C third_party/sing-box apply --whitespace=nowarn "$ROOT/scripts/ios-errno-hygiene.patch"
+# b6df084 перевёл 12 методов хендлеров с *T на T; gobind (isSupported) умеет только указатели на именованные
+# типы и молча пропускает такие методы, из-за чего прокси не реализуют интерфейсы. Возвращаем *T как в 8bbc71e.
+git -C third_party/sing-box apply --whitespace=nowarn "$ROOT/scripts/ios-gobind-ptr.patch"
 # Нужны только подмодули replace/ (go.mod: replace → third_party/sing-box/replace/…); клиенты из clients/ мост не
 # использует, а на Windows их длинные пути не выкачиваются. core.longpaths — перестраховка для replace/.
 git -C third_party/sing-box -c core.longpaths=true submodule update -q --init --depth 1 -- replace
