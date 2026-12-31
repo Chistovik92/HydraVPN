@@ -1,6 +1,158 @@
+diff --git a/experimental/libbox/bridge_service_darwin.go b/experimental/libbox/bridge_service_darwin.go
+index 29444955c..0cceb2a9e 100644
+--- a/experimental/libbox/bridge_service_darwin.go
++++ b/experimental/libbox/bridge_service_darwin.go
+@@ -9,7 +9,7 @@ import (
+ 	E "github.com/sagernet/sing/common/exceptions"
+ )
+ 
+-func NewBridgeService(options BridgeOptions) (BridgeSession, error) {
++func NewBridgeService(options *BridgeOptions) (BridgeSession, error) {
+ 	serviceOptions := bridge.ServiceOptions{
+ 		MTU:       int(options.MTU),
+ 		Interface: options.Interface,
+diff --git a/experimental/libbox/bridge_service_linux.go b/experimental/libbox/bridge_service_linux.go
+index b85c1c169..a69f82cf1 100644
+--- a/experimental/libbox/bridge_service_linux.go
++++ b/experimental/libbox/bridge_service_linux.go
+@@ -9,7 +9,7 @@ import (
+ 	E "github.com/sagernet/sing/common/exceptions"
+ )
+ 
+-func NewBridgeService(options BridgeOptions) (BridgeSession, error) {
++func NewBridgeService(options *BridgeOptions) (BridgeSession, error) {
+ 	serviceOptions := bridge.ServiceOptions{
+ 		BridgeName: options.BridgeName,
+ 		MTU:        int(options.MTU),
+diff --git a/experimental/libbox/bridge_stub.go b/experimental/libbox/bridge_stub.go
+index bb1b18b14..e053b9252 100644
+--- a/experimental/libbox/bridge_stub.go
++++ b/experimental/libbox/bridge_stub.go
+@@ -4,6 +4,6 @@ package libbox
+ 
+ import E "github.com/sagernet/sing/common/exceptions"
+ 
+-func NewBridgeService(options BridgeOptions) (BridgeSession, error) {
++func NewBridgeService(options *BridgeOptions) (BridgeSession, error) {
+ 	return nil, E.New("bridge service not supported on this platform")
+ }
+diff --git a/experimental/libbox/command_client.go b/experimental/libbox/command_client.go
+index 0d8e94fc1..1ed838b3b 100644
+--- a/experimental/libbox/command_client.go
++++ b/experimental/libbox/command_client.go
+@@ -76,7 +76,7 @@ type CommandClientHandler interface {
+ 	SetDefaultLogLevel(level int32)
+ 	ClearLogs()
+ 	WriteLogs(messageList []LogEntry)
+-	WriteStatus(message StatusMessage)
++	WriteStatus(message *StatusMessage)
+ 	WriteGroups(message []OutboundGroup)
+ 	WriteOutbounds(message []OutboundGroupItem)
+ 	InitializeClashMode(modeList []string, currentMode string)
+@@ -706,13 +706,13 @@ func (c *CommandClient) ClearLogs() error {
+ 	return nil
+ }
+ 
+-func (c *CommandClient) GetSystemProxyStatus() (SystemProxyStatus, error) {
+-	return callManagedWithResult(c, func(ctx context.Context, client daemon.ManagedServiceClient) (SystemProxyStatus, error) {
++func (c *CommandClient) GetSystemProxyStatus() (*SystemProxyStatus, error) {
++	return callManagedWithResult(c, func(ctx context.Context, client daemon.ManagedServiceClient) (*SystemProxyStatus, error) {
+ 		status, err := client.GetSystemProxyStatus(ctx, &emptypb.Empty{})
+ 		if err != nil {
+-			return SystemProxyStatus{}, E.Cause(err, "get system proxy status")
++			return &SystemProxyStatus{}, E.Cause(err, "get system proxy status")
+ 		}
+-		return SystemProxyStatus{
++		return &SystemProxyStatus{
+ 			Available: status.Available,
+ 			Enabled:   status.Enabled,
+ 		}, nil
+@@ -880,7 +880,7 @@ func (c *CommandClient) StartNetworkQualityTest(configURL string, outboundTag st
+ 					}
+ 				}
+ 				return func() {
+-					handler.OnResult(NetworkQualityResult{
++					handler.OnResult(&NetworkQualityResult{
+ 						DownloadCapacity:         event.DownloadCapacity,
+ 						UploadCapacity:           event.UploadCapacity,
+ 						DownloadRPM:              event.DownloadRPM,
+@@ -946,7 +946,7 @@ func (c *CommandClient) StartSTUNTest(server string, outboundTag string, handler
+ 					}
+ 				}
+ 				return func() {
+-					handler.OnResult(STUNTestResult{
++					handler.OnResult(&STUNTestResult{
+ 						ExternalAddr:     event.ExternalAddr,
+ 						LatencyMs:        event.LatencyMs,
+ 						NATMapping:       event.NatMapping,
+@@ -1059,7 +1059,7 @@ func (c *CommandClient) SubscribeVPNStatus(handler VPNStatusHandler) (*VPNStatus
+ 		}
+ 		return api.vpn.Subscribe(ctx)
+ 	}, func(update *daemon.VPNStatusUpdate) {
+-		handler.OnStatusUpdate(VPNStatusUpdate{
++		handler.OnStatusUpdate(&VPNStatusUpdate{
+ 			Endpoints: common.Map(update.Endpoints, vpnEndpointStatusFromGRPC),
+ 		})
+ 	}, handler.OnError)
+diff --git a/experimental/libbox/command_client_desktop.go b/experimental/libbox/command_client_desktop.go
+index c5256fddc..4300fde11 100644
+--- a/experimental/libbox/command_client_desktop.go
++++ b/experimental/libbox/command_client_desktop.go
+@@ -119,7 +119,7 @@ func (c *CommandClient) SubscribeServiceStatus(handler ServiceStatusHandler) (*S
+ }
+ 
+ type NotificationHandler interface {
+-	OnNotification(notification Notification)
++	OnNotification(notification *Notification)
+ 	OnCancel(identifier string, typeID int32)
+ 	OnError(message string)
+ }
+@@ -136,7 +136,7 @@ func (c *CommandClient) SubscribeNotifications(handler NotificationHandler) (*No
+ 		switch event := update.Event.(type) {
+ 		case *daemon.NotificationEvent_Send:
+ 			n := event.Send
+-			handler.OnNotification(Notification{
++			handler.OnNotification(&Notification{
+ 				Identifier: n.Identifier,
+ 				TypeName:   n.TypeName,
+ 				TypeID:     n.TypeID,
+diff --git a/experimental/libbox/command_server.go b/experimental/libbox/command_server.go
+index 4e08b36b0..a3721ed88 100644
+--- a/experimental/libbox/command_server.go
++++ b/experimental/libbox/command_server.go
+@@ -46,7 +46,7 @@ type CommandServer struct {
+ type CommandServerHandler interface {
+ 	ServiceStop() error
+ 	ServiceReload() error
+-	GetSystemProxyStatus() (SystemProxyStatus, error)
++	GetSystemProxyStatus() (*SystemProxyStatus, error)
+ 	SetSystemProxyEnabled(enabled bool) error
+ 	TriggerNativeCrash() error
+ 	WriteDebugMessage(message string)
+diff --git a/experimental/libbox/command_types.go b/experimental/libbox/command_types.go
+index ea482c8c9..46d16f955 100644
+--- a/experimental/libbox/command_types.go
++++ b/experimental/libbox/command_types.go
+@@ -101,11 +101,11 @@ func connectionDisplayDestination(destination string, domain string) string {
+ 	return destination
+ }
+ 
+-func statusMessageFromGRPC(status *daemon.Status) StatusMessage {
++func statusMessageFromGRPC(status *daemon.Status) *StatusMessage {
+ 	if status == nil {
+-		return StatusMessage{}
++		return &StatusMessage{}
+ 	}
+-	return StatusMessage{
++	return &StatusMessage{
+ 		Memory:           int64(status.Memory),
+ 		Goroutines:       status.Goroutines,
+ 		ConnectionsIn:    status.ConnectionsIn,
+diff --git a/experimental/libbox/command_types_nq.go b/experimental/libbox/command_types_nq.go
+index f273813ff..17d53ff64 100644
 --- a/experimental/libbox/command_types_nq.go
 +++ b/experimental/libbox/command_types_nq.go
-@@ -29,8 +29,8 @@
+@@ -29,8 +29,8 @@ type NetworkQualityResult struct {
  }
  
  type NetworkQualityTestHandler interface {
@@ -11,7 +163,7 @@
  	OnError(message string)
  }
  
-@@ -38,8 +38,8 @@
+@@ -38,8 +38,8 @@ type NetworkQualityTestSession struct {
  	streamSession
  }
  
@@ -22,9 +174,11 @@
  		Phase:                    event.Phase,
  		DownloadCapacity:         event.DownloadCapacity,
  		UploadCapacity:           event.UploadCapacity,
+diff --git a/experimental/libbox/command_types_stun.go b/experimental/libbox/command_types_stun.go
+index 3bba4a2ea..f3ba16905 100644
 --- a/experimental/libbox/command_types_stun.go
 +++ b/experimental/libbox/command_types_stun.go
-@@ -19,8 +19,8 @@
+@@ -19,8 +19,8 @@ type STUNTestResult struct {
  }
  
  type STUNTestHandler interface {
@@ -35,7 +189,7 @@
  	OnError(message string)
  }
  
-@@ -28,8 +28,8 @@
+@@ -28,8 +28,8 @@ type STUNTestSession struct {
  	streamSession
  }
  
@@ -46,9 +200,11 @@
  		Phase:        event.Phase,
  		ExternalAddr: event.ExternalAddr,
  		LatencyMs:    event.LatencyMs,
+diff --git a/experimental/libbox/command_types_taildrop.go b/experimental/libbox/command_types_taildrop.go
+index a5abb9a0e..4f421c19f 100644
 --- a/experimental/libbox/command_types_taildrop.go
 +++ b/experimental/libbox/command_types_taildrop.go
-@@ -30,7 +30,7 @@
+@@ -30,7 +30,7 @@ type TaildropReceivingFile struct {
  }
  
  type TaildropInboxHandler interface {
@@ -57,7 +213,7 @@
  	OnError(message string)
  }
  
-@@ -38,8 +38,8 @@
+@@ -38,8 +38,8 @@ type TaildropInboxSubscription struct {
  	streamSession
  }
  
@@ -68,9 +224,11 @@
  		EndpointTag: inbox.EndpointTag,
  		Files:       make([]TaildropFile, 0, len(inbox.Files)),
  		Receiving:   make([]TaildropReceivingFile, 0, len(inbox.Receiving)),
+diff --git a/experimental/libbox/command_types_tailscale.go b/experimental/libbox/command_types_tailscale.go
+index 2daaae977..3cbfdc6bf 100644
 --- a/experimental/libbox/command_types_tailscale.go
 +++ b/experimental/libbox/command_types_tailscale.go
-@@ -54,7 +54,7 @@
+@@ -54,7 +54,7 @@ type TailscalePeer struct {
  }
  
  type TailscaleStatusHandler interface {
@@ -79,7 +237,7 @@
  	OnError(message string)
  }
  
-@@ -62,12 +62,12 @@
+@@ -62,12 +62,12 @@ type TailscaleStatusSubscription struct {
  	streamSession
  }
  
@@ -94,9 +252,11 @@
  }
  
  func tailscaleEndpointStatusFromGRPC(status *daemon.TailscaleEndpointStatus) TailscaleEndpointStatus {
+diff --git a/experimental/libbox/command_types_tailscale_ping.go b/experimental/libbox/command_types_tailscale_ping.go
+index 956ae9650..f55f3fee3 100644
 --- a/experimental/libbox/command_types_tailscale_ping.go
 +++ b/experimental/libbox/command_types_tailscale_ping.go
-@@ -13,7 +13,7 @@
+@@ -13,7 +13,7 @@ type TailscalePingResult struct {
  }
  
  type TailscalePingHandler interface {
@@ -105,7 +265,7 @@
  	OnError(message string)
  }
  
-@@ -21,8 +21,8 @@
+@@ -21,8 +21,8 @@ type TailscalePingSession struct {
  	streamSession
  }
  
@@ -116,9 +276,11 @@
  		LatencyMs:      response.LatencyMs,
  		IsDirect:       response.IsDirect,
  		Endpoint:       response.Endpoint,
+diff --git a/experimental/libbox/command_types_usbip.go b/experimental/libbox/command_types_usbip.go
+index 6d8686299..d5c98fc7a 100644
 --- a/experimental/libbox/command_types_usbip.go
 +++ b/experimental/libbox/command_types_usbip.go
-@@ -10,7 +10,7 @@
+@@ -10,7 +10,7 @@ import (
  
  type USBProviderHandler interface {
  	OnReady(deviceID string, busID string)
@@ -127,9 +289,29 @@
  	OnAbort(deviceID string, endpoint int32)
  	OnError(deviceID string, message string)
  }
+@@ -85,7 +85,7 @@ type USBURBRequest struct {
+ 	IsoPackets           []USBIsoPacket
+ }
+ 
+-func usbURBRequestFromGRPC(request *daemon.USBURBRequest) USBURBRequest {
++func usbURBRequestFromGRPC(request *daemon.USBURBRequest) *USBURBRequest {
+ 	rawPackets := request.GetIsoPackets()
+ 	isoPackets := make([]USBIsoPacket, len(rawPackets))
+ 	for i, packet := range rawPackets {
+@@ -96,7 +96,7 @@ func usbURBRequestFromGRPC(request *daemon.USBURBRequest) USBURBRequest {
+ 			Status:       packet.GetStatus(),
+ 		}
+ 	}
+-	return USBURBRequest{
++	return &USBURBRequest{
+ 		DeviceID:             request.GetDeviceId(),
+ 		Seq:                  int64(request.GetSeq()),
+ 		Endpoint:             int32(request.GetEndpoint()),
+diff --git a/experimental/libbox/command_types_usbip_status.go b/experimental/libbox/command_types_usbip_status.go
+index e9a4b0c56..4bc7a0f44 100644
 --- a/experimental/libbox/command_types_usbip_status.go
 +++ b/experimental/libbox/command_types_usbip_status.go
-@@ -55,7 +55,7 @@
+@@ -55,7 +55,7 @@ type USBSharedDeviceInterface struct {
  }
  
  type USBIPServerStatusHandler interface {
@@ -138,7 +320,7 @@
  	OnError(message string)
  }
  
-@@ -63,12 +63,12 @@
+@@ -63,12 +63,12 @@ type USBIPServerStatusSubscription struct {
  	streamSession
  }
  
@@ -153,9 +335,11 @@
  }
  
  func usbipServerStatusFromGRPC(status *daemon.USBIPServerStatus) USBIPServerStatus {
+diff --git a/experimental/libbox/command_types_vpn.go b/experimental/libbox/command_types_vpn.go
+index bc0ff4200..0be013ed4 100644
 --- a/experimental/libbox/command_types_vpn.go
 +++ b/experimental/libbox/command_types_vpn.go
-@@ -129,7 +129,7 @@
+@@ -129,7 +129,7 @@ type VPNBrowserResult struct {
  }
  
  type VPNStatusHandler interface {
@@ -164,67 +348,71 @@
  	OnError(message string)
  }
  
---- a/experimental/libbox/command_client.go
-+++ b/experimental/libbox/command_client.go
-@@ -76,7 +76,7 @@
- 	SetDefaultLogLevel(level int32)
- 	ClearLogs()
- 	WriteLogs(messageList []LogEntry)
--	WriteStatus(message StatusMessage)
-+	WriteStatus(message *StatusMessage)
- 	WriteGroups(message []OutboundGroup)
- 	WriteOutbounds(message []OutboundGroupItem)
- 	InitializeClashMode(modeList []string, currentMode string)
-@@ -880,7 +880,7 @@
- 					}
- 				}
- 				return func() {
--					handler.OnResult(NetworkQualityResult{
-+					handler.OnResult(&NetworkQualityResult{
- 						DownloadCapacity:         event.DownloadCapacity,
- 						UploadCapacity:           event.UploadCapacity,
- 						DownloadRPM:              event.DownloadRPM,
-@@ -946,7 +946,7 @@
- 					}
- 				}
- 				return func() {
--					handler.OnResult(STUNTestResult{
-+					handler.OnResult(&STUNTestResult{
- 						ExternalAddr:     event.ExternalAddr,
- 						LatencyMs:        event.LatencyMs,
- 						NATMapping:       event.NatMapping,
-@@ -1059,7 +1059,7 @@
- 		}
- 		return api.vpn.Subscribe(ctx)
- 	}, func(update *daemon.VPNStatusUpdate) {
--		handler.OnStatusUpdate(VPNStatusUpdate{
-+		handler.OnStatusUpdate(&VPNStatusUpdate{
- 			Endpoints: common.Map(update.Endpoints, vpnEndpointStatusFromGRPC),
- 		})
- 	}, handler.OnError)
---- a/experimental/libbox/command_client_desktop.go
-+++ b/experimental/libbox/command_client_desktop.go
-@@ -119,7 +119,7 @@
+diff --git a/experimental/libbox/dns.go b/experimental/libbox/dns.go
+index 4ef21aa76..c0fe7288d 100644
+--- a/experimental/libbox/dns.go
++++ b/experimental/libbox/dns.go
+@@ -33,8 +33,8 @@ type LocalDNSLookupResult struct {
+ 
+ type LocalDNSTransport interface {
+ 	Raw() bool
+-	Lookup(ctx context.Context, network string, domain string) (LocalDNSLookupResult, error)
+-	Exchange(ctx context.Context, message []byte) (LocalDNSExchangeResult, error)
++	Lookup(ctx context.Context, network string, domain string) (*LocalDNSLookupResult, error)
++	Exchange(ctx context.Context, message []byte) (*LocalDNSExchangeResult, error)
  }
  
- type NotificationHandler interface {
--	OnNotification(notification Notification)
-+	OnNotification(notification *Notification)
- 	OnCancel(identifier string, typeID int32)
- 	OnError(message string)
+ type platformTransport struct {
+diff --git a/experimental/libbox/neighbor.go b/experimental/libbox/neighbor.go
+index 0fe3bdd41..551075b3d 100644
+--- a/experimental/libbox/neighbor.go
++++ b/experimental/libbox/neighbor.go
+@@ -6,6 +6,20 @@ type NeighborEntry struct {
+ 	Hostname   string
  }
-@@ -136,7 +136,7 @@
- 		switch event := update.Event.(type) {
- 		case *daemon.NotificationEvent_Send:
- 			n := event.Send
--			handler.OnNotification(Notification{
-+			handler.OnNotification(&Notification{
- 				Identifier: n.Identifier,
- 				TypeName:   n.TypeName,
- 				TypeID:     n.TypeID,
+ 
++type NeighborEntryIterator struct {
++	entries []NeighborEntry
++	index   int
++}
++
++func (it *NeighborEntryIterator) Next() *NeighborEntry {
++	if it.index >= len(it.entries) {
++		return nil
++	}
++	entry := it.entries[it.index]
++	it.index++
++	return &entry
++}
++
+ type NeighborSubscription struct {
+ 	done chan struct{}
+ }
+diff --git a/experimental/libbox/neighbor_unix.go b/experimental/libbox/neighbor_unix.go
+index 7dd55a9b2..df3ad0736 100644
+--- a/experimental/libbox/neighbor_unix.go
++++ b/experimental/libbox/neighbor_unix.go
+@@ -7,7 +7,7 @@ import (
+ 	"net/netip"
+ )
+ 
+-func tableToEntries(table map[netip.Addr]net.HardwareAddr) []NeighborEntry {
++func tableToEntries(table map[netip.Addr]net.HardwareAddr) *NeighborEntryIterator {
+ 	entries := make([]NeighborEntry, 0, len(table))
+ 	for address, mac := range table {
+ 		entries = append(entries, NeighborEntry{
+@@ -15,5 +15,5 @@ func tableToEntries(table map[netip.Addr]net.HardwareAddr) []NeighborEntry {
+ 			MacAddress: mac.String(),
+ 		})
+ 	}
+-	return entries
++	return &NeighborEntryIterator{entries: entries}
+ }
+diff --git a/experimental/libbox/networkquality.go b/experimental/libbox/networkquality.go
+index 5372435ff..fcbe6f3a6 100644
 --- a/experimental/libbox/networkquality.go
 +++ b/experimental/libbox/networkquality.go
-@@ -36,7 +36,7 @@
+@@ -36,7 +36,7 @@ func (t *NetworkQualityTest) Start(configURL string, serial bool, maxRuntimeSeco
  			MaxRuntime:           time.Duration(maxRuntimeSeconds) * time.Second,
  			Context:              t.ctx,
  			OnProgress: func(p networkquality.Progress) {
@@ -233,7 +421,7 @@
  					Phase:                    int32(p.Phase),
  					DownloadCapacity:         p.DownloadCapacity,
  					UploadCapacity:           p.UploadCapacity,
-@@ -55,7 +55,7 @@
+@@ -55,7 +55,7 @@ func (t *NetworkQualityTest) Start(configURL string, serial bool, maxRuntimeSeco
  			handler.OnError(err.Error())
  			return
  		}
@@ -242,30 +430,24 @@
  			DownloadCapacity:         result.DownloadCapacity,
  			UploadCapacity:           result.UploadCapacity,
  			DownloadRPM:              result.DownloadRPM,
---- a/experimental/libbox/stun.go
-+++ b/experimental/libbox/stun.go
-@@ -22,7 +22,7 @@
- 			Server:  server,
- 			Context: t.ctx,
- 			OnProgress: func(p stun.Progress) {
--				handler.OnProgress(STUNTestProgress{
-+				handler.OnProgress(&STUNTestProgress{
- 					Phase:        int32(p.Phase),
- 					ExternalAddr: p.ExternalAddr,
- 					LatencyMs:    p.LatencyMs,
-@@ -35,7 +35,7 @@
- 			handler.OnError(err.Error())
- 			return
- 		}
--		handler.OnResult(STUNTestResult{
-+		handler.OnResult(&STUNTestResult{
- 			ExternalAddr:     result.ExternalAddr,
- 			LatencyMs:        result.LatencyMs,
- 			NATMapping:       int32(result.NATMapping),
+diff --git a/experimental/libbox/platform.go b/experimental/libbox/platform.go
+index a8d4932d2..72a279a8e 100644
 --- a/experimental/libbox/platform.go
 +++ b/experimental/libbox/platform.go
-@@ -17,7 +17,7 @@
- 	ReadWIFIState() WIFIState
+@@ -7,30 +7,30 @@ type PlatformInterface interface {
+ 	UsePlatformAutoDetectInterfaceControl() bool
+ 	AutoDetectInterfaceControl(fd int32) error
+ 	OpenTun(options TunOptions) (int32, error)
+-	FindConnectionOwner(ipProtocol int32, sourceAddress string, sourcePort int32, destinationAddress string, destinationPort int32) (ConnectionOwner, error)
++	FindConnectionOwner(ipProtocol int32, sourceAddress string, sourcePort int32, destinationAddress string, destinationPort int32) (*ConnectionOwner, error)
+ 	StartDefaultInterfaceMonitor(listener InterfaceUpdateListener) error
+ 	CloseDefaultInterfaceMonitor(listener InterfaceUpdateListener) error
+ 	GetInterfaces() ([]NetworkInterface, error)
+ 	UnderNetworkExtension() bool
+ 	UnderAppStore() bool
+ 	IncludeAllNetworks() bool
+-	ReadWIFIState() WIFIState
++	ReadWIFIState() *WIFIState
  	SystemCertificates() []string //H
  	ClearDNSCache()
 -	SendNotification(notification Notification) error
@@ -273,9 +455,45 @@
  	CancelNotification(identifier string, typeID int32) error
  	StartNeighborMonitor(listener NeighborUpdateListener) error
  	CloseNeighborMonitor(listener NeighborUpdateListener) error
+ 	RegisterMyInterface(name string)
+ 	UsePlatformShell() bool
+ 	CheckPlatformShell() error
+-	OpenShellSession(user PlatformUser, command string, environ []string, term string, rows int32, cols int32) (ShellSession, error)
+-	LookupUser(username string) (PlatformUser, error)
++	OpenShellSession(user *PlatformUser, command string, environ []string, term string, rows int32, cols int32) (ShellSession, error)
++	LookupUser(username string) (*PlatformUser, error)
+ 	LookupSFTPServer() (string, error)
+ 	ReadSystemSSHHostKey() (string, error)
+ 	TailscaleHostname() string
+ 	UsePlatformBridge() bool
+-	CreateBridge(options BridgeOptions) (BridgeSession, error)
++	CreateBridge(options *BridgeOptions) (BridgeSession, error)
+ 	UsePlatformAutoRedirect() bool
+ 	CreateAutoRedirect(options []byte, handler AutoRedirectHandler) (AutoRedirectSession, error)
+ }
+@@ -76,7 +76,7 @@ type PlatformUser struct {
+ }
+ 
+ type NeighborUpdateListener interface {
+-	UpdateNeighborTable(entries []NeighborEntry)
++	UpdateNeighborTable(entries *NeighborEntryIterator)
+ }
+ 
+ type ConnectionOwner struct {
+diff --git a/experimental/libbox/service.go b/experimental/libbox/service.go
+index c7b145fb2..6391980cd 100644
 --- a/experimental/libbox/service.go
 +++ b/experimental/libbox/service.go
-@@ -219,7 +219,7 @@
+@@ -182,7 +182,7 @@ func (w *platformInterfaceWrapper) UsePlatformWIFIMonitor() bool {
+ }
+ 
+ func (w *platformInterfaceWrapper) ReadWIFIState(ctx context.Context) adapter.WIFIState {
+-	return adapter.WIFIState(w.iif.ReadWIFIState())
++	return adapter.WIFIState(*w.iif.ReadWIFIState())
+ }
+ 
+ func (w *platformInterfaceWrapper) SystemCertificates() []string {
+@@ -219,7 +219,7 @@ func (w *platformInterfaceWrapper) UsePlatformNotification() bool {
  }
  
  func (w *platformInterfaceWrapper) SendNotification(notification *adapter.Notification) error {
@@ -284,41 +502,65 @@
  }
  
  func (w *platformInterfaceWrapper) CancelNotification(identifier string, typeID int32) error {
---- a/experimental/libbox/command_types.go
-+++ b/experimental/libbox/command_types.go
-@@ -101,11 +101,11 @@
- 	return destination
+@@ -247,7 +247,7 @@ func (w *platformInterfaceWrapper) CheckPlatformShell() error {
  }
  
--func statusMessageFromGRPC(status *daemon.Status) StatusMessage {
-+func statusMessageFromGRPC(status *daemon.Status) *StatusMessage {
- 	if status == nil {
--		return StatusMessage{}
--	}
--	return StatusMessage{
-+		return &StatusMessage{}
-+	}
-+	return &StatusMessage{
- 		Memory:           int64(status.Memory),
- 		Goroutines:       status.Goroutines,
- 		ConnectionsIn:    status.ConnectionsIn,
---- a/experimental/libbox/command_types_usbip.go
-+++ b/experimental/libbox/command_types_usbip.go
-@@ -85,7 +85,7 @@
- 	IsoPackets           []USBIsoPacket
+ func (w *platformInterfaceWrapper) OpenShellSession(user *adapter.PlatformUser, command string, environ []string, term string, rows int32, cols int32) (adapter.ShellSession, error) {
+-	libboxUser := PlatformUser{
++	libboxUser := &PlatformUser{
+ 		Username: user.Username,
+ 		Uid:      int32(user.Uid),
+ 		Gid:      int32(user.Gid),
+@@ -283,7 +283,7 @@ func (w *platformInterfaceWrapper) UsePlatformBridge() bool {
  }
  
--func usbURBRequestFromGRPC(request *daemon.USBURBRequest) USBURBRequest {
-+func usbURBRequestFromGRPC(request *daemon.USBURBRequest) *USBURBRequest {
- 	rawPackets := request.GetIsoPackets()
- 	isoPackets := make([]USBIsoPacket, len(rawPackets))
- 	for i, packet := range rawPackets {
-@@ -96,7 +96,7 @@
- 			Status:       packet.GetStatus(),
- 		}
+ func (w *platformInterfaceWrapper) CreateBridge(options adapter.BridgeOptions) (adapter.BridgeSession, error) {
+-	bridgeOptions := BridgeOptions{
++	bridgeOptions := &BridgeOptions{
+ 		BridgeName: options.BridgeName,
+ 		MTU:        int32(options.MTU),
+ 		Interface:  options.Interface,
+@@ -336,6 +336,9 @@ func (w *platformInterfaceWrapper) LookupUser(username string) (*adapter.Platfor
+ 	if err != nil {
+ 		return nil, err
  	}
--	return USBURBRequest{
-+	return &USBURBRequest{
- 		DeviceID:             request.GetDeviceId(),
- 		Seq:                  int64(request.GetSeq()),
- 		Endpoint:             int32(request.GetEndpoint()),
++	if platformUser == nil {
++		return nil, E.New("user not found")
++	}
+ 	return &adapter.PlatformUser{
+ 		Username: platformUser.Username,
+ 		Uid:      int(platformUser.Uid),
+@@ -350,9 +353,9 @@ type neighborUpdateListenerWrapper struct {
+ 	listener adapter.NeighborUpdateListener
+ }
+ 
+-func (w *neighborUpdateListenerWrapper) UpdateNeighborTable(entries []NeighborEntry) {
++func (w *neighborUpdateListenerWrapper) UpdateNeighborTable(entries *NeighborEntryIterator) {
+ 	var result []adapter.NeighborEntry
+-	for _, entry := range entries {
++	for entry := entries.Next(); entry != nil; entry = entries.Next() {
+ 		address, err := netip.ParseAddr(entry.Address)
+ 		if err != nil {
+ 			continue
+diff --git a/experimental/libbox/stun.go b/experimental/libbox/stun.go
+index efcb6b1b2..3f38815d7 100644
+--- a/experimental/libbox/stun.go
++++ b/experimental/libbox/stun.go
+@@ -22,7 +22,7 @@ func (t *STUNTest) Start(server string, handler STUNTestHandler) {
+ 			Server:  server,
+ 			Context: t.ctx,
+ 			OnProgress: func(p stun.Progress) {
+-				handler.OnProgress(STUNTestProgress{
++				handler.OnProgress(&STUNTestProgress{
+ 					Phase:        int32(p.Phase),
+ 					ExternalAddr: p.ExternalAddr,
+ 					LatencyMs:    p.LatencyMs,
+@@ -35,7 +35,7 @@ func (t *STUNTest) Start(server string, handler STUNTestHandler) {
+ 			handler.OnError(err.Error())
+ 			return
+ 		}
+-		handler.OnResult(STUNTestResult{
++		handler.OnResult(&STUNTestResult{
+ 			ExternalAddr:     result.ExternalAddr,
+ 			LatencyMs:        result.LatencyMs,
+ 			NATMapping:       int32(result.NATMapping),
