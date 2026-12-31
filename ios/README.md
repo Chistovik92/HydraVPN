@@ -1,4 +1,4 @@
-# Hydra для iOS (состояние на 0.8.7-a)
+# Hydra для iOS (состояние на 0.8.7-b)
 
 Нативный клиент на SwiftUI с ядром sing-box в Network Extension — тот же подход, что у
 официального клиента sing-box для Apple. Стратегия и почему не Kotlin Multiplatform сейчас —
@@ -72,7 +72,10 @@ bash scripts/build-slipstream-mobile.sh ios
 
 # 5. Локализации и проект; HYDRA_SLIPSTREAM=1 подключает ios/project.slipstream.yml (линковка библиотеки в HydraTunnel)
 bash scripts/android-strings-to-ios.sh
-brew install xcodegen && cd ios && HYDRA_SLIPSTREAM=1 xcodegen generate && open Hydra.xcodeproj
+brew install xcodegen
+# Pro (Hydra.xcodeproj, ru.gidravpn.hydra) и Lite (HydraLite.xcodeproj, ru.gidravpn.hydralite):
+source scripts/ios-edition-env.sh pro && (cd ios && HYDRA_SLIPSTREAM=1 xcodegen generate && open Hydra.xcodeproj)
+# source scripts/ios-edition-env.sh lite && (cd ios && HYDRA_SLIPSTREAM=1 xcodegen generate && open HydraLite.xcodeproj)
 ```
 
 ### Запуск на iPhone
@@ -80,10 +83,15 @@ brew install xcodegen && cd ios && HYDRA_SLIPSTREAM=1 xcodegen generate && open 
 Network Extension работает только с подписью разработчика, у которой есть entitlement
 **Packet Tunnel** — это требует платного **Apple Developer Program** ($99 в год). Бесплатный
 аккаунт Xcode такой entitlement не выдаёт. Дальше: указать свой Team ID в `project.yml`
-(`DEVELOPMENT_TEAM`), зарегистрировать App Group `group.ru.gidravpn.hydra` и четыре bundle id
-(`ru.gidravpn.hydra`, `.tunnel`, `.awg`, `.widgets`), собрать на устройство или выложить в TestFlight.
+(`DEVELOPMENT_TEAM`), зарегистрировать App Group и четыре bundle id для каждого издания:
+Pro — `group.ru.gidravpn.hydra` и `ru.gidravpn.hydra` (`.tunnel`, `.awg`, `.widgets`),
+Lite — `group.ru.gidravpn.hydralite` и `ru.gidravpn.hydralite` (`.tunnel`, `.awg`, `.widgets`),
+собрать на устройство или выложить в TestFlight.
 
-Неподписанный `.ipa` из CI (артефакт `hydra-ios-unsigned`) можно переподписать своим профилем.
+Неподписанные `.ipa` из CI (артефакты `hydra-ios-unsigned` и `hydra-lite-ios-unsigned`)
+можно переподписать своим профилем; в релиз входят `Hydra-ios-<версия>-unsigned.ipa` и
+`HydraLite-ios-<версия>-unsigned.ipa`. Pro и Lite используют разные App Group, подкаталоги
+состояния и Keychain-префиксы, поэтому не перетирают настройки и подписки друг друга.
 
 ## Статус
 

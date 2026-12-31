@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Проверяет ГОТОВЫЕ release-артефакты, а не исходники или промежуточный app-image.
-# Использование: scripts/check-release-assets.sh <windows-x64|linux-x64|linux-arm64|macos-arm64|macos-x64|classic|ios> <version> <assets-dir>
+# Использование: scripts/check-release-assets.sh <windows-x64|linux-x64|linux-arm64|macos-arm64|macos-x64|classic|ios|ios-lite> <version> <assets-dir>
 set -euo pipefail
 
 KIND="${1:?target}"
@@ -198,13 +198,23 @@ check_classic() {
 }
 
 check_ios() {
-  local ipa="$DIR/Hydra-ios-$VERSION-unsigned.ipa" tunnel appex framework dependency
+  local edition="$1" prefix group expected_display
+  if [[ "$edition" == lite ]]; then
+    prefix="HydraLite"
+    group="group.ru.gidravpn.hydralite"
+    expected_display="Hydra"
+  else
+    prefix="Hydra"
+    group="group.ru.gidravpn.hydra"
+    expected_display="Hydra"
+  fi
+  local ipa="$DIR/$prefix-ios-$VERSION-unsigned.ipa" tunnel appex framework dependency info
   need file; need nm; need otool; need strings
   mkdir -p "$WORK/ipa"
   extract_zip "$ipa" "$WORK/ipa"
-  appex="$WORK/ipa/Payload/Hydra.app/PlugIns/HydraTunnel.appex"
+  appex="$WORK/ipa/Payload/$expected_display.app/PlugIns/HydraTunnel.appex"
   tunnel="$appex/HydraTunnel"
-  [[ -f "$tunnel" ]] || fail "в IPA нет HydraTunnel.appex/HydraTunnel"
+  [[ -f "$tunnel" ]] || fail "в IPA нет $expected_display.app/PlugIns/HydraTunnel.appex/HydraTunnel"
   assert_arch "$tunnel" 'Mach-O 64-bit executable arm64'
   if find "$WORK/ipa/Payload" -type f -name trusttunnel_client -print -quit | grep -q .; then
     fail "iOS содержит subprocess trusttunnel_client вместо in-process framework"
@@ -233,7 +243,24 @@ check_ios() {
       *) fail "неожиданная transitive dependency VpnClientFramework: $dependency" ;;
     esac
   done < <(otool -L "$framework" | tail -n +2 | awk '{print $1}')
-  echo "iOS IPA: arm64 Network Extension, dynamic TrustTunnel, install name/runpath/dependencies — OK"
+  # Издание: bundle id, App Group, BGTask и ключи локализаций (0.8.7-b).
+  info="$WORK/ipa/Payload/$expected_display.app/Info.plist"
+  [[ -f "$info" ]] || fail "в IPA нет $expected_display.app/Info.plist"
+  local want_bundle="ru.gidravpn.hydra"
+  [[ "$edition" == lite ]] && want_bundle="ru.gidravpn.hydralite"
+  [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$info")" == "$want_bundle" ]] \
+    || fail "CFBundleIdentifier != $want_bundle"
+  [[ "$(/usr/libexec/PlistBuddy -c 'Print :HYDRA_APP_GROUP' "$info")" == "$group" ]] \
+    || fail "HYDRA_APP_GROUP != $group"
+  [[ "$(/usr/libexec/PlistBuddy -c 'Print :BGTaskSchedulerPermittedIdentifiers:0' "$info")" == "$want_bundle.subscriptions" ]] \
+    || fail "BGTaskSchedulerPermittedIdentifiers != $want_bundle.subscriptions"
+  if [[ "$edition" == lite ]]; then
+    [[ "$(/usr/libexec/PlistBuddy -c 'Print :HYDRA_LITE' "$info")" == "true" ]] || fail "в Lite Info.plist нет HYDRA_LITE=true"
+    if grep -q '^"ms_' "$WORK/ipa/Payload/$expected_display.app/$expected_display.lproj/Localizable.strings" 2>/dev/null; then
+      fail "в Lite IPA оказались ключи локализаций ms_* («Мои серверы»)"
+    fi
+  fi
+  echo "iOS $edition IPA: arm64 Network Extension, dynamic TrustTunnel, install name/runpath/dependencies, bundle id/App Group — OK"
 }
 
 case "$KIND" in
@@ -243,6 +270,7 @@ case "$KIND" in
   macos-arm64) check_macos arm64 'arm64' ;;
   macos-x64) check_macos x64 'x86_64' ;;
   classic) check_classic ;;
-  ios) check_ios ;;
+  ios) check_ios pro ;;
+  ios-lite) check_ios lite ;;
   *) fail "неизвестная цель $KIND" ;;
 esac

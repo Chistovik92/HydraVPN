@@ -10,7 +10,8 @@ import UIKit
 enum HydraDevice {
     static var hwid: String {
         let seed = UIDevice.current.identifierForVendor?.uuidString ?? "unknown"
-        let digest = SHA256.hash(data: Data("ru.gidravpn.hydra:\(seed)".utf8))
+        let bundle = Bundle.main.bundleIdentifier ?? "ru.gidravpn.hydra"
+        let digest = SHA256.hash(data: Data("\(bundle):\(seed)".utf8))
         let hex = digest.prefix(16).map { String(format: "%02X", $0) }.joined()
         let c = Array(hex)
         return "\(String(c[0..<8]))-\(String(c[8..<12]))-\(String(c[12..<16]))-\(String(c[16..<20]))-\(String(c[20..<32]))"

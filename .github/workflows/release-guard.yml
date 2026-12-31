@@ -54,6 +54,10 @@ jobs:
             echo "$assets" | grep -qxF "Hydra-ios-$v-unsigned.ipa" || { echo "::error::нет Hydra-ios-$v-unsigned.ipa"; exit 1; }
           fi
 
+          if [ "$(printf '%s\n0.8.7\n' "$base" | sort -V | head -1)" = "0.8.7" ]; then
+            echo "$assets" | grep -qxF "HydraLite-ios-$v-unsigned.ipa" || { echo "::error::нет HydraLite-ios-$v-unsigned.ipa"; exit 1; }
+          fi
+
           if [ "$(printf '%s\n0.8.5\n' "$base" | sort -V | head -1)" = "0.8.5" ]; then
             for abi in arm64-v8a armeabi-v7a x86_64 x86; do
               echo "$assets" | grep -qxF "Hydra-full-$v-$abi.apk" \
@@ -149,6 +153,7 @@ jobs:
           - { target: macos-x64, runner: macos-15-intel, os: macos }
           - { target: classic, runner: ubuntu-24.04, os: linux }
           - { target: ios, runner: macos-15, os: macos }
+          - { target: ios-lite, runner: macos-15, os: macos }
     runs-on: ${{ matrix.runner }}
     env:
       GH_TOKEN: ${{ github.token }}
@@ -179,6 +184,7 @@ jobs:
             macos-*|linux-*) gh release download "$TAG" --repo "$REPO" --pattern "Hydra-desktop-$v-${{ matrix.target }}.*" --dir assets ;;
             classic) gh release download "$TAG" --repo "$REPO" --pattern "Hydra-desktop-$v-*-classic.*" --dir assets ;;
             ios) gh release download "$TAG" --repo "$REPO" --pattern "Hydra-ios-$v-unsigned.ipa" --dir assets ;;
+            ios-lite) gh release download "$TAG" --repo "$REPO" --pattern "HydraLite-ios-$v-unsigned.ipa" --dir assets ;;
           esac
       - name: Проверить native payload в ${{ matrix.target }}
         if: env.PAYLOAD_GATE == 'true'

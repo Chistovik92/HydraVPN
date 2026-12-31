@@ -60,6 +60,8 @@
 	<string>Hydra reads QR codes from the picture you choose.</string>
 	<key>HydraPrivateDNS</key>
 	<string>$(HYDRA_PRIVATE_DNS)</string>
+	<key>HYDRA_APP_GROUP</key>
+	<string>group.ru.gidravpn.hydra</string>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>ru.gidravpn.hydra.subscriptions</string>

@@ -23,6 +23,10 @@ final class UpdateModel: NSObject, ObservableObject {
     private lazy var session = URLSession(configuration: .default, delegate: Redirects(model: self), delegateQueue: nil)
 
     var current: String { HydraDevice.version }
+    private var isLite: Bool {
+        (Bundle.main.object(forInfoDictionaryKey: "HYDRA_LITE") as? Bool) == true
+            || (Bundle.main.bundleIdentifier ?? "").hasSuffix("hydralite")
+    }
 
     func checkIfDue(manual: Bool = false) async {
         let last = UserDefaults.standard.double(forKey: Self.lastCheckKey)
@@ -40,7 +44,7 @@ final class UpdateModel: NSObject, ObservableObject {
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.lastCheckKey)
         if UpdateFeed.isNewer(info.version, than: current) {
             release = info
-            asset = UpdateFeed.pickIOS(info)
+            asset = UpdateFeed.pickIOS(info, edition: isLite ? "lite" : "pro")
             checkResult = ObservationLog.updateChecked(channel: ch.rawValue, result: "доступна \(info.version)")
         } else {
             release = nil

@@ -100,9 +100,22 @@ public enum UpdateFeed {
         return ReleaseInfo(version: tag.hasPrefix("v") ? String(tag.dropFirst()) : tag, pageURL: page, assets: assets)
     }
 
-    /// `Hydra-ios-X-unsigned.ipa` только для версии этого релиза, не первый IPA из списка assets.
-    public static func pickIOS(_ info: ReleaseInfo) -> ReleaseAsset? {
-        let expected = "Hydra-ios-\(info.version)-unsigned.ipa"
+    /// `Hydra-ios-X-unsigned.ipa` / `HydraLite-ios-X-unsigned.ipa` только для версии этого релиза,
+    /// не первый IPA из списка assets. Издание определяется по HYDRA_LITE в Info.plist или bundle id.
+    public static func pickIOS(_ info: ReleaseInfo, edition: String? = nil) -> ReleaseAsset? {
+        let isLite: Bool
+        if let edition {
+            isLite = edition.lowercased() == "lite"
+        } else {
+            #if canImport(Darwin)
+                isLite = (Bundle.main.object(forInfoDictionaryKey: "HYDRA_LITE") as? Bool) == true
+                    || (Bundle.main.bundleIdentifier ?? "").hasSuffix("hydralite")
+            #else
+                isLite = false
+            #endif
+        }
+        let prefix = isLite ? "HydraLite" : "Hydra"
+        let expected = "\(prefix)-ios-\(info.version)-unsigned.ipa"
         return info.assets.first { $0.name == expected }
     }
 

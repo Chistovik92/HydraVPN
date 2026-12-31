@@ -12,7 +12,14 @@ struct HydraApp: App {
     @State private var backgroundedAt: Date?
     /** Ссылка, пришедшая пока включена блокировка; выполняется после разблокировки (как pendingIntent на Android). */
     @State private var pendingURL: URL?
-    static let refreshTask = "ru.gidravpn.hydra.subscriptions"
+    static let refreshTask: String = {
+        let urlTypes = Bundle.main.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]]
+        let urlName = urlTypes?.first?["CFBundleURLName"] as? String
+        if let urlName, urlName.hasSuffix(".import") {
+            return "\(urlName.dropLast(".import".count)).subscriptions"
+        }
+        return (Bundle.main.bundleIdentifier ?? "ru.gidravpn.hydra") + ".subscriptions"
+    }()
 
     init() {
         TrafficClient.setupLibbox()

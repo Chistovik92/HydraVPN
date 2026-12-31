@@ -1,13 +1,16 @@
 name: iOS CI
 
 # iOS-клиент (Фаза 12). Локально у разработчика нет Mac — компилятор и тесты живут здесь.
+# 0.8.7-b: два издания — Pro (Hydra, ru.gidravpn.hydra) и Lite (HydraLite, ru.gidravpn.hydralite).
+# Четыре xcframework собираются/берутся из кэша один раз, затем xcodegen + xcodebuild запускаются
+# дважды (HYDRA_EDITION=pro/lite) в разные derivedDataPath.
 on:
   push:
-    paths: [ 'ios/**', '.github/workflows/ios.yml', 'app/src/main/res/values*/strings*.xml', 'scripts/android-strings-to-ios.sh', 'scripts/build-trusttunnel-ios.sh', 'scripts/build-slipstream-mobile.sh', 'scripts/slipstream-hydra-mobile.patch', 'scripts/check-release-assets.sh' ]
+    paths: [ 'ios/**', '.github/workflows/ios.yml', 'app/src/main/res/values*/strings*.xml', 'app/src/pro/res/values*/strings*.xml', 'scripts/android-strings-to-ios.sh', 'scripts/ios-edition-env.sh', 'scripts/build-trusttunnel-ios.sh', 'scripts/build-slipstream-mobile.sh', 'scripts/slipstream-hydra-mobile.patch', 'scripts/check-release-assets.sh' ]
   pull_request:
-    paths: [ 'ios/**', '.github/workflows/ios.yml', 'scripts/build-trusttunnel-ios.sh', 'scripts/build-slipstream-mobile.sh', 'scripts/slipstream-hydra-mobile.patch', 'scripts/check-release-assets.sh' ]
+    paths: [ 'ios/**', '.github/workflows/ios.yml', 'scripts/ios-edition-env.sh', 'scripts/build-trusttunnel-ios.sh', 'scripts/build-slipstream-mobile.sh', 'scripts/slipstream-hydra-mobile.patch', 'scripts/check-release-assets.sh' ]
   workflow_dispatch:
-  workflow_call:   # release.yml: неподписанный .ipa в релиз
+  workflow_call:   # release.yml: оба неподписанных .ipa в релиз
 
 env:
   # TestFlight: true, когда в репозитории заданы секреты Apple (иначе соответствующие шаги пропускаются).
@@ -34,7 +37,7 @@ jobs:
         run: python3 -m unittest discover -s ios/Tests -p 'test_*.py'
 
   # Приложение + Network Extension + виджеты. Сборка без подписи: без аккаунта Apple Developer
-  # приложение на iPhone не поставить, но компиляция всех трёх таргетов проверяется.
+  # приложение на iPhone не поставить, но компиляция всех таргетов обоих изданий проверяется.
   app:
     runs-on: macos-15
     needs: hydrakit
@@ -146,41 +149,44 @@ jobs:
         with:
           path: ios/Vendor/amneziawg-apple
           key: amneziawg-apple-${{ env.AWG_APPLE_COMMIT }}-ios-v1
-      - name: Localizations from Android strings
+      - name: Localizations from Android strings (no ms_* Pro keys)
         run: bash scripts/android-strings-to-ios.sh
+
+      # ---- Издание Pro: Hydra.xcodeproj / scheme Hydra -------------------------------------------------------
       # HYDRA_SLIPSTREAM=1 — подключить project.slipstream.yml (линковка SlipstreamNative.xcframework в HydraTunnel).
-      - name: Generate Xcode project
+      - name: Generate Xcode project (Pro)
         env:
           HYDRA_SLIPSTREAM: "1"
         run: |
+          set -euo pipefail
           brew install xcodegen
+          source scripts/ios-edition-env.sh pro
           cd ios && xcodegen generate
-      - name: Build (unsigned, generic iOS device)
+      - name: Build Pro (unsigned, generic iOS device)
         run: |
           cd ios
           set +e
           xcodebuild -project Hydra.xcodeproj -scheme Hydra -configuration Release \
-            -destination 'generic/platform=iOS' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > build.log 2>&1
+            -destination 'generic/platform=iOS' -derivedDataPath build-pro \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > build-pro.log 2>&1
           code=$?
-          # Все ошибки компилятора целиком (а не хвост лога), затем хвост для контекста.
-          grep -E "(error|fatal error):" build.log | sort -u | head -150
-          tail -40 build.log
+          grep -E "(error|fatal error):" build-pro.log | sort -u | head -150
+          tail -40 build-pro.log
           exit $code
-      - name: Unsigned .ipa (для sideload после переподписи)
+      - name: Unsigned .ipa (Pro)
         run: |
-          cd ios/build/Build/Products/Release-iphoneos
+          cd ios/build-pro/Build/Products/Release-iphoneos
           mkdir -p Payload && cp -R Hydra.app Payload/
           zip -qr "$GITHUB_WORKSPACE/Hydra-ios-unsigned.ipa" Payload
       # Slipstream (0.8.7): клиент статической библиотекой в расширении — символы обёртки и текст лицензии в .appex.
       # Без библиотеки (локальная сборка без xcframework) протокол скрыт, но CI собирает полную редакцию.
-      - name: Slipstream внутри готового расширения
+      - name: Slipstream внутри готового расширения (Pro)
         run: |
           set -euo pipefail
-          appex="ios/build/Build/Products/Release-iphoneos/Hydra.app/PlugIns/HydraTunnel.appex"
+          appex="ios/build-pro/Build/Products/Release-iphoneos/Hydra.app/PlugIns/HydraTunnel.appex"
           nm "$appex/HydraTunnel" | grep -E ' _hydra_slipstream_(start|stop|state)$'
           [[ -f "$appex/LICENSE-slipstream" ]] || { echo "нет LICENSE-slipstream в HydraTunnel.appex" >&2; exit 1; }
-      - name: Проверить TrustTunnel внутри готового IPA
+      - name: Проверить TrustTunnel внутри готового IPA (Pro)
         run: |
           set -euo pipefail
           version="$(sed -n 's/.*MARKETING_VERSION: "\([^"]*\)".*/\1/p' ios/project.yml | head -1)"
@@ -192,20 +198,71 @@ jobs:
           name: hydra-ios-unsigned
           path: Hydra-ios-unsigned.ipa
 
-      # ---- TestFlight (0.7.11, docs/IOS_TESTING.md) --------------------------------------------------------------
+      # ---- Издание Lite: HydraLite.xcodeproj / scheme HydraLite ---------------------------------------------
+      - name: Generate Xcode project (Lite)
+        env:
+          HYDRA_SLIPSTREAM: "1"
+        run: |
+          set -euo pipefail
+          source scripts/ios-edition-env.sh lite
+          cd ios && xcodegen generate
+      - name: Build Lite (unsigned, generic iOS device)
+        run: |
+          cd ios
+          set +e
+          xcodebuild -project HydraLite.xcodeproj -scheme HydraLite -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build-lite \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > build-lite.log 2>&1
+          code=$?
+          grep -E "(error|fatal error):" build-lite.log | sort -u | head -150
+          tail -40 build-lite.log
+          exit $code
+      - name: Unsigned .ipa (Lite)
+        run: |
+          cd ios/build-lite/Build/Products/Release-iphoneos
+          mkdir -p Payload && cp -R Hydra.app Payload/
+          zip -qr "$GITHUB_WORKSPACE/HydraLite-ios-unsigned.ipa" Payload
+      - name: Slipstream внутри готового расширения (Lite)
+        run: |
+          set -euo pipefail
+          appex="ios/build-lite/Build/Products/Release-iphoneos/Hydra.app/PlugIns/HydraTunnel.appex"
+          nm "$appex/HydraTunnel" | grep -E ' _hydra_slipstream_(start|stop|state)$'
+          [[ -f "$appex/LICENSE-slipstream" ]] || { echo "нет LICENSE-slipstream в HydraTunnel.appex (Lite)" >&2; exit 1; }
+      - name: Проверить TrustTunnel внутри готового IPA (Lite)
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/.*MARKETING_VERSION: "\([^"]*\)".*/\1/p' ios/project.yml | head -1)"
+          stage="$RUNNER_TEMP/ios-asset-lite"; mkdir -p "$stage"
+          cp HydraLite-ios-unsigned.ipa "$stage/HydraLite-ios-$version-unsigned.ipa"
+          bash scripts/check-release-assets.sh ios-lite "$version" "$stage"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hydra-lite-ios-unsigned
+          path: HydraLite-ios-unsigned.ipa
+
+      # ---- TestFlight (0.7.11, docs/IOS_TESTING.md); по изданию ----------------------------------------------
       # Без секретов репозитория (ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8, APPLE_TEAM_ID) подпись и выгрузка пропускаются;
       # вместо них проверяются настройки подписи с тестовыми значениями — задача не ломается, когда аккаунта ещё нет.
       - name: TestFlight — проверка настроек подписи (без секретов)
         if: env.HAS_ASC != 'true'
         run: |
-          cd ios
-          for t in Hydra HydraTunnel HydraAWG HydraWidgets; do
-            xcodebuild -project Hydra.xcodeproj -target "$t" -configuration Release -showBuildSettings               DEVELOPMENT_TEAM=ABCDE12345 CURRENT_PROJECT_VERSION=1 CODE_SIGN_STYLE=Automatic > "settings-$t.txt"
-            grep -E "^\s+(PRODUCT_BUNDLE_IDENTIFIER|DEVELOPMENT_TEAM|CURRENT_PROJECT_VERSION) =" "settings-$t.txt"
-            grep -q "DEVELOPMENT_TEAM = ABCDE12345" "settings-$t.txt"
-          done
-          for p in Hydra HydraTunnel HydraAWG HydraWidgets; do
-            /usr/libexec/PlistBuddy -c "Print :ITSAppUsesNonExemptEncryption" "$p/Info.plist"
+          set -euo pipefail
+          for edition in pro lite; do
+            source scripts/ios-edition-env.sh "$edition"
+            cd ios
+            for t in Hydra HydraTunnel HydraAWG HydraWidgets; do
+              xcodebuild -project "$HYDRA_APP_NAME.xcodeproj" -target "$t" -configuration Release -showBuildSettings \
+                DEVELOPMENT_TEAM=ABCDE12345 CURRENT_PROJECT_VERSION=1 CODE_SIGN_STYLE=Automatic > "settings-$edition-$t.txt"
+              grep -E "^\s+(PRODUCT_BUNDLE_IDENTIFIER|DEVELOPMENT_TEAM|CURRENT_PROJECT_VERSION) =" "settings-$edition-$t.txt"
+              grep -q "DEVELOPMENT_TEAM = ABCDE12345" "settings-$edition-$t.txt"
+              grep -qE "PRODUCT_BUNDLE_IDENTIFIER = ${HYDRA_BUNDLE_ID}(\\.|$)" "settings-$edition-$t.txt" || {
+                echo "неверный bundle id у $edition/$t" >&2; exit 1; }
+            done
+            for p in "$HYDRA_INFOPLIST_APP" "$HYDRA_INFOPLIST_TUNNEL" "$HYDRA_INFOPLIST_AWG" "$HYDRA_INFOPLIST_WIDGETS"; do
+              cp "$p" "$RUNNER_TEMP/info-$edition-$(basename "$p")"
+              /usr/libexec/PlistBuddy -c "Print :ITSAppUsesNonExemptEncryption" "$RUNNER_TEMP/info-$edition-$(basename "$p")"
+            done
+            cd ..
           done
       - name: TestFlight — подпись и выгрузка
         if: env.HAS_ASC == 'true' && github.event_name != 'pull_request'
@@ -221,10 +278,20 @@ jobs:
           cp "$KEY_DIR/AuthKey_${ASC_KEY_ID}.p8" ~/.appstoreconnect/private_keys/
           AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY_DIR/AuthKey_${ASC_KEY_ID}.p8"
                 -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
-          cd ios
-          # Номер сборки = номер запуска CI: Apple не принимает повторный.
-          xcodebuild -project Hydra.xcodeproj -scheme Hydra -configuration Release -destination 'generic/platform=iOS'             -archivePath build/Hydra.xcarchive DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic             CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" "${AUTH[@]}" archive
-          sed "s/TEAM_ID/$APPLE_TEAM_ID/" ExportOptions-appstore.plist > build/ExportOptions.plist
-          xcodebuild -exportArchive -archivePath build/Hydra.xcarchive -exportPath build/export             -exportOptionsPlist build/ExportOptions.plist "${AUTH[@]}"
-          xcrun altool --upload-app -f build/export/Hydra.ipa -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+          for edition in pro lite; do
+            source scripts/ios-edition-env.sh "$edition"
+            cd ios
+            # Номер сборки = номер запуска CI: Apple не принимает повторный.
+            xcodebuild -project "$HYDRA_APP_NAME.xcodeproj" -scheme "$HYDRA_APP_NAME" -configuration Release \
+              -destination 'generic/platform=iOS' -derivedDataPath "build-tf-$edition" \
+              -archivePath "build-tf-$edition/$HYDRA_APP_NAME.xcarchive" \
+              DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic \
+              CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" "${AUTH[@]}" archive
+            sed "s/TEAM_ID/$APPLE_TEAM_ID/" ExportOptions-appstore.plist > "build-tf-$edition/ExportOptions.plist"
+            xcodebuild -exportArchive -archivePath "build-tf-$edition/$HYDRA_APP_NAME.xcarchive" \
+              -exportPath "build-tf-$edition/export" -exportOptionsPlist "build-tf-$edition/ExportOptions.plist" "${AUTH[@]}"
+            xcrun altool --upload-app -f "build-tf-$edition/export/$HYDRA_APP_NAME.ipa" -t ios \
+              --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+            cd ..
+          done
           rm -rf "$KEY_DIR" ~/.appstoreconnect/private_keys

@@ -10,8 +10,11 @@ import NetworkExtension
 ///  - «Автоподключение» → правила On-Demand (после перезагрузки, обрыва, смены сети).
 @MainActor
 enum VPNController {
-    static let singBoxBundleId = "ru.gidravpn.hydra.tunnel"
-    static let awgBundleId = "ru.gidravpn.hydra.awg"
+    /// Bundle id основного приложения (без суффикса расширения): Pro — ru.gidravpn.hydra, Lite — ru.gidravpn.hydralite.
+    private static let appBundleId = Bundle.main.bundleIdentifier ?? "ru.gidravpn.hydra"
+
+    static let singBoxBundleId = "\(appBundleId).tunnel"
+    static let awgBundleId = "\(appBundleId).awg"
 
     static func bundleId(for server: ServerProfile?) -> String {
         server?.serverProtocol?.engine == .amneziaWG ? awgBundleId : singBoxBundleId

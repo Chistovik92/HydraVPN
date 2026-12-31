@@ -1,12 +1,17 @@
 # Проект Xcode генерируется XcodeGen (`cd ios && xcodegen generate`) — .xcodeproj в git не лежит.
-name: Hydra
+# Издание задаётся переменной окружения HYDRA_EDITION=pro|lite (по умолчанию pro):
+#   HYDRA_EDITION=pro  xcodegen generate  → Hydra.xcodeproj, scheme Hydra,     ru.gidravpn.hydra
+#   HYDRA_EDITION=lite xcodegen generate  → HydraLite.xcodeproj, scheme HydraLite, ru.gidravpn.hydralite
+# Имена таргетов (Hydra/HydraTunnel/HydraAWG/HydraWidgets) не меняются: от них зависят
+# HydraTunnel.appex, SettingsView.swift, scripts/check-release-assets.sh и project.slipstream.yml.
+name: ${HYDRA_APP_NAME}
 # Slipstream (0.8.7): фрагмент project.slipstream.yml (линковка Frameworks/SlipstreamNative.xcframework в HydraTunnel)
 # читается только при HYDRA_SLIPSTREAM=1 — после `scripts/build-slipstream-mobile.sh ios`. Иначе проект без протокола.
 include:
   - path: project.slipstream.yml
     enable: ${HYDRA_SLIPSTREAM}
 options:
-  bundleIdPrefix: ru.gidravpn
+  bundleIdPrefix: ${HYDRA_BUNDLE_PREFIX}
   deploymentTarget:
     iOS: "17.0"
   developmentLanguage: en
@@ -14,7 +19,7 @@ options:
 
 settings:
   base:
-    MARKETING_VERSION: "0.8.6"
+    MARKETING_VERSION: "0.8.7-b"
     CURRENT_PROJECT_VERSION: "99"
     SWIFT_VERSION: "5.10"
     DEVELOPMENT_TEAM: ""            # задать свой Team ID для подписи (docs в ios/README.md)
@@ -54,13 +59,13 @@ targets:
       - target: HydraAWG
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: ru.gidravpn.hydra
-        INFOPLIST_FILE: Hydra/Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: ${HYDRA_BUNDLE_ID}
+        INFOPLIST_FILE: ${HYDRA_INFOPLIST_APP}
         # Приватный DNS Hydra VPN (DoH с токеном в пути) — секрет, в репозитории его нет: переменная окружения
         # HYDRA_PRIVATE_DNS при `xcodegen generate` (в CI — секрет репозитория). Пусто — пункт DNS скрыт.
         HYDRA_PRIVATE_DNS: "${HYDRA_PRIVATE_DNS}"
-        CODE_SIGN_ENTITLEMENTS: Hydra/Hydra.entitlements
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_ENTITLEMENTS: ${HYDRA_ENTITLEMENTS_APP}
+        ASSETCATALOG_COMPILER_APPICON_NAME: ${HYDRA_APPICON}
         # Иконки на выбор (0.7.9, как на Android): Настройки → Тема → Иконка приложения.
         ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIcon-Stealth AppIcon-Ocean AppIcon-Amber AppIcon-HydraOne AppIcon-HydraTwo AppIcon-HydraThree"
         TARGETED_DEVICE_FAMILY: "1,2"
@@ -95,9 +100,9 @@ targets:
       - sdk: libresolv.tbd
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: ru.gidravpn.hydra.tunnel
-        INFOPLIST_FILE: HydraTunnel/Info.plist
-        CODE_SIGN_ENTITLEMENTS: HydraTunnel/HydraTunnel.entitlements
+        PRODUCT_BUNDLE_IDENTIFIER: ${HYDRA_BUNDLE_ID}.tunnel
+        INFOPLIST_FILE: ${HYDRA_INFOPLIST_TUNNEL}
+        CODE_SIGN_ENTITLEMENTS: ${HYDRA_ENTITLEMENTS_TUNNEL}
         OTHER_LDFLAGS: ["-lresolv"]
         # Динамический TrustTunnel framework встраивается и подписывается внутри .appex.
         LD_RUNPATH_SEARCH_PATHS: ["$(inherited)", "@executable_path/Frameworks"]
@@ -113,9 +118,9 @@ targets:
       - package: HydraKit
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: ru.gidravpn.hydra.widgets
-        INFOPLIST_FILE: HydraWidgets/Info.plist
-        CODE_SIGN_ENTITLEMENTS: HydraWidgets/HydraWidgets.entitlements
+        PRODUCT_BUNDLE_IDENTIFIER: ${HYDRA_BUNDLE_ID}.widgets
+        INFOPLIST_FILE: ${HYDRA_INFOPLIST_WIDGETS}
+        CODE_SIGN_ENTITLEMENTS: ${HYDRA_ENTITLEMENTS_WIDGETS}
 
   # AmneziaWG — отдельное расширение: amneziawg-go несёт свой Go-рантайм, с Libbox в одном
   # процессе он не уживается. libwg-go.a собирает Makefile из Vendor/amneziawg-apple.
@@ -130,7 +135,7 @@ targets:
         product: WireGuardKit
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: ru.gidravpn.hydra.awg
-        INFOPLIST_FILE: HydraAWG/Info.plist
-        CODE_SIGN_ENTITLEMENTS: HydraAWG/HydraAWG.entitlements
+        PRODUCT_BUNDLE_IDENTIFIER: ${HYDRA_BUNDLE_ID}.awg
+        INFOPLIST_FILE: ${HYDRA_INFOPLIST_AWG}
+        CODE_SIGN_ENTITLEMENTS: ${HYDRA_ENTITLEMENTS_AWG}
         LIBRARY_SEARCH_PATHS: ["$(inherited)", "$(SRCROOT)/Vendor/amneziawg-apple/Sources/WireGuardKitGo/out"]

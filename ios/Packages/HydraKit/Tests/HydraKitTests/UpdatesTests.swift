@@ -47,6 +47,10 @@ final class UpdatesTests: XCTestCase {
 
         XCTAssertEqual(UpdateFeed.pickIOS(ReleaseInfo(version: "0.7.1", pageURL: page, assets: [wrong, prefixCollision, wrongKind, matching]))?.name, matching.name)
         XCTAssertNil(UpdateFeed.pickIOS(ReleaseInfo(version: "0.7.1", pageURL: page, assets: [wrong, prefixCollision, wrongKind])))
+        let lite = asset("HydraLite-ios-0.7.1-unsigned.ipa")
+        XCTAssertEqual(UpdateFeed.pickIOS(ReleaseInfo(version: "0.7.1", pageURL: page, assets: [matching, lite]), edition: "lite")?.name, lite.name)
+        XCTAssertEqual(UpdateFeed.pickIOS(ReleaseInfo(version: "0.7.1", pageURL: page, assets: [matching, lite]), edition: "pro")?.name, matching.name)
+        XCTAssertNil(UpdateFeed.pickIOS(ReleaseInfo(version: "0.7.1", pageURL: page, assets: [matching]), edition: "lite"))
     }
 
     func testVersionsAndTrust() {

@@ -7,7 +7,28 @@ import Foundation
 /// Network Extension и виджет. Аналог Room + DataStore на Android, но проще: данных немного,
 /// а три процесса должны видеть одно и то же без миграций схемы.
 public final class HydraStore: @unchecked Sendable {
-    public static let appGroup = "group.ru.gidravpn.hydra"
+    /// App Group из Info.plist (ключ HYDRA_APP_GROUP) — у Pro и Lite разные контейнеры.
+    public static let appGroup: String = {
+        #if canImport(Darwin)
+            if let group = Bundle.main.object(forInfoDictionaryKey: "HYDRA_APP_GROUP") as? String, !group.isEmpty {
+                return group
+            }
+        #endif
+        #if HYDRA_LITE
+            return "group.ru.gidravpn.hydralite"
+        #else
+            return "group.ru.gidravpn.hydra"
+        #endif
+    }()
+
+    /// Подкаталог в контейнере App Group: у Pro и Lite разные настройки, подписки и tunnel.log.
+    public static let stateDirectoryName: String = {
+        #if HYDRA_LITE
+            return "HydraLite"
+        #else
+            return "Hydra"
+        #endif
+    }()
 
     public let directory: URL
     private let lock = NSLock()
@@ -24,10 +45,10 @@ public final class HydraStore: @unchecked Sendable {
     public static func shared() -> HydraStore {
         #if canImport(Darwin)
             if let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) {
-                return HydraStore(directory: url.appendingPathComponent("Hydra", isDirectory: true))
+                return HydraStore(directory: url.appendingPathComponent(stateDirectoryName, isDirectory: true))
             }
         #endif
-        return HydraStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("Hydra", isDirectory: true))
+        return HydraStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent(stateDirectoryName, isDirectory: true))
     }
 
     /// Файл настроек есть, но не читается или не разбирается (например, записан более новой версией).

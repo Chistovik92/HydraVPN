@@ -1,15 +1,14 @@
 name: Release
 
-# Релиз Hydra: Android + desktop + серверные бинарники. Порядок:
+# Релиз Hydra: Android + desktop + iOS + серверные бинарники. Порядок:
 #   1) scripts/release.sh (локально, там ключ подписи Android) собирает и проверяет
 #      оба APK, ставит тег vX.Y.Z и создаёт ЧЕРНОВИК релиза с APK;
 #   2) тег запускает этот workflow: desktop-пакеты (5 раннеров, с тестами, sing-box check,
-#      сквозной проверкой трафика PROXY+TUN и дымовым запуском), installer-nonadmin и
-#      серверные бинарники AWG/WDTT;
+#      сквозной проверкой трафика PROXY+TUN и дымовым запуском), оба iOS IPA (Pro и Lite),
+#      installer-nonadmin и серверные бинарники AWG/WDTT;
 #   3) publish докладывает всё в черновик, проверяет, что на месте КАЖДЫЙ обязательный
 #      файл (и что внутри full-APK есть ядро), и только тогда публикует релиз.
-# С 0.8.7-a iOS (.ipa) не входит в состав релиза: код iOS продолжает собираться и
-# проверяться отдельным workflow .github/workflows/ios.yml.
+# С 0.8.7-b iOS снова входит в состав релиза: оба издания (Pro и Lite) неподписанные IPA.
 # Не хватает хоть одной платформы — релиз остаётся черновиком, workflow падает.
 
 on:
@@ -63,8 +62,10 @@ jobs:
           name: hydra-wdtt-server
           path: dist/wdtt-release/*
 
-  # С 0.8.7-a сборка iOS исключена из релизного конвейера: ios.yml запускается отдельно
-  # и продолжает проверять код iOS (Libbox.xcframework, HydraKit, unsigned IPA).
+  # 0.8.7-b: iOS входит в релиз — Pro и Lite оба неподписанных IPA (39 обязательных файлов).
+  ios:
+    uses: ./.github/workflows/ios.yml
+    secrets: inherit
 
   # A7 (0.8.2-a4): MSI и EXE ставятся обычным пользователем Windows (без прав администратора), в т. ч. поверх прошлой версии.
   installer-nonadmin:
@@ -77,7 +78,7 @@ jobs:
 
   # Независимо от сборочных jobs распаковываем именно готовые assets на их родных ОС.
   verify-payloads:
-    needs: [ desktop ]
+    needs: [ desktop, ios ]
     strategy:
       fail-fast: false
       matrix:
@@ -88,6 +89,8 @@ jobs:
           - { target: macos-arm64, runner: macos-15, artifact: hydra-desktop-macos-arm64, os: macos }
           - { target: macos-x64, runner: macos-15-intel, artifact: hydra-desktop-macos-x64, os: macos }
           - { target: classic, runner: ubuntu-24.04, artifact: hydra-desktop-classic, os: linux }
+          - { target: ios, runner: macos-15, artifact: hydra-ios-unsigned, os: macos }
+          - { target: ios-lite, runner: macos-15, artifact: hydra-lite-ios-unsigned, os: macos }
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
@@ -109,11 +112,18 @@ jobs:
           v="$(sed -n 's/.*versionName *= *"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)"
           [ "v$v" = "${{ inputs.tag || github.ref_name }}" ] || { echo "::error::versionName=$v не совпадает с тегом"; exit 1; }
           echo "VERSION=$v" >> "$GITHUB_ENV"
+      - name: Переименовать iOS IPA под версию
+        if: startsWith(matrix.target, 'ios')
+        run: |
+          set -euo pipefail
+          prefix="Hydra"
+          [ "${{ matrix.target }}" = "ios-lite" ] && prefix="HydraLite"
+          mv "assets/$prefix-ios-unsigned.ipa" "assets/$prefix-ios-$VERSION-unsigned.ipa"
       - name: Проверить ядра внутри готового ${{ matrix.target }} asset
         run: bash scripts/check-release-assets.sh "${{ matrix.target }}" "$VERSION" assets
 
   publish:
-    needs: [ desktop, awg-server, wdtt-server, installer-nonadmin, verify-payloads ]
+    needs: [ desktop, ios, awg-server, wdtt-server, installer-nonadmin, verify-payloads ]
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -167,7 +177,8 @@ jobs:
             "Hydra-awg-server-$VERSION-amd64.zip" "Hydra-awg-server-$VERSION-arm64.zip" "Hydra-awg-server-$VERSION-armv7.zip" \
             "Hydra-awg-server-$VERSION-amd64.zip.sha256" "Hydra-awg-server-$VERSION-arm64.zip.sha256" "Hydra-awg-server-$VERSION-armv7.zip.sha256" \
             "Hydra-wdtt-server-$VERSION-amd64.zip" "Hydra-wdtt-server-$VERSION-arm64.zip" \
-            "Hydra-wdtt-server-$VERSION-amd64.zip.sha256" "Hydra-wdtt-server-$VERSION-arm64.zip.sha256"; do
+            "Hydra-wdtt-server-$VERSION-amd64.zip.sha256" "Hydra-wdtt-server-$VERSION-arm64.zip.sha256" \
+            "Hydra-ios-$VERSION-unsigned.ipa" "HydraLite-ios-$VERSION-unsigned.ipa"; do
             if ! grep -qxF "$f" <<<"$have"; then echo "::error::нет $f"; missing=1; fi
           done
           [ $missing -eq 0 ] || exit 1

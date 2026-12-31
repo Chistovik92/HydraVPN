@@ -1,13 +1,6 @@
 #!/usr/bin/env bash
-#
-# Локализации iOS-клиента из строк Android (Фаза 12): переводы живут в одном месте —
-# app/src/main/res/values*/strings*.xml, — а iOS получает Localizable.strings с теми же ключами.
-#   values → en, values-ru → ru, values-uk → uk, values-fa → fa, values-zh-rCN → zh-Hans
-# Форматы: %1$s → %1$@, %1$d → %1$ld; экранирование Android (\' \" \n) и XML-сущности.
-#
 set -euo pipefail
 cd "$(dirname "$0")/.."
-
 out_root="ios/Shared/Resources"
 converter="$(mktemp)"
 trap 'rm -f "$converter"' EXIT
@@ -32,13 +25,13 @@ for pair in "values:en" "values-ru:ru" "values-uk:uk" "values-fa:fa" "values-zh-
   {
     # Ключ из IOSStrings с именем Android-строки заменяет её: так iOS получает свой текст там, где поведение
     # отличается (например, backup_save_desc: копия iOS не зашифрована, Android — зашифрована).
+    # strings_myservers.xml исключён, а ключи ms_* из strings_ui.xml отфильтрованы: «Мои серверы» (SSH/панели)
+    # есть только в Android Pro; в iOS этого кода нет ни в одной редакции (0.8.7-b).
     keys="$(sed -n 's/^"\([^"]*\)" *=.*/\1/p' "ios/Shared/IOSStrings/$lang.strings" | paste -sd'|' -)"
     echo "/* Сгенерировано scripts/android-strings-to-ios.sh из app/src/main/res/$dir — не править вручную. */"
-    if [ -n "$keys" ]; then
-      cat app/src/main/res/"$dir"/strings*.xml | perl -CSD "$converter" | grep -Ev "^\"($keys)\" = " || true
-    else
-      cat app/src/main/res/"$dir"/strings*.xml | perl -CSD "$converter"
-    fi
+    sources="$(find app/src/main/res/"$dir" app/src/pro/res/"$dir" -maxdepth 1 -name 'strings*.xml' ! -name 'strings_myservers.xml' 2>/dev/null | sort)"
+    cat $sources | perl -CSD "$converter" \
+      | grep -Ev "^\"($keys|ms_)" || true
     echo "/* iOS-only (ios/Shared/IOSStrings) */"
     cat "ios/Shared/IOSStrings/$lang.strings"
   } > "$out"
