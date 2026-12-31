@@ -116,7 +116,7 @@ compile() {
       # NDK его не принимает. uECC позволяет задать платформу снаружи — берём переносимый C (медленнее,
       # только для этой архитектуры; на arm64, x86 и x86_64 ассемблер собирается как есть).
       [[ "$src" == *uECC.c ]] && std="$std $UECC_FLAGS"
-      "$cc" "${DEFINES[@]}" "${INCLUDES[@]}" $std $CFLAGS -c "$src" -o "$obj" || { echo "ОШИБКА сборки: $src" >&2; exit 1; }
+      $cc "${DEFINES[@]}" "${INCLUDES[@]}" $std $CFLAGS -c "$src" -o "$obj" || { echo "ОШИБКА сборки: $src" >&2; exit 1; }
     fi
     echo "$obj"
   done
