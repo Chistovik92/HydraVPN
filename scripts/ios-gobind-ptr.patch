@@ -710,3 +710,117 @@
  			ExternalAddr:     result.ExternalAddr,
  			LatencyMs:        result.LatencyMs,
  			NATMapping:       int32(result.NATMapping),
+--- a/experimental/libbox/tun.go
++++ b/experimental/libbox/tun.go
+@@ -15,7 +15,31 @@
+ 	DNSModeHijack   = tun.DNSModeHijack
+ )
+ 
+-type TunOptions struct {
++type TunOptions interface {
++	GetInet4Address() *RoutePrefixIterator
++	GetInet6Address() *RoutePrefixIterator
++	GetDNSMode() string
++	GetDNSServerAddress() *StringIterator
++	GetMTU() int32
++	GetAutoRoute() bool
++	GetStrictRoute() bool
++	GetInet4RouteAddress() *RoutePrefixIterator
++	GetInet6RouteAddress() *RoutePrefixIterator
++	GetInet4RouteExcludeAddress() *RoutePrefixIterator
++	GetInet6RouteExcludeAddress() *RoutePrefixIterator
++	GetInet4RouteRange() *RoutePrefixIterator
++	GetInet6RouteRange() *RoutePrefixIterator
++	GetIncludePackage() *StringIterator
++	GetExcludePackage() *StringIterator
++	GetHTTPProxyEnabled() bool
++	GetHTTPProxyServer() string
++	GetHTTPProxyServerPort() int32
++	GetHTTPProxyBypassDomain() *StringIterator
++	GetHTTPProxyMatchDomain() *StringIterator
++}
++
++type TunOptionsImpl struct {
++
+ 	Inet4Address             []RoutePrefix
+ 	Inet6Address             []RoutePrefix
+ 	DNSMode                  string
+@@ -58,12 +82,12 @@
+ 	})
+ }
+ 
+-func newTunOptions(options *tun.Options, platformOptions option.TunPlatformOptions) (TunOptions, error) {
++func newTunOptions(options *tun.Options, platformOptions option.TunPlatformOptions) (*TunOptionsImpl, error) {
+ 	routeRanges, err := options.BuildAutoRouteRanges(true)
+ 	if err != nil {
+-		return TunOptions{}, err
++		return nil, err
+ 	}
+-	tunOptions := TunOptions{
++	tunOptions := TunOptionsImpl{
+ 		Inet4Address:             mapRoutePrefix(options.Inet4Address),
+ 		Inet6Address:             mapRoutePrefix(options.Inet6Address),
+ 		DNSMode:                  options.DNSModeOrDefault(),
+@@ -86,7 +110,7 @@
+ 	if options.AutoRoute && tunOptions.DNSMode != tun.DNSModeDisabled {
+ 		dnsServers, err := options.DNSServerAddress()
+ 		if err != nil {
+-			return TunOptions{}, err
++			return nil, err
+ 		}
+ 		tunOptions.DNSServerAddress = common.Map(dnsServers, netip.Addr.String)
+ 	}
+@@ -97,5 +121,52 @@
+ 		tunOptions.HTTPProxyBypassDomain = httpProxy.BypassDomain
+ 		tunOptions.HTTPProxyMatchDomain = httpProxy.MatchDomain
+ 	}
+-	return tunOptions, nil
++	return &tunOptions, nil
+ }
++
++type RoutePrefixIterator struct {
++	entries []RoutePrefix
++	index   int
++}
++
++func (it *RoutePrefixIterator) HasNext() bool {
++	return it.index < len(it.entries)
++}
++
++func (it *RoutePrefixIterator) Next() *RoutePrefix {
++	if it.index >= len(it.entries) {
++		return nil
++	}
++	entry := it.entries[it.index]
++	it.index++
++	return &entry
++}
++
++func newRoutePrefixIterator(entries []RoutePrefix) *RoutePrefixIterator {
++	return &RoutePrefixIterator{entries: entries}
++}
++
++func newStringIterator(entries []string) *StringIterator {
++	return &StringIterator{entries: entries}
++}
++
++func (o *TunOptionsImpl) GetInet4Address() *RoutePrefixIterator { return newRoutePrefixIterator(o.Inet4Address) }
++func (o *TunOptionsImpl) GetInet6Address() *RoutePrefixIterator { return newRoutePrefixIterator(o.Inet6Address) }
++func (o *TunOptionsImpl) GetDNSMode() string { return o.DNSMode }
++func (o *TunOptionsImpl) GetDNSServerAddress() *StringIterator { return newStringIterator(o.DNSServerAddress) }
++func (o *TunOptionsImpl) GetMTU() int32 { return o.MTU }
++func (o *TunOptionsImpl) GetAutoRoute() bool { return o.AutoRoute }
++func (o *TunOptionsImpl) GetStrictRoute() bool { return o.StrictRoute }
++func (o *TunOptionsImpl) GetInet4RouteAddress() *RoutePrefixIterator { return newRoutePrefixIterator(o.Inet4RouteAddress) }
++func (o *TunOptionsImpl) GetInet6RouteAddress() *RoutePrefixIterator { return newRoutePrefixIterator(o.Inet6RouteAddress) }
++func (o *TunOptionsImpl) GetInet4RouteExcludeAddress() *RoutePrefixIterator { return newRoutePrefixIterator(o.Inet4RouteExcludeAddress) }
++func (o *TunOptionsImpl) GetInet6RouteExcludeAddress() *RoutePrefixIterator { return newRoutePrefixIterator(o.Inet6RouteExcludeAddress) }
++func (o *TunOptionsImpl) GetInet4RouteRange() *RoutePrefixIterator { return newRoutePrefixIterator(o.Inet4RouteRange) }
++func (o *TunOptionsImpl) GetInet6RouteRange() *RoutePrefixIterator { return newRoutePrefixIterator(o.Inet6RouteRange) }
++func (o *TunOptionsImpl) GetIncludePackage() *StringIterator { return newStringIterator(o.IncludePackage) }
++func (o *TunOptionsImpl) GetExcludePackage() *StringIterator { return newStringIterator(o.ExcludePackage) }
++func (o *TunOptionsImpl) GetHTTPProxyEnabled() bool { return o.HTTPProxyEnabled }
++func (o *TunOptionsImpl) GetHTTPProxyServer() string { return o.HTTPProxyServer }
++func (o *TunOptionsImpl) GetHTTPProxyServerPort() int32 { return o.HTTPProxyServerPort }
++func (o *TunOptionsImpl) GetHTTPProxyBypassDomain() *StringIterator { return newStringIterator(o.HTTPProxyBypassDomain) }
++func (o *TunOptionsImpl) GetHTTPProxyMatchDomain() *StringIterator { return newStringIterator(o.HTTPProxyMatchDomain) }
