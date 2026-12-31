@@ -207,6 +207,7 @@ ios() {
     sdk="${slice%% *}"; arch="${slice##* }"
     echo "==> $sdk/$arch"
     out="$WORK/build/ios-$sdk-$arch"
+    mkdir -p "$out/obj"
     CFLAGS="-O2 -fPIC -arch $arch -mios-version-min=17.0"
     # macOS поставляет bash 3.2 без mapfile; читаем построчно, сохраняя статус build_objs.
     objs=()
