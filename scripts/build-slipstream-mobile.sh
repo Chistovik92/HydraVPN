@@ -208,7 +208,13 @@ ios() {
     echo "==> $sdk/$arch"
     out="$WORK/build/ios-$sdk-$arch"
     CFLAGS="-O2 -fPIC -arch $arch -mios-version-min=17.0"
-    mapfile -t objs < <(build_objs "xcrun -sdk $sdk clang" "$out/obj" "$REPO/ios/SlipstreamNative/hydra_slipstream_api.c")
+    # macOS поставляет bash 3.2 без mapfile; читаем построчно, сохраняя статус build_objs.
+    objs=()
+    local obj_list="$out/objs.txt"
+    build_objs "xcrun -sdk $sdk clang" "$out/obj" "$REPO/ios/SlipstreamNative/hydra_slipstream_api.c" > "$obj_list"
+    while IFS= read -r obj; do
+      [[ -n "$obj" ]] && objs+=("$obj")
+    done < "$obj_list"
     [[ ${#objs[@]} -gt 0 ]]
     xcrun ar rcs "$out/libslipstream.a" "${objs[@]}"
   done
