@@ -539,8 +539,9 @@
  	UnderAppStore() bool
  	IncludeAllNetworks() bool
 -	ReadWIFIState() WIFIState
+-	SystemCertificates() []string //H
 +	ReadWIFIState() *WIFIState
- 	SystemCertificates() []string //H
++	SystemCertificates() *StringIterator //H
  	ClearDNSCache()
 -	SendNotification(notification Notification) error
 +	SendNotification(notification *Notification) error
@@ -622,7 +623,7 @@
  		w.defaultInterfaceAccess.Lock()
  		// (GOOS=windows) SA4006: this value of `isDefault` is never used
  		// Why not used?
-@@ -182,7 +182,7 @@
+@@ -182,11 +182,19 @@
  }
  
  func (w *platformInterfaceWrapper) ReadWIFIState(ctx context.Context) adapter.WIFIState {
@@ -631,7 +632,20 @@
  }
  
  func (w *platformInterfaceWrapper) SystemCertificates() []string {
-@@ -219,7 +219,7 @@
+-	return w.iif.SystemCertificates()
++	certificates := w.iif.SystemCertificates()
++	if certificates == nil {
++		return nil
++	}
++	var result []string
++	for certificates.HasNext() {
++		result = append(result, certificates.Next())
++	}
++	return result
+ }
+ 
+ func (w *platformInterfaceWrapper) UsePlatformConnectionOwnerFinder() bool {
+@@ -219,7 +227,7 @@
  }
  
  func (w *platformInterfaceWrapper) SendNotification(notification *adapter.Notification) error {
@@ -640,7 +654,7 @@
  }
  
  func (w *platformInterfaceWrapper) CancelNotification(identifier string, typeID int32) error {
-@@ -247,7 +247,7 @@
+@@ -247,7 +255,7 @@
  }
  
  func (w *platformInterfaceWrapper) OpenShellSession(user *adapter.PlatformUser, command string, environ []string, term string, rows int32, cols int32) (adapter.ShellSession, error) {
@@ -649,7 +663,7 @@
  		Username: user.Username,
  		Uid:      int32(user.Uid),
  		Gid:      int32(user.Gid),
-@@ -255,7 +255,8 @@
+@@ -255,7 +263,8 @@
  		Shell:    user.Shell,
  		Groups:   common.Map(user.Groups, func(g int) int32 { return int32(g) }),
  	}
@@ -659,7 +673,7 @@
  	if err != nil {
  		return nil, err
  	}
-@@ -283,7 +284,7 @@
+@@ -283,7 +292,7 @@
  }
  
  func (w *platformInterfaceWrapper) CreateBridge(options adapter.BridgeOptions) (adapter.BridgeSession, error) {
@@ -668,7 +682,7 @@
  		BridgeName: options.BridgeName,
  		MTU:        int32(options.MTU),
  		Interface:  options.Interface,
-@@ -335,6 +336,9 @@
+@@ -335,6 +344,9 @@
  	platformUser, err := w.iif.LookupUser(username)
  	if err != nil {
  		return nil, err
@@ -678,7 +692,7 @@
  	}
  	return &adapter.PlatformUser{
  		Username: platformUser.Username,
-@@ -350,9 +354,9 @@
+@@ -350,9 +362,9 @@
  	listener adapter.NeighborUpdateListener
  }
  
