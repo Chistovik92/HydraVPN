@@ -18,11 +18,16 @@ kotlin {
 
     // Kotlin 2.2 проверяет совпадение JVM-target между Kotlin и Java-компиляцией.
     // Desktop-цель намеренно остаётся на Java 11 (Hydra Classic / Windows 7), поэтому
-    // выравниваем и Java-задачу, иначе KSP падает с Inconsistent JVM Target Compatibility.
-    tasks.named<JavaCompile>("compileDesktopMainJava") {
+    // выравниваем Java-задачи desktop-компиляции и KSP-задачи (KSP1 по умолчанию берёт 17),
+    // иначе падает с Inconsistent JVM Target Compatibility Between Java and Kotlin Tasks.
+    tasks.matching { it.name == "compileDesktopMainJava" || it.name == "compileDesktopTestJava" }.configureEach {
+        this as JavaCompile
         sourceCompatibility = JavaVersion.VERSION_11.toString()
         targetCompatibility = JavaVersion.VERSION_11.toString()
         options.release.set(11)
+    }
+    tasks.matching { it.name == "kspKotlinDesktop" || it.name == "kspTestKotlinDesktop" }.configureEach {
+        (this as org.jetbrains.kotlin.gradle.tasks.KotlinCompile).compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
     }
 
     sourceSets {
