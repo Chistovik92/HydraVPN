@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Hydra Lite
+Comment=Hydra Lite VPN client
+Exec=/opt/hydra-vpn-lite/bin/HydraLite
+Icon=hydra-vpn-lite
+Categories=Network;
+Terminal=false

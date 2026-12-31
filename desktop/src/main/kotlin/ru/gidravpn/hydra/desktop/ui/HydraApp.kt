@@ -129,8 +129,9 @@ private enum class Tab(val title: String) { HOME("Главная"), SERVERS("С�
 fun HydraApp(c: AppController, ui: UiState, onRelaunchAdmin: () -> Unit, startTab: Int = 0) {
     // 0.8.6-b2: отдельной вкладки «zapret2» больше нет — zapret и zapret2 выбираются в списке «Движок» на вкладке
     // «Маршруты» → «Обход DPI», вместе с ByeDPI и SpoofDPI.
-    var tab by remember { mutableStateOf(Tab.entries[startTab]) }
-    val tabs = Tab.entries
+    var tab by remember { mutableStateOf(Tab.entries[startTab.coerceIn(0, Tab.entries.size - 1)]) }
+    // В Lite нет «Моих серверов» и установки панелей (как в Android Lite).
+    val tabs = if (Platform.pro) Tab.entries else Tab.entries.filter { it != Tab.MYSERVERS }
     val theme = ui.data.settings.theme
     val colors = remember(theme) { colorSchemeFor(theme) }
     MaterialTheme(colorScheme = colors) {
@@ -146,7 +147,7 @@ fun HydraApp(c: AppController, ui: UiState, onRelaunchAdmin: () -> Unit, startTa
                             when (tab) {
                                 Tab.HOME -> ZolaHomeScreen(c, ui, onRelaunchAdmin,
                                     openServers = { tab = Tab.SERVERS }, openLog = { tab = Tab.LOG })
-                                Tab.SERVERS -> ServersScreen(c, ui, openMyServers = { tab = Tab.MYSERVERS })
+                                Tab.SERVERS -> ServersScreen(c, ui, openMyServers = { tab = Tab.MYSERVERS }, showMyServers = Platform.pro)
                                 Tab.SUBS -> SubscriptionsScreen(c, ui)
                                 Tab.ROUTING -> RoutingScreen(c, ui)
                                 Tab.ROUTERS -> RoutersScreen(c, ui)
@@ -207,7 +208,7 @@ private fun ZolaTopStatusBar(ui: UiState) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(statusColor))
             Spacer(Modifier.width(10.dp))
             Text(
-                "HYDRA // ZOLA-OS v${Platform.version} [${ru.gidravpn.hydra.data.model.ZolaLore.codeNameOf(ui.selected)}]",
+                "${if (Platform.pro) "HYDRA" else "HYDRA LITE"} // ZOLA-OS v${Platform.version} [${ru.gidravpn.hydra.data.model.ZolaLore.codeNameOf(ui.selected)}]",
                 color = Accent,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
@@ -286,7 +287,7 @@ private fun ZolaSidebar(selected: Tab, tabs: List<Tab>, onSelect: (Tab) -> Unit)
 
 // ============================================================== Серверы
 @Composable
-private fun ServersScreen(c: AppController, ui: UiState, openMyServers: () -> Unit = {}) {
+private fun ServersScreen(c: AppController, ui: UiState, openMyServers: () -> Unit = {}, showMyServers: Boolean = Platform.pro) {
     var input by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
     var sortByPing by remember { mutableStateOf(false) }
@@ -302,7 +303,7 @@ private fun ServersScreen(c: AppController, ui: UiState, openMyServers: () -> Un
         Header("Серверы") {
             // 0.8.2-a2: владелец искал установку своего сервера и «Создать подключение» здесь, а они — во вкладке «Мои серверы»
             // (на Android вход есть прямо на экране «Серверы»). Теперь и на ПК.
-            Button(onClick = openMyServers) { Text("Мой сервер и панели") }
+            if (showMyServers) Button(onClick = openMyServers) { Text("Мой сервер и панели") }
             FilterChip(selected = sortByPing, onClick = { sortByPing = !sortByPing }, label = { Text("По пингу") })
             OutlinedButton(onClick = { c.import(clipboard()) }) { Text("Вставить из буфера") }
             OutlinedButton(onClick = { manual = true }) { Text("Добавить вручную") }

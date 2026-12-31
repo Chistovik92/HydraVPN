@@ -18,28 +18,28 @@ object Updates {
     data class Release(val version: String, val pageUrl: String, val asset: ReleaseAsset? = null)
 
     fun latest(channel: ru.gidravpn.hydra.update.UpdateChannel = ru.gidravpn.hydra.update.UpdateChannel.STABLE): Release {
-        val info = UpdateFeed.latest("Hydra-desktop-update-check", channel)
-        return Release(info.version, info.pageUrl, pick(info, Platform.os, arch(), installKind(), Platform.classic))
+        val info = UpdateFeed.latest("${Platform.launcherName}-desktop-update-check", channel)
+        return Release(info.version, info.pageUrl, pick(info, Platform.os, arch(), installKind(), Platform.classic, Platform.pro))
     }
 
     fun isNewer(remote: String, current: String): Boolean = UpdateFeed.isNewer(remote, current)
 
     /** Что скачивать: [kind] — как Hydra установлена на этой машине. */
-    fun pick(info: ReleaseInfo, os: Os, arch: String, kind: InstallKind, classic: Boolean = false): ReleaseAsset? = when {
+    fun pick(info: ReleaseInfo, os: Os, arch: String, kind: InstallKind, classic: Boolean = false, pro: Boolean = true): ReleaseAsset? = when {
         // Classic (Swing, 32-бит и Windows 7) — только архив: zip на Windows, tar.gz на Linux.
         classic -> UpdateFeed.pickDesktop(info, if (os == Os.WINDOWS) "windows" else "linux", arch,
-            listOf(if (os == Os.WINDOWS) "zip" else "tar.gz"), classic = true)
+            listOf(if (os == Os.WINDOWS) "zip" else "tar.gz"), classic = true, pro = pro)
         os == Os.WINDOWS -> UpdateFeed.pickDesktop(info, "windows", arch, when (kind) {
             InstallKind.PORTABLE -> listOf("zip")
             else -> listOf("msi", "exe")
-        })
-        os == Os.MACOS -> UpdateFeed.pickDesktop(info, "macos", arch, listOf("dmg"))
+        }, pro = pro)
+        os == Os.MACOS -> UpdateFeed.pickDesktop(info, "macos", arch, listOf("dmg"), pro = pro)
         else -> UpdateFeed.pickDesktop(info, "linux", arch, when (kind) {
             InstallKind.APPIMAGE -> listOf("AppImage")
             InstallKind.DEB -> listOf("deb")
             InstallKind.RPM -> listOf("rpm")
             else -> listOf("tar.gz")
-        })
+        }, pro = pro)
     }
 
     enum class InstallKind { INSTALLED, PORTABLE, APPIMAGE, DEB, RPM, ARCHIVE }

@@ -223,8 +223,8 @@ object DesktopConfig {
         put("tag", TUN_TAG)
         // macOS разрешает только utunN — имя выбирает система.
         when (os) {
-            Os.WINDOWS -> put("interface_name", "Hydra")
-            Os.LINUX -> put("interface_name", "hydra0")
+            Os.WINDOWS -> put("interface_name", Platform.tunName)
+            Os.LINUX -> put("interface_name", Platform.tunNameLinux)
             Os.MACOS -> Unit
         }
         put("address", JSONArray().put("172.19.0.1/30").put("fdfe:dcba:9876::1/126"))

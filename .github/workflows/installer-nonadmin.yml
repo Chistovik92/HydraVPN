@@ -17,6 +17,7 @@ on:
     inputs:
       artifact: { type: string, default: "" }
       old_tag: { type: string, default: "v0.8.1" }
+      edition: { type: string, default: "pro" }
 
 jobs:
   nonadmin:
@@ -50,16 +51,20 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           OLD="${{ inputs.old_tag }}"; OLD="${OLD:-v0.8.1}"
-          gh release download "$OLD" -R "$GITHUB_REPOSITORY" -p '*windows-x64.msi' -D old || echo "прошлого MSI нет"
+          prefix="Hydra"; [ "${{ inputs.edition || 'pro' }}" = "lite" ] && prefix="HydraLite"
+          gh release download "$OLD" -R "$GITHUB_REPOSITORY" -p "${prefix}-desktop-*windows-x64.msi" -D old || echo "прошлого MSI нет"
 
       - name: Установка обычным пользователем
         shell: pwsh
+        env: { HYDRA_EDITION: '${{ inputs.edition || 'pro' }}' }
         run: |
-          $msi = Get-ChildItem pkg -Recurse -Filter *windows-x64.msi | Select-Object -First 1
-          $exe = Get-ChildItem pkg -Recurse -Filter *windows-x64.exe | Select-Object -First 1
-          $old = Get-ChildItem old -Recurse -Filter *.msi -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $msi -or -not $exe) { throw "нет MSI/EXE" }
-          ./scripts/installer-nonadmin.ps1 -Msi $msi.FullName -Exe $exe.FullName -OldMsi ($(if ($old) { $old.FullName } else { "" })) -Out logs
+          $appName = if ($env:HYDRA_EDITION -eq 'lite') { 'HydraLite' } else { 'Hydra' }
+          $pattern = if ($env:HYDRA_EDITION -eq 'lite') { 'HydraLite-desktop-*windows-x64' } else { 'Hydra-desktop-*windows-x64' }
+          $msi = Get-ChildItem pkg -Recurse -Filter "$pattern.msi" | Select-Object -First 1
+          $exe = Get-ChildItem pkg -Recurse -Filter "$pattern.exe" | Select-Object -First 1
+          $old = Get-ChildItem old -Recurse -Filter '*.msi' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $msi -or -not $exe) { throw "нет MSI/EXE для $pattern" }
+          ./scripts/installer-nonadmin.ps1 -Msi $msi.FullName -Exe $exe.FullName -OldMsi ($(if ($old) { $old.FullName } else { "" })) -Out logs -AppName $appName
 
       - uses: actions/upload-artifact@v4
         if: always()

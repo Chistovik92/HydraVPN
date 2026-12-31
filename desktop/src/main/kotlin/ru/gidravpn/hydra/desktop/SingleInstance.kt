@@ -15,7 +15,7 @@ internal object SingleInstance {
         private set
 
     internal fun acquire(
-        file: File = File(Platform.runDir, "hydra.lock"),
+        file: File = File(Platform.runDir, if (Platform.pro) "hydra.lock" else "hydralite.lock"),
         openChannel: (File) -> FileChannel = { RandomAccessFile(it, "rw").channel },
         tryLock: (FileChannel) -> FileLock? = { it.tryLock() },
         timeoutMs: Long = 60_000,
@@ -51,7 +51,7 @@ internal object SingleInstance {
     }
 
     fun acquire(deepLink: Boolean = false): Boolean = acquire(
-        file = File(Platform.runDir, "hydra.lock"),
+        file = File(Platform.runDir, if (Platform.pro) "hydra.lock" else "hydralite.lock"),
         // hydra://-ссылку отдавать нечего ждать: её принимает давно работающий экземпляр. Ожидание оставлено
         // обычному запуску — оно нужно перезапуску от администратора (см. выше).
         timeoutMs = if (deepLink) 0 else RESTART_WAIT_MS,

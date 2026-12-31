@@ -2,6 +2,7 @@ package ru.gidravpn.hydra.desktop.core
 
 import ru.gidravpn.hydra.desktop.Os
 import ru.gidravpn.hydra.desktop.Platform
+import ru.gidravpn.hydra.desktop.packaging.LinuxNames
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -88,12 +89,12 @@ object Uninstall {
     internal fun windows(home: File?): Plan {
         home ?: return Plan.None
         // Ошибка чтения реестра не означает «портативная сборка»: стирать каталог установленной программы нельзя.
-        val code = runCatching { windowsProductCode(home) }.getOrElse { return failed("Не удалось узнать, как установлена Hydra (реестр: ${it.message ?: it}). " +
-            "Удалите Hydra в «Параметры» → «Приложения».") }
+        val code = runCatching { windowsProductCode(home) }.getOrElse { return failed("Не удалось узнать, как установлена ${Platform.appName} (реестр: ${it.message ?: it}). " +
+            "Удалите ${Platform.appName} в «Параметры» → «Приложения».") }
         return if (code != null) {
-            Plan.Detached("Установленная Hydra удаляется штатным средством Windows.") { startMsiExec(code) }
+            Plan.Detached("Установленная ${Platform.appName} удаляется штатным средством Windows.") { startMsiExec(code) }
         } else {
-            Plan.Detached("Каталог программы стирается после выхода Hydra.") { startDeleteAfterExitWindows(home) }
+            Plan.Detached("Каталог программы стирается после выхода ${Platform.appName}.") { startDeleteAfterExitWindows(home) }
         }
     }
 
@@ -106,7 +107,7 @@ object Uninstall {
             "'HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'); " +
             "\$home_ = '${home.absolutePath.replace("'", "''").trimEnd('\\')}'; " +
             "Get-ItemProperty \$roots -ErrorAction SilentlyContinue | Where-Object { " +
-            "(\$_.DisplayName -eq 'Hydra') -or (\$_.InstallLocation -and \$home_.StartsWith(\$_.InstallLocation.TrimEnd('\\'))) } | " +
+            "(\$_.DisplayName -eq '${Platform.appName}') -or (\$_.InstallLocation -and \$home_.StartsWith(\$_.InstallLocation.TrimEnd('\\'))) } | " +
             "Select-Object -First 1 -ExpandProperty PSChildName"
         val out = runProcessBounded(30, "powershell", "-NoProfile", "-NonInteractive", "-Command", script)
         // Ненулевой код — реестр не прочитан; это не «программа не установлена».
@@ -137,10 +138,10 @@ object Uninstall {
         return when {
             // 0.8.6-b2: пакет удаляется после выхода — при открытом окне apt/dnf стирают runtime самой Hydra,
             // и окно с распадом исчезало в первые секунды.
-            home != null && home.absolutePath.replace('\\', '/').startsWith("/opt/hydra-vpn") ->
-                Plan.Detached("Пакет hydra-vpn удаляется после закрытия окна (система попросит пароль).") { removeLinuxPackageAfterExit() }
-            appImage != null -> Plan.Detached("Образ Hydra.appimage стирается после выхода.") { deleteAfterExitPosix(appImage.absolutePath) }
-            home != null -> Plan.Detached("Каталог программы стирается после выхода Hydra.") { deleteAfterExitPosix(home.absolutePath) }
+            home != null && home.absolutePath.replace('\\', '/').startsWith(LinuxNames.optRoot) ->
+                Plan.Detached("Пакет ${LinuxNames.pkg} удаляется после закрытия окна (система попросит пароль).") { removeLinuxPackageAfterExit() }
+            appImage != null -> Plan.Detached("Образ ${Platform.launcherName}.appimage стирается после выхода.") { deleteAfterExitPosix(appImage.absolutePath) }
+            home != null -> Plan.Detached("Каталог программы стирается после выхода ${Platform.appName}.") { deleteAfterExitPosix(home.absolutePath) }
             else -> Plan.None
         }
     }
@@ -152,12 +153,12 @@ object Uninstall {
     ): String = removeCommand(debian = debian, dnf = dnf, zypper = zypper)
 
     /** Команда удаления по признакам системы (без обращения к диску — проверяется тестами на любой машине). */
-    internal fun removeCommand(debian: Boolean, dnf: Boolean, zypper: Boolean): String = when {
-        debian -> "apt-get remove -y hydra-vpn"
-        dnf -> "dnf remove -y hydra-vpn"
-        zypper -> "zypper remove -y hydra-vpn"
+    internal fun removeCommand(debian: Boolean, dnf: Boolean, zypper: Boolean, pkg: String = LinuxNames.pkg): String = when {
+        debian -> "apt-get remove -y $pkg"
+        dnf -> "dnf remove -y $pkg"
+        zypper -> "zypper remove -y $pkg"
         // ALT Linux / Simply Linux: пакеты RPM, менеджер — apt-get (apt-rpm).
-        else -> "apt-get remove -y hydra-vpn"
+        else -> "apt-get remove -y $pkg"
     }
 
     /** `sh` ждёт выхода процесса Hydra, затем удаляет пакет через pkexec; результат — в `run/uninstall.log` каталога данных. */
@@ -187,7 +188,7 @@ object Uninstall {
     internal fun macos(home: File?): Plan {
         // <Hydra.app>/Contents/runtime → <Hydra.app>
         val bundle = home?.parentFile?.takeIf { it.name.endsWith(".app") } ?: return Plan.None
-        return Plan.Immediate("Hydra.app перемещается в Корзину (пароль администратора спросит система).") { moveBundleToTrash(bundle) }
+        return Plan.Immediate("${Platform.launcherName}.app перемещается в Корзину (пароль администратора спросит система).") { moveBundleToTrash(bundle) }
     }
 
     internal fun moveBundleToTrash(bundle: File): String? {
@@ -196,7 +197,7 @@ object Uninstall {
         if (!p.waitFor(10, TimeUnit.MINUTES)) { p.destroyForcibly(); return "Время ожидания истекло — удаление отменено." }
         if (p.exitValue() == 0) return null
         val text = p.inputStream.bufferedReader().use { it.readText() }.trim().take(200)
-        return if (File(bundle, "Contents/MacOS").isDirectory) "Finder не удалила Hydra.app: $text" else null
+        return if (File(bundle, "Contents/MacOS").isDirectory) "Finder не удалила ${Platform.launcherName}.app: $text" else null
     }
 
     // ------------------------------------------------------ следы в учётной записи пользователя
@@ -215,16 +216,16 @@ object Uninstall {
                     "  if (-not (Test-Path \$d)) { continue }\n" +
                     "  Get-ChildItem -Path \$d -Filter *.lnk -Recurse -ErrorAction SilentlyContinue | ForEach-Object {\n" +
                     "    \$l = \$sh.CreateShortcut(\$_.FullName)\n" +
-                    "    if (\$l.TargetPath -eq \$exe -or \$l.TargetPath -match '(?i)\\\\Hydra[^\\\\]*\\.exe\$') { Remove-Item -LiteralPath \$_.FullName -Force -ErrorAction SilentlyContinue }\n" +
+                    "    if (\$l.TargetPath -eq \$exe -or \$l.TargetPath -match '(?i)\\\\${Platform.launcherName}[^\\\\]*\\.exe\$') { Remove-Item -LiteralPath \$_.FullName -Force -ErrorAction SilentlyContinue }\n" +
                     "  }\n" +
                     "}\n"
             )?.let { "Ярлыки не удалось убрать: $it" }
             Os.LINUX -> {
                 val home = System.getProperty("user.home")
                 val dataHome = System.getenv("XDG_DATA_HOME")?.takeIf { it.isNotBlank() } ?: "$home/.local/share"
-                val files = listOf(File("$dataHome/applications/hydra-vpn.desktop"), File("$dataHome/applications/hydra-vpn-uninstall.desktop")) +
+                val files = listOf(File("$dataHome/applications/${LinuxNames.desktop}"), File("$dataHome/applications/${LinuxNames.uninstallDesktop}")) +
                     listOf(File(home, "Desktop"), File(home, "Рабочий стол"), File(home, "桌面")).flatMap { d ->
-                        d.listFiles { f -> f.extension == "desktop" && f.name.startsWith("hydra", ignoreCase = true) }?.toList().orEmpty()
+                        d.listFiles { f -> f.extension == "desktop" && (f.name.startsWith(LinuxNames.pkg, ignoreCase = true) || f.name.startsWith("hydra-vpn", ignoreCase = true)) }?.toList().orEmpty()
                     }
                 val failed = files.filter { it.exists() && !runCatching { it.delete() }.getOrDefault(false) }
                 if (failed.isEmpty()) null else "Не удалось убрать: ${failed.joinToString(", ") { it.name }}"
@@ -251,22 +252,22 @@ object Uninstall {
             when (Platform.os) {
                 Os.WINDOWS -> runPs(
                     "\$exe = '${exe.replace("'", "''")}'\n" +
-                        "\$dir = Join-Path ([Environment]::GetFolderPath('Programs')) 'Hydra'\n" +
+                        "\$dir = Join-Path ([Environment]::GetFolderPath('Programs')) '${Platform.appName}'\n" +
                         "if (-not (Test-Path \$dir)) { \$dir = [Environment]::GetFolderPath('Programs') }\n" +
-                        "\$lnk = Join-Path \$dir 'Удалить Hydra.lnk'\n" +
+                        "\$lnk = Join-Path \$dir 'Удалить ${Platform.appName}.lnk'\n" +
                         "\$sh = New-Object -ComObject WScript.Shell\n" +
                         "\$s = \$sh.CreateShortcut(\$lnk)\n" +
                         "if (\$s.TargetPath -ne \$exe -or \$s.Arguments -ne '$ARG') { \$s.TargetPath = \$exe; \$s.Arguments = '$ARG'; \$s.IconLocation = \"\$exe,0\"; \$s.Save() }\n"
                 )
-                Os.LINUX -> if (!File("/usr/share/applications/hydra-vpn-uninstall.desktop").isFile) {
+                Os.LINUX -> if (!File("/usr/share/applications/${LinuxNames.uninstallDesktop}").isFile) {
                     val f = File(
                         System.getenv("XDG_DATA_HOME")?.takeIf { it.isNotBlank() } ?: "${System.getProperty("user.home")}/.local/share",
-                        "applications/hydra-vpn-uninstall.desktop",
+                        "applications/${LinuxNames.uninstallDesktop}",
                     )
                     f.parentFile?.mkdirs()
                     f.writeText(
-                        "[Desktop Entry]\nType=Application\nName=Удалить Hydra\nComment=Удалить Hydra VPN с этого компьютера\n" +
-                            "Exec=$exe $ARG\nIcon=hydra-vpn\nCategories=Network;\nTerminal=false\n"
+                        "[Desktop Entry]\nType=Application\nName=Удалить ${Platform.appName}\nComment=Удалить ${Platform.appName} с этого компьютера\n" +
+                            "Exec=$exe $ARG\nIcon=${LinuxNames.icon}\nCategories=Network;\nTerminal=false\n"
                     )
                 }
                 else -> Unit

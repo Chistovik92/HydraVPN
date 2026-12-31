@@ -48,14 +48,15 @@ jobs:
                      "linux-x64.deb" "linux-x64.rpm" "linux-x64.AppImage" "linux-x64.tar.gz" \
                      "linux-arm64.deb" "linux-arm64.rpm" "linux-arm64.AppImage" "linux-arm64.tar.gz" \
                      "macos-arm64.dmg" "macos-x64.dmg"; do
-              echo "$assets" | grep -qxF "Hydra-desktop-$v-$p" \
-                || { echo "::error::В релизе $TAG нет Hydra-desktop-$v-$p. Релиз публикует release.yml после сборки всех платформ."; exit 1; }
+              # До 0.8.7 Lite desktop не выпускался — для старых тегов требуем только Pro.
+              prefixes="Hydra"
+              if [ "$(printf '%s\n0.8.7\n' "$base" | sort -V | head -1)" = "0.8.7" ]; then prefixes="Hydra HydraLite"; fi
+              for prefix in $prefixes; do
+                echo "$assets" | grep -qxF "$prefix-desktop-$v-$p" \
+                  || { echo "::error::В релизе $TAG нет $prefix-desktop-$v-$p. Релиз публикует release.yml после сборки всех платформ."; exit 1; }
+              done
             done
-            echo "$assets" | grep -qxF "Hydra-ios-$v-unsigned.ipa" || { echo "::error::нет Hydra-ios-$v-unsigned.ipa"; exit 1; }
-          fi
-
-          if [ "$(printf '%s\n0.8.7\n' "$base" | sort -V | head -1)" = "0.8.7" ]; then
-            echo "$assets" | grep -qxF "HydraLite-ios-$v-unsigned.ipa" || { echo "::error::нет HydraLite-ios-$v-unsigned.ipa"; exit 1; }
+            # iOS собирается отдельно по решению владельца для каждой версии — не обязателен для публикации.
           fi
 
           if [ "$(printf '%s\n0.8.5\n' "$base" | sort -V | head -1)" = "0.8.5" ]; then
@@ -92,17 +93,17 @@ jobs:
                 entries="$(unzip -Z1 "$apk")"
                 grep -qxF "lib/$abi/libbox.so" <<<"$entries" || { echo "::error::в $apk нет lib/$abi/libbox.so"; exit 1; }
                 grep -qxF "assets/libxray.dex" <<<"$entries" || { echo "::error::в $apk нет assets/libxray.dex"; exit 1; }
-                for lib in libciadpi.so libspoofdpi.so libopenflux.so libolcrtc.so libwg-go.so libtrusttunnel.so libwdtt.so; do
+                for lib in libciadpi.so libspoofdpi.so libopenflux.so libolcrtc.so libwg-go.so libtrusttunnel.so libwdtt.so libdnsproxy.so; do
                   grep -qxF "lib/$abi/$lib" <<<"$entries" || { echo "::error::в $apk нет lib/$abi/$lib"; exit 1; }
                 done
                 tt="/tmp/rg/$prefix-libtrusttunnel-$abi.so"
                 unzip -p "$apk" "lib/$abi/libtrusttunnel.so" > "$tt"
                 bash scripts/check-trusttunnel-elf.sh "$abi" "$tt"
                 # Строка может лежать в любом classes*.dex (в release-APK их больше двадцати), поэтому — по маске.
-                if [ "$prefix" = HydraLite ] && { unzip -p "$apk" 'classes*.dex' | grep -aqF -e 'ru/gidravpn/hydra/proservers' -e 'com/jcraft/jsch'; }; then
-                  echo "::error::в $apk оказался код «Моих серверов» (:proservers / JSch)"; exit 1
+                if [ "$prefix" = HydraLite ] && { unzip -p "$apk" 'classes*.dex' | grep -aqF -e 'com/jcraft/jsch' -e '/opt/remnawave' -e '/panel/api/clients/add' -e '/opt/hiddify-manager'; }; then
+                  echo "::error::в $apk оказался код «Моих серверов» (панели / JSch)"; exit 1
                 fi
-                if [ "$prefix" = Hydra ] && ! { unzip -p "$apk" 'classes*.dex' | grep -aqF 'ru/gidravpn/hydra/proservers'; }; then
+                if [ "$prefix" = Hydra ] && ! { unzip -p "$apk" 'classes*.dex' | grep -aqF -e 'com/jcraft/jsch' -e '/opt/remnawave' -e '/panel/api/clients/add' -e '/opt/hiddify-manager'; }; then
                   echo "::error::в $apk нет кода «Моих серверов» — это не Hydra-Pro"; exit 1
                 fi
                 # AmneziaWG: libwg-go.so прошит под пакет своего издания (каталог UAPI-сокета).
@@ -145,6 +146,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        edition: [ pro, lite ]
+        target: [ windows-x64, linux-x64, linux-arm64, macos-arm64, macos-x64, classic, ios, ios-lite ]
         include:
           - { target: windows-x64, runner: windows-latest, os: windows }
           - { target: linux-x64, runner: ubuntu-24.04, os: linux }
@@ -154,6 +157,10 @@ jobs:
           - { target: classic, runner: ubuntu-24.04, os: linux }
           - { target: ios, runner: macos-15, os: macos }
           - { target: ios-lite, runner: macos-15, os: macos }
+        exclude:
+          - { target: classic, edition: lite }
+          - { target: ios, edition: lite }
+          - { target: ios-lite, edition: pro }
     runs-on: ${{ matrix.runner }}
     env:
       GH_TOKEN: ${{ github.token }}
@@ -173,19 +180,21 @@ jobs:
         run: |
           v="${TAG#v}"
           base="${v%%-*}"
-          if [ "$(printf '%s\n0.8.5\n' "$base" | sort -V | head -1)" = "0.8.5" ]; then echo "PAYLOAD_GATE=true" >> "$GITHUB_ENV"; else echo "PAYLOAD_GATE=false" >> "$GITHUB_ENV"; fi
+          gate="0.8.5"
+          if [ "${{ matrix.edition }}" = "lite" ]; then gate="0.8.7"; fi
+          if [ "$(printf '%s\n$gate\n' "$base" | sort -V | head -1)" = "$gate" ]; then echo "PAYLOAD_GATE=true" >> "$GITHUB_ENV"; else echo "PAYLOAD_GATE=false" >> "$GITHUB_ENV"; fi
       - name: Скачать опубликованный ${{ matrix.target }} asset
         if: env.PAYLOAD_GATE == 'true'
         run: |
           set -euo pipefail
           v="${TAG#v}"; mkdir -p assets
           case "${{ matrix.target }}" in
-            windows-x64) gh release download "$TAG" --repo "$REPO" --pattern "Hydra-desktop-$v-windows-x64.msi" --pattern "Hydra-desktop-$v-windows-x64.exe" --pattern "Hydra-desktop-$v-windows-x64-portable.zip" --dir assets ;;
-            macos-*|linux-*) gh release download "$TAG" --repo "$REPO" --pattern "Hydra-desktop-$v-${{ matrix.target }}.*" --dir assets ;;
+            windows-x64) gh release download "$TAG" --repo "$REPO" --pattern "${{ matrix.edition == 'lite' && 'HydraLite' || 'Hydra' }}-desktop-$v-windows-x64.msi" --pattern "${{ matrix.edition == 'lite' && 'HydraLite' || 'Hydra' }}-desktop-$v-windows-x64.exe" --pattern "${{ matrix.edition == 'lite' && 'HydraLite' || 'Hydra' }}-desktop-$v-windows-x64-portable.zip" --dir assets ;;
+            macos-*|linux-*) gh release download "$TAG" --repo "$REPO" --pattern "${{ matrix.edition == 'lite' && 'HydraLite' || 'Hydra' }}-desktop-$v-${{ matrix.target }}.*" --dir assets ;;
             classic) gh release download "$TAG" --repo "$REPO" --pattern "Hydra-desktop-$v-*-classic.*" --dir assets ;;
             ios) gh release download "$TAG" --repo "$REPO" --pattern "Hydra-ios-$v-unsigned.ipa" --dir assets ;;
             ios-lite) gh release download "$TAG" --repo "$REPO" --pattern "HydraLite-ios-$v-unsigned.ipa" --dir assets ;;
           esac
       - name: Проверить native payload в ${{ matrix.target }}
         if: env.PAYLOAD_GATE == 'true'
-        run: bash scripts/check-release-assets.sh "${{ matrix.target }}" "${TAG#v}" assets
+        run: bash scripts/check-release-assets.sh "${{ matrix.target }}" "${TAG#v}" assets "${{ matrix.edition }}"

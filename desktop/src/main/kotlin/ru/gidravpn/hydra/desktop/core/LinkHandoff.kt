@@ -60,6 +60,6 @@ internal object LinkHandoff {
         val f = file()
         val raw = runCatching { if (f.isFile) f.readText() else null }.getOrNull() ?: return null
         runCatching { f.delete() }
-        return ru.gidravpn.hydra.data.subscription.LinkText.hydraFromArg(raw)
+        return ru.gidravpn.hydra.data.subscription.LinkText.hydraFromArg(raw, Platform.urlScheme)
     }
 }

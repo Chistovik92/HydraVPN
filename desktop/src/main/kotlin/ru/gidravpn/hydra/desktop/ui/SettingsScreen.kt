@@ -138,12 +138,12 @@ internal fun SettingsScreen(c: AppController, ui: UiState) {
                         "Выключено — кнопка подключения откликается только на мышь, случайный пробел VPN не переключит.") {
                     v -> c.updateSettings { it.copy(keyboardControl = v) }
                 }
-                ToggleRow("Подключаться при запуске Hydra", s.autoConnect, "К выбранному серверу, сразу после старта.") {
+                ToggleRow("Подключаться при запуске ${Platform.appName}", s.autoConnect, "К выбранному серверу, сразу после старта.") {
                     v -> c.updateSettings { it.copy(autoConnect = v) }
                 }
-                ToggleRow("Запускать Hydra при входе в систему", s.launchAtLogin,
-                    if (Autostart.available) "Hydra стартует свёрнутой в трей; вместе с предыдущим пунктом — подключение сразу после входа."
-                    else "Доступно в установленной Hydra (не в режиме разработки).", enabled = Autostart.available) { v -> c.setLaunchAtLogin(v) }
+                ToggleRow("Запускать ${Platform.appName} при входе в систему", s.launchAtLogin,
+                    if (Autostart.available) "${Platform.appName} стартует свёрнутой в трей; вместе с предыдущим пунктом — подключение сразу после входа."
+                    else "Доступно в установленной ${Platform.appName} (не в режиме разработки).", enabled = Autostart.available) { v -> c.setLaunchAtLogin(v) }
             }
         }
 
@@ -267,7 +267,7 @@ internal fun SettingsScreen(c: AppController, ui: UiState) {
 
         item {
             Section("О программе") {
-                Text("Hydra ${Platform.version} · sing-box hiddify-b6df084 · Xray-core 26.12.22 · ${System.getProperty("os.name")} ${System.getProperty("os.arch")}", fontSize = 13.sp)
+                Text("${Platform.appName} ${Platform.version} · sing-box hiddify-b6df084 · Xray-core 26.12.22 · ${System.getProperty("os.name")} ${System.getProperty("os.arch")}", fontSize = 13.sp)
                 Text("Данные: ${Platform.dataDir.absolutePath}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("На ПК поддерживаются: VLESS (в т.ч. REALITY), VMess, Trojan, Shadowsocks (sing-box или Xray), Hysteria2, TUIC, WireGuard (sing-box), " +
                     "olcRTC и OpenFlux (бета), AmneziaWG 1.0–3.x (все — ядро sing-box). SSTP и L2TP пока только в Android.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -290,14 +290,14 @@ internal fun SettingsScreen(c: AppController, ui: UiState) {
                     OutlinedButton(onClick = { c.checkForUpdates(manual = true) }) { Text("Проверить сейчас") }
                     ui.update?.let { u -> UpdateBanner(c, ui, u) }
                 }
-                // «Щелчок» (0.8.6-a2): удаление Hydra прямо из приложения.
+                // «Щелчок» (0.8.6-a2): удаление ${Platform.appName} прямо из приложения.
                 var snapAsk by remember { mutableStateOf(false) }
                 val snapSummary = remember { runCatching { ru.gidravpn.hydra.desktop.core.Uninstall.plan().summary }.getOrNull() }
                 Spacer(Modifier.height(6.dp))
                 OutlinedButton(
                     onClick = { snapAsk = true },
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
-                ) { Text("Удалить Hydra") }
+                ) { Text("Удалить ${Platform.appName}") }
                 if (snapAsk) SnapConfirmDialog(
                     summary = snapSummary,
                     onConfirm = { purge -> snapAsk = false; c.snapHandler?.invoke(purge) },
@@ -433,7 +433,7 @@ private fun ModeOption(selected: Boolean, title: String, text: String, onClick: 
 private fun chooseFile(save: Boolean): File? = runCatching {
     val d = FileDialog(null as Frame?, if (save) "Сохранить резервную копию" else "Открыть резервную копию",
         if (save) FileDialog.SAVE else FileDialog.LOAD)
-    if (save) d.file = "hydra-backup.json"
+    if (save) d.file = "${if (Platform.pro) "hydra" else "hydra-lite"}-backup.json"
     d.isVisible = true
     val name = d.file ?: return null
     File(d.directory, name)

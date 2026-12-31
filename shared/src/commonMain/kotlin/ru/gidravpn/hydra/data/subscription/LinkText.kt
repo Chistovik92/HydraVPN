@@ -42,14 +42,15 @@ object LinkText {
         return scheme + t.substring(scheme.length)
     }
 
-    /** true — после нормализации это ссылка нашей схемы `hydra://`. */
-    fun isHydra(raw: String): Boolean = schemeOf(normalize(raw)) == HydraCryptLink.SCHEME
+    /** true — после нормализации это ссылка нашей схемы `hydra://` (или `hydralite://` для Lite ПК). */
+    fun isHydra(raw: String, scheme: String = HydraCryptLink.SCHEME): Boolean = schemeOf(normalize(raw)) == scheme
 
     /**
-     * Аргумент командной строки / файл LinkHandoff → ссылка `hydra://…` или null. ОС подставляет аргумент
-     * в кавычках (`"%1"` в реестре, `%u` в .desktop), shell может добавить пробелы — поэтому аргумент
-     * сначала нормализуется. Раньше проверка была `startsWith("hydra://")` по сырому аргументу: ссылка
-     * с кавычками молча отбрасывалась, запущенный экземпляр её не получал.
+     * Аргумент командной строки / файл LinkHandoff → ссылка `hydra://…` (или `hydralite://…` для Lite ПК) или null.
+     * ОС подставляет аргумент в кавычках (`"%1"` в реестре, `%u` в .desktop), shell может добавить пробелы —
+     * поэтому аргумент сначала нормализуется. Раньше проверка была `startsWith("hydra://")` по сырому аргументу:
+     * ссылка с кавычками молча отбрасывалась, запущенный экземпляр её не получал.
      */
-    fun hydraFromArg(arg: String): String? = normalize(arg).takeIf { schemeOf(it) == HydraCryptLink.SCHEME }
+    fun hydraFromArg(arg: String, scheme: String = HydraCryptLink.SCHEME): String? =
+        normalize(arg).takeIf { schemeOf(it) == scheme }
 }

@@ -227,7 +227,10 @@ class SlipstreamTest {
         val patch = java.io.File(scripts, "slipstream-hydra.patch").readText()
         assertFalse(patch.contains("E:/Git") || patch.contains("E:\\\\Git"), "в патче остался локальный путь")
         // 0.8.7, аудит ПК: в UI ПК не должно остаться устаревшего «работает только в Hydra для Linux» (Windows поддерживается)
-        val myServers = java.io.File(root, "desktop/src/main/kotlin/ru/gidravpn/hydra/desktop/ui/MyServersScreen.kt").readText()
+        val myServers = listOf(
+            java.io.File(root, "desktop/src/main/kotlin/ru/gidravpn/hydra/desktop/ui/MyServersScreen.kt"),
+            java.io.File(root, "desktop/src/proEdition/kotlin/ru/gidravpn/hydra/desktop/ui/MyServersScreen.kt"),
+        ).first { it.exists() }.readText()
         assertFalse("только (из |в )?Hydra для Linux".toRegex().containsMatchIn(myServers), "в MyServersScreen.kt осталось утверждение, что Slipstream только для Linux")
     }
 

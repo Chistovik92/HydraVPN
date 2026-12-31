@@ -7,6 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import ru.gidravpn.hydra.desktop.Platform
 import ru.gidravpn.hydra.desktop.core.SelfUpdate
 import java.io.File
 import java.nio.file.Files
@@ -20,20 +21,23 @@ class SelfUpdateTest {
     }
 
     @Test fun appRootFromExecutablePath() {
-        assertEquals(File("C:/Tools/Hydra"), SelfUpdate.appRoot(Os.WINDOWS, "C:/Tools/Hydra/Hydra.exe"))
+        val app = Platform.launcherName
+        val appExe = "$app.exe"
+        assertEquals(File("C:/Tools/$app"), SelfUpdate.appRoot(Os.WINDOWS, "C:/Tools/$app/$appExe"))
         assertNull(SelfUpdate.appRoot(Os.WINDOWS, "C:/Java/bin/java.exe"))            // запуск из gradle — не упакованное приложение
-        assertEquals(File("/home/u/Hydra"), SelfUpdate.appRoot(Os.LINUX, "/home/u/Hydra/bin/Hydra"))
+        assertEquals(File("/home/u/$app"), SelfUpdate.appRoot(Os.LINUX, "/home/u/$app/bin/$app"))
         assertNull(SelfUpdate.appRoot(Os.LINUX, "/usr/lib/jvm/bin/java"))
-        assertEquals(File("/Applications/Hydra.app"), SelfUpdate.appRoot(Os.MACOS, "/Applications/Hydra.app/Contents/MacOS/Hydra"))
+        assertEquals(File("/Applications/$app.app"), SelfUpdate.appRoot(Os.MACOS, "/Applications/$app.app/Contents/MacOS/$app"))
     }
 
     @Test fun extractFindsPayloadAndRejectsZipSlipAndForeignArchives() {
+        val app = Platform.launcherName
         val tmp = Files.createTempDirectory("hydra-su").toFile()
-        val ok = File(tmp, "ok.zip").also { zip(it, mapOf("Hydra/Hydra.exe" to "x", "Hydra/app/a.jar" to "j")) }
+        val ok = File(tmp, "ok.zip").also { zip(it, mapOf("$app/$app.exe" to "x", "$app/app/a.jar" to "j")) }
         val payload = SelfUpdate.extract(ok, File(tmp, "stage1"), Os.WINDOWS)
-        assertEquals("Hydra", payload.name); assertTrue(File(payload, "app/a.jar").isFile)
+        assertEquals(app, payload.name); assertTrue(File(payload, "app/a.jar").isFile)
 
-        val slip = File(tmp, "slip.zip").also { zip(it, mapOf("Hydra/Hydra.exe" to "x", "../evil.txt" to "boom")) }
+        val slip = File(tmp, "slip.zip").also { zip(it, mapOf("$app/$app.exe" to "x", "../evil.txt" to "boom")) }
         try { SelfUpdate.extract(slip, File(tmp, "stage2"), Os.WINDOWS); fail("ожидался отказ") } catch (_: IllegalStateException) {}
         assertFalse(File(tmp, "evil.txt").exists())
 

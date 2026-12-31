@@ -483,19 +483,19 @@ if [[ -z "$NOTES_FILE" ]]; then
 | x86 — 32-бит Intel, AMD | [ZIP Classic](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-windows-x86-classic.zip) ¹ | | | | [tar.gz Classic](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-linux-x86-classic.tar.gz) ¹ | [APK](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-full-$VERSION-x86.apk) (старые планшеты, приставки) |
 | ARM32 — приставки Android TV, Raspberry Pi | | | | | [tar.gz Classic](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-desktop-$VERSION-linux-armv7-classic.tar.gz) ¹ | [APK](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/Hydra-full-$VERSION-armeabi-v7a.apk) |
 
-### Скачать — Hydra, Lite (\`ru.gidravpn.hydralite\`)
-Только клиент, Android. Без «Моих серверов» и установки панелей. Ставится рядом с Hydra Pro.
-| Процессор | Android |
-|---|---|
-| ARM64 — почти все телефоны | [**APK**](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/HydraLite-full-$VERSION-arm64-v8a.apk) |
-| ARM32 — старые телефоны, приставки Android TV | [APK](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/HydraLite-full-$VERSION-armeabi-v7a.apk) |
-| x86-64 — эмуляторы, Chromebook | [APK](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/HydraLite-full-$VERSION-x86_64.apk) |
-| x86 — старые планшеты, приставки | [APK](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/HydraLite-full-$VERSION-x86.apk) |
+### Скачать — Hydra Lite (\`ru.gidravpn.hydralite\`)
+Только клиент, без «Моих серверов» и установки панелей. Ставится рядом с Hydra Pro (свои папка, данные, схема ссылок \`hydralite://\`, TUN и автозапуск).
+| Процессор | Windows | macOS | Debian, Ubuntu, Mint | Fedora, RHEL, openSUSE | Любой Linux | Android |
+|---|---|---|---|---|---|---|
+| x86-64 — Intel, AMD | [MSI](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/HydraLite-desktop-$VERSION-windows-x64.msi) · [EXE](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/HydraLite-desktop-$VERSION-windows-x64.exe) · [ZIP](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/HydraLite-desktop-$VERSION-windows-x64-portable.zip) | [DMG](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/HydraLite-desktop-$VERSION-macos-x64.dmg) | [DEB](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/HydraLite-desktop-$VERSION-linux-x64.deb) | [RPM](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/HydraLite-desktop-$VERSION-linux-x64.rpm) | [AppImage](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/HydraLite-desktop-$VERSION-linux-x64.AppImage) · [tar.gz](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/HydraLite-desktop-$VERSION-linux-x64.tar.gz) | [APK](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/HydraLite-full-$VERSION-x86_64.apk) |
+| ARM64 — Snapdragon, Apple Silicon, телефоны | | [DMG](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/HydraLite-desktop-$VERSION-macos-arm64.dmg) | [DEB](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/HydraLite-desktop-$VERSION-linux-arm64.deb) | [RPM](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/HydraLite-desktop-$VERSION-linux-arm64.rpm) | [AppImage](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/HydraLite-desktop-$VERSION-linux-arm64.AppImage) · [tar.gz](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/HydraLite-desktop-$VERSION-linux-arm64.tar.gz) | [**APK**](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/HydraLite-full-$VERSION-arm64-v8a.apk) |
+| x86 — 32-бит Intel, AMD | [ZIP Classic](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/HydraLite-desktop-$VERSION-windows-x86-classic.zip) ¹ | | | | [tar.gz Classic](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/HydraLite-desktop-$VERSION-linux-x86-classic.tar.gz) ¹ | [APK](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/HydraLite-full-$VERSION-x86.apk) |
+| ARM32 — телефоны, приставки Android TV, Raspberry Pi | | | | | [tar.gz Classic](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/HydraLite-desktop-$VERSION-linux-armv7-classic.tar.gz) ¹ | [APK](https://github.com/Chistovik92/HydraVPN/releases/download/$TAG/HydraLite-full-$VERSION-armeabi-v7a.apk) |
 
 **Какой у меня процессор.** Windows: «Параметры» → «Система» → «О системе», строка «Тип системы». Mac: меню Apple → «Об этом Mac» — «Чип Apple M…» значит Apple Silicon, «Процессор Intel» — Intel. Телефоны на Android почти все ARM64; приставки Android TV и старые телефоны — чаще ARM32 (\`armeabi-v7a\`).
-**Windows 7 и 64-бит:** \`Hydra-desktop-$VERSION-windows-x64-classic.zip\` — Hydra Classic для Windows 7 SP1 x64.
+**Windows 7 и 64-бит:** \`Hydra-desktop-$VERSION-windows-x64-classic.zip\` (Pro) или \`HydraLite-desktop-$VERSION-windows-x64-classic.zip\` (Lite) — Hydra Classic для Windows 7 SP1 x64.
 
-¹ Hydra Classic — упрощённая оболочка на Swing для Windows 7, 32-битных систем и Raspberry Pi OS 32-бит: те же ядра и настройки, без раздела «Роутеры». В Windows-архиве Java внутри (запуск \`Hydra.vbs\`); на Linux нужна Java 11+ (\`./Hydra/hydra.sh\`). Windows XP не поддерживается — обходные пути в [docs/LEGACY.md](https://github.com/Chistovik92/HydraVPN/blob/master/docs/LEGACY.md).
+¹ Hydra Classic — упрощённая оболочка на Swing для Windows 7, 32-битных систем и Raspberry Pi OS 32-бит: те же ядра и настройки, без раздела «Роутеры». В Windows-архиве Java внутри (запуск \`Hydra.vbs\` у Pro, \`HydraLite.vbs\` у Lite); на Linux нужна Java 11+ (\`./Hydra/hydra.sh\` у Pro, \`./HydraLite/hydra.sh\` у Lite). Windows XP не поддерживается — обходные пути в [docs/LEGACY.md](https://github.com/Chistovik92/HydraVPN/blob/master/docs/LEGACY.md).
 
 \`Hydra-stub-$VERSION.apk\` и \`HydraLite-stub-$VERSION.apk\` — только для разработки: соединение в них симулируется.
 
@@ -504,9 +504,9 @@ if [[ -z "$NOTES_FILE" ]]; then
 |---|---|
 | Windows 10/11 | MSI или EXE — установка для текущего пользователя; ZIP — без установки, запустить \`Hydra.exe\`. SmartScreen может показать «Неизвестный издатель» → «Подробнее» → «Выполнить в любом случае» (установщик не подписан). Режим «Системный прокси» работает без прав администратора; для TUN Hydra предложит перезапуститься от администратора. |
 | macOS 12+ | Открыть DMG, перетащить Hydra в «Программы». Приложение не нотаризовано: «Системные настройки → Конфиденциальность и безопасность → Всё равно открыть», либо \`xattr -dr com.apple.quarantine /Applications/Hydra.app\`. В режиме TUN macOS спрашивает пароль администратора. |
-| Debian, Ubuntu, Mint | \`sudo apt install ./Hydra-desktop-…deb\` |
-| Fedora, RHEL, openSUSE | \`sudo dnf install ./Hydra-desktop-…rpm\` |
-| Любой Linux | AppImage: \`chmod +x\` и запустить; tar.gz: \`Hydra/bin/Hydra\`. Системный прокси ставится в GNOME и KDE; для TUN система один раз спросит пароль (pkexec). |
+| Debian, Ubuntu, Mint | \`sudo apt install ./Hydra-desktop-…deb\` (Pro) или \`./HydraLite-desktop-…deb\` (Lite) |
+| Fedora, RHEL, openSUSE | \`sudo dnf install ./Hydra-desktop-…rpm\` (Pro) или \`./HydraLite-desktop-…rpm\` (Lite) |
+| Любой Linux | AppImage: \`chmod +x\` и запустить; tar.gz: \`Hydra/bin/Hydra\` (Pro) или \`HydraLite/bin/HydraLite\` (Lite). Системный прокси ставится в GNOME и KDE; для TUN система один раз спросит пароль (pkexec). |
 | Android | Установить APK нужного издания и архитектуры (см. таблицы выше). Режим VPN система подтверждает сама. Hydra Pro обновляется поверх предыдущей версии; Hydra (Lite) ставится как отдельное приложение. |
 
 **Протоколы на ПК:** VLESS (в т.ч. REALITY), VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard, TrustTunnel, AmneziaWG (1.0–3.x); новые — AnyTLS, SSH, Snell, WDTT, Slipstream и протоколы форка hiddify-sing-box (Mieru, Psiphon, WARP и др.), в работе пока не проверялись; подписки; olcRTC и OpenFlux — BETA. SSTP и L2TP — пока только Android. В Hydra Classic для Windows 7 ядро — исходный sing-box 1.14.7: новых протоколов и AmneziaWG там нет.

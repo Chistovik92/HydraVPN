@@ -13,7 +13,8 @@ import java.io.File
  * в реестре не устарел после обновления на новую версию.
  */
 object UrlScheme {
-    private const val KEY = "Software\\Classes\\hydra"
+    private val KEY get() = "Software\\Classes\\${Platform.urlScheme}"
+    private val LINUX_HANDLER get() = if (Platform.pro) "hydra-link-handler.desktop" else "hydralite-link-handler.desktop"
 
     /** true — схема зарегистрирована; false — не нужна (macOS: Info.plist пакета) или запуск в dev-режиме. */
     fun register(): Boolean = runCatching {
@@ -23,7 +24,7 @@ object UrlScheme {
         when (Platform.os) {
             Os.WINDOWS -> {
                 Advapi32Util.registryCreateKey(WinReg.HKEY_CURRENT_USER, KEY)
-                Advapi32Util.registrySetStringValue(WinReg.HKEY_CURRENT_USER, KEY, "", "URL:Hydra subscription")
+                Advapi32Util.registrySetStringValue(WinReg.HKEY_CURRENT_USER, KEY, "", "URL:${Platform.appName} subscription")
                 Advapi32Util.registrySetStringValue(WinReg.HKEY_CURRENT_USER, KEY, "URL Protocol", "")
                 Advapi32Util.registryCreateKey(WinReg.HKEY_CURRENT_USER, "$KEY\\shell\\open\\command")
                 // Classic запускается сценарием Hydra.vbs через Windows Script Host (как автозапуск) —
@@ -38,12 +39,12 @@ object UrlScheme {
                 val f = File(
                     System.getenv("XDG_DATA_HOME")?.takeIf { it.isNotBlank() }
                         ?: "${System.getProperty("user.home")}/.local/share",
-                    "applications/hydra-link-handler.desktop",
+                    "applications/$LINUX_HANDLER",
                 )
                 f.parentFile.mkdirs()
                 f.writeText(
-                    "[Desktop Entry]\nType=Application\nName=Hydra\nExec=\"$exe\" %u\nNoDisplay=true\n" +
-                        "MimeType=x-scheme-handler/hydra;\n",
+                    "[Desktop Entry]\nType=Application\nName=${Platform.appName}\nExec=\"$exe\" %u\nNoDisplay=true\n" +
+                        "MimeType=x-scheme-handler/${Platform.urlScheme};\n",
                 )
                 runCatching { ProcessBuilder("update-desktop-database", f.parentFile.absolutePath).start().waitFor() }
                 true

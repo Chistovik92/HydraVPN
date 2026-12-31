@@ -3,12 +3,12 @@
 # Пакеты Hydra Desktop для ТЕКУЩЕЙ ОС (jpackage умеет собирать только под свою
 # платформу, поэтому в CI это матрица раннеров, см. .github/workflows/desktop.yml).
 #
-#   scripts/package-desktop.sh <windows-x64|linux-x64|linux-arm64|macos-arm64|macos-x64> [gradle]
+#   HYDRA_EDITION=pro|lite scripts/package-desktop.sh <windows-x64|linux-x64|linux-arm64|macos-arm64|macos-x64> [gradle]
+#   (или вторым/третьим аргументом: scripts/package-desktop.sh <target> [gradle] [pro|lite])
 #
 # Результат — в dist/:
-#   Windows: Hydra-desktop-<v>-windows-x64.msi / .exe / -portable.zip
-#   Linux:   Hydra-desktop-<v>-linux-<arch>.deb / .rpm / .AppImage / .tar.gz
-#   macOS:   Hydra-desktop-<v>-macos-<arch>.dmg
+#   Pro:  Hydra-desktop-<v>-...
+#   Lite: HydraLite-desktop-<v>-...
 # Каждый пакет содержит ядра sing-box и Xray своей платформы; перед выкладкой проверяется,
 # что ядро внутри и что собранное приложение запускается (дымовой тест).
 #
@@ -17,14 +17,21 @@ cd "$(dirname "$0")/.."
 
 TARGET="$1"
 GRADLE="${2:-gradle}"
+step() { printf '\n==> %s\n' "$*"; }
+err() { echo "::error::$*" >&2; exit 1; }
+EDITION="${3:-${HYDRA_EDITION:-pro}}"
+case "$EDITION" in
+  pro)  PREFIX="Hydra";     APP="Hydra";      LAUNCHER_NAME="Hydra";      PKG="hydra-vpn";      URL_SCHEME="hydra";      VENDOR="Hydra VPN" ;;
+  lite) PREFIX="HydraLite"; APP="Hydra Lite"; LAUNCHER_NAME="HydraLite"; PKG="hydra-vpn-lite"; URL_SCHEME="hydralite"; VENDOR="Hydra VPN" ;;
+  *) err "неизвестное издание $EDITION (ожидается pro или lite)" ;;
+esac
 VERSION="$(sed -n 's/.*versionName *= *"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)"
 BIN="desktop/build/compose/binaries/main"
 DIST="dist"
-NAME="Hydra-desktop-$VERSION-$TARGET"
+NAME="$PREFIX-desktop-$VERSION-$TARGET"
+GRADLE_OPTION="-PhydraEdition=$EDITION"
+export HYDRA_EDITION="$EDITION"
 rm -rf "$DIST"; mkdir -p "$DIST"
-
-step() { printf '\n==> %s\n' "$*"; }
-err() { echo "::error::$*" >&2; exit 1; }
 
 # Кодирует пре-релиз в третье число версии пакета — как winPkgVersion в desktop/build.gradle.kts:
 # 0.8.2 → 0.8.299, 0.8.3-a → 0.8.310, 0.8.3-rc1 → 0.8.361. Раньше jpackage получал "${VERSION%%-*}"
@@ -46,36 +53,36 @@ pkg_version() {
 }
 
 case "$TARGET" in
-  windows-*) CORE="sing-box.exe"; XRAY="xray.exe"; OPENFLUX="openflux.exe"; OLCRTC="olcrtc.exe"; BYEDPI="ciadpi.exe"; SPOOFDPI="spoofdpi.exe"; TRUSTTUNNEL="trusttunnel.exe"; WDTT="wdtt.exe"; APP_DIR="$BIN/app/Hydra"; LAUNCHER="$APP_DIR/Hydra.exe"; RES="$APP_DIR/app/resources" ;;
-  linux-*)   CORE="sing-box";     XRAY="xray"; OPENFLUX="openflux"; OLCRTC="olcrtc"; BYEDPI="ciadpi"; SPOOFDPI="spoofdpi"; TRUSTTUNNEL="trusttunnel"; WDTT="wdtt"; APP_DIR="$BIN/app/Hydra"; LAUNCHER="$APP_DIR/bin/Hydra";  RES="$APP_DIR/lib/app/resources" ;;
-  macos-*)   CORE="sing-box";     XRAY="xray"; OPENFLUX="openflux"; OLCRTC="olcrtc"; BYEDPI="ciadpi"; SPOOFDPI="spoofdpi"; TRUSTTUNNEL="trusttunnel"; WDTT="wdtt"; APP_DIR="$BIN/app/Hydra.app"; LAUNCHER="$APP_DIR/Contents/MacOS/Hydra"; RES="$APP_DIR/Contents/app/resources" ;;
+  windows-*) CORE="sing-box.exe"; XRAY="xray.exe"; OPENFLUX="openflux.exe"; OLCRTC="olcrtc.exe"; BYEDPI="ciadpi.exe"; SPOOFDPI="spoofdpi.exe"; TRUSTTUNNEL="trusttunnel.exe"; WDTT="wdtt.exe"; APP_DIR="$BIN/app/$LAUNCHER_NAME"; LAUNCHER="$APP_DIR/$LAUNCHER_NAME.exe"; RES="$APP_DIR/app/resources" ;;
+  linux-*)   CORE="sing-box";     XRAY="xray"; OPENFLUX="openflux"; OLCRTC="olcrtc"; BYEDPI="ciadpi"; SPOOFDPI="spoofdpi"; TRUSTTUNNEL="trusttunnel"; WDTT="wdtt"; APP_DIR="$BIN/app/$LAUNCHER_NAME"; LAUNCHER="$APP_DIR/bin/$LAUNCHER_NAME";  RES="$APP_DIR/lib/app/resources" ;;
+  macos-*)   CORE="sing-box";     XRAY="xray"; OPENFLUX="openflux"; OLCRTC="olcrtc"; BYEDPI="ciadpi"; SPOOFDPI="spoofdpi"; TRUSTTUNNEL="trusttunnel"; WDTT="wdtt"; APP_DIR="$BIN/app/$LAUNCHER_NAME.app"; LAUNCHER="$APP_DIR/Contents/MacOS/$LAUNCHER_NAME"; RES="$APP_DIR/Contents/app/resources" ;;
   *) err "неизвестная цель $TARGET" ;;
 esac
 
-step "Сборка ($TARGET, версия $VERSION)"
+step "Сборка ($TARGET, издание $EDITION, версия $VERSION)"
 case "$TARGET" in
-  windows-*) "$GRADLE" :desktop:createDistributable :desktop:packageMsi :desktop:packageExe --stacktrace ;;
+  windows-*) "$GRADLE" "$GRADLE_OPTION" :desktop:createDistributable :desktop:packageMsi :desktop:packageExe --stacktrace ;;
   linux-*)
     # DEB/RPM — jpackage из ГОТОВОГО образа (--app-image): packageDeb/packageRpm Compose
     # пересобирают образ сами и теряют бит исполнения у ядра.
-    "$GRADLE" :desktop:createDistributable --stacktrace
+    "$GRADLE" "$GRADLE_OPTION" :desktop:createDistributable --stacktrace
     JPACKAGE="${JAVA_HOME:+$JAVA_HOME/bin/}jpackage"
     for type in deb rpm; do
       mkdir -p "$BIN/$type"
       "$JPACKAGE" --type "$type" --app-image "$APP_DIR" --dest "$BIN/$type" \
-        --name Hydra --app-version "$(pkg_version "$VERSION")" --vendor "Hydra VPN" \
-        --description "Hydra VPN client" --license-file LICENSE \
+        --name "$LAUNCHER_NAME" --app-version "$(pkg_version "$VERSION")" --vendor "$VENDOR" \
+        --description "$APP VPN client" --license-file LICENSE \
         --icon desktop/build/icons/hydra.png \
-        --linux-package-name hydra-vpn --linux-deb-maintainer "dev@shadowlink.local" \
+        --linux-package-name "$PKG" --linux-deb-maintainer "dev@shadowlink.local" \
         --linux-menu-group Network --linux-app-category Network \
         --linux-rpm-license-type "GPL-3.0-or-later"
     done
     # 0.8.3-b: системный ярлык — обычный файл пакета, а не результат xdg-desktop-menu из postinst/%post.
     for package in "$BIN"/deb/*.deb "$BIN"/rpm/*.rpm; do
-      bash scripts/add-linux-shortcut.sh "$package"
+      bash scripts/add-linux-shortcut.sh "$package" "$EDITION"
     done
     ;;
-  macos-*)   "$GRADLE" :desktop:createDistributable --stacktrace ;;
+  macos-*)   "$GRADLE" "$GRADLE_OPTION" :desktop:createDistributable --stacktrace ;;
 esac
 
 step "Проверка: ядра и geo-базы внутри пакета"
@@ -137,7 +144,7 @@ if ! kill -0 "$pid" 2>/dev/null; then
   cat "$smoke_log"; err "приложение завершилось в первые 20 секунд"
 fi
 case "$TARGET" in
-  windows-*) taskkill //F //IM Hydra.exe >/dev/null 2>&1 || true ;;
+  windows-*) taskkill //F //IM "$LAUNCHER_NAME.exe" >/dev/null 2>&1 || true ;;
   *) pkill -f "$LAUNCHER" 2>/dev/null || kill "$pid" 2>/dev/null || true ;;
 esac
 # Маркер самообновления от дымового запуска (0600) не должен попадать в пакеты:
@@ -152,7 +159,7 @@ case "$TARGET" in
     cp "$BIN"/msi/*.msi "$DIST/$NAME.msi"
     cp "$BIN"/exe/*.exe "$DIST/$NAME.exe"
     if command -v 7z >/dev/null 2>&1; then
-      (cd "$BIN/app" && 7z a -tzip -mx=7 "$OLDPWD/$DIST/$NAME-portable.zip" Hydra >/dev/null)
+      (cd "$BIN/app" && 7z a -tzip -mx=7 "$OLDPWD/$DIST/$NAME-portable.zip" "$APP" >/dev/null)
     else
       powershell -NoProfile -Command "Compress-Archive -Path '$(cygpath -w "$APP_DIR")' -DestinationPath '$(cygpath -w "$PWD/$DIST/$NAME-portable.zip")' -Force"
     fi
@@ -160,28 +167,28 @@ case "$TARGET" in
   linux-*)
     cp "$BIN"/deb/*.deb "$DIST/$NAME.deb"
     cp "$BIN"/rpm/*.rpm "$DIST/$NAME.rpm"
-    bash scripts/check-linux-packages.sh "$DIST/$NAME.deb" "$DIST/$NAME.rpm" "$(pkg_version "$VERSION")"
-    tar -C "$BIN/app" -czf "$DIST/$NAME.tar.gz" Hydra
+    bash scripts/check-linux-packages.sh "$DIST/$NAME.deb" "$DIST/$NAME.rpm" "$(pkg_version "$VERSION")" "$EDITION"
+    tar -C "$BIN/app" -czf "$DIST/$NAME.tar.gz" "$APP"
 
     arch="x86_64"; [[ "$TARGET" == "linux-arm64" ]] && arch="aarch64"
-    appdir="$(mktemp -d)/Hydra.AppDir"
+    appdir="$(mktemp -d)/$APP.AppDir"
     mkdir -p "$appdir"
-    cp -a "$APP_DIR" "$appdir/Hydra"
-    cp desktop/build/icons/hydra.png "$appdir/hydra.png"
-    cat > "$appdir/hydra.desktop" <<EOF
+    cp -a "$APP_DIR" "$appdir/$LAUNCHER_NAME"
+    cp desktop/build/icons/hydra.png "$appdir/$PKG.png"
+    cat > "$appdir/$PKG.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=Hydra
-Comment=Hydra VPN client
-Exec=Hydra
-Icon=hydra
+Name=$APP
+Comment=$APP VPN client
+Exec=$LAUNCHER_NAME
+Icon=$PKG
 Categories=Network;
 Terminal=false
 EOF
-    cat > "$appdir/AppRun" <<'EOF'
+    cat > "$appdir/AppRun" <<EOF
 #!/bin/sh
-HERE="$(dirname "$(readlink -f "$0")")"
-exec "$HERE/Hydra/bin/Hydra" "$@"
+HERE="\$(dirname "\$(readlink -f "\$0")")"
+exec "\$HERE/$LAUNCHER_NAME/bin/$LAUNCHER_NAME" "\$@"
 EOF
     chmod +x "$appdir/AppRun"
     tool="$(mktemp -d)/appimagetool"
@@ -190,22 +197,30 @@ EOF
     ARCH="$arch" APPIMAGE_EXTRACT_AND_RUN=1 "$tool" --no-appstream "$appdir" "$DIST/$NAME.AppImage"
     ;;
   macos-*)
-    # Схема hydra:// в Info.plist (0.8.4-rc2): клик по ссылке в чате или письме открывает Hydra.
+    # Схема $URL_SCHEME:// в Info.plist (0.8.4-rc2): клик по ссылке в чате или письме открывает приложение.
     # jpackage Info.plist не расширяется — записи добавляет PlistBuddy до подписи, иначе код подписи увидит изменённый файл.
     plist="$APP_DIR/Contents/Info.plist"
     /usr/libexec/PlistBuddy -c 'Delete :CFBundleURLTypes' "$plist" >/dev/null 2>&1 || true
     /usr/libexec/PlistBuddy -c 'Add :CFBundleURLTypes array' "$plist" >/dev/null
-    /usr/libexec/PlistBuddy -c 'Add :CFBundleURLTypes:0:CFBundleURLName string ru.gidravpn.hydra.desktop' "$plist" >/dev/null
+    if [[ "$EDITION" == lite ]]; then
+      /usr/libexec/PlistBuddy -c 'Add :CFBundleURLTypes:0:CFBundleURLName string ru.gidravpn.hydralite.desktop' "$plist" >/dev/null
+    else
+      /usr/libexec/PlistBuddy -c 'Add :CFBundleURLTypes:0:CFBundleURLName string ru.gidravpn.hydra.desktop' "$plist" >/dev/null
+    fi
     /usr/libexec/PlistBuddy -c 'Add :CFBundleURLTypes:0:CFBundleURLSchemes array' "$plist" >/dev/null
-    /usr/libexec/PlistBuddy -c 'Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string hydra' "$plist" >/dev/null
-    plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "$plist" | grep -qx hydra || err "схема hydra:// не попала в Info.plist"
+    /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string $URL_SCHEME" "$plist" >/dev/null
+    want_bundle="ru.gidravpn.hydra.desktop"; [[ "$EDITION" == lite ]] && want_bundle="ru.gidravpn.hydralite.desktop"
+    /usr/libexec/PlistBuddy -c "Add :CFBundleIdentifier string $want_bundle" "$plist" >/dev/null 2>&1 || \
+      /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $want_bundle" "$plist" >/dev/null
+    plutil -extract CFBundleIdentifier raw "$plist" | grep -qx "$want_bundle" || err "CFBundleIdentifier != $want_bundle"
+    plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "$plist" | grep -qx "$URL_SCHEME" || err "схема $URL_SCHEME:// не попала в Info.plist"
     # Без Apple Developer ID: ad-hoc подпись (обязательна для arm64) + DMG.
     codesign --force --deep --sign - "$APP_DIR"
     codesign --verify --deep --strict "$APP_DIR"
     stage="$(mktemp -d)"
     cp -R "$APP_DIR" "$stage/"
     ln -s /Applications "$stage/Applications"
-    hdiutil create -volname "Hydra $VERSION" -srcfolder "$stage" -ov -format UDZO "$DIST/$NAME.dmg"
+    hdiutil create -volname "$PREFIX $VERSION" -srcfolder "$stage" -ov -format UDZO "$DIST/$NAME.dmg"
     ;;
 esac
 

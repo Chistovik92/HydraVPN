@@ -26,6 +26,35 @@ object Platform {
     /** Classic — сборка на Swing для систем, где Compose не работает (32-бит, Windows 7); флаг ставит скрипт запуска. */
     val classic: Boolean = System.getProperty("hydra.classic") == "true"
 
+    /** Издание: Pro (по умолчанию, полный клиент) или Lite (только клиент, без «Моих серверов» и панелей). */
+    val pro: Boolean = System.getProperty("hydra.edition", "pro") != "lite"
+    val lite: Boolean = !pro
+
+    /** Отображаемое имя издания: Pro сохраняет «Hydra», Lite — «Hydra Lite». */
+    val appName: String = if (pro) "Hydra" else "Hydra Lite"
+
+    /** Имя каталога приложения в %APPDATA% и ~/Library/Application Support. */
+    val appDir: String = if (pro) "Hydra" else "HydraLite"
+
+    /** Имя системного пакета Linux и Linux-ярлыков. */
+    val pkgName: String = if (pro) "hydra-vpn" else "hydra-vpn-lite"
+
+    /** Схема глубоких ссылок в ОС (Windows-реестр, Linux .desktop, macOS Info.plist). */
+    val urlScheme: String = if (pro) "hydra" else "hydralite"
+
+    /** Bundle ID macOS и метка LaunchAgents. */
+    val bundleId: String = if (pro) "ru.gidravpn.hydra" else "ru.gidravpn.hydralite"
+
+    /** Имя исполняемого файла лаунчера jpackage. */
+    val launcherName: String = if (pro) "Hydra" else "HydraLite"
+
+    /** Имя TUN-интерфейса на Windows и Linux. */
+    val tunName: String = if (pro) "Hydra" else "HydraLite"
+    val tunNameLinux: String = if (pro) "hydra0" else "hydralite0"
+
+    /** Имя VPN-подключения PPTP на Windows. */
+    val pptpConnection: String = if (pro) "Hydra PPTP" else "Hydra Lite PPTP"
+
     fun archOf(osArch: String): String = when (osArch.lowercase()) {
         "aarch64", "arm64" -> "arm64"
         "arm", "armv7", "armv7l", "armv8l", "armhf", "aarch32" -> "armv7"
@@ -38,16 +67,16 @@ object Platform {
         val host = runCatching { java.net.InetAddress.getLocalHost().hostName }.getOrNull()?.takeIf { it.isNotBlank() }
             ?: System.getenv("COMPUTERNAME") ?: System.getenv("HOSTNAME") ?: ""
         val name = when (os) { Os.WINDOWS -> "Windows"; Os.MACOS -> "macOS"; Os.LINUX -> "Linux" }
-        return ("Hydra $name" + if (host.isNotEmpty()) " · $host" else "").take(40)
+        return ("$appName $name" + if (host.isNotEmpty()) " · $host" else "").take(40)
     }
 
-    /** %APPDATA%\Hydra, ~/Library/Application Support/Hydra, $XDG_CONFIG_HOME/hydra. */
+    /** %APPDATA%\Hydra(HydraLite), ~/Library/Application Support/Hydra(HydraLite), $XDG_CONFIG_HOME/hydra(-lite). */
     val dataDir: File by lazy {
         val home = System.getProperty("user.home")
         val dir = when (os) {
-            Os.WINDOWS -> File(System.getenv("APPDATA") ?: "$home\\AppData\\Roaming", "Hydra")
-            Os.MACOS -> File(home, "Library/Application Support/Hydra")
-            Os.LINUX -> File(System.getenv("XDG_CONFIG_HOME")?.takeIf { it.isNotBlank() } ?: "$home/.config", "hydra")
+            Os.WINDOWS -> File(System.getenv("APPDATA") ?: "$home\\AppData\\Roaming", appDir)
+            Os.MACOS -> File(home, "Library/Application Support/$appDir")
+            Os.LINUX -> File(System.getenv("XDG_CONFIG_HOME")?.takeIf { it.isNotBlank() } ?: "$home/.config", if (pro) "hydra" else "hydra-lite")
         }
         dir.apply { mkdirs(); privateDir(this) }
     }

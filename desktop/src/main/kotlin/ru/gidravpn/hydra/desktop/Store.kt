@@ -115,7 +115,7 @@ data class HydraState(
     val profiles: List<RoutingProfile> = emptyList(),
     /** Роутеры HydraVPN for Router (ссылка сопряжения: адрес, токен, TLS-отпечаток). */
     val routers: List<RouterLink> = emptyList(),
-    /** Свои серверы (0.8.0): отпечаток SSH и ключи AmneziaWG; пароль/ключ входа не хранятся. */
+    /** Свои серверы (0.8.0, только Pro): отпечаток SSH и ключи AmneziaWG; пароль/ключ входа не хранятся. */
     val myServers: List<ru.gidravpn.hydra.proservers.MyServer> = emptyList(),
     /** Аккаунт бота «Радар»: адрес, токен устройства (файл только для владельца), имя. null — не подключено. */
     val bot: BotLink? = null,
@@ -231,7 +231,7 @@ class Store(val file: File = File(Platform.dataDir, "hydra.json")) {
                 if (server.isBlank() || token.isBlank()) null
                 else BotLink(server, token, b.optString("username"), if (b.isNull("panels")) null else b.optInt("panels"))
             },
-            myServers = o.optJSONArray("myServers").objects().mapNotNull { runCatching { ru.gidravpn.hydra.proservers.MyServer.fromJson(it) }.getOrNull() }.distinctBy { it.id },
+            myServers = if (Platform.pro) o.optJSONArray("myServers").objects().mapNotNull { runCatching { ru.gidravpn.hydra.proservers.MyServer.fromJson(it) }.getOrNull() }.distinctBy { it.id } else emptyList(),
             routers = o.optJSONArray("routers").objects().mapNotNull { r ->
                 RouterLink.parse(r.optString("link"))?.let { l -> l.copy(name = r.optString("name").trim().take(40).ifEmpty { l.host }) }
             }.distinctBy { it.baseUrl },

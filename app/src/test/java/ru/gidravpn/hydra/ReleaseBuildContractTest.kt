@@ -87,6 +87,29 @@ class ReleaseBuildContractTest {
         assertTrue("scripts/check-release-assets.sh" in releaseGuard)
     }
 
+    @Test fun liteDesktopIsBuiltAndVerifiedAlongsideProWithoutLeakingProOnlyCode() {
+        val desktopGradle = File("../desktop/build.gradle.kts").readText()
+        assertTrue("Desktop must expose the edition switch", "-PhydraEdition" in packageDesktop || "hydraEdition" in desktopGradle)
+        assertTrue("Lite must have its own MSI UpgradeCode", "2c9e5b71-8a34-4d6f-b0c3-9e5a7d1f4c82" in desktopGradle)
+        assertTrue("Pro must keep its MSI UpgradeCode", "6f1d0c0e-5c7b-4b8e-9a44-2d6f0b9e1a37" in desktopGradle)
+        assertTrue("Lite must not depend on :proservers", "if (!isLiteEdition) implementation(project(\":proservers\"))" in desktopGradle)
+        assertTrue("Lite must not include JavaFX WebView", "if (!isLiteEdition) listOf(\"base\"" in desktopGradle)
+        assertTrue("Release workflow must build both desktop editions", "desktop-lite:" in releaseWorkflow && "edition: lite" in releaseWorkflow)
+        assertTrue("Desktop CI must accept an edition input", "edition:" in desktopWorkflow && "hydraEdition=" in desktopWorkflow)
+        assertTrue("Package script must accept pro and lite", "HYDRA_EDITION=pro|lite" in packageDesktop && "HydraLite" in packageDesktop)
+        assertTrue("Asset checker must accept the edition", "[pro|lite]" in File("../scripts/check-release-assets.sh").readText())
+        assertTrue("Release notes must include desktop Lite downloads", "HydraLite-desktop-\$VERSION-windows-x64.msi" in release)
+        assertTrue("Release guard must check desktop Lite assets", "HydraLite" in releaseGuard)
+        val liteSources = File("../desktop/src/liteEdition/kotlin")
+        assertTrue("Lite edition sources must exist", liteSources.isDirectory)
+        val myServers = File(liteSources, "ru/gidravpn/hydra/desktop/ui/MyServersScreen.kt")
+        assertTrue("Lite must stub MyServersScreen", myServers.isFile)
+        assertTrue("Lite stub must not render the Pro UI", "Unit" in myServers.readText())
+        assertFalse("Lite must not contain panel installation or JSch", liteSources.walkTopDown().filter { it.isFile }.any {
+            it.readText().contains("com.jcraft.jsch") || it.readText().contains("/opt/remnawave") || it.readText().contains("PanelWebWindow")
+        })
+    }
+
     @Test fun prereleaseGuardUsesNumericBaseForVersionThresholds() {
         assertTrue(
             "Every release-guard step must derive the numeric base without dropping the full asset version",

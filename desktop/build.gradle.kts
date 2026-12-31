@@ -772,11 +772,21 @@ val javafxPlatform: String = System.getenv("HYDRA_FX_PLATFORM") ?: run {
     }
 }
 
+// ---- Издание Desktop: Pro (по умолчанию, полный клиент) и Lite (только клиент, без «Моих серверов» и панелей) ----
+// Classic (src/lite) — отдельная Swing-оболочка, не путать с изданием Lite.
+val hydraEdition: String = (findProperty("hydraEdition") as String? ?: "pro").lowercase()
+require(hydraEdition in setOf("pro", "lite")) { "Неизвестное издание: $hydraEdition (ожидается pro или lite)" }
+val isLiteEdition = hydraEdition == "lite"
+val desktopAppName = if (isLiteEdition) "HydraLite" else "Hydra"
+val desktopDisplayName = if (isLiteEdition) "Hydra Lite" else "Hydra"
+val desktopBundleId = if (isLiteEdition) "ru.gidravpn.hydralite.desktop" else "ru.gidravpn.hydra.desktop"
+val desktopUpgradeUuid = if (isLiteEdition) "2c9e5b71-8a34-4d6f-b0c3-9e5a7d1f4c82" else "6f1d0c0e-5c7b-4b8e-9a44-2d6f0b9e1a37"
+
 // ---- Зависимости ---------------------------------------------------------------
 dependencies {
     implementation(project(":shared"))
-    // 0.8.7: «Мои серверы» вынесены в :proservers (общий код Android Pro и Desktop).
-    implementation(project(":proservers"))
+    // 0.8.7: «Мои серверы» вынесены в :proservers (общий код Android Pro и Desktop). В Lite не входит.
+    if (!isLiteEdition) implementation(project(":proservers"))
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
     // Compose 1.9.3 выдел иконки Material из material-desktop в отдельный артефакт.
@@ -785,13 +795,23 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.json:json:20240303")
     implementation("net.java.dev.jna:jna-platform:5.14.0")
-    // Сайт панели внутри Hydra (0.8.2-a2): WebView из JavaFX — встроенного браузера в Compose Desktop нет. Нативная часть — под
-    // платформу сборки (как compose.desktop.currentOs: каждый пакет собирается на своей ОС); в Hydra Classic JavaFX не входит.
+    // Сайт панели внутри Hydra (0.8.2-a2): WebView из JavaFX — встроенного браузера в Compose Desktop нет. В Lite не нужен.
+    // Нативная часть — под платформу сборки (как compose.desktop.currentOs: каждый пакет собирается на своей ОС);
+    // в Hydra Classic JavaFX не входит.
     // У JavaFX 21 нет сборки под linux-aarch64 (CI 0.8.2-a2: «Could not find javafx-web-21.0.5-linux-aarch64.jar»): там классы — только
     // для компиляции (они одинаковы на всех платформах), в пакет JavaFX не входит, и сайт панели открывается в браузере (PanelWebFx.available).
-    listOf("base", "graphics", "controls", "media", "web", "swing").forEach {
+    if (!isLiteEdition) listOf("base", "graphics", "controls", "media", "web", "swing").forEach {
         if (javafxPlatform == "linux-aarch64") { compileOnly("org.openjfx:javafx-$it:$javafxVersion:linux"); testImplementation("org.openjfx:javafx-$it:$javafxVersion:linux") }
         else implementation("org.openjfx:javafx-$it:$javafxVersion:$javafxPlatform")
+    }
+
+    // Тесты панелей/«Моих серверов» проверяют :proservers — в Lite их исходники не компилируются.
+    if (!isLiteEdition) {
+        testImplementation(project(":proservers"))
+        testImplementation("org.openjfx:javafx-base:$javafxVersion:$javafxPlatform")
+        testImplementation("org.openjfx:javafx-graphics:$javafxVersion:$javafxPlatform")
+        testImplementation("org.openjfx:javafx-web:$javafxVersion:$javafxPlatform")
+        testImplementation("org.openjfx:javafx-swing:$javafxVersion:$javafxPlatform")
     }
 
     testImplementation(kotlin("test"))
@@ -837,43 +857,44 @@ tasks.test {
     // Тесты DesktopConfigTest пишут конфиги сюда; sing-box `check` по ним — в CI.
     systemProperty("hydra.configDump", layout.buildDirectory.dir("singbox-configs").get().asFile.absolutePath)
     systemProperty("hydra.geoDir", rootProject.file("app/src/main/assets").absolutePath)
+    systemProperty("hydra.edition", hydraEdition)
 }
 
 compose.desktop {
     application {
         mainClass = "ru.gidravpn.hydra.desktop.MainKt"
-        jvmArgs += listOf("-Dhydra.version=$appVersion", "-Dfile.encoding=UTF-8")
+        jvmArgs += listOf("-Dhydra.version=$appVersion", "-Dhydra.edition=$hydraEdition", "-Dfile.encoding=UTF-8")
 
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.Dmg)
-            packageName = "Hydra"
+            packageName = desktopAppName
             packageVersion = pkgVersion
-            description = "Hydra VPN client"
+            description = "$desktopDisplayName VPN client"
             vendor = "Hydra VPN"
             copyright = "GPL-3.0"
             licenseFile.set(rootProject.file("LICENSE"))
             appResourcesRootDir.set(appResourcesDir)
             // Модули JRE сверх java.base/java.desktop: OkHttp (logging, TLS с EC-шифрами),
             // JNA (jdk.unsupported), Compose (management/naming/accessibility). java.net.http не нужен: всё идёт через OkHttp и HttpURLConnection.
-            modules("java.logging", "java.naming", "java.management",
-                "jdk.crypto.ec", "jdk.unsupported", "jdk.accessibility",
-                // JavaFX WebView (0.8.2-a2): мост JavaScript ↔ Java и DOM
-                "jdk.jsobject", "jdk.xml.dom", "java.scripting")
+            modules(*(listOf("java.logging", "java.naming", "java.management",
+                "jdk.crypto.ec", "jdk.unsupported", "jdk.accessibility") +
+                // JavaFX WebView (0.8.2-a2, только Pro): мост JavaScript ↔ Java и DOM
+                if (!isLiteEdition) listOf("jdk.jsobject", "jdk.xml.dom", "java.scripting") else emptyList()).toTypedArray())
 
             windows {
                 iconFile.set(iconsDir.map { it.file("hydra.ico") })
-                menuGroup = "Hydra"
+                menuGroup = desktopDisplayName
                 shortcut = true
                 dirChooser = true
                 perUserInstall = true
                 msiPackageVersion = winPkgVersion
                 exePackageVersion = winPkgVersion
-                // Постоянный UUID: без него MSI новой версии не заменяет старую.
-                upgradeUuid = "6f1d0c0e-5c7b-4b8e-9a44-2d6f0b9e1a37"
+                // Постоянный UUID: без него MSI новой версии не заменяет старую. У Lite свой UUID — ставятся рядом.
+                upgradeUuid = desktopUpgradeUuid
             }
             linux {
                 iconFile.set(iconsDir.map { it.file("hydra.png") })
-                packageName = "hydra-vpn"
+                packageName = if (isLiteEdition) "hydra-vpn-lite" else "hydra-vpn"
                 packageVersion = linuxPkgVersion
                 debMaintainer = "Hydra VPN <dev@shadowlink.local>"
                 menuGroup = "Network"
@@ -883,12 +904,23 @@ compose.desktop {
             }
             macOS {
                 iconFile.set(iconsDir.map { it.file("hydra.icns") })
-                bundleID = "ru.gidravpn.hydra.desktop"
+                bundleID = desktopBundleId
                 packageVersion = macPkgVersion
                 dmgPackageVersion = macPkgVersion
             }
         }
     }
+}
+
+// Исходники издания подключаются к main: Pro — «Мои серверы»/панели/JavaFX + :proservers, Lite — заглушки без этих возможностей.
+kotlin.sourceSets.getByName("main").kotlin.srcDir("src/${if (isLiteEdition) "liteEdition" else "proEdition"}/kotlin")
+if (isLiteEdition) {
+    // В Lite тесты «Моих серверов»/панелей из :proservers не собираются.
+    val proTestFiles = fileTree("src/test/kotlin") { include("**/*.kt") }
+        .files.filter { it.readText().contains("ru.gidravpn.hydra.proservers") || it.name == "XuiTraffic.kt" || it.name == "RealityTrafficLiveTest.kt" }
+    val excluded = proTestFiles.map { it.relativeTo(file("src/test/kotlin")).path } +
+        file("src/test/kotlin/ru/gidravpn/hydra/desktop/SlipstreamTest.kt").relativeTo(file("src/test/kotlin")).path
+    kotlin.sourceSets.getByName("test").kotlin.exclude(excluded)
 }
 
 // Ресурсы (ядро + geo) и иконки нужны и `run`, и всем задачам упаковки.
@@ -1224,7 +1256,7 @@ else "Требуется Java 11 или новее: sudo apt install default-jre
 """.trimIndent().replace("\n", if (t.os == "windows") "\r\n" else "\n") + "\n"
 
 val classicDistTasks = classicTargets.map { t ->
-    val root = layout.buildDirectory.dir("classic/${t.id}/Hydra")
+    val root = layout.buildDirectory.dir("classic/${t.id}/$desktopAppName")
     val prepare = tasks.register("classicPrepare${t.taskSuffix}") {
         group = "hydra classic"
         description = "Раскладка Hydra Classic для ${t.id}"
@@ -1340,12 +1372,13 @@ val classicDistTasks = classicTargets.map { t ->
         }
     }
     val name = "classicDist${t.taskSuffix}"
-    val fileName = "Hydra-desktop-$appVersion-${t.os}-${t.arch}-classic.${if (t.os == "windows") "zip" else "tar.gz"}"
+    val prefix = if (isLiteEdition) "HydraLite" else "Hydra"
+    val fileName = "$prefix-desktop-$appVersion-${t.os}-${t.arch}-classic.${if (t.os == "windows") "zip" else "tar.gz"}"
     fun AbstractArchiveTask.configureCommon() {
         group = "hydra classic"
         description = "Архив Hydra Classic для ${t.id}"
         dependsOn(prepare)
-        from(layout.buildDirectory.dir("classic/${t.id}")) { include("Hydra/**") }
+        from(layout.buildDirectory.dir("classic/${t.id}")) { include("$desktopAppName/**") }
         destinationDirectory.set(layout.buildDirectory.dir("classic/dist"))
         archiveFileName.set(fileName)
         isReproducibleFileOrder = true

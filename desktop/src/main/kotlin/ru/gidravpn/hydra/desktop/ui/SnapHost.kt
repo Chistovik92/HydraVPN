@@ -90,7 +90,7 @@ internal fun SnapHost(
         if (result == null) {
             failed = true
             done = true
-            message = "Hydra не удалось корректно отключить VPN и вернуть системные настройки — удаление отменено.\n" +
+            message = "${Platform.appName} не удалось корректно отключить VPN и вернуть системные настройки — удаление отменено.\n" +
                 "Нажмите «Отключить» в окне и повторите."
             return@LaunchedEffect
         }
@@ -142,7 +142,7 @@ internal fun SnapHost(
 internal fun SnapConfirmDialog(summary: String?, onConfirm: (purge: Boolean) -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Удалить Hydra?") },
+        title = { Text("Удалить ${Platform.appName}?") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(summary ?: "Программа будет удалена с этого компьютера.")
@@ -169,9 +169,9 @@ internal fun SnapConfirmDialog(summary: String?, onConfirm: (purge: Boolean) -> 
 }
 
 /**
- * Окно деинсталлятора (`Hydra --uninstall`, ярлык «Удалить Hydra» в меню приложений). Кнопка предлагает выбор:
+ * Окно деинсталлятора (`${Platform.launcherName} --uninstall`, ярлык «Удалить ${Platform.appName}» в меню приложений). Кнопка предлагает выбор:
  * удалить программу, сохранив данные, или вместе с данными; затем идёт тот же распад, что и из настроек.
- * [purgeArg] — запуск с `--purge`: выбор уже сделан, данные будут удалены. [busy] — Hydra сейчас запущена.
+ * [purgeArg] — запуск с `--purge`: выбор уже сделан, данные будут удалены. [busy] — ${Platform.appName} сейчас запущена.
  */
 @Composable
 internal fun UninstallerScreen(busy: String?, onExit: () -> Unit, purgeArg: Boolean = false) {
@@ -183,7 +183,7 @@ internal fun UninstallerScreen(busy: String?, onExit: () -> Unit, purgeArg: Bool
     val start: (Boolean) -> Unit = { p -> purge = p; active = true }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         SnapHost(
-            active = active, windowTitle = "Удаление Hydra", teardown = { true }, purge = purge,
+            active = active, windowTitle = "Удаление ${Platform.appName}", teardown = { true }, purge = purge,
             onExit = onExit, onDismiss = { active = false },
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -195,10 +195,10 @@ internal fun UninstallerScreen(busy: String?, onExit: () -> Unit, purgeArg: Bool
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text("HYDRA // THE SNAP", color = Danger, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    Text("Удаление Hydra", color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    Text("${if (Platform.pro) "HYDRA" else "HYDRA LITE"} // THE SNAP", color = Danger, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("Удаление ${Platform.appName}", color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "${plan?.summary ?: ""}\n" + if (purgeArg) "Данные Hydra (серверы, подписки, настройки) будут удалены вместе с программой."
+                        "${plan?.summary ?: ""}\n" + if (purgeArg) "Данные ${Platform.appName} (серверы, подписки, настройки) будут удалены вместе с программой."
                         else "Можно удалить программу, сохранив данные, или вместе с данными.",
                         color = muted, fontSize = 13.sp, textAlign = TextAlign.Center,
                     )
@@ -210,7 +210,7 @@ internal fun UninstallerScreen(busy: String?, onExit: () -> Unit, purgeArg: Bool
                             onClick = { if (purgeArg) start(true) else confirm = true },
                             colors = ButtonDefaults.buttonColors(containerColor = Danger, contentColor = Color.White),
                             modifier = Modifier.height(46.dp),
-                        ) { Text(if (purgeArg) "Удалить вместе с данными" else "Удалить Hydra", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                        ) { Text(if (purgeArg) "Удалить вместе с данными" else "Удалить ${Platform.appName}", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
                     }
                 }
             }

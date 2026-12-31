@@ -9,6 +9,7 @@ param(
   [Parameter(Mandatory)] [string]$Exe,
   [string]$OldMsi = "",
   [string]$Out = "installer-logs",
+  [string]$AppName = "Hydra",
   [int]$TimeoutSec = 300
 )
 $ErrorActionPreference = "Stop"
@@ -126,7 +127,7 @@ $pe = Start-Process cmd.exe -ArgumentList @("/c", "set > `"$envOut`" & whoami /g
 Get-Content $envOut -ErrorAction SilentlyContinue | Where-Object { $_ -match '^(TEMP|TMP|USERPROFILE|LOCALAPPDATA)=|Mandatory Label|BUILTIN|TEMP-WRITABLE' } | ForEach-Object { Write-Host "user: $_" }
 
 $profileDir = "C:\Users\$user"
-$installed = "$profileDir\AppData\Local\Hydra\Hydra.exe"
+$installed = "$profileDir\AppData\Local\$AppName\$AppName.exe"
 function Check-Installed([string]$name) {
   if (Test-Path $installed) { Write-Host "${name}: $installed на месте" }
   else { $script:failed += "${name}: нет $installed" }

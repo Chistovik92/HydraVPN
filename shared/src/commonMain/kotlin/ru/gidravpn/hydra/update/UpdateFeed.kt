@@ -163,10 +163,11 @@ object UpdateFeed {
      * [classic] — сборка Classic (Swing; 32-бит и Windows 7): `…-classic.<ext>`. Обычная Hydra её файлы не берёт,
      * а Classic — только их (у x64 есть и обычные, и classic-файлы с одним префиксом).
      */
-    fun pickDesktop(info: ReleaseInfo, os: String, arch: String, exts: List<String>, classic: Boolean = false): ReleaseAsset? {
+    fun pickDesktop(info: ReleaseInfo, os: String, arch: String, exts: List<String>, classic: Boolean = false, pro: Boolean = true): ReleaseAsset? {
+        val prefix = if (pro) "Hydra-desktop-" else "HydraLite-desktop-"
         for (ext in exts) {
             info.assets.firstOrNull { a ->
-                a.name.startsWith("Hydra-desktop-") && a.name.contains("-$os-$arch") && a.name.endsWith(".$ext", ignoreCase = true) &&
+                a.name.startsWith(prefix) && a.name.contains("-$os-$arch") && a.name.endsWith(".$ext", ignoreCase = true) &&
                     a.name.contains("-classic") == classic
             }?.let { return it }
         }

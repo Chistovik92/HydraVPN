@@ -26,7 +26,7 @@ import kotlin.system.exitProcess
 fun main(args: Array<String>) {
     // hydra://crypt1/… из зарегистрированной схемы ОС (0.8.4-rc1): ссылку забирает запущенный экземпляр.
     // ОС передаёт аргумент в кавычках — нормализация (LinkText.hydraFromArg) снимает их и регистр схемы.
-    val deepLink = args.firstNotNullOfOrNull { ru.gidravpn.hydra.data.subscription.LinkText.hydraFromArg(it) }
+    val deepLink = args.firstNotNullOfOrNull { ru.gidravpn.hydra.data.subscription.LinkText.hydraFromArg(it, Platform.urlScheme) }
     // «Удалить Hydra» из меню приложений (0.8.6-a2): отдельное окно деинсталлятора, без ядра и настроек.
     if (ru.gidravpn.hydra.desktop.core.Uninstall.ARG in args) return runUninstaller(purge = ru.gidravpn.hydra.desktop.core.Uninstall.PURGE_ARG in args)
     // Второй экземпляр запустил бы второе ядро на тех же портах.
@@ -35,9 +35,9 @@ fun main(args: Array<String>) {
         when {
             failure != null -> javax.swing.JOptionPane.showMessageDialog(null,
                 "Не удалось проверить блокировку единственного экземпляра:\n$failure\nЗапуск отменён, чтобы не оставить два набора ядер.",
-                "Hydra", javax.swing.JOptionPane.ERROR_MESSAGE)
+                Platform.appName, javax.swing.JOptionPane.ERROR_MESSAGE)
             deepLink != null -> ru.gidravpn.hydra.desktop.core.LinkHandoff.offer(deepLink)
-            else -> javax.swing.JOptionPane.showMessageDialog(null, "Hydra уже запущена.", "Hydra", javax.swing.JOptionPane.INFORMATION_MESSAGE)
+            else -> javax.swing.JOptionPane.showMessageDialog(null, "${Platform.appName} уже запущена.", Platform.appName, javax.swing.JOptionPane.INFORMATION_MESSAGE)
         }
         exitProcess(if (failure != null) 1 else 0)
     }
@@ -56,7 +56,7 @@ fun main(args: Array<String>) {
         val ui by controller.ui.collectAsState()
         // «Щелчок» (0.8.6-a2): пока false — обычное окно; true — распад и удаление поверх него.
         var snap by remember { mutableStateOf<Boolean?>(null) }  // null — нет; false — сохранив данные; true — вместе с данными
-        val windowTitle = "Hydra ${Platform.version}"
+        val windowTitle = "${Platform.appName} ${Platform.version}"
         val iconBytes = remember { AppController::class.java.getResourceAsStream("/hydra-icon.png")!!.use { it.readBytes() } }
         // Иконка окна и панели задач — по выбору в «Оформлении» (0.7.9), как на Android.
         val iconRes = ui.data.settings.appIcon.resource(ui.data.settings.theme)
@@ -94,7 +94,7 @@ fun main(args: Array<String>) {
             controller.quitHandler = ::quit
             controller.snapHandler = { purge -> snap = purge }
             controller.onStartup(ru.gidravpn.hydra.desktop.core.Elevation.RECONNECT_ARG in args)
-            // Схема hydra:// в ОС и передача ссылки от второго экземпляра (0.8.4-rc1).
+            // Схема ${Platform.urlScheme}:// в ОС и передача ссылки от второго экземпляра (0.8.4-rc1).
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching { ru.gidravpn.hydra.desktop.core.UrlScheme.register() }
             }
@@ -144,12 +144,12 @@ internal fun defaultWindowSize(): DpSize {
 private fun runUninstaller(purge: Boolean): Unit = application(exitProcessOnExit = true) {
     val busy = when {
         SingleInstance.acquire() -> null
-        SingleInstance.lastError != null -> "Не удалось проверить, запущена ли Hydra (${SingleInstance.lastError}).\nУдалите Hydra штатным средством системы."
-        else -> "Hydra сейчас запущена. Закройте её (значок в трее → «Выход») и запустите удаление снова."
+        SingleInstance.lastError != null -> "Не удалось проверить, запущена ли ${Platform.appName} (${SingleInstance.lastError}).\nУдалите ${Platform.appName} штатным средством системы."
+        else -> "${Platform.appName} сейчас запущена. Закройте её (значок в трее → «Выход») и запустите удаление снова."
     }
     Window(
         onCloseRequest = ::exitApplication,
-        title = "Удаление Hydra",
+        title = "Удаление ${Platform.appName}",
         state = rememberWindowState(size = DpSize(640.dp, 480.dp)),
     ) {
         window.minimumSize = java.awt.Dimension(560, 420)

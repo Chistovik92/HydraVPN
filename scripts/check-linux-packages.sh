@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
 # Проверка содержимого DEB/RPM без установки в систему. Вызывается упаковкой и Linux CI.
-# Использование: scripts/check-linux-packages.sh <file.deb> <file.rpm> <expected-version>
+# Использование: scripts/check-linux-packages.sh <file.deb> <file.rpm> <expected-version> [pro|lite]
 set -euo pipefail
 
 DEB="$1"
 RPM="$2"
 EXPECTED="${3:-}"
+EDITION="${4:-pro}"
+case "$EDITION" in
+  pro)  PKG="hydra-vpn";      LAUNCHER="Hydra" ;;
+  lite) PKG="hydra-vpn-lite"; LAUNCHER="HydraLite" ;;
+  *) echo "Неизвестное издание: $EDITION (ожидается pro или lite)" >&2; exit 2 ;;
+esac
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 fail() { echo "::error::$*" >&2; exit 1; }
@@ -16,37 +22,36 @@ command -v rpm >/dev/null || fail "нужен rpm"
 
 check_desktop() {
   local file="$1" root="$2"
-  local desktop="$root/usr/share/applications/hydra-vpn.desktop"
-  local icon="$root/usr/share/icons/hicolor/512x512/apps/hydra-vpn.png"
-  local launcher="$root/opt/hydra-vpn/bin/Hydra"
-  [[ -f "$desktop" ]] || fail "в $file нет /usr/share/applications/hydra-vpn.desktop"
-  [[ -f "$icon" ]] || fail "в $file нет системного значка Hydra"
-  [[ -x "$launcher" ]] || fail "в $file нет исполняемого /opt/hydra-vpn/bin/Hydra"
-  grep -Fx 'Exec=/opt/hydra-vpn/bin/Hydra' "$desktop" >/dev/null || fail "$file: неправильный Exec в ярлыке"
-  grep -Fx 'Icon=hydra-vpn' "$desktop" >/dev/null || fail "$file: неправильный Icon в ярлыке"
-  grep -Fx 'Terminal=false' "$desktop" >/dev/null || fail "desktop: Terminal=false expected"
-  [[ -f "$root/usr/share/applications/hydra-vpn-uninstall.desktop" ]] || fail "missing uninstaller .desktop"
+  local desktop="$root/usr/share/applications/$PKG.desktop"
+  local icon="$root/usr/share/icons/hicolor/512x512/apps/$PKG.png"
+  local launcher="$root/opt/$PKG/bin/$LAUNCHER"
+  local res="$root/opt/$PKG/lib/app/resources"
+  [[ -f "$desktop" ]] || fail "в $file нет /usr/share/applications/$PKG.desktop"
+  [[ -f "$icon" ]] || fail "в $file нет системного значка $PKG"
+  [[ -x "$launcher" ]] || fail "в $file нет исполняемого /opt/$PKG/bin/$LAUNCHER"
+  grep -Fx "Exec=/opt/$PKG/bin/$LAUNCHER" "$desktop" >/dev/null || fail "$file: неправильный Exec в ярлыке"
+  grep -Fx "Icon=$PKG" "$desktop" >/dev/null || fail "$file: неправильный Icon в ярлыке"
   grep -Fx 'Terminal=false' "$desktop" >/dev/null || fail "$file: ярлык запускается в терминале"
-  [[ -f "$root/usr/share/applications/hydra-vpn-uninstall.desktop" ]] || fail "missing uninstaller .desktop"
-  grep -Fx 'Exec=/opt/hydra-vpn/bin/Hydra --uninstall' "$root/usr/share/applications/hydra-vpn-uninstall.desktop" >/dev/null || fail "uninstaller .desktop: wrong Exec"
+  [[ -f "$root/usr/share/applications/$PKG-uninstall.desktop" ]] || fail "missing uninstaller .desktop"
+  grep -Fx "Exec=/opt/$PKG/bin/$LAUNCHER --uninstall" "$root/usr/share/applications/$PKG-uninstall.desktop" >/dev/null || fail "uninstaller .desktop: wrong Exec"
   for bin in sing-box xray openflux olcrtc ciadpi spoofdpi trusttunnel wdtt slipstream-client; do
-    [[ -x "$root/opt/hydra-vpn/lib/app/resources/$bin" ]] || fail "$file: $bin отсутствует или не исполняем"
+    [[ -x "$res/$bin" ]] || fail "$file: $bin отсутствует или не исполняем"
   done
-  [[ -f "$root/opt/hydra-vpn/lib/app/resources/LICENSE-trusttunnel" ]] || fail "$file: нет LICENSE-trusttunnel"
-  [[ -f "$root/opt/hydra-vpn/lib/app/resources/LICENSE-wdtt" ]] || fail "$file: нет LICENSE-wdtt"
+  [[ -f "$res/LICENSE-trusttunnel" ]] || fail "$file: нет LICENSE-trusttunnel"
+  [[ -f "$res/LICENSE-wdtt" ]] || fail "$file: нет LICENSE-wdtt"
   # 0.8.6: лицензии клиента Slipstream (Apache-2.0 + LGPL-3.0 SPCDNS; бинарник есть только в Linux-пакетах x64/arm64).
-  [[ -f "$root/opt/hydra-vpn/lib/app/resources/LICENSE-slipstream" ]] || fail "$file: нет LICENSE-slipstream"
-  # Ровно два системных ярлыка: приложение и его деинсталлятор; лишний - остаток старых пакетов (hydra-vpn-Hydra.desktop).
+  [[ -f "$res/LICENSE-slipstream" ]] || fail "$file: нет LICENSE-slipstream"
+  # Ровно два системных ярлыка: приложение и его деинсталлятор; лишний - остаток старых пакетов ($PKG-$LAUNCHER.desktop).
   local count; count="$(find "$root/usr/share/applications" -maxdepth 1 -type f -name '*.desktop' | wc -l)"
   [[ "$count" -eq 2 ]] || fail "$file: в /usr/share/applications $count ярлыков, ожидалось два"
-  [[ ! -f "$root/usr/share/applications/hydra-vpn-Hydra.desktop" ]] || fail "$file: остался ярлык hydra-vpn-Hydra.desktop от jpackage"
-  [[ ! -e "$root/opt/hydra-vpn/lib/hydra-vpn-Hydra.desktop" ]] || fail "$file: в payload остался /opt/hydra-vpn/lib/hydra-vpn-Hydra.desktop"
-  [[ ! -e "$root/opt/hydra-vpn/lib/Hydra.png" ]] || fail "$file: в payload остался /opt/hydra-vpn/lib/Hydra.png"
+  [[ ! -f "$root/usr/share/applications/$PKG-$LAUNCHER.desktop" ]] || fail "$file: остался ярлык $PKG-$LAUNCHER.desktop от jpackage"
+  [[ ! -e "$root/opt/$PKG/lib/$PKG-$LAUNCHER.desktop" ]] || fail "$file: в payload остался /opt/$PKG/lib/$PKG-$LAUNCHER.desktop"
+  [[ ! -e "$root/opt/$PKG/lib/$LAUNCHER.png" ]] || fail "$file: в payload остался /opt/$PKG/lib/$LAUNCHER.png"
 }
 
 mkdir -p "$WORK/deb" "$WORK/rpm"
 dpkg-deb -x "$DEB" "$WORK/deb"
-rpm -qpl "$RPM" | sed -n 's#^/usr/share/applications/hydra-vpn.desktop$#OK#p' | grep -Fx OK >/dev/null \
+rpm -qpl "$RPM" | grep -Fx "/usr/share/applications/$PKG.desktop" >/dev/null \
   || fail "в RPM нет системного .desktop"
 deb_abs="$(cd "$(dirname "$DEB")" && pwd)/$(basename "$DEB")"
 rpm_abs="$(cd "$(dirname "$RPM")" && pwd)/$(basename "$RPM")"

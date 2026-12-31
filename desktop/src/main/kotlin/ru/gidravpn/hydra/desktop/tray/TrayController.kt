@@ -6,6 +6,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.swing.Swing
 import ru.gidravpn.hydra.desktop.AppController
+import ru.gidravpn.hydra.desktop.Platform
 import ru.gidravpn.hydra.desktop.Status
 import ru.gidravpn.hydra.desktop.UiState
 import ru.gidravpn.hydra.desktop.core.DesktopConfig
@@ -63,14 +64,14 @@ class TrayController(
     fun install(): Boolean {
         if (!runCatching { SystemTray.isSupported() }.getOrDefault(false)) return false
         val menu = PopupMenu()
-        MenuItem("Открыть Hydra").also { it.addActionListener { onOpen() }; menu.add(it) }
+        MenuItem("Открыть ${Platform.appName}").also { it.addActionListener { onOpen() }; menu.add(it) }
         toggleItem = MenuItem("Подключить").also { it.addActionListener { toggle() }; menu.add(it) }
         if (controller.elevationAvailable && !controller.isElevated) {
             MenuItem("Перезапустить от администратора").also { it.addActionListener { controller.relaunchElevated() }; menu.add(it) }
         }
         menu.addSeparator()
         MenuItem("Выход").also { it.addActionListener { onQuit() }; menu.add(it) }
-        val ti = TrayIcon(image, "Hydra", menu).apply { isImageAutoSize = true }
+        val ti = TrayIcon(image, Platform.appName, menu).apply { isImageAutoSize = true }
         ti.addMouseListener(object : MouseAdapter() {
             // Левая кнопка — плашка; правая отдаётся системному меню.
             override fun mouseReleased(e: MouseEvent) {
@@ -121,10 +122,10 @@ class TrayController(
     private fun notifyChange(prev: UiState, ui: UiState) {
         val ti = icon ?: return
         when (ui.status) {
-            Status.CONNECTED -> ti.displayMessage("Hydra — подключено", serverLine(ui) ?: "Туннель зашифрован", TrayIcon.MessageType.INFO)
-            Status.ERROR -> ti.displayMessage("Hydra — ошибка", ui.statusText, TrayIcon.MessageType.ERROR)
+            Status.CONNECTED -> ti.displayMessage("${Platform.appName} — подключено", serverLine(ui) ?: "Туннель зашифрован", TrayIcon.MessageType.INFO)
+            Status.ERROR -> ti.displayMessage("${Platform.appName} — ошибка", ui.statusText, TrayIcon.MessageType.ERROR)
             Status.DISCONNECTED -> if (prev.status == Status.CONNECTED || prev.status == Status.STOPPING)
-                ti.displayMessage("Hydra — отключено", "Туннель остановлен", TrayIcon.MessageType.NONE)
+                ti.displayMessage("${Platform.appName} — отключено", "Туннель остановлен", TrayIcon.MessageType.NONE)
             else -> {}
         }
     }
@@ -139,7 +140,7 @@ class TrayController(
     companion object {
         /** Подсказка значка: ограничена ~63 символами (Windows). */
         fun tooltip(ui: UiState): String {
-            val base = "Hydra — " + ui.statusText
+            val base = "${Platform.appName} — " + ui.statusText
             val t = if (ui.status == Status.CONNECTED) "$base · ↓${speed(ui.downSpeed)} ↑${speed(ui.upSpeed)}" else base
             return if (t.length <= 63) t else t.take(62) + "…"
         }

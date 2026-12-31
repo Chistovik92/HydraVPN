@@ -60,7 +60,7 @@ object LauncherIcon {
               if (-not (Test-Path ${'$'}d)) { continue }
               Get-ChildItem -Path ${'$'}d -Filter *.lnk -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
                 ${'$'}l = ${'$'}sh.CreateShortcut(${'$'}_.FullName)
-                if (${'$'}l.TargetPath -match '(?i)\\Hydra[^\\]*\.exe${'$'}') { ${'$'}l.IconLocation = ${'$'}ico; ${'$'}l.Save() }
+                if (${'$'}l.TargetPath -match '(?i)\\${Platform.launcherName}[^\\]*\.exe${'$'}') { ${'$'}l.IconLocation = ${'$'}ico; ${'$'}l.Save() }
               }
             }
         """.trimIndent()
@@ -100,9 +100,10 @@ object LauncherIcon {
      * (`/opt/hydra…` в Exec), а не только по имени: иначе под чистку попали бы ярлыки чужих программ со словом «Hydra».
      */
     private fun linuxDesktopFiles(): List<File> =
-        listOf(File("/usr/share/applications"), File("/usr/local/share/applications"), File("/opt/hydra-vpn/lib"), File("/opt/hydra/lib"), File("/opt/Hydra/lib"))
+        listOf(File("/usr/share/applications"), File("/usr/local/share/applications"),
+            File("/opt/${Platform.pkgName}/lib"), File("/opt/hydra-vpn/lib"), File("/opt/hydra/lib"), File("/opt/Hydra/lib"))
             .flatMap { r -> r.listFiles { f -> f.isFile && f.name.endsWith(".desktop") && f.name.startsWith("hydra", ignoreCase = true) }?.toList().orEmpty() }
-            .filter { f -> runCatching { val t = f.readText(); t.contains("/opt/hydra") || t.contains("hydra-vpn") }.getOrDefault(false) }
+            .filter { f -> runCatching { val t = f.readText(); t.contains("/opt/${Platform.pkgName}") || t.contains(Platform.pkgName) }.getOrDefault(false) }
 
     /** Без прав записи в системный каталог остаётся хотя бы дубль в каталоге пользователя. */
     private fun removeStaleLinuxLaunchers(all: List<File>) {
@@ -113,8 +114,12 @@ object LauncherIcon {
     }
 
     /** `.desktop` этой сборки: приложение и его деинсталлятор. */
-    private val DESKTOP_NAMES = setOf("hydra-vpn.desktop", "hydra-vpn-uninstall.desktop")
-    private val LEGACY_DESKTOP_NAMES = listOf("hydra-vpn-Hydra.desktop", "Hydra.desktop", "hydra-Hydra.desktop")
+    private val DESKTOP_NAMES: Set<String> =
+        if (Platform.pro) setOf("hydra-vpn.desktop", "hydra-vpn-uninstall.desktop")
+        else setOf("hydra-vpn-lite.desktop", "hydra-vpn-lite-uninstall.desktop")
+    private val LEGACY_DESKTOP_NAMES: List<String> =
+        if (Platform.pro) listOf("hydra-vpn-Hydra.desktop", "Hydra.desktop", "hydra-Hydra.desktop")
+        else listOf("hydra-vpn-lite-HydraLite.desktop", "HydraLite.desktop", "hydralite-HydraLite.desktop")
 
     private fun macos(png: ByteArray) {
         if (!java.awt.Taskbar.isTaskbarSupported()) return

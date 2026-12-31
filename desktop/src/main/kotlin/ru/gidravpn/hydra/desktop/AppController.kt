@@ -438,18 +438,13 @@ class AppController internal constructor(
      * Свои серверы (0.8.0, сервер-сначала с 0.8.0-rc4): доступ к серверу, установка служб и управление по SSH.
      * Пакет с бинарями берётся из релиза Hydra той же версии; данные входа — в зашифрованном хранилище рядом с hydra.json.
      */
-    val myServers = ru.gidravpn.hydra.proservers.MyServersManager(
+    val myServers = ru.gidravpn.hydra.desktop.core.createMyServersManager(
         scope,
         servers = { _ui.value.data.myServers },
         save = { list -> mutate { it.copy(myServers = list) } },
-        bundleFor = { arch ->
-            System.getenv("HYDRA_AWG_BUNDLE")?.let { ru.gidravpn.hydra.proservers.AwgBundleLoader.fromDir(arch, File(it)) }
-                ?: ru.gidravpn.hydra.proservers.AwgBundleLoader.download(Platform.version, arch)
-        },
-        vault = runCatching { ru.gidravpn.hydra.desktop.core.DesktopVault.create(store.file.absoluteFile.parentFile) }
-            .getOrElse { ru.gidravpn.hydra.proservers.MemoryVault() },
         importConf = { name, conf -> import(conf, name) },
     )
+    val myServersAvailable: Boolean get() = Platform.pro
 
     /** Номер сеанса ядра: колбэки и корутины старого сеанса ничего не меняют. */
     @Volatile private var session = 0
@@ -585,11 +580,19 @@ class AppController internal constructor(
         // hydra://… — единый вход (HydraLink): crypt1 — зашифрованная подписка (0.8.4-rc1), node1 — сервер
         // (0.8.6). Повреждённая — отдельное сообщение, а не «нет ссылок».
         var hydraServer: ServerProfile? = null
-        if (LinkText.isHydra(t)) {
+        if (LinkText.isHydra(t, Platform.urlScheme)) {
             when (val d = HydraLink.decode(t)) {
                 is HydraLink.Subscription -> return addSubscription(d.url, name?.takeIf { it.isNotBlank() } ?: d.name.orEmpty())
                 is HydraLink.Server -> hydraServer = d.profile
-                null -> return toast("Ссылка hydra:// повреждена или создана другой версией Hydra — скопируйте её заново целиком.")
+                null -> return toast("Ссылка ${Platform.urlScheme}:// повреждена или создана другой версией ${Platform.appName} — скопируйте её заново целиком.")
+            }
+        }
+        // Lite принимает и общие ссылки hydra:// (например, из чата/QR), но регистрирует в ОС только hydralite://.
+        if (Platform.lite && LinkText.isHydra(t)) {
+            when (val d = HydraLink.decode(t)) {
+                is HydraLink.Subscription -> return addSubscription(d.url, name?.takeIf { it.isNotBlank() } ?: d.name.orEmpty())
+                is HydraLink.Server -> hydraServer = d.profile
+                null -> return toast("Ссылка hydra:// повреждена или создана другой версией ${Platform.appName} — скопируйте её заново целиком.")
             }
         }
         if (t.startsWith("http://", true) || t.startsWith("https://", true)) {

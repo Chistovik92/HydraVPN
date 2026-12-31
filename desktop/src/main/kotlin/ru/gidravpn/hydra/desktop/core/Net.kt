@@ -75,7 +75,7 @@ object Subscriptions {
     fun fetch(url: String, subscriptionId: Long): Fetched {
         val req = Request.Builder().url(url.trim())
             // Панели (Remnawave, Marzban, 3x-ui) по UA отдают формат: нам нужен список ссылок.
-            .header("User-Agent", "Hydra/${Platform.version} (${Platform.os.name.lowercase()}; v2ray-links)")
+            .header("User-Agent", "${Platform.launcherName}/${Platform.version} (${Platform.os.name.lowercase()}; v2ray-links)")
             .build()
         http.newCall(req).execute().use { r ->
             check(r.isSuccessful) { "HTTP ${r.code}" }

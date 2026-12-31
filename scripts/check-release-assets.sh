@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
 # Проверяет ГОТОВЫЕ release-артефакты, а не исходники или промежуточный app-image.
-# Использование: scripts/check-release-assets.sh <windows-x64|linux-x64|linux-arm64|macos-arm64|macos-x64|classic|ios|ios-lite> <version> <assets-dir>
+# Использование: scripts/check-release-assets.sh <windows-x64|linux-x64|linux-arm64|macos-arm64|macos-x64|classic|ios|ios-lite> <version> <assets-dir> [pro|lite]
 set -euo pipefail
 
 KIND="${1:?target}"
 VERSION="${2:?version}"
 DIR="${3:?assets directory}"
+EDITION="${4:-pro}"
+case "$EDITION" in
+  pro)  PREFIX="Hydra";     APP="Hydra";      PKG="hydra-vpn";      BUNDLE="Hydra.app" ;;
+  lite) PREFIX="HydraLite"; APP="HydraLite";  PKG="hydra-vpn-lite"; BUNDLE="HydraLite.app" ;;
+  *) echo "Неизвестное издание: $EDITION (ожидается pro или lite)" >&2; exit 2 ;;
+esac
 DIR="$(cd "$DIR" && pwd)"
 WORK="$(mktemp -d)"
 MOUNT=""
@@ -104,11 +110,11 @@ find_resources() {
 }
 
 check_windows() {
-  local base="$DIR/Hydra-desktop-$VERSION-windows-x64" resources
+  local base="$DIR/$PREFIX-desktop-$VERSION-windows-x64" resources
   need file; need msiexec; need cygpath
   mkdir -p "$WORK/portable"
   extract_zip "$base-portable.zip" "$WORK/portable"
-  assert_cores "$WORK/portable/Hydra/app/resources" .exe 'PE32\+ executable.*x86-64'
+  assert_cores "$WORK/portable/$APP/app/resources" .exe 'PE32\+ executable.*x86-64'
   "$WORK/portable/Hydra/app/resources/trusttunnel.exe" --version | grep -qi trusttunnel \
     || fail "portable TrustTunnel не запускается"
 
@@ -141,20 +147,20 @@ check_linux() {
   # $arch в том же операторе не установлен ("arch: unbound variable", run 46932769648).
   # На macOS (bash 3.2) паттерн прощался. Делим на два оператора.
   local arch="$1" expected="$2" root
-  local base="$DIR/Hydra-desktop-$VERSION-linux-$arch"
+  local base="$DIR/$PREFIX-desktop-$VERSION-linux-$arch"
   need dpkg-deb; need rpm2cpio; need cpio; need file
   mkdir -p "$WORK/deb" "$WORK/rpm" "$WORK/tar" "$WORK/appimage"
   # 0.8.6: в Linux-пакетах клиент Slipstream обязателен.
   cores() { assert_cores "$1" "" "$expected"; assert_slipstream "$1" "$expected"; }
   dpkg-deb -x "$base.deb" "$WORK/deb"
-  cores "$WORK/deb/opt/hydra-vpn/lib/app/resources"
+  cores "$WORK/deb/opt/$PKG/lib/app/resources"
   (cd "$WORK/rpm" && rpm2cpio "$base.rpm" | cpio -idm --quiet)
-  cores "$WORK/rpm/opt/hydra-vpn/lib/app/resources"
+  cores "$WORK/rpm/opt/$PKG/lib/app/resources"
   tar -xzf "$base.tar.gz" -C "$WORK/tar"
-  cores "$WORK/tar/Hydra/lib/app/resources"
+  cores "$WORK/tar/$APP/lib/app/resources"
   chmod +x "$base.AppImage"
   (cd "$WORK/appimage" && "$base.AppImage" --appimage-extract >/dev/null)
-  root="$WORK/appimage/squashfs-root/Hydra/lib/app/resources"
+  root="$WORK/appimage/squashfs-root/$APP/lib/app/resources"
   cores "$root"
   "$root/trusttunnel" --version | grep -qi trusttunnel || fail "AppImage TrustTunnel не запускается"
   echo "Linux $arch DEB/RPM/tar.gz/AppImage: все ядра, TrustTunnel и клиент Slipstream — OK"
@@ -164,12 +170,12 @@ check_macos() {
   # тот же local-паттерн, что и в check_linux: macOS-раннеры пока на bash 3.2 и прощают
   # его, но образы обновляются — чиним превентивно.
   local arch="$1" expected="$2" app resources
-  local dmg="$DIR/Hydra-desktop-$VERSION-macos-$arch.dmg"
+  local dmg="$DIR/$PREFIX-desktop-$VERSION-macos-$arch.dmg"
   need hdiutil; need file
   MOUNT="$WORK/mnt"; mkdir -p "$MOUNT"
   hdiutil attach -nobrowse -readonly -mountpoint "$MOUNT" "$dmg" >/dev/null
-  app="$(find "$MOUNT" -type d -name Hydra.app -print -quit)"
-  [[ -n "$app" ]] || fail "в $dmg нет Hydra.app"
+  app="$(find "$MOUNT" -type d -name "$BUNDLE" -print -quit)"
+  [[ -n "$app" ]] || fail "в $dmg нет $BUNDLE"
   resources="$app/Contents/app/resources"
   assert_cores "$resources" "" "$expected"
   # 0.8.6: сборок Slipstream для macOS нет — клиента в пакете быть не должно.
@@ -189,10 +195,10 @@ check_classic() {
       linux-x86) ext=tar.gz; suffix=""; expected='ELF 32-bit.*Intel 80386' ;;
       linux-armv7) ext=tar.gz; suffix=""; expected='ELF 32-bit.*ARM' ;;
     esac
-    local archive="$DIR/Hydra-desktop-$VERSION-$target-classic.$ext"
+    local archive="$DIR/$PREFIX-desktop-$VERSION-$target-classic.$ext"
     root="$WORK/$target"; mkdir -p "$root"
     if [[ "$ext" == zip ]]; then extract_zip "$archive" "$root"; else tar -xzf "$archive" -C "$root"; fi
-    assert_classic_cores "$root/Hydra/resources" "$suffix" "$expected"
+    assert_classic_cores "$root/$APP/resources" "$suffix" "$expected"
   done
   echo "Classic Windows x86/x64 и Linux x86/armv7: все ядра и TrustTunnel — OK"
 }

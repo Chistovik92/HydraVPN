@@ -30,13 +30,19 @@ object SelfUpdate {
         // Classic: корень — каталог со сценарием запуска (Hydra.vbs / hydra.sh), рядом lib/ и jre/.
         if (Platform.classic) return if (f.name == classicLauncherName(os)) f.absoluteFile.parentFile else null
         return when (os) {
-            Os.WINDOWS -> if (f.name.equals("Hydra.exe", true)) f.parentFile else null
-            // …/Hydra/bin/Hydra → …/Hydra
-            Os.LINUX -> if (f.name == "Hydra" && f.parentFile?.name == "bin") f.parentFile.parentFile else null
-            // /Applications/Hydra.app/Contents/MacOS/Hydra → /Applications/Hydra.app
+            Os.WINDOWS -> if (f.name.equals("${Platform.launcherName}.exe", true)) f.parentFile else null
+            // …/HydraLite/bin/HydraLite → …/HydraLite
+            Os.LINUX -> if (f.name == Platform.launcherName && f.parentFile?.name == "bin") f.parentFile.parentFile else null
+            // /Applications/HydraLite.app/Contents/MacOS/HydraLite → /Applications/HydraLite.app
             Os.MACOS -> generateSequence(f) { it.parentFile }.firstOrNull { it.name.endsWith(".app") }
         }
     }
+
+    /** Имя лаунчера внутри portable-архива ( editions различаются именем папки и exe). */
+    fun archiveLauncherName(os: Os, pro: Boolean = Platform.pro): String = if (pro) "Hydra" else "HydraLite"
+
+    /** Ожидаемое имя каталога в архиве самообновления. */
+    fun archiveDirName(os: Os, pro: Boolean = Platform.pro): String = if (os == Os.MACOS) "${archiveLauncherName(os, pro)}.app" else archiveLauncherName(os, pro)
 
     /** Подмена возможна, если можно переименовать папку приложения и создать рядом временную. */
     fun canReplace(root: File): Boolean {
@@ -45,7 +51,7 @@ object SelfUpdate {
     }
 
     /** Каталог распаковки — на одном томе с [root]. */
-    fun stageDir(root: File): File = File(root.absoluteFile.parentFile, ".hydra-update-" + root.name)
+    fun stageDir(root: File): File = File(root.absoluteFile.parentFile, (if (Platform.pro) ".hydra-update-" else ".hydralite-update-") + root.name)
 
     /** Распаковывает [archive] в [stage] и возвращает папку с новой версией (единственный верхний каталог / `.app`). */
     fun extract(archive: File, stage: File, os: Os = Platform.os): File {
@@ -66,9 +72,11 @@ object SelfUpdate {
 
     private fun classicLauncherName(os: Os) = if (os == Os.WINDOWS) "Hydra.vbs" else "hydra.sh"
 
-    private fun launcherPath(os: Os) =
-        if (Platform.classic) classicLauncherName(os)
-        else when (os) { Os.WINDOWS -> "Hydra.exe"; Os.LINUX -> "bin/Hydra"; Os.MACOS -> "Contents/MacOS/Hydra" }
+    private fun launcherPath(os: Os): String {
+        val name = Platform.launcherName
+        return if (Platform.classic) classicLauncherName(os)
+        else when (os) { Os.WINDOWS -> "$name.exe"; Os.LINUX -> "bin/$name"; Os.MACOS -> "Contents/MacOS/$name" }
+    }
 
     private fun unzip(zip: File, dest: File) {
         val base = dest.canonicalFile.toPath()
@@ -107,7 +115,7 @@ object SelfUpdate {
     /** Скрипт подмены: ждёт выхода процесса [pid], меняет [root] на [payload], запускает новую Hydra, чистит [stage]. */
     fun script(os: Os, pid: Long, root: File, payload: File, stage: File, launcher: String? = null): String = when (os) {
         Os.WINDOWS -> {
-            val start = launcher ?: "Hydra.exe"
+            val start = launcher ?: "${Platform.launcherName}.exe"
             """
             |@echo off
             |chcp 65001 >nul
@@ -173,7 +181,7 @@ object SelfUpdate {
             """.trimMargin().replace("\n", "\r\n") + "\r\n"
         }
         Os.LINUX, Os.MACOS -> {
-            val run = launcher ?: if (os == Os.MACOS) "open -n \"${'$'}ROOT\"" else "\"${'$'}ROOT/bin/Hydra\""
+            val run = launcher ?: if (os == Os.MACOS) "open -n \"${'$'}ROOT\"" else "\"${'$'}ROOT/bin/${Platform.launcherName}\""
             """
             |#!/bin/sh
             |while kill -0 $pid 2>/dev/null; do sleep 1; done
@@ -213,7 +221,7 @@ object SelfUpdate {
     fun launch(os: Os, root: File, payload: File, stage: File, launcher: String? = null, pid: Long = ProcessHandle.current().pid()): File {
         val ext = if (os == Os.WINDOWS) ".cmd" else ".sh"
         // Скрипт лежит вне каталога распаковки: тот чистится самим скриптом.
-        val file = File.createTempFile("hydra-swap", ext)
+        val file = File.createTempFile("${Platform.launcherName.lowercase()}-swap", ext)
         file.writeText(script(os, pid, root, payload, stage, launcher), Charsets.UTF_8)
         file.setExecutable(true)
         val cmd = when (os) {

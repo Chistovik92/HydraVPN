@@ -15,7 +15,7 @@ import ru.gidravpn.hydra.desktop.Platform
  * На Linux и macOS встроенного клиента нет (macOS убрала PPTP в 10.12), поэтому [available] только для Windows.
  */
 object WindowsPptp {
-    const val CONNECTION = "Hydra PPTP"
+    val CONNECTION: String get() = if (Platform.pro) "Hydra PPTP" else "Hydra Lite PPTP"
 
     /** Ответ скрипта состояния в системе без командлетов VPN (Windows 7): подключения Hydra там быть не может. */
     private const val NO_VPN_CMDLETS = "NoVpnCmdlets"
