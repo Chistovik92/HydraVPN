@@ -1,5 +1,7 @@
 package ru.gidravpn.hydra.vpn.pptp
 
+import ru.gidravpn.hydra.i18n.t
+
 import java.io.EOFException
 import java.io.InputStream
 
@@ -112,7 +114,7 @@ object Pptp {
         var n = 0
         while (n < 2) { val r = input.read(lenBytes, n, 2 - n); if (r < 0) { if (n == 0) return null else throw EOFException() }; n += r }
         val len = lenBytes.u16(0)
-        if (len < HEADER + 4 || len > 1024) throw java.io.IOException("PPTP: недопустимая длина сообщения $len")
+        if (len < HEADER + 4 || len > 1024) throw java.io.IOException(t("sed9991bdf8", "PPTP: недопустимая длина сообщения {0}", len))
         val msg = ByteArray(len)
         lenBytes.copyInto(msg)
         n = 2

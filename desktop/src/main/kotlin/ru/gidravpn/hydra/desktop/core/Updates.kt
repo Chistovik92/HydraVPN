@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.desktop.core
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import ru.gidravpn.hydra.desktop.Os
 import ru.gidravpn.hydra.desktop.Platform
 import ru.gidravpn.hydra.update.ReleaseAsset
@@ -64,7 +67,7 @@ object Updates {
     private fun onPath(cmd: String) = (System.getenv("PATH") ?: "").split(File.pathSeparator).any { File(it, cmd).canExecute() }
 
     fun download(r: Release, onProgress: (Long, Long) -> Boolean): File {
-        val a = r.asset ?: error("для этой системы нет готового файла — откройте страницу релиза")
+        val a = r.asset ?: error(tr("sb1d3da8608"))
         // Имя файла — из релиза, но без путей: с диска пишем только в свой каталог обновлений.
         val name = File(a.name).name
         return UpdateFeed.download(a, File(File(Platform.dataDir, "updates"), name), onProgress)
@@ -78,18 +81,18 @@ object Updates {
         val n = file.name.lowercase()
         // 0.7.3: portable-ZIP, tar.gz и .app подменяются сами (SelfUpdate); не вышло — обычный путь ниже.
         if (n.endsWith(".zip") || n.endsWith(".tar.gz") || (n.endsWith(".dmg") && Platform.os == Os.MACOS)) {
-            val replaced = try { SelfUpdate.apply(file) } catch (e: Exception) { return false to "Не удалось подготовить обновление: ${e.message}. Файл: ${file.absolutePath}" }
-            if (replaced) return true to "Обновление скачано: Hydra перезапустится сама через несколько секунд."
+            val replaced = try { SelfUpdate.apply(file) } catch (e: Exception) { return false to t("sc4b4f01602", "Не удалось подготовить обновление: {0}. Файл: {1}", e.message, file.absolutePath) }
+            if (replaced) return true to tr("s8a9a041db2")
         }
         return when {
-            n.endsWith(".msi") -> { startAfterExit(file, listOf("msiexec", "/i", file.absolutePath)); true to "Hydra закроется, установщик откроется следом." }
-            n.endsWith(".exe") -> { startAfterExit(file, listOf(file.absolutePath)); true to "Hydra закроется, установщик откроется следом." }
-            n.endsWith(".dmg") -> { ProcessBuilder("open", file.absolutePath).start(); false to "Образ открыт: перетащите Hydra в «Программы», заменив старую, и перезапустите." }
+            n.endsWith(".msi") -> { startAfterExit(file, listOf("msiexec", "/i", file.absolutePath)); true to tr("s445422a7fc") }
+            n.endsWith(".exe") -> { startAfterExit(file, listOf(file.absolutePath)); true to tr("s445422a7fc") }
+            n.endsWith(".dmg") -> { ProcessBuilder("open", file.absolutePath).start(); false to tr("se1e5162414") }
             n.endsWith(".appimage") -> replaceAppImage(file)
             n.endsWith(".deb") || n.endsWith(".rpm") -> {
                 // Графический установщик пакетов — ему нужны права, он сам их спросит.
                 val opened = runCatching { ProcessBuilder("xdg-open", file.absolutePath).start() }.isSuccess
-                false to if (opened) "Открыт установщик пакетов. После установки перезапустите Hydra." else "Пакет скачан: ${file.absolutePath}"
+                false to if (opened) tr("s7599361349") else t("s792dc89054", "Пакет скачан: {0}", file.absolutePath)
             }
             else -> {
                 runCatching {
@@ -99,7 +102,7 @@ object Updates {
                         Os.LINUX -> ProcessBuilder("xdg-open", file.parentFile.absolutePath).start()
                     }
                 }
-                false to "Архив скачан: ${file.absolutePath}. Распакуйте поверх старой копии."
+                false to t("s0f4613aedb", "Архив скачан: {0}. Распакуйте поверх старой копии.", file.absolutePath)
             }
         }
     }
@@ -147,12 +150,12 @@ object Updates {
     private fun replaceAppImage(file: File): Pair<Boolean, String> {
         val current = System.getenv("APPIMAGE")?.takeIf { it.isNotBlank() }?.let(::File)
         if (current == null || !current.canWrite() && !(current.parentFile?.canWrite() ?: false)) {
-            return false to "AppImage скачан: ${file.absolutePath}. Замените им старый файл."
+            return false to t("sfb4562d780", "AppImage скачан: {0}. Замените им старый файл.", file.absolutePath)
         }
         val next = File(current.parentFile, current.name + ".new")
         file.copyTo(next, overwrite = true)
         next.setExecutable(true)
-        if (!next.renameTo(current)) return false to "AppImage скачан: ${next.absolutePath}. Замените им старый файл."
-        return true to "Hydra обновлена. Запустите её снова."
+        if (!next.renameTo(current)) return false to t("s59eb9d9aec", "AppImage скачан: {0}. Замените им старый файл.", next.absolutePath)
+        return true to tr("s5ba0752380")
     }
 }

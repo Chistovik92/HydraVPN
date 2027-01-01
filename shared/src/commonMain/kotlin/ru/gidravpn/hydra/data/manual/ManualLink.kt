@@ -1,5 +1,7 @@
 package ru.gidravpn.hydra.data.manual
 
+import ru.gidravpn.hydra.i18n.tr
+
 import org.json.JSONObject
 import ru.gidravpn.hydra.data.model.ServerProfile
 import ru.gidravpn.hydra.data.subscription.HydraNodeLink
@@ -42,27 +44,27 @@ object ManualLink {
         /** Подпись варианта выбора: пустой — «—», no/yes — по-человечески. */
         fun choiceLabel(c: String, en: Boolean) = when (c) {
             "" -> "—"
-            "no" -> if (en) "no" else "нет"
-            "yes" -> if (en) "yes" else "да"
+            "no" -> if (en) "no" else tr("sced07fd144")
+            "yes" -> if (en) "yes" else tr("sd4f57dba81")
             else -> c
         }
     }
 
     private fun address(defPort: Int) = listOf(
-        Field("address", "Адрес сервера", "Server address", required = true, hintRu = "IP или домен", hintEn = "IP or domain"),
-        Field("port", "Порт", "Port", Kind.NUMBER, required = true, default = defPort.toString()),
+        Field("address", tr("s42b42e57f4"), "Server address", required = true, hintRu = tr("sa0b92ef86c"), hintEn = "IP or domain"),
+        Field("port", tr("s84543ec4ee"), "Port", Kind.NUMBER, required = true, default = defPort.toString()),
     )
 
-    private val TRANSPORT = Field("type", "Транспорт", "Transport", Kind.CHOICE, default = "tcp", choices = listOf("tcp", "ws", "grpc", "httpupgrade", "xhttp", "h2"))
-    private val PATH = Field("path", "Путь / serviceName", "Path / serviceName", showIf = "type" to setOf("ws", "grpc", "httpupgrade", "xhttp", "h2"))
-    private val HOST = Field("host", "Host (заголовок)", "Host header", showIf = "type" to setOf("ws", "httpupgrade", "xhttp", "h2"))
-    private val SNI = Field("sni", "SNI (имя сервера TLS)", "SNI (TLS server name)")
-    private val FP = Field("fp", "Отпечаток TLS (uTLS)", "TLS fingerprint (uTLS)", Kind.CHOICE, default = "chrome", choices = listOf("chrome", "firefox", "safari", "ios", "edge", "random"))
-    private val INSECURE = Field("insecure", "Не проверять сертификат", "Skip certificate check", Kind.CHOICE, default = "no", choices = listOf("no", "yes"))
-    private val ECH = Field("ech", "ECH — конфиг из DNS-записи HTTPS (пусто — нет)", "ECH — config from DNS HTTPS record (empty = none)",
-        hintRu = "С REALITY не сочетается: останется REALITY", hintEn = "Not combined with REALITY: REALITY wins")
-    private val ECH_QUERY = Field("ech_query", "ECH — имя, по которому запросить конфиг (пусто — не запрашивать)", "ECH — name to fetch the config (empty = don't query)")
-    private val QUIC = Field("quic", "QUIC вместо TCP+TLS", "QUIC instead of TCP+TLS", Kind.CHOICE, default = "no", choices = listOf("no", "yes"))
+    private val TRANSPORT = Field("type", tr("se25d2d0eed"), "Transport", Kind.CHOICE, default = "tcp", choices = listOf("tcp", "ws", "grpc", "httpupgrade", "xhttp", "h2"))
+    private val PATH = Field("path", tr("sfa3e77c577"), "Path / serviceName", showIf = "type" to setOf("ws", "grpc", "httpupgrade", "xhttp", "h2"))
+    private val HOST = Field("host", tr("se4707ae9de"), "Host header", showIf = "type" to setOf("ws", "httpupgrade", "xhttp", "h2"))
+    private val SNI = Field("sni", tr("sd2f870fea9"), "SNI (TLS server name)")
+    private val FP = Field("fp", tr("sc9caaaa93e"), "TLS fingerprint (uTLS)", Kind.CHOICE, default = "chrome", choices = listOf("chrome", "firefox", "safari", "ios", "edge", "random"))
+    private val INSECURE = Field("insecure", tr("sfb33c96da8"), "Skip certificate check", Kind.CHOICE, default = "no", choices = listOf("no", "yes"))
+    private val ECH = Field("ech", tr("s65bc566da5"), "ECH — config from DNS HTTPS record (empty = none)",
+        hintRu = tr("saa9471ed71"), hintEn = "Not combined with REALITY: REALITY wins")
+    private val ECH_QUERY = Field("ech_query", tr("s304fb39b0f"), "ECH — name to fetch the config (empty = don't query)")
+    private val QUIC = Field("quic", tr("sc310b068a6"), "QUIC instead of TCP+TLS", Kind.CHOICE, default = "no", choices = listOf("no", "yes"))
 
     /** Протоколы, для которых есть ручная форма (WDTT — только ссылкой своего бота). */
     val SUPPORTED = listOf("vless", "vmess", "trojan", "ss", "hysteria2", "tuic", "wireguard", "awg", "sstp", "l2tp", "pptp", "openflux", "olcrtc", "byedpi", "trusttunnel", "anytls", "snell", "ssh", "mieru", "sudoku", "shadowtls", "naive", "slipstream")
@@ -70,9 +72,9 @@ object ManualLink {
     fun fields(protocolId: String): List<Field> = when (protocolId) {
         "vless" -> address(443) + listOf(
             Field("uuid", "UUID", "UUID", required = true),
-            Field("security", "Шифрование", "Security", Kind.CHOICE, default = "reality", choices = listOf("reality", "tls", "none")),
+            Field("security", tr("s72622eda3c"), "Security", Kind.CHOICE, default = "reality", choices = listOf("reality", "tls", "none")),
             SNI.copy(showIf = "security" to setOf("tls", "reality")),
-            Field("pbk", "Открытый ключ Reality (pbk)", "Reality public key (pbk)", required = true, showIf = "security" to setOf("reality")),
+            Field("pbk", tr("s7f679892a1"), "Reality public key (pbk)", required = true, showIf = "security" to setOf("reality")),
             Field("sid", "Short ID Reality (sid)", "Reality short ID (sid)", showIf = "security" to setOf("reality")),
             Field("flow", "Flow", "Flow", Kind.CHOICE, default = "xtls-rprx-vision", choices = listOf("xtls-rprx-vision", "")),
             FP.copy(showIf = "security" to setOf("tls", "reality")),
@@ -83,123 +85,123 @@ object ManualLink {
         "vmess" -> address(443) + listOf(
             Field("uuid", "UUID", "UUID", required = true),
             Field("aid", "alterId", "alterId", Kind.NUMBER, default = "0"),
-            Field("security", "Шифрование", "Security", Kind.CHOICE, default = "tls", choices = listOf("tls", "none")),
+            Field("security", tr("s72622eda3c"), "Security", Kind.CHOICE, default = "tls", choices = listOf("tls", "none")),
             SNI.copy(showIf = "security" to setOf("tls")),
             TRANSPORT.copy(default = "ws"), PATH, HOST,
         )
         "trojan" -> address(443) + listOf(
-            Field("password", "Пароль", "Password", Kind.SECRET, required = true),
+            Field("password", tr("s14f7c63cc1"), "Password", Kind.SECRET, required = true),
             SNI, FP, TRANSPORT, PATH, HOST, INSECURE, ECH, ECH_QUERY,
         )
         "ss" -> address(8388) + listOf(
-            Field("method", "Шифр", "Cipher", Kind.CHOICE, default = "aes-256-gcm",
+            Field("method", tr("s1434a25e8b"), "Cipher", Kind.CHOICE, default = "aes-256-gcm",
                 choices = listOf("aes-256-gcm", "aes-128-gcm", "chacha20-ietf-poly1305", "2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm", "2022-blake3-chacha20-poly1305")),
-            Field("password", "Пароль", "Password", Kind.SECRET, required = true),
+            Field("password", tr("s14f7c63cc1"), "Password", Kind.SECRET, required = true),
         )
         "hysteria2" -> address(443) + listOf(
-            Field("password", "Пароль", "Password", Kind.SECRET, required = true),
+            Field("password", tr("s14f7c63cc1"), "Password", Kind.SECRET, required = true),
             SNI,
-            Field("obfs-password", "Пароль обфускации salamander (если задан)", "Salamander obfuscation password (if set)", Kind.SECRET),
+            Field("obfs-password", tr("s3976241fca"), "Salamander obfuscation password (if set)", Kind.SECRET),
             INSECURE, ECH, ECH_QUERY,
         )
         "tuic" -> address(443) + listOf(
             Field("uuid", "UUID", "UUID", required = true),
-            Field("password", "Пароль", "Password", Kind.SECRET, required = true),
+            Field("password", tr("s14f7c63cc1"), "Password", Kind.SECRET, required = true),
             SNI,
-            Field("congestion_control", "Управление перегрузкой", "Congestion control", Kind.CHOICE, default = "bbr", choices = listOf("bbr", "cubic", "new_reno")),
+            Field("congestion_control", tr("s38476fb5a4"), "Congestion control", Kind.CHOICE, default = "bbr", choices = listOf("bbr", "cubic", "new_reno")),
             INSECURE, ECH, ECH_QUERY,
         )
         // 0.8.6: протоколы из самого sing-box 1.14.7
         "anytls" -> address(443) + listOf(
-            Field("password", "Пароль", "Password", Kind.SECRET, required = true),
+            Field("password", tr("s14f7c63cc1"), "Password", Kind.SECRET, required = true),
             SNI, FP, INSECURE, ECH, ECH_QUERY,
         )
         "snell" -> address(443) + listOf(
-            Field("psk", "PSK (предварительный общий ключ)", "PSK (pre-shared key)", Kind.SECRET, required = true),
-            Field("version", "Версия", "Version", Kind.CHOICE, default = "4", choices = listOf("4", "6")),
+            Field("psk", tr("s5ffa0fbaeb"), "PSK (pre-shared key)", Kind.SECRET, required = true),
+            Field("version", tr("s97c248cbe0"), "Version", Kind.CHOICE, default = "4", choices = listOf("4", "6")),
         )
         "ssh" -> address(22) + listOf(
-            Field("user", "Пользователь", "Username", required = true),
-            Field("password", "Пароль (если вход по паролю)", "Password (if password auth)", Kind.SECRET),
-            Field("private_key", "Приватный ключ (если вход по ключу; целиком)", "Private key (if key auth; whole key)", Kind.MULTILINE),
-            Field("host_key", "Ключ хоста (SHA256:…; пусто — не проверять)", "Host key (SHA256:…; empty = no check)"),
+            Field("user", tr("s51aff18539"), "Username", required = true),
+            Field("password", tr("sd78752a176"), "Password (if password auth)", Kind.SECRET),
+            Field("private_key", tr("s4bcda3d568"), "Private key (if key auth; whole key)", Kind.MULTILINE),
+            Field("host_key", tr("s251beedfaf"), "Host key (SHA256:…; empty = no check)"),
         )
         // 0.8.6: форк hiddify-sing-box. Sudoku и ShadowTLS собираются сразу в hydra://node1/ (общей ссылки нет)
         "mieru" -> address(2000) + listOf(
-            Field("username", "Пользователь", "Username", required = true),
-            Field("password", "Пароль", "Password", Kind.SECRET, required = true),
+            Field("username", tr("s51aff18539"), "Username", required = true),
+            Field("password", tr("s14f7c63cc1"), "Password", Kind.SECRET, required = true),
         )
         "sudoku" -> address(2000) + listOf(
-            Field("key", "Ключ", "Key", Kind.SECRET, required = true),
-            Field("aead_method", "Шифр AEAD (пусто — как на сервере)", "AEAD method (empty = server default)", Kind.CHOICE,
+            Field("key", tr("scc6ec0f06b"), "Key", Kind.SECRET, required = true),
+            Field("aead_method", tr("sf9ff60e291"), "AEAD method (empty = server default)", Kind.CHOICE,
                 choices = listOf("", "aes-128-gcm", "aes-256-gcm", "chacha20-poly1305")),
         )
         "shadowtls" -> address(443) + listOf(
-            Field("password", "Пароль ShadowTLS", "ShadowTLS password", Kind.SECRET, required = true),
-            Field("ss_password", "Пароль Shadowsocks (внутри)", "Inner Shadowsocks password", Kind.SECRET, required = true),
-            Field("method", "Шифр Shadowsocks", "Shadowsocks method", Kind.CHOICE, default = "aes-128-gcm",
+            Field("password", tr("sa6e1b7c6d6"), "ShadowTLS password", Kind.SECRET, required = true),
+            Field("ss_password", tr("sf6c21baf81"), "Inner Shadowsocks password", Kind.SECRET, required = true),
+            Field("method", tr("sb20355370a"), "Shadowsocks method", Kind.CHOICE, default = "aes-128-gcm",
                 choices = listOf("aes-128-gcm", "aes-256-gcm", "chacha20-ietf-poly1305")),
-            Field("version", "Версия ShadowTLS", "ShadowTLS version", Kind.CHOICE, default = "3", choices = listOf("3", "2", "1")),
+            Field("version", tr("s0490bc1e87"), "ShadowTLS version", Kind.CHOICE, default = "3", choices = listOf("3", "2", "1")),
             SNI, FP, INSECURE,
         )
         // 0.8.6: Naive — только форк (тег with_naive_outbound)
         "naive" -> address(443) + listOf(
-            Field("username", "Пользователь", "Username", required = true),
-            Field("password", "Пароль", "Password", Kind.SECRET, required = true),
+            Field("username", tr("s51aff18539"), "Username", required = true),
+            Field("password", tr("s14f7c63cc1"), "Password", Kind.SECRET, required = true),
             SNI, INSECURE, QUIC,
         )
         "sstp", "l2tp", "pptp" -> address(when (protocolId) { "sstp" -> 443; "l2tp" -> 1701; else -> 1723 }) + listOf(
-            Field("user", "Пользователь", "User", required = true),
-            Field("password", "Пароль", "Password", Kind.SECRET),
-        ) + (if (protocolId == "l2tp") listOf(Field("tunnel_secret", "Секрет туннеля L2TP (если задан)", "L2TP tunnel secret (if set)", Kind.SECRET)) else emptyList())
+            Field("user", tr("s51aff18539"), "User", required = true),
+            Field("password", tr("s14f7c63cc1"), "Password", Kind.SECRET),
+        ) + (if (protocolId == "l2tp") listOf(Field("tunnel_secret", tr("sd05562a289"), "L2TP tunnel secret (if set)", Kind.SECRET)) else emptyList())
         "wireguard", "awg" -> listOf(
-            Field("conf", "Конфиг целиком (.conf) — или заполните поля ниже", "Whole .conf — or fill in the fields below", Kind.MULTILINE),
-            Field("privatekey", "Закрытый ключ (PrivateKey)", "PrivateKey", Kind.SECRET, showIf = "conf" to setOf("")),
-            Field("ifaddress", "Адрес в туннеле (Address)", "Tunnel address (Address)", default = "10.8.1.2/32", showIf = "conf" to setOf("")),
+            Field("conf", tr("s91d6471e36"), "Whole .conf — or fill in the fields below", Kind.MULTILINE),
+            Field("privatekey", tr("sfb14d31092"), "PrivateKey", Kind.SECRET, showIf = "conf" to setOf("")),
+            Field("ifaddress", tr("sfe7da5bb01"), "Tunnel address (Address)", default = "10.8.1.2/32", showIf = "conf" to setOf("")),
             Field("dns", "DNS", "DNS", default = "1.1.1.1", showIf = "conf" to setOf("")),
-            Field("publickey", "Открытый ключ сервера (PublicKey)", "Server PublicKey", showIf = "conf" to setOf("")),
-            Field("presharedkey", "PresharedKey (если есть)", "PresharedKey (if any)", Kind.SECRET, showIf = "conf" to setOf("")),
-            Field("endpoint", "Сервер:порт (Endpoint)", "Endpoint host:port", showIf = "conf" to setOf("")),
+            Field("publickey", tr("s91c0142bec"), "Server PublicKey", showIf = "conf" to setOf("")),
+            Field("presharedkey", tr("s4334035257"), "PresharedKey (if any)", Kind.SECRET, showIf = "conf" to setOf("")),
+            Field("endpoint", tr("saf9b9a8257"), "Endpoint host:port", showIf = "conf" to setOf("")),
         ) + (if (protocolId == "awg") listOf(
-            Field("awgparams", "Параметры AmneziaWG (Jc, Jmin, Jmax, S1–S4, H1–H4, I1–I5 — по строке «ключ = значение»)",
+            Field("awgparams", tr("s0500f448dc"),
                 "AmneziaWG parameters (Jc, Jmin, Jmax, S1–S4, H1–H4, I1–I5 — one «key = value» per line)", Kind.MULTILINE, showIf = "conf" to setOf("")),
         ) else emptyList())
         "openflux" -> listOf(
-            Field("transport", "Транспорт", "Transport", Kind.CHOICE, default = "direct", choices = listOf("direct", "vyandex", "yandex", "mailru", "cupsonline", "avito", "telemost", "oneme")),
-            Field("url", "Адрес узла host:порт / ссылка на документ", "Node host:port / document link", required = true, showIf = "transport" to setOf("direct", "vyandex", "yandex", "mailru", "cupsonline", "avito", "telemost"),
-                hintRu = "direct — 203.0.113.5:24680; Яндекс — https://docs.yandex.ru/edit/d/…", hintEn = "direct — 203.0.113.5:24680; Yandex — https://docs.yandex.ru/edit/d/…"),
-            Field("maxToken", "Токен MAX", "MAX token", Kind.SECRET, required = true, showIf = "transport" to setOf("oneme")),
-            Field("maxUid", "ID пользователя MAX", "MAX user ID", required = true, showIf = "transport" to setOf("oneme")),
-            Field("key", "Ключ шифрования (64 hex или пароль)", "Encryption key (64 hex or password)", Kind.SECRET),
+            Field("transport", tr("se25d2d0eed"), "Transport", Kind.CHOICE, default = "direct", choices = listOf("direct", "vyandex", "yandex", "mailru", "cupsonline", "avito", "telemost", "oneme")),
+            Field("url", tr("s7dd2bf4daa"), "Node host:port / document link", required = true, showIf = "transport" to setOf("direct", "vyandex", "yandex", "mailru", "cupsonline", "avito", "telemost"),
+                hintRu = tr("se6a10d32f1"), hintEn = "direct — 203.0.113.5:24680; Yandex — https://docs.yandex.ru/edit/d/…"),
+            Field("maxToken", tr("sc0ecaf2971"), "MAX token", Kind.SECRET, required = true, showIf = "transport" to setOf("oneme")),
+            Field("maxUid", tr("s440b77393d"), "MAX user ID", required = true, showIf = "transport" to setOf("oneme")),
+            Field("key", tr("s78890e8f16"), "Encryption key (64 hex or password)", Kind.SECRET),
         )
         "olcrtc" -> listOf(
-            Field("provider", "Сервис комнаты", "Room provider", Kind.CHOICE, default = "telemost", choices = listOf("telemost", "jazz", "wbstream")),
-            Field("transport", "Транспорт", "Transport", Kind.CHOICE, default = "datachannel", choices = listOf("datachannel", "videochannel")),
-            Field("room", "ID комнаты", "Room ID", required = true),
-            Field("key", "Ключ шифрования (64 hex)", "Encryption key (64 hex)", Kind.SECRET, required = true),
+            Field("provider", tr("s6f77c34ea5"), "Room provider", Kind.CHOICE, default = "telemost", choices = listOf("telemost", "jazz", "wbstream")),
+            Field("transport", tr("se25d2d0eed"), "Transport", Kind.CHOICE, default = "datachannel", choices = listOf("datachannel", "videochannel")),
+            Field("room", tr("scd37c71914"), "Room ID", required = true),
+            Field("key", tr("s7e2b0910c9"), "Encryption key (64 hex)", Kind.SECRET, required = true),
         )
         "byedpi" -> listOf(
-            Field("strategy", "Стратегия (аргументы ciadpi; пусто — по умолчанию)", "Strategy (ciadpi arguments; empty = default)", Kind.MULTILINE,
-                hintRu = "Например: -o1 -At,r,s -d1 — подобрать можно в «Маршрутизация → Обход DPI»", hintEn = "E.g. -o1 -At,r,s -d1 — tune it in Routing → DPI bypass"),
+            Field("strategy", tr("s6af7c56098"), "Strategy (ciadpi arguments; empty = default)", Kind.MULTILINE,
+                hintRu = tr("s9b733da630"), hintEn = "E.g. -o1 -At,r,s -d1 — tune it in Routing → DPI bypass"),
         )
         // TrustTunnel (AdGuard, Apache-2.0): HTTPS-туннель TCP/UDP/ICMP; username/password (Basic), TLS+SNI.
         "trusttunnel" -> address(443) + listOf(
-            Field("username", "Пользователь", "Username", required = true),
-            Field("password", "Пароль", "Password", Kind.SECRET, required = true),
-            SNI.copy(hintRu = "Имя для TLS (SNI); пусто — адрес сервера. Поддерживается sni|remote_id", hintEn = "TLS server name (SNI); empty = server address. sni|remote_id supported"),
-            Field("upstream", "Транспорт", "Transport", Kind.CHOICE, default = "http2", choices = listOf("http2", "http3")),
-            Field("tls_profile", "Отпечаток TLS", "TLS fingerprint", Kind.CHOICE, default = "chrome", choices = listOf("chrome", "chrome_canary", "safari", "firefox", "okhttp", "openssl", "boringssl")),
+            Field("username", tr("s51aff18539"), "Username", required = true),
+            Field("password", tr("s14f7c63cc1"), "Password", Kind.SECRET, required = true),
+            SNI.copy(hintRu = tr("se3106291c9"), hintEn = "TLS server name (SNI); empty = server address. sni|remote_id supported"),
+            Field("upstream", tr("se25d2d0eed"), "Transport", Kind.CHOICE, default = "http2", choices = listOf("http2", "http3")),
+            Field("tls_profile", tr("s1fff099c4d"), "TLS fingerprint", Kind.CHOICE, default = "chrome", choices = listOf("chrome", "chrome_canary", "safari", "firefox", "okhttp", "openssl", "boringssl")),
             INSECURE,
         )
         // 0.8.6: Slipstream — свой формат Hydra (slipstream://домен@резолвер[:порт]); клиент на ПК с Linux (0.8.6) и в Android (0.8.7)
         "slipstream" -> listOf(
-            Field("domain", "Домен туннеля", "Tunnel domain", required = true,
-                hintRu = "Имя, для которого сервер Slipstream отвечает как DNS: например, tunnel.example.com", hintEn = "Name the Slipstream server answers for as DNS, e.g. tunnel.example.com"),
-            Field("address", "Резолвер", "Resolver", required = true, hintRu = "Адрес сервера или публичный DNS", hintEn = "Server address or a public DNS"),
-            Field("port", "Порт", "Port", Kind.NUMBER, required = true, default = SlipstreamLink.DEFAULT_PORT.toString()),
-            Field("cc", "Управление перегрузкой", "Congestion control", Kind.CHOICE, default = SlipstreamLink.DEFAULT_CC, choices = SlipstreamLink.CONGESTION),
-            Field("ka", "Keep-alive, мс (0 — выкл.)", "Keep-alive, ms (0 = off)", Kind.NUMBER, default = SlipstreamLink.DEFAULT_KA_MS.toString()),
-            Field("more", "Дополнительные резолверы (host[:port], по одному в строке)", "Extra resolvers (host[:port], one per line)", Kind.MULTILINE),
+            Field("domain", tr("s46b485092a"), "Tunnel domain", required = true,
+                hintRu = tr("sc5d7b242cb"), hintEn = "Name the Slipstream server answers for as DNS, e.g. tunnel.example.com"),
+            Field("address", tr("s8bb34b8ca0"), "Resolver", required = true, hintRu = tr("s7afd99df5b"), hintEn = "Server address or a public DNS"),
+            Field("port", tr("s84543ec4ee"), "Port", Kind.NUMBER, required = true, default = SlipstreamLink.DEFAULT_PORT.toString()),
+            Field("cc", tr("s38476fb5a4"), "Congestion control", Kind.CHOICE, default = SlipstreamLink.DEFAULT_CC, choices = SlipstreamLink.CONGESTION),
+            Field("ka", tr("s33fb702c5c"), "Keep-alive, ms (0 = off)", Kind.NUMBER, default = SlipstreamLink.DEFAULT_KA_MS.toString()),
+            Field("more", tr("sb9ae460679"), "Extra resolvers (host[:port], one per line)", Kind.MULTILINE),
         )
         else -> emptyList()
     }
@@ -306,7 +308,7 @@ object ManualLink {
                     "maxUid" to v["maxUid"].takeIf { t == "oneme" }, "key" to v["key"]) + frag
             }
             "olcrtc" -> "olcrtc://${v["provider"]}?${v["transport"]}@${v["room"]}#${v["key"]}" + if (n.isEmpty()) "" else "\$$n"
-            "byedpi" -> "byedpi://?s=${enc(v["strategy"].orEmpty().replace('\n', ' ').trim())}" + (if (n.isEmpty()) "#" + enc("Обход DPI") else frag)
+            "byedpi" -> "byedpi://?s=${enc(v["strategy"].orEmpty().replace('\n', ' ').trim())}" + (if (n.isEmpty()) "#" + enc(tr("s391eb47591")) else frag)
             // trusttunnel://user:pass@host:port?...#name → TrustTunnelLink
             "trusttunnel" -> "trusttunnel://${enc(v["username"]!!)}:${enc(v["password"]!!)}@$addr?" + q(
                 "sni" to v["sni"], "hostname" to v["sni"], "upstream" to v["upstream"], "tls_profile" to v["tls_profile"],

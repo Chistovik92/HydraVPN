@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.desktop.ui
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,27 +42,27 @@ import java.util.Date
 @Composable
 internal fun BotAccountSection(c: AppController, ui: UiState) {
     val link = ui.data.bot
-    Section("Аккаунт Hydra VPN (бот «Радар»)") {
+    Section(tr("sfe930606db")) {
         if (link != null) {
-            Text(if (link.username.isNotBlank()) "Подключено как @${link.username}" else "Подключено к боту", fontWeight = FontWeight.Medium)
+            Text(if (link.username.isNotBlank()) t("s6891210420", "Подключено как @{0}", link.username) else tr("sefcc53f85e"), fontWeight = FontWeight.Medium)
             Text(link.server, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            link.panels?.let { Text("Панелей с доступом в боте: $it", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            link.panels?.let { Text(t("sd8ecc0f6a2", "Панелей с доступом в боте: {0}", it), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             ChipRow {
-                OutlinedButton(onClick = { c.syncBot() }, enabled = !ui.botBusy) { Text("Получить подписки") }
-                TextButton(onClick = { c.unlinkBot() }, enabled = !ui.botBusy) { Text("Отключить") }
+                OutlinedButton(onClick = { c.syncBot() }, enabled = !ui.botBusy) { Text(tr("sa84897a3d8")) }
+                TextButton(onClick = { c.unlinkBot() }, enabled = !ui.botBusy) { Text(tr("s94d07a2171")) }
             }
         } else {
             var server by remember { mutableStateOf("") }
             var code by remember { mutableStateOf("") }
-            Text("Войдите в аккаунт бота «Радар», чтобы получить выданные вам подписки. В боте откройте «VPN» → «Подключить приложение» и введите код здесь.",
+            Text(tr("s3ee49c0190"),
                 fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            OutlinedTextField(server, { server = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Адрес сервера бота") })
+            OutlinedTextField(server, { server = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(tr("sd802450944")) })
             OutlinedTextField(code, { code = it.filter(Char::isDigit).take(8) }, Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text("Код из бота (8 цифр)") })
+                label = { Text(tr("s0733de2d2d")) })
             OutlinedButton(
                 onClick = { c.linkBot(server, code); code = "" },
                 enabled = !ui.botBusy && server.isNotBlank() && code.length == 8,
-            ) { Text("Подключить") }
+            ) { Text(tr("s124298ec71")) }
         }
         if (ui.botBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
@@ -72,13 +75,13 @@ internal fun AccountStatus(ui: UiState) {
     if (subs.isEmpty()) return
     Card(Modifier.widthIn(max = 520.dp).fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Аккаунт", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(tr("s5b16fcdd97"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             subs.forEach { sub ->
                 Row(Modifier.fillMaxWidth()) {
                     Text(sub.displayName, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     if (sub.expireAt > 0) {
                         val expired = sub.expireAt * 1000 < System.currentTimeMillis()
-                        Text("до " + SimpleDateFormat("dd.MM.yyyy").format(Date(sub.expireAt * 1000)), fontSize = 12.sp,
+                        Text(tr("s33c302a322") + SimpleDateFormat("dd.MM.yyyy").format(Date(sub.expireAt * 1000)), fontSize = 12.sp,
                             color = if (expired) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }

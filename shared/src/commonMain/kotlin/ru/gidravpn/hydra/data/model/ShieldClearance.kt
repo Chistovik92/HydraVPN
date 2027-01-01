@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.data.model
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 /**
  * Уровень допуска Щ.И.Т. — бейдж `SHIELD CLEARANCE LEVEL N` в статус-баре Zola (0.8.7, слой 3.3).
  *
@@ -15,13 +18,13 @@ package ru.gidravpn.hydra.data.model
 object ShieldClearance {
     /** Метки уровней 1..7 — по порядку, как в «Радаре». */
     val LABELS: List<String> = listOf(
-        "КУРЬЕР",
-        "АГЕНТ",
-        "ОПЕРАТИВНИК",
-        "АНАЛИТИК",
-        "РУКОВОДИТЕЛЬ СТАНЦИИ",
-        "ДИРЕКТОРАТ",
-        "СОВЕТ Щ.И.Т. // УРОВЕНЬ 7",
+        tr("sd226a9414b"),
+        tr("sb661ebccd0"),
+        tr("s0ee8c7fe34"),
+        tr("s115f407233"),
+        tr("sa2a49e02ea"),
+        tr("sd9cac3ab80"),
+        tr("sf9a8f2553c"),
     )
 
     const val MAX_LEVEL = 7
@@ -41,10 +44,10 @@ object ShieldClearance {
     fun label(level: Int): String = LABELS[(level - 1).coerceIn(0, LABELS.size - 1)]
 
     /** Всплывающая подпись бейджа: `Щ.И.Т. // уровень допуска 3: АНАЛИТИК`. */
-    fun title(level: Int): String = "Щ.И.Т. // уровень допуска ${level.coerceIn(1, MAX_LEVEL)}: ${label(level)}"
+    fun title(level: Int): String = t("s770b45b970", "Щ.И.Т. // уровень допуска {0}: {1}", level.coerceIn(1, MAX_LEVEL), label(level))
 
     /** Пометка режима Hail Hydra — та же, что в `HYDRA_STATUS_LINES` «Радара». */
-    const val CONTROL_LOST = "КОНТРОЛЬ ПОТЕРЯН"
+    val CONTROL_LOST = tr("sb9e2d3f27b")
 
     /** `Щ.И.Т. // уровень допуска 7: СОВЕТ Щ.И.Т. // УРОВЕНЬ 7 :: КОНТРОЛЬ ПОТЕРЯН` — если контроль потерян. */
     fun titleWithControl(f: ClearanceFactors): String {
@@ -55,7 +58,7 @@ object ShieldClearance {
     /** Строка для `/clearance`: какие реальные факторы включены. Пусто — «базовая защита». */
     fun factorsLine(f: ClearanceFactors): String {
         val on = f.enabledNames()
-        return if (on.isEmpty()) "базовая защита" else on.joinToString(" · ")
+        return if (on.isEmpty()) tr("s36c9c496a0") else on.joinToString(" · ")
     }
 }
 
@@ -89,10 +92,10 @@ data class ClearanceFactors(
     /** Названия включённых факторов — реальные настройки, без «hydra». */
     fun enabledNames(): List<String> = buildList {
         if (killSwitch) add("Kill Switch")
-        if (dnsLocked) add("DNS закреплён")
-        if (ipv6Blocked) add("IPv6 заблокирован")
-        if (strictGuard) add("Always-on / строгая защита")
-        if (tlsFragment) add("Фрагментация TLS")
+        if (dnsLocked) add(tr("s6d4f79d301"))
+        if (ipv6Blocked) add(tr("s6c599b7810"))
+        if (strictGuard) add(tr("s8c9c394138"))
+        if (tlsFragment) add(tr("s5fa25224e7"))
     }
 
     /** Сборка из реальных типов настроек Android/shared без ручных сравнений с enum. */

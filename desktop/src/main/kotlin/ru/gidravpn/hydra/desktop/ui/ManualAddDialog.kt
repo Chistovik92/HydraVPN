@@ -1,5 +1,9 @@
 package ru.gidravpn.hydra.desktop.ui
 
+import ru.gidravpn.hydra.desktop.i18n.Strings
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,11 +55,11 @@ internal fun ManualAddDialog(c: AppController, onClose: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("Новый сервер вручную") },
+        title = { Text(tr("sa95648354f")) },
         text = {
             ScrollableColumn(Modifier.width(520.dp).heightIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box {
-                    OutlinedButton(onClick = { pick = true }, modifier = Modifier.fillMaxWidth()) { Text("Протокол: ${proto.displayName}") }
+                    OutlinedButton(onClick = { pick = true }, modifier = Modifier.fillMaxWidth()) { Text(t("sf113ee733e", "Протокол: {0}", proto.displayName)) }
                     DropdownMenu(pick, { pick = false }) {
                         protos.forEach { p ->
                             DropdownMenuItem(text = { Text(p.displayName) }, onClick = {
@@ -64,16 +68,18 @@ internal fun ManualAddDialog(c: AppController, onClose: () -> Unit) {
                         }
                     }
                 }
-                OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Название (необязательно)") })
+                OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(tr("s8d8f641cb2")) })
                 ManualLink.fields(proto.id).filter { it.visible(values) }.forEach { f ->
-                    val label = f.label(false) + if (f.required) " *" else ""
+                    val uiLang = Strings.lang
+                    val en = uiLang == "en"
+                    val label = Strings.tr(uiLang, f.key, f.label(false)) + if (f.required) " *" else ""
                     when (f.kind) {
                         ManualLink.Kind.CHOICE -> {
                             var open by remember(f.key, proto) { mutableStateOf(false) }
                             Box {
-                                OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) { Text("$label: ${f.choiceLabel(values[f.key].orEmpty(), false)}") }
+                                OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) { Text("$label: ${f.choiceLabel(values[f.key].orEmpty(), en)}") }
                                 DropdownMenu(open, { open = false }) {
-                                    f.choices.forEach { ch -> DropdownMenuItem(text = { Text(f.choiceLabel(ch, false)) }, onClick = { values[f.key] = ch; open = false }) }
+                                    f.choices.forEach { ch -> DropdownMenuItem(text = { Text(f.choiceLabel(ch, en)) }, onClick = { values[f.key] = ch; open = false }) }
                                 }
                             }
                         }
@@ -83,7 +89,7 @@ internal fun ManualAddDialog(c: AppController, onClose: () -> Unit) {
                             Modifier.fillMaxWidth(), singleLine = true, label = { Text(label) },
                             visualTransformation = if (f.kind == ManualLink.Kind.SECRET) PasswordVisualTransformation() else VisualTransformation.None)
                     }
-                    f.hint(false).takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Strings.tr(uiLang, f.key + ".hint", f.hint(false)).takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
                 error?.let { Text(it, color = Danger, fontSize = 12.sp) }
             }
@@ -92,9 +98,9 @@ internal fun ManualAddDialog(c: AppController, onClose: () -> Unit) {
             TextButton(enabled = ManualLink.missing(proto.id, values).isEmpty(), onClick = {
                 val link = ManualLink.build(proto.id, name, values)
                 val ok = link != null && runCatching { LinkParser.parseLine(link) }.getOrNull() != null
-                if (ok) { c.import(link!!, name.ifBlank { null }); onClose() } else error = "Из этих полей не получается рабочий сервер — проверьте адрес, ключи и порт."
-            }) { Text("Добавить") }
+                if (ok) { c.import(link!!, name.ifBlank { null }); onClose() } else error = tr("sa441411b7c")
+            }) { Text(tr("s559a87f7cc")) }
         },
-        dismissButton = { TextButton(onClick = onClose) { Text("Отмена") } },
+        dismissButton = { TextButton(onClick = onClose) { Text(tr("s0ec753be8d")) } },
     )
 }

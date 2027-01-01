@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.desktop.core
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import ru.gidravpn.hydra.desktop.Os
 import ru.gidravpn.hydra.desktop.Platform
 import ru.gidravpn.hydra.desktop.packaging.LinuxNames
@@ -47,7 +50,7 @@ object Uninstall {
         open fun runAfterExit(): String? = null
 
         object None : Plan() {
-            override val summary = "Эта Hydra запущена из каталога сборки — установленной программы здесь нет."
+            override val summary = tr("se5346edd80")
             override val afterExit = false
         }
 
@@ -89,12 +92,12 @@ object Uninstall {
     internal fun windows(home: File?): Plan {
         home ?: return Plan.None
         // Ошибка чтения реестра не означает «портативная сборка»: стирать каталог установленной программы нельзя.
-        val code = runCatching { windowsProductCode(home) }.getOrElse { return failed("Не удалось узнать, как установлена ${Platform.appName} (реестр: ${it.message ?: it}). " +
-            "Удалите ${Platform.appName} в «Параметры» → «Приложения».") }
+        val code = runCatching { windowsProductCode(home) }.getOrElse { return failed(t("sf7a40a8b9e", "Не удалось узнать, как установлена {0} (реестр: {1}). ", Platform.appName, it.message ?: it) +
+            t("s7fa40071ca", "Удалите {0} в «Параметры» → «Приложения».", Platform.appName)) }
         return if (code != null) {
-            Plan.Detached("Установленная ${Platform.appName} удаляется штатным средством Windows.") { startMsiExec(code) }
+            Plan.Detached(t("s047b4ea482", "Установленная {0} удаляется штатным средством Windows.", Platform.appName)) { startMsiExec(code) }
         } else {
-            Plan.Detached("Каталог программы стирается после выхода ${Platform.appName}.") { startDeleteAfterExitWindows(home) }
+            Plan.Detached(t("s6b21f0eb87", "Каталог программы стирается после выхода {0}.", Platform.appName)) { startDeleteAfterExitWindows(home) }
         }
     }
 
@@ -111,7 +114,7 @@ object Uninstall {
             "Select-Object -First 1 -ExpandProperty PSChildName"
         val out = runProcessBounded(30, "powershell", "-NoProfile", "-NonInteractive", "-Command", script)
         // Ненулевой код — реестр не прочитан; это не «программа не установлена».
-        check(out.exitCode == 0) { "код ${out.exitCode}" }
+        check(out.exitCode == 0) { t("s06c794f5c4", "код {0}", out.exitCode) }
         out.output.trim().lines().lastOrNull { it.isNotBlank() }?.trim()?.takeIf { it.isNotEmpty() }
     }
 
@@ -139,9 +142,9 @@ object Uninstall {
             // 0.8.6-b2: пакет удаляется после выхода — при открытом окне apt/dnf стирают runtime самой Hydra,
             // и окно с распадом исчезало в первые секунды.
             home != null && home.absolutePath.replace('\\', '/').startsWith(LinuxNames.optRoot) ->
-                Plan.Detached("Пакет ${LinuxNames.pkg} удаляется после закрытия окна (система попросит пароль).") { removeLinuxPackageAfterExit() }
-            appImage != null -> Plan.Detached("Образ ${Platform.launcherName}.appimage стирается после выхода.") { deleteAfterExitPosix(appImage.absolutePath) }
-            home != null -> Plan.Detached("Каталог программы стирается после выхода ${Platform.appName}.") { deleteAfterExitPosix(home.absolutePath) }
+                Plan.Detached(t("s8d86367573", "Пакет {0} удаляется после закрытия окна (система попросит пароль).", LinuxNames.pkg)) { removeLinuxPackageAfterExit() }
+            appImage != null -> Plan.Detached(t("sd926547253", "Образ {0}.appimage стирается после выхода.", Platform.launcherName)) { deleteAfterExitPosix(appImage.absolutePath) }
+            home != null -> Plan.Detached(t("s6b21f0eb87", "Каталог программы стирается после выхода {0}.", Platform.appName)) { deleteAfterExitPosix(home.absolutePath) }
             else -> Plan.None
         }
     }
@@ -165,7 +168,7 @@ object Uninstall {
     internal fun removeLinuxPackageAfterExit(): String? {
         val command = linuxRemoveCommand()
         val pkexec = listOf("/usr/bin/pkexec", "/bin/pkexec").firstOrNull { File(it).exists() }
-            ?: return "Не найдено pkexec. Удалите пакет вручную: sudo $command"
+            ?: return t("sd1b510a946", "Не найдено pkexec. Удалите пакет вручную: sudo {0}", command)
         val pid = ProcessHandle.current().pid().toString()
         val log = File(Platform.runDir, "uninstall.log").apply { parentFile?.mkdirs() }
         val q = { s: String -> "'" + s.replace("'", "'\\''") + "'" }
@@ -188,16 +191,16 @@ object Uninstall {
     internal fun macos(home: File?): Plan {
         // <Hydra.app>/Contents/runtime → <Hydra.app>
         val bundle = home?.parentFile?.takeIf { it.name.endsWith(".app") } ?: return Plan.None
-        return Plan.Immediate("${Platform.launcherName}.app перемещается в Корзину (пароль администратора спросит система).") { moveBundleToTrash(bundle) }
+        return Plan.Immediate(t("see25eff8aa", "{0}.app перемещается в Корзину (пароль администратора спросит система).", Platform.launcherName)) { moveBundleToTrash(bundle) }
     }
 
     internal fun moveBundleToTrash(bundle: File): String? {
         val p = ProcessBuilder("osascript", "-e", "tell application \"Finder\" to delete POSIX file \"${bundle.absolutePath}\"")
             .redirectErrorStream(true).start()
-        if (!p.waitFor(10, TimeUnit.MINUTES)) { p.destroyForcibly(); return "Время ожидания истекло — удаление отменено." }
+        if (!p.waitFor(10, TimeUnit.MINUTES)) { p.destroyForcibly(); return tr("s2d97656b18") }
         if (p.exitValue() == 0) return null
         val text = p.inputStream.bufferedReader().use { it.readText() }.trim().take(200)
-        return if (File(bundle, "Contents/MacOS").isDirectory) "Finder не удалила ${Platform.launcherName}.app: $text" else null
+        return if (File(bundle, "Contents/MacOS").isDirectory) t("sdd04a36277", "Finder не удалила {0}.app: {1}", Platform.launcherName, text) else null
     }
 
     // ------------------------------------------------------ следы в учётной записи пользователя
@@ -207,7 +210,7 @@ object Uninstall {
      * убираются сразу — они указывали бы на удалённую программу. null — чисто.
      */
     internal fun forget(): String? {
-        if (Autostart.available) runCatching { Autostart.set(false) }.onFailure { return "Не удалось выключить автозапуск: ${it.message ?: it}" }
+        if (Autostart.available) runCatching { Autostart.set(false) }.onFailure { return t("s4458002916", "Не удалось выключить автозапуск: {0}", it.message ?: it) }
         return when (Platform.os) {
             Os.WINDOWS -> runPs(
                 "\$sh = New-Object -ComObject WScript.Shell\n" +
@@ -219,16 +222,16 @@ object Uninstall {
                     "    if (\$l.TargetPath -eq \$exe -or \$l.TargetPath -match '(?i)\\\\${Platform.launcherName}[^\\\\]*\\.exe\$') { Remove-Item -LiteralPath \$_.FullName -Force -ErrorAction SilentlyContinue }\n" +
                     "  }\n" +
                     "}\n"
-            )?.let { "Ярлыки не удалось убрать: $it" }
+            )?.let { t("s2c3a07ab68", "Ярлыки не удалось убрать: {0}", it) }
             Os.LINUX -> {
                 val home = System.getProperty("user.home")
                 val dataHome = System.getenv("XDG_DATA_HOME")?.takeIf { it.isNotBlank() } ?: "$home/.local/share"
                 val files = listOf(File("$dataHome/applications/${LinuxNames.desktop}"), File("$dataHome/applications/${LinuxNames.uninstallDesktop}")) +
-                    listOf(File(home, "Desktop"), File(home, "Рабочий стол"), File(home, "桌面")).flatMap { d ->
+                    listOf(File(home, "Desktop"), File(home, tr("s651d54bb32")), File(home, "桌面")).flatMap { d ->
                         d.listFiles { f -> f.extension == "desktop" && (f.name.startsWith(LinuxNames.pkg, ignoreCase = true) || f.name.startsWith("hydra-vpn", ignoreCase = true)) }?.toList().orEmpty()
                     }
                 val failed = files.filter { it.exists() && !runCatching { it.delete() }.getOrDefault(false) }
-                if (failed.isEmpty()) null else "Не удалось убрать: ${failed.joinToString(", ") { it.name }}"
+                if (failed.isEmpty()) null else t("s92f6238247", "Не удалось убрать: {0}", failed.joinToString(", ") { it.name })
             }
             else -> null
         }
@@ -238,7 +241,7 @@ object Uninstall {
         val f = File(Platform.dataDir, "uninstall-forget.ps1")
         f.writeText("\uFEFF" + script)
         val out = runProcessBounded(60, "powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", f.absolutePath)
-        if (out.exitCode == 0) null else out.output.trim().take(200).ifEmpty { "код ${out.exitCode}" }
+        if (out.exitCode == 0) null else out.output.trim().take(200).ifEmpty { t("s06c794f5c4", "код {0}", out.exitCode) }
     }.getOrElse { it.message ?: it.toString() }.also { if (it != null) System.err.println("Hydra: uninstall: $it") }
 
     /**
@@ -254,7 +257,7 @@ object Uninstall {
                     "\$exe = '${exe.replace("'", "''")}'\n" +
                         "\$dir = Join-Path ([Environment]::GetFolderPath('Programs')) '${Platform.appName}'\n" +
                         "if (-not (Test-Path \$dir)) { \$dir = [Environment]::GetFolderPath('Programs') }\n" +
-                        "\$lnk = Join-Path \$dir 'Удалить ${Platform.appName}.lnk'\n" +
+                        t("s4491c259a7", "\${0} = Join-Path \${1} '${t("s000000000c", "Удалить {0}.lnk", Platform.appName)}'\\n", "lnk", "dir") +
                         "\$sh = New-Object -ComObject WScript.Shell\n" +
                         "\$s = \$sh.CreateShortcut(\$lnk)\n" +
                         "if (\$s.TargetPath -ne \$exe -or \$s.Arguments -ne '$ARG') { \$s.TargetPath = \$exe; \$s.Arguments = '$ARG'; \$s.IconLocation = \"\$exe,0\"; \$s.Save() }\n"
@@ -266,7 +269,7 @@ object Uninstall {
                     )
                     f.parentFile?.mkdirs()
                     f.writeText(
-                        "[Desktop Entry]\nType=Application\nName=Удалить ${Platform.appName}\nComment=Удалить ${Platform.appName} с этого компьютера\n" +
+                        t("sed98292251", "[Desktop Entry]\\nType=Application\\nName=Удалить {0}\\nComment=Удалить {1} с этого компьютера\\n", Platform.appName, Platform.appName) +
                             "Exec=$exe $ARG\nIcon=${LinuxNames.icon}\nCategories=Network;\nTerminal=false\n"
                     )
                 }
@@ -279,6 +282,6 @@ object Uninstall {
     private fun startDetached(command: List<String>): String? = runCatching {
         val p = ProcessBuilder(command).redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start()
         // Дать процессу подняться: если исполнитель не найден, ProcessBuilder бросит исключение выше.
-        if (p.waitFor(400, TimeUnit.MILLISECONDS) && p.exitValue() != 0) "Не удалось запустить удаление (код ${p.exitValue()})" else null
-    }.getOrElse { "Не удалось запустить удаление: ${it.message ?: it}" }.also { if (it != null) System.err.println("Hydra: uninstall: $it") }
+        if (p.waitFor(400, TimeUnit.MILLISECONDS) && p.exitValue() != 0) t("scc2b4b8e9d", "Не удалось запустить удаление (код {0})", p.exitValue()) else null
+    }.getOrElse { t("s137ea2cc3a", "Не удалось запустить удаление: {0}", it.message ?: it) }.also { if (it != null) System.err.println("Hydra: uninstall: $it") }
 }

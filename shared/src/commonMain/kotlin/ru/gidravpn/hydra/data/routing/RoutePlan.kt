@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.data.routing
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import org.json.JSONArray
 import org.json.JSONObject
 import ru.gidravpn.hydra.data.dpi.DpiSettings
@@ -45,7 +48,7 @@ object RouteTarget {
 
     fun node(profileId: Long) = "$NODE_PREFIX$profileId"
     fun nodeId(target: String): Long? = target.takeIf { it.startsWith(NODE_PREFIX) }?.substring(NODE_PREFIX.length)?.toLongOrNull()
-    fun group(name: String) = GROUP_PREFIX + name.trim().lowercase().replace(Regex("[^a-z0-9а-яё_-]+"), "-").trim('-')
+    fun group(name: String) = GROUP_PREFIX + name.trim().lowercase().replace(Regex(tr("s1409baa8d4")), "-").trim('-')
     fun isGroup(target: String) = target.startsWith(GROUP_PREFIX)
 }
 
@@ -99,7 +102,7 @@ data class RoutePlan(
     /** План без TG WS: необязательные правила можно снять, но явную цепочку нельзя молча заменить прямым выходом. */
     fun withoutTgWs(): RoutePlan {
         require(proxyVia != RouteTarget.TGWS && nodes.none { it.via == RouteTarget.TGWS }) {
-            "явная цепочка требует TG WS, но он не запустился"
+            tr("s239a169ee3")
         }
         return copy(
             rules = rules.filter { it.target != RouteTarget.TGWS },
@@ -110,7 +113,7 @@ data class RoutePlan(
     /** План без всего, что опирается на ByeDPI: если он не запустился, соединение всё равно поднимается. */
     fun withoutDpi(): RoutePlan {
         require(proxyVia != RouteTarget.DPI && nodes.none { it.via == RouteTarget.DPI }) {
-            "явная цепочка требует ByeDPI, но он не запустился"
+            tr("sca79f05d18")
         }
         return copy(
             dpi = dpi.copy(enabled = false),
@@ -151,11 +154,11 @@ object RoutePlanApplier {
             if (via == null) return
             val o = byTag(tag) ?: return
             when {
-                via !in tags -> warn += "цепочка «$via → $tag» не применена: выхода «$via» нет"
-                via == tag -> warn += "цепочка «$tag → $tag» не применена: выход ведёт сам в себя"
+                via !in tags -> warn += t("sfb49310601", "цепочка «{0} → {1}» не применена: выхода «{2}» нет", via, tag, via)
+                via == tag -> warn += t("s231de234ca", "цепочка «{0} → {1}» не применена: выход ведёт сам в себя", tag, tag)
                 o.optString("type") !in CHAINABLE ->
-                    warn += "цепочка не применена к «$tag»: протокол ${o.optString("type")} работает по UDP — через другой выход его не провести"
-                loops(tag, via, byTag) -> warn += "цепочка «$via → $tag» не применена: получилась бы петля"
+                    warn += t("s02042193c9", "цепочка не применена к «{0}»: протокол {1} работает по UDP — через другой выход его не провести", tag, o.optString("type"))
+                loops(tag, via, byTag) -> warn += t("s510d704db4", "цепочка «{0} → {1}» не применена: получилась бы петля", via, tag)
                 else -> o.put("detour", via)
             }
         }
@@ -163,14 +166,14 @@ object RoutePlanApplier {
             chain(node.tag, node.via)
             node.via?.let { via ->
                 check(byTag(node.tag)?.optString("detour") == via) {
-                    "явная цепочка «$via → ${node.tag}» не применена — подключение этого узла без неё запрещено"
+                    t("s5467cbf438", "явная цепочка «{0} → {1}» не применена — подключение этого узла без неё запрещено", via, node.tag)
                 }
             }
         }
         chain(RouteTarget.PROXY, plan.proxyVia)
         plan.proxyVia?.let {
             check(byTag(RouteTarget.PROXY)?.optString("detour") == it) {
-                "явная цепочка «$it → proxy» не применена — подключение без неё запрещено"
+                t("s5ba2692e7f", "явная цепочка «{0} → proxy» не применена — подключение без неё запрещено", it)
             }
         }
 
@@ -178,7 +181,7 @@ object RoutePlanApplier {
         // Группы выходов. Члены, которых нет, пропускаются; пустая группа не создаётся.
         for (g in plan.groups) {
             val members = g.members.filter { it in tags && it != g.tag }
-            if (members.isEmpty()) { warn += "группа «${g.name}» пропущена: в ней нет доступных выходов"; continue }
+            if (members.isEmpty()) { warn += t("sb54fc439c5", "группа «{0}» пропущена: в ней нет доступных выходов", g.name); continue }
             val o = JSONObject().put("tag", g.tag).put("outbounds", JSONArray(members))
             if (g.type == RouteGroup.TYPE_SELECTOR) o.put("type", "selector").put("default", members.first())
             else o.put("type", "urltest").put("url", g.url).put("interval", "${g.intervalSec.coerceIn(30, 3600)}s").put("tolerance", 100)
@@ -214,7 +217,7 @@ object RoutePlanApplier {
                     val tag = "${r.kind.id}-$name"
                     if (tag !in knownSets) {
                         val path = geoPath(r.kind, name)
-                        if (path == null) { warn += "правило «${r.kind.id} $name» пропущено: нет базы"; return null }
+                        if (path == null) { warn += t("s188f602e64", "правило «{0} {1}» пропущено: нет базы", r.kind.id, name); return null }
                         ruleSets.put(JSONObject().put("type", "local").put("tag", tag)
                             .put("format", if (path.endsWith(".json")) "source" else "binary").put("path", path))
                         knownSets += tag
@@ -229,7 +232,7 @@ object RoutePlanApplier {
         val byGroup = linkedMapOf<Pair<String, String>, MutableList<RouteRule>>()
         for (r in plan.rules) {
             if (r.value.isBlank()) continue
-            if (r.target != RouteTarget.BLOCK && r.target !in tags) { warn += "правило «${r.kind.id} ${r.value.trim()}» пропущено: выхода «${r.target}» нет"; continue }
+            if (r.target != RouteTarget.BLOCK && r.target !in tags) { warn += t("sc202de80a7", "правило «{0} {1}» пропущено: выхода «{2}» нет", r.kind.id, r.value.trim(), r.target); continue }
             if (r.group.isBlank()) sequence += listOf(r)
             else {
                 val key = r.group to r.target
@@ -268,7 +271,7 @@ object RoutePlanApplier {
                 plain.remove("network")
                 negated.remove("network")
                 if (allowed.isEmpty()) {
-                    warn += "правило TG WS пропущено: условия сети исключают единственный поддерживаемый TCP"
+                    warn += tr("s25d142bdd1")
                     continue
                 }
                 plain.put("network", JSONArray(allowed.sorted()))

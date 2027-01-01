@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.desktop.lite
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import ru.gidravpn.hydra.data.model.ServerProfile
 import ru.gidravpn.hydra.desktop.AppController
 import ru.gidravpn.hydra.desktop.UiState
@@ -24,20 +27,20 @@ internal class ServersPanel(private val c: AppController) : JPanel(BorderLayout(
     private val model = DefaultListModel<ServerProfile>()
     private val list = JList(model)
     private val input = Field(26, quiet)
-    private val ping = button("Пинг всех") { c.pingAll() }
-    private val select = button("Выбрать") { chosen()?.let { c.select(it.id) } }
-    private val share = button("Скопировать ссылку") {
+    private val ping = button(tr("sf5877fe672")) { c.pingAll() }
+    private val select = button(tr("sfe4b0c80f0")) { chosen()?.let { c.select(it.id) } }
+    private val share = button(tr("sa44800a12f")) {
         chosen()?.let { s ->
             val link = c.shareLink(s.id)
-            if (link == null) c.toast("Для этого протокола нет формата ссылки")
+            if (link == null) c.toast(tr("sf190df088b"))
             else {
                 setClipboard(link)
-                c.toast("Ссылка на «${s.name}» скопирована в буфер обмена.\nВ ней пароль сервера — передавайте только тем, кому доверяете.")
+                c.toast(t("s39b071e13b", "Ссылка на «{0}» скопирована в буфер обмена.\\nВ ней пароль сервера — передавайте только тем, кому доверяете.", s.name))
             }
         }
     }
-    private val delete = button("Удалить") {
-        chosen()?.let { s -> if (confirmDelete("Удалить сервер «${s.name}»?")) c.deleteServer(s.id) }
+    private val delete = button(tr("s86ea33aef5")) {
+        chosen()?.let { s -> if (confirmDelete(t("s8386fca1ee", "Удалить сервер «{0}»?", s.name))) c.deleteServer(s.id) }
     }
     private var last: UiState? = null
     private var subNames: Map<Long, String> = emptyMap()
@@ -60,11 +63,11 @@ internal class ServersPanel(private val c: AppController) : JPanel(BorderLayout(
         })
         list.addListSelectionListener { updateButtons() }
 
-        val addBtn = button("Добавить") { c.import(input.text); input.text = "" }
+        val addBtn = button(tr("s559a87f7cc")) { c.import(input.text); input.text = "" }
         input.addActionListener { addBtn.doClick() }
         val top = column(
-            row(button("Вставить из буфера") { c.import(clipboard()) }, ping),
-            row(javax.swing.JLabel("Ссылка или адрес подписки:"), input, addBtn),
+            row(button(tr("s63d0737ecb")) { c.import(clipboard()) }, ping),
+            row(javax.swing.JLabel(tr("s6dfdab866d")), input, addBtn),
             gap = 4,
         )
         add(top, BorderLayout.NORTH)
@@ -78,13 +81,13 @@ internal class ServersPanel(private val c: AppController) : JPanel(BorderLayout(
         val engine = ui?.let { DesktopConfig.engineFor(s, it.data.settings, c.xrayAvailable, c.trustTunnelAvailable) }
         val picked = s.id == selectedId
         val pingText = when {
-            s.pingMs == -2 -> "нет ответа"
-            s.pingMs >= 0 -> "${s.pingMs} мс"
+            s.pingMs == -2 -> tr("s967d691b4f")
+            s.pingMs >= 0 -> t("s6beb618e48", "{0} мс", s.pingMs)
             else -> ""
         }
-        val group = s.subscriptionId?.let { subNames[it] ?: "Подписка" } ?: "Добавлены вручную"
+        val group = s.subscriptionId?.let { subNames[it] ?: tr("s109f623f52") } ?: tr("s646b12c368")
         val details = (s.protocol?.displayName ?: s.protocolId) + " · " + s.address + ":" + s.port + " · " +
-            (if (!supported) "на ПК недоступно" else engine?.let { TrayController.engineLabel(it) } ?: "ядро выключено") + " · " + group
+            (if (!supported) tr("sdd75b88580") else engine?.let { TrayController.engineLabel(it) } ?: tr("sd69b91e487")) + " · " + group
         return JLabel("<html>${if (picked) "● " else ""}<b>${esc("${s.flag} ${s.name}")}</b>" +
             (if (pingText.isNotEmpty()) "  <font color='#1F9E92'>$pingText</font>" else "") +
             "<br><font color='#667075' size='-1'>${esc(details)}</font></html>").apply {
@@ -110,7 +113,7 @@ internal class ServersPanel(private val c: AppController) : JPanel(BorderLayout(
         selectedId = ui.data.settings.selectedServerId
         subNames = ui.data.subscriptions.associate { it.id to it.displayName }
         ping.isEnabled = !ui.pinging && ui.data.servers.isNotEmpty()
-        ping.text = if (ui.pinging) "Пинг…" else "Пинг всех"
+        ping.text = if (ui.pinging) tr("sd23491c092") else tr("sf5877fe672")
 
         // Порядок как в обычной Hydra: по группам подписок. Перестраиваем модель, только если что-то поменялось.
         val servers = ui.data.servers.groupBy { it.subscriptionId }.values.flatten()

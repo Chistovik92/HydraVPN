@@ -1,5 +1,7 @@
 package ru.gidravpn.hydra.desktop.core
 
+import ru.gidravpn.hydra.i18n.t
+
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
@@ -22,7 +24,7 @@ internal fun awaitProcessBounded(process: Process, timeoutSec: Long, name: Strin
         process.destroyForcibly()
         process.waitFor(3, TimeUnit.SECONDS)
         reader.join(1_000)
-        error("$name: превышено время ожидания")
+        error(t("s8d5fff263e", "{0}: превышено время ожидания", name))
     }
     reader.join(1_000)
     return BoundedProcessResult(process.exitValue(), synchronized(output) { output.toString() })

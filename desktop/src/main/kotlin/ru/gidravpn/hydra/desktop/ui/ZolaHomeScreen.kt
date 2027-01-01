@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.desktop.ui
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -161,11 +164,11 @@ private fun ZolaCorePanel(c: AppController, ui: UiState, openServers: () -> Unit
         Status.ERROR, Status.DISCONNECTED -> Danger
     }
     val action = when (ui.status) {
-        Status.CONNECTED -> "ОТКЛЮЧИТЬ"
-        Status.CONNECTING -> "ОТМЕНА"
-        Status.STOPPING -> "ОСТАНОВКА"
-        Status.ERROR -> "ПОВТОРИТЬ"
-        Status.DISCONNECTED -> if (ui.selected == null) "ВЫБРАТЬ УЗЕЛ" else "АКТИВИРОВАТЬ"
+        Status.CONNECTED -> tr("sb5578a39bb")
+        Status.CONNECTING -> tr("s40fe255834")
+        Status.STOPPING -> tr("s3e0e808e93")
+        Status.ERROR -> tr("seb78d42444")
+        Status.DISCONNECTED -> if (ui.selected == null) tr("s8b7d090a31") else tr("sd5cb34d5c9")
     }
     val tapRing = { if (ui.selected == null && !ui.active) openServers() else c.toggle() }
     val keyboard = settings.keyboardControl
@@ -241,7 +244,7 @@ private fun ZolaCorePanel(c: AppController, ui: UiState, openServers: () -> Unit
                 )
                 Spacer(Modifier.height(5.dp))
                 Text(
-                    if (ui.status == Status.CONNECTED) "КОНТУР ЗАМКНУТ" else "УПРАВЛЕНИЕ ЯДРОМ",
+                    if (ui.status == Status.CONNECTED) tr("sa4f991c5d3") else tr("s59c90b15dd"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 9.sp,
@@ -268,7 +271,7 @@ private fun ZolaCorePanel(c: AppController, ui: UiState, openServers: () -> Unit
         }
         ui.serverPingMs?.let {
             Text(
-                "Пинг до сервера: $it мс",
+                t("scab998745b", "Пинг до сервера: {0} мс", it),
                 color = Accent,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 11.sp,
@@ -286,7 +289,7 @@ private fun ZolaCorePanel(c: AppController, ui: UiState, openServers: () -> Unit
         }
         if (ui.blocked) {
             OutlinedButton(onClick = { c.disconnect() }, modifier = Modifier.padding(top = 10.dp)) {
-                Text("Снять блокировку (kill switch)")
+                Text(tr("s8ceef309ba"))
             }
         }
     }
@@ -306,10 +309,10 @@ private fun ZolaNodePanel(
         .distinctBy { it.protocolId }
         .sortedWith(compareBy({ priority.indexOf(it.protocolId).let { i -> if (i < 0) Int.MAX_VALUE else i } }, { it.protocol?.displayName ?: it.protocolId }))
     ZolaPanel {
-        Text("ПРОТОКОЛ КАНАЛА", color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+        Text(tr("s100dca8251"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
         Spacer(Modifier.height(8.dp))
         if (choices.isEmpty()) {
-            Text("Поддерживаемых серверов пока нет.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            Text(tr("sf2c57d405f"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         } else {
             ChipRow {
                 choices.forEach { choice ->
@@ -331,10 +334,10 @@ private fun ZolaNodePanel(
                 .clickable(enabled = !ui.active, onClick = openServers)
                 .padding(12.dp),
         ) {
-            Text("АКТИВНЫЙ УЗЕЛ", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+            Text(tr("sa1fbb8227b"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
             val server = ui.selected
             if (server == null) {
-                Text("Не выбран — открыть реестр узлов", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(tr("sb8525b9b5b"), color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             } else {
                 ServerNameRow(server) {
                     Text(ServerLocation.bareName(server), fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -345,7 +348,7 @@ private fun ZolaNodePanel(
                 val head = ru.gidravpn.hydra.data.model.ZolaLore.secondHeadOf(server, ui.data.servers)
                 Text(
                     "CODENAME · ${ru.gidravpn.hydra.data.model.ZolaLore.codeNameOf(server)}  //  " +
-                        (if (head.exists) "ВТОРАЯ ГОЛОВА: ${head.node?.name} (глубина ${head.chainDepth})" else "ДВЕ ГОЛОВЫ: РЕЗЕРВА НЕТ"),
+                        (if (head.exists) t("s5959b33e17", "ВТОРАЯ ГОЛОВА: {0} (глубина {1})", head.node?.name, head.chainDepth) else tr("s2defe97566")),
                     color = if (head.exists) MaterialTheme.colorScheme.secondary else ZolaDim,
                     fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
@@ -373,8 +376,8 @@ private fun ZolaNodePanel(
         if (c.elevationAvailable || c.isElevated) {
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(if (c.isElevated) "ROOT / ADMIN" else "Обычные права", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-                    if (!c.isElevated) Text("Для TUN потребуется подтверждение Windows", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                    Text(if (c.isElevated) "ROOT / ADMIN" else tr("s59356061b3"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    if (!c.isElevated) Text(tr("s21de3520c3"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                 }
                 Switch(
                     checked = c.isElevated,
@@ -384,10 +387,10 @@ private fun ZolaNodePanel(
             }
         }
         if (ui.needsElevation) {
-            Text("Windows не разрешила создать TUN-адаптер без прав администратора.", color = Danger, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            Text(tr("sce00c7a697"), color = Danger, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
             ChipRow {
-                Button(onClick = onRelaunchAdmin) { Text("Перезапустить от администратора") }
-                OutlinedButton(onClick = { c.setConnectionMode(ConnectionMode.PROXY) }) { Text("Подключить как прокси") }
+                Button(onClick = onRelaunchAdmin) { Text(tr("se51601547c")) }
+                OutlinedButton(onClick = { c.setConnectionMode(ConnectionMode.PROXY) }) { Text(tr("sd06ffb6829")) }
             }
         }
     }
@@ -405,19 +408,19 @@ private fun ZolaTelemetryPanel(ui: UiState) {
     val uploadColor = MaterialTheme.colorScheme.secondary
     val downloadColor = Accent
     ZolaPanel {
-        Text("ТЕЛЕМЕТРИЯ ПОТОКА // ZOLA TAPE DRIVE", color = Accent, fontFamily = FontFamily.Monospace,
+        Text(tr("sb9f78e6030"), color = Accent, fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Bold, fontSize = 11.sp)
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("↓ ${speed(ui.downSpeed)}", color = MaterialTheme.colorScheme.onSurface, fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                Text("всего ${bytes(ui.downTotal)}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                Text(t("sda010cac25", "всего {0}", bytes(ui.downTotal)), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("↑ ${speed(ui.upSpeed)}", color = uploadColor, fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                Text("всего ${bytes(ui.upTotal)}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                Text(t("sb592d71afe", "всего {0}", bytes(ui.upTotal)), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -447,7 +450,7 @@ private fun ZolaTelemetryPanel(ui: UiState) {
                 drawPath(upPath, uploadColor, style = Stroke(width = 1.6.dp.toPx()))
             }
         }
-        Text("↓ входящий  ·  ↑ исходящий", color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Text(tr("s8578e748e5"), color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontFamily = FontFamily.Monospace, fontSize = 9.sp)
     }
 }
@@ -464,7 +467,7 @@ private fun ZolaTelegramPanel(c: AppController, ui: UiState) {
             Column(Modifier.weight(1f)) {
                 Text("TESSERACT RELAY // TG-WS", color = relayColor, fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                Text("Telegram по WebSocket", color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp)
+                Text(tr("s43af6af559"), color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp)
             }
             Switch(
                 checked = tgOn,
@@ -491,8 +494,8 @@ private fun ZolaTelegramPanel(c: AppController, ui: UiState) {
         if (proxy.endpointPort == null) {
             Text(
                 when {
-                    tgOn || byeDpi -> "Локальный прокси появится после подключения Hydra."
-                    else -> "Включите TG WS или обход DPI на вкладке «Маршруты»."
+                    tgOn || byeDpi -> tr("s3d777cb168")
+                    else -> tr("sdc6e61d98b")
                 },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 11.sp,
@@ -507,9 +510,9 @@ private fun ZolaLogPanel(c: AppController, ui: UiState, openLog: () -> Unit) {
     ZolaPanel {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             // 0.8.7: терминал «ZOLA TAPE BANKS» — живая консоль по тому же редьюсеру, что на Android и iOS.
-            Text("${ZolaLore.TAPE_TITLE} // КАНАЛ TVA", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Text(t("s6fd8547201", "{0} // КАНАЛ TVA", ZolaLore.TAPE_TITLE), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontFamily = FontFamily.Monospace, fontSize = 10.sp)
-            TextButton(onClick = openLog) { Text("Весь журнал →", fontSize = 11.sp) }
+            TextButton(onClick = openLog) { Text(tr("s38c1a6ab90"), fontSize = 11.sp) }
         }
         // Лента кормится только реальными событиями: строками журнала ядра и сменой состояния соединения.
         // Поток состояния читается один раз за жизнь панели, как `MainViewModel` на Android: раньше эффект стоял на
@@ -523,7 +526,7 @@ private fun ZolaLogPanel(c: AppController, ui: UiState, openLog: () -> Unit) {
             }
         }
         if (tape.isEmpty()) {
-            Text("Записей пока нет.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+            Text(tr("s95f67624b0"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
         } else {
             tape.takeLast(5).forEach { line ->
                 val color = when (line.tag) {
@@ -631,4 +634,4 @@ private fun protocolName(server: ServerProfile): String = when (server.protocol)
     else -> server.protocol?.displayName?.substringBefore(" (") ?: server.protocolId.uppercase()
 }.let { it + domainTag(server) }
 
-private fun speed(bytesPerSecond: Long): String = bytes(bytesPerSecond) + "/с"
+private fun speed(bytesPerSecond: Long): String = bytes(bytesPerSecond) + tr("sa9208f0400")

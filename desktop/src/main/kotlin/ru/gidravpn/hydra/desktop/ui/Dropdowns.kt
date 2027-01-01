@@ -1,5 +1,7 @@
 package ru.gidravpn.hydra.desktop.ui
 
+import ru.gidravpn.hydra.i18n.tr
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -79,7 +81,7 @@ internal fun <T> PickDialog(title: String, items: List<T>, selected: T?, itemTit
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Закрыть") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("s4ae50d3073")) } },
     )
 }
 
@@ -99,6 +101,6 @@ internal fun <T> MultiPickDialog(title: String, items: List<Pair<T, String>>, se
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Готово") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("s398c7d4f7b")) } },
     )
 }

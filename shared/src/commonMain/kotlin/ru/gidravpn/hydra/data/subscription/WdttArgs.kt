@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.data.subscription
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import org.json.JSONObject
 import ru.gidravpn.hydra.data.model.ServerProfile
 import kotlin.io.encoding.Base64
@@ -49,10 +52,10 @@ object WdttArgs {
     private const val BASE64URL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 
     fun build(profile: ServerProfile, socksPort: Int, cacheFile: String?): List<String> {
-        require(socksPort in 1..65535) { "SOCKS-порт вне диапазона: $socksPort" }
+        require(socksPort in 1..65535) { t("s2b4a1a567a", "SOCKS-порт вне диапазона: {0}", socksPort) }
         val host = profile.address.trim().removeSurrounding("[", "]")
-        require(host.isNotEmpty()) { "WDTT: не задан адрес сервера" }
-        require(profile.uuidOrPassword.isNotEmpty()) { "WDTT: не задан пароль подключения" }
+        require(host.isNotEmpty()) { tr("sbc5659b9d8") }
+        require(profile.uuidOrPassword.isNotEmpty()) { tr("sa2b895c3a5") }
         val extra = runCatching { JSONObject(profile.extra) }.getOrDefault(JSONObject())
         val port = profile.port.takeIf { it in 1..65535 } ?: WdttLink.DEFAULT_PORT
         val localPort = extra.optInt("listenPort").takeIf { it in 1..65535 }

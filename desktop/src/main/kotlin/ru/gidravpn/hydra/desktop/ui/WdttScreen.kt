@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.desktop.ui
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -59,44 +62,44 @@ internal fun WdttScreen(c: AppController, ui: UiState) {
     val canConnect = target != null && c.wdttAvailable && ui.data.settings.engines.wdtt
     ScrollableColumn(Modifier.fillMaxSize()) {
         Header("WDTT") {
-            if (ui.active || ui.status == Status.STOPPING) Button(onClick = { c.disconnect() }) { Text("Отключить") }
-            else Button(onClick = { c.wdttToggle() }, enabled = canConnect) { Text("Подключить") }
+            if (ui.active || ui.status == Status.STOPPING) Button(onClick = { c.disconnect() }) { Text(tr("s94d07a2171")) }
+            else Button(onClick = { c.wdttToggle() }, enabled = canConnect) { Text(tr("s124298ec71")) }
         }
-        Section("Подключение без профиля") {
+        Section(tr("se066379e76")) {
             Text(
-                "WDTT подключается гостем VK Teams: аккаунт ВКонтакте и капча не нужны. Нужна ссылка qwdtt:// " +
-                    "от владельца сервера wdtt-server.",
+                tr("s47f0aa7c72") +
+                    tr("s9fd2fe4b8e"),
                 color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp,
             )
-            Text("Сервер WDTT: ${target?.name ?: "—"}", color = MaterialTheme.colorScheme.onSurface)
+            Text(t("s6e3acd4ffb", "Сервер WDTT: {0}", target?.name ?: "—"), color = MaterialTheme.colorScheme.onSurface)
             when {
-                !c.wdttAvailable -> Text("Клиент WDTT не вошёл в эту сборку.", color = MaterialTheme.colorScheme.error)
-                !ui.data.settings.engines.wdtt -> Text("WDTT выключен: Настройки → Движки.", color = MaterialTheme.colorScheme.error)
-                wdtt.isEmpty() -> Text("Серверов WDTT пока нет. Добавьте ссылку qwdtt:// ниже.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                target == null -> Text("Выберите сервер WDTT в списке ниже.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                !c.wdttAvailable -> Text(tr("seac99e2731"), color = MaterialTheme.colorScheme.error)
+                !ui.data.settings.engines.wdtt -> Text(tr("s97120d25b8"), color = MaterialTheme.colorScheme.error)
+                wdtt.isEmpty() -> Text(tr("se6e3b18d9a"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                target == null -> Text(tr("s6d316a10ea"), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             OutlinedTextField(
                 value = link,
                 onValueChange = { link = it },
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Ссылка qwdtt:// или wdtt://") },
+                placeholder = { Text(tr("s785b0410f3")) },
                 singleLine = true,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { c.import(link); link = "" }, enabled = link.isNotBlank()) { Text("Добавить") }
+                OutlinedButton(onClick = { c.import(link); link = "" }, enabled = link.isNotBlank()) { Text(tr("s559a87f7cc")) }
             }
         }
-        Section("Статус и журнал") {
+        Section(tr("s4e1e81b1a8")) {
             val status = when (ui.status) {
-                Status.CONNECTED -> "Подключено"
-                Status.CONNECTING -> "Подключение…"
-                Status.STOPPING -> "Отключение…"
-                Status.ERROR -> "Ошибка"
-                Status.DISCONNECTED -> "Отключено"
+                Status.CONNECTED -> tr("s20bebc0c62")
+                Status.CONNECTING -> tr("s40b27edf9a")
+                Status.STOPPING -> tr("sd29bd26fab")
+                Status.ERROR -> tr("s72aecd9ad8")
+                Status.DISCONNECTED -> tr("s9d30b977c4")
             }
-            Text("Состояние: $status" + (ui.selected?.let { " · ${it.name}" } ?: ""), color = Accent, fontWeight = FontWeight.SemiBold)
+            Text(t("sf5e4299031", "Состояние: {0}", status) + (ui.selected?.let { " · ${it.name}" } ?: ""), color = Accent, fontWeight = FontWeight.SemiBold)
             if (ui.log.isEmpty()) {
-                Text("Журнал пуст.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr("sb21bfe848b"), color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 SelectionContainer {
                     Column(
@@ -110,23 +113,23 @@ internal fun WdttScreen(c: AppController, ui: UiState) {
                 }
             }
         }
-        Section("Сброс гостевого аккаунта") {
+        Section(tr("s1037f58db1")) {
             Text(
-                "Клиент сам регистрирует гостя VK Teams и хранит его учётные данные около 8 часов. Сброс удаляет " +
-                    "сохранённого гостя: при следующем подключении будет зарегистрирован новый.",
+                tr("s6300696980") +
+                    tr("s5c921d7686"),
                 color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (guestSaved) "Гость сохранён на этом компьютере." else "Сохранённого гостя нет.",
+                    if (guestSaved) tr("sf9edfe1f93") else tr("s6ebf88f637"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(8.dp))
-                OutlinedButton(onClick = { c.resetWdttGuest(); guestCheck++ }, enabled = guestSaved && !ui.active) { Text("Сбросить гостя") }
+                OutlinedButton(onClick = { c.resetWdttGuest(); guestCheck++ }, enabled = guestSaved && !ui.active) { Text(tr("s9a5360d5df")) }
             }
         }
-        Section("Список серверов WDTT") {
-            if (wdtt.isEmpty()) Text("Серверов WDTT пока нет.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Section(tr("s30e3f2e6d9")) {
+            if (wdtt.isEmpty()) Text(tr("s424ed5fc5e"), color = MaterialTheme.colorScheme.onSurfaceVariant)
             wdtt.forEach { s ->
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))

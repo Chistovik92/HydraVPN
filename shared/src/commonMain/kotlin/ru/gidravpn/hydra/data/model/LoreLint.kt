@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.data.model
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 /**
  * Линтер лора (0.8.7, слой 3.3) — те же запреты, что `tools/lint_lore.py` в «Радаре», плюс правило достоверности
  * HydraVPN: в строках лора не должно быть вымышленных метрик и «следящих» формулировок.
@@ -37,16 +40,16 @@ object LoreLint {
     fun check(lines: List<String>): List<String> {
         val bad = mutableListOf<String>()
         for (line in lines) {
-            if (FORBIDDEN_MARKERS.any { line.contains(it, ignoreCase = true) }) bad += "вымышленная метрика/слежка: $line"
-            if (FORBIDDEN_DOMAINS.any { line.contains(it, ignoreCase = true) }) bad += "чужой бренд: $line"
-            if (FORBIDDEN_HATE.any { line.contains(it, ignoreCase = true) }) bad += "символ/лозунг ненависти: $line"
-            if (PERCENT.containsMatchIn(line)) bad += "фиктивный процент: $line"
+            if (FORBIDDEN_MARKERS.any { line.contains(it, ignoreCase = true) }) bad += t("sd445767e8c", "вымышленная метрика/слежка: {0}", line)
+            if (FORBIDDEN_DOMAINS.any { line.contains(it, ignoreCase = true) }) bad += t("s551cdedd0b", "чужой бренд: {0}", line)
+            if (FORBIDDEN_HATE.any { line.contains(it, ignoreCase = true) }) bad += t("s4ae501ec87", "символ/лозунг ненависти: {0}", line)
+            if (PERCENT.containsMatchIn(line)) bad += t("sc054a5ad86", "фиктивный процент: {0}", line)
             val forbiddenChar = line.firstOrNull { ch ->
                 val c = ch.code
                 !(c < 0x80 || c in 0x0400..0x04FF || ALLOWED_RUNES.contains(ch) || ALLOWED_PUNCT.contains(ch))
             }
             if (forbiddenChar != null) {
-                bad += "запрещённый символ U+${forbiddenChar.code.toString(16).uppercase().padStart(4, '0')}: $line"
+                bad += t("sd71cae18b0", "запрещённый символ U+{0}: {1}", forbiddenChar.code.toString(16).uppercase().padStart(4, '0'), line)
             }
         }
         return bad.distinct()
@@ -58,12 +61,12 @@ object LoreLint {
      */
     fun loreSources(): List<String> {
         fun facts(level: Int, hydra: Boolean, node: String?) = ZolaTerminal.TerminalFacts(
-            appVersion = "0.8.7", edition = "Pro", connectionState = "Подключено", clearanceLevel = level,
+            appVersion = "0.8.7", edition = "Pro", connectionState = tr("s20bebc0c62"), clearanceLevel = level,
             universe = "616", activeNodeCodename = node, updateChannel = "stable", hydraMode = hydra,
         )
         val states = listOf(facts(3, false, "HELICARRIER"), facts(1, false, null), facts(7, true, "TRISKELION"))
         val samples = states.flatMap { f ->
-            (ZolaTerminal.COMMANDS + listOf("/nope", "hello", "hail hydra", "ржавый")).flatMap { ZolaTerminal.respond(it, f).lines }
+            (ZolaTerminal.COMMANDS + listOf("/nope", "hello", "hail hydra", tr("sa330cad892"))).flatMap { ZolaTerminal.respond(it, f).lines }
         }
         return ShieldClearance.LABELS + listOf(
             ShieldClearance.CONTROL_LOST, ShieldClearance.badge(1), ShieldClearance.title(1),

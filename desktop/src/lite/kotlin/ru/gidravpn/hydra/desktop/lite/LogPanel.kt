@@ -1,5 +1,7 @@
 package ru.gidravpn.hydra.desktop.lite
 
+import ru.gidravpn.hydra.i18n.tr
+
 import ru.gidravpn.hydra.desktop.AppController
 import ru.gidravpn.hydra.desktop.UiState
 import java.awt.BorderLayout
@@ -12,8 +14,8 @@ import javax.swing.JTextArea
 /** Журнал ядра. */
 internal class LogPanel(private val c: AppController) : JPanel(BorderLayout()), Renderable {
     private val area = JTextArea().apply { isEditable = false; font = Font(Font.MONOSPACED, Font.PLAIN, 12); lineWrap = false }
-    private val copy = button("Копировать") { setClipboard(area.text) }
-    private val clear = button("Очистить") { c.clearLog() }
+    private val copy = button(tr("s4a05d8619d")) { setClipboard(area.text) }
+    private val clear = button(tr("s98b2073ed1")) { c.clearLog() }
     private var shown = 0
 
     init {

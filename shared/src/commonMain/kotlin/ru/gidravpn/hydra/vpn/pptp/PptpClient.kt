@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.vpn.pptp
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.security.SecureRandom
@@ -53,17 +56,17 @@ class PptpClient(
         s.soTimeout = timeoutMs
         val input = s.getInputStream()
 
-        onLog("PPTP: управляющее соединение с $host:$port…")
+        onLog(t("sebcc4e66e4", "PPTP: управляющее соединение с {0}:{1}…", host, port))
         writeControl(Pptp.sccrq())
         val sccrp = expect(input, Pptp.SCCRP)
-        if (sccrp.result != 1) throw java.io.IOException("PPTP: сервер отклонил соединение (SCCRP result=${sccrp.result}, error=${sccrp.error})")
-        onLog("PPTP: SCCRP получен")
+        if (sccrp.result != 1) throw java.io.IOException(t("s28dbb90abf", "PPTP: сервер отклонил соединение (SCCRP result={0}, error={1})", sccrp.result, sccrp.error))
+        onLog(tr("sd56fa4001d"))
 
         writeControl(Pptp.ocrq(ourCallId))
         val ocrp = expect(input, Pptp.OCRP)
-        if (ocrp.result != 1) throw java.io.IOException("PPTP: вызов отклонён (OCRP result=${ocrp.result}, error=${ocrp.error})")
+        if (ocrp.result != 1) throw java.io.IOException(t("safaca3d56b", "PPTP: вызов отклонён (OCRP result={0}, error={1})", ocrp.result, ocrp.error))
         peerCallId = ocrp.peerCallId
-        onLog("PPTP: вызов установлен (call id: наш $ourCallId, сервера $peerCallId)")
+        onLog(t("s0c96062b5c", "PPTP: вызов установлен (call id: наш {0}, сервера {1})", ourCallId, peerCallId))
 
         val sequencer = GreSequencer(peerCallId)
         seq = sequencer
@@ -82,7 +85,7 @@ class PptpClient(
     fun sendFrame(ppp: ByteArray) {
         val sequencer = seq ?: return
         if (!up.get()) return
-        runCatching { gre?.send(sequencer.data(ppp)) }.onFailure { down("PPTP: ошибка отправки GRE: ${it.message}") }
+        runCatching { gre?.send(sequencer.data(ppp)) }.onFailure { down(t("s9d07d8c999", "PPTP: ошибка отправки GRE: {0}", it.message)) }
     }
 
     fun close() {
@@ -107,11 +110,11 @@ class PptpClient(
     /** Ждёт ответ нужного типа; Echo-Request по дороге отвечает сам. */
     private fun expect(input: java.io.InputStream, type: Int): Pptp.Control {
         while (true) {
-            val raw = Pptp.read(input) ?: throw java.io.IOException("PPTP: сервер закрыл соединение")
+            val raw = Pptp.read(input) ?: throw java.io.IOException(tr("s52045040e5"))
             val m = Pptp.parse(raw) ?: continue
             if (m.type == Pptp.ECHO_REQ) { writeControl(Pptp.echoReply(m.echoId)); continue }
             if (m.type == type) return m
-            if (m.type == Pptp.STOP_CCRQ || m.type == Pptp.CALL_DISCONNECT) throw java.io.IOException("PPTP: сервер разорвал соединение при установке")
+            if (m.type == Pptp.STOP_CCRQ || m.type == Pptp.CALL_DISCONNECT) throw java.io.IOException(tr("s2af5bf22cd"))
         }
     }
 
@@ -122,13 +125,13 @@ class PptpClient(
                 val m = Pptp.parse(raw) ?: continue
                 when (m.type) {
                     Pptp.ECHO_REQ -> writeControl(Pptp.echoReply(m.echoId))
-                    Pptp.STOP_CCRQ -> { down("PPTP: сервер закрыл управляющее соединение"); return }
-                    Pptp.CALL_DISCONNECT -> { down("PPTP: сервер завершил вызов"); return }
+                    Pptp.STOP_CCRQ -> { down(tr("sb4866c0283")); return }
+                    Pptp.CALL_DISCONNECT -> { down(tr("s206e99476a")); return }
                 }
             }
-            down("PPTP: управляющее соединение закрыто")
+            down(tr("s2d58872910"))
         } catch (e: Exception) {
-            down("PPTP: управляющее соединение: ${e.message ?: e.javaClass.simpleName}")
+            down(t("s85785988f4", "PPTP: управляющее соединение: {0}", e.message ?: e.javaClass.simpleName))
         }
     }
 
@@ -141,7 +144,7 @@ class PptpClient(
             seq?.ackOnly()?.let { runCatching { gre?.send(it) } }
             if (System.currentTimeMillis() >= echoAt) {
                 echoAt = System.currentTimeMillis() + ECHO_MS
-                runCatching { writeControl(Pptp.echoRequest(echoId++)) }.onFailure { down("PPTP: нет связи с сервером"); return }
+                runCatching { writeControl(Pptp.echoRequest(echoId++)) }.onFailure { down(tr("s8ffa3ee2c4")); return }
             }
         }
     }

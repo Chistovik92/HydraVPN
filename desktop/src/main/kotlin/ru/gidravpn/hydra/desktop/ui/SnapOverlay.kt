@@ -1,5 +1,7 @@
 package ru.gidravpn.hydra.desktop.ui
 
+import ru.gidravpn.hydra.i18n.tr
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -104,15 +106,15 @@ internal fun SnapOverlay(
         if (ended) {
             Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    if (failed) "ЩЕЛЧОК НЕ СОСТОЯЛСЯ" else "ИДЕАЛЬНЫЙ БАЛАНС",
+                    if (failed) tr("s8451dab63d") else tr("s46c02150b9"),
                     color = if (failed) Danger else Accent, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 16.sp,
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(10.dp))
                 message?.let { Text(it, color = muted, fontSize = 13.sp, textAlign = TextAlign.Center) }
                 Spacer(Modifier.height(20.dp))
-                if (done) Button(onClick = onClose) { Text("Закрыть") }
-                else Text("стирается…", color = muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                if (done) Button(onClick = onClose) { Text(tr("s4ae50d3073")) }
+                else Text(tr("s640f61845b"), color = muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
             }
         }
     }

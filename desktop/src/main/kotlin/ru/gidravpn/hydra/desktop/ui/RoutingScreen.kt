@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.desktop.ui
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -55,7 +58,7 @@ import java.io.File
  * по приложениям (здесь — по процессам/программам), по сайтам и IP, по странам и
  * профили маршрутизации.
  */
-internal enum class RouteTab(val title: String) { PROGRAMS("Программы"), SITES("Сайты и IP"), DPI("Обход DPI"), EXITS("Выходы"), MORE("Страны и профили") }
+internal enum class RouteTab(val title: String) { PROGRAMS(tr("sa9fef9c65f")), SITES(tr("sb44170d46d")), DPI(tr("s391eb47591")), EXITS(tr("s2e25a74ec2")), MORE(tr("sca74a0de36")) }
 
 /**
  * «Маршрутизация» (0.7.14): одно место вместо длинной простыни. Пять вкладок — по вопросу на каждую: какие программы идут через VPN
@@ -68,10 +71,10 @@ internal fun RoutingScreen(c: AppController, ui: UiState, startTab: RouteTab = R
     val r = s.routing
     var tab by remember { mutableStateOf(startTab) }
     Column {
-        Header("Маршрутизация") {}
-        Text("Что идёт через VPN, что мимо него и что получает особый выход. Пять вкладок — по одному вопросу на каждую.",
+        Header(tr("sd84c192db0")) {}
+        Text(tr("s6169686729"),
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
-        if (ui.active) Text("Изменения применятся при следующем подключении.", color = Warn, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
+        if (ui.active) Text(tr("s7041f1744e"), color = Warn, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
         ScrollableTabRow(selectedTabIndex = tab.ordinal, edgePadding = 0.dp) {
             RouteTab.entries.forEach { t -> Tab(selected = tab == t, onClick = { tab = t }, text = { Text(t.title) }) }
         }
@@ -80,17 +83,17 @@ internal fun RoutingScreen(c: AppController, ui: UiState, startTab: RouteTab = R
             when (tab) {
                 RouteTab.PROGRAMS -> {
                     item {
-                        Section("Какие программы идут через VPN") {
+                        Section(tr("se527b01790")) {
                             Text(
-                                "Основной переключатель: все, только отмеченные или все, кроме отмеченных. Укажите имя процесса (chrome.exe, firefox, Telegram) или полный путь. " +
-                                    if (s.mode == ConnectionMode.PROXY) "В режиме «Системный прокси» правило действует только для программ, которые сами ходят через прокси; " +
-                                        "для всех программ выберите режим TUN." else "В режиме TUN правило действует для всего трафика программы.",
+                                tr("sbe8d948dcb") +
+                                    if (s.mode == ConnectionMode.PROXY) tr("s5f45bf4344") +
+                                        tr("s6c1e081ae9") else tr("s695864640d"),
                                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            SplitModeDrop("Режим", r.appMode, "Все программы через VPN", "Только выбранные через VPN", "Выбранные — мимо VPN") { c.setAppMode(it) }
+                            SplitModeDrop(tr("sff0fbd56f4"), r.appMode, tr("s2afea4996a"), tr("s69aae6e68c"), tr("s49693145da")) { c.setAppMode(it) }
                             if (r.appMode != SplitTunnelMode.OFF) {
                                 AppsEditor(c, r.apps)
-                                if (r.apps.isEmpty()) Text("Список пуст — правило не действует.", color = Warn, fontSize = 12.sp)
+                                if (r.apps.isEmpty()) Text(tr("s2b5b0259fe"), color = Warn, fontSize = 12.sp)
                             }
                         }
                     }
@@ -98,10 +101,10 @@ internal fun RoutingScreen(c: AppController, ui: UiState, startTab: RouteTab = R
                 }
                 RouteTab.SITES -> {
                     item {
-                        Section("Какие сайты и адреса идут через VPN") {
-                            Text("Домены (youtube.com — вместе с поддоменами), ключевые слова и IP/подсети. Работает в обоих режимах и с обоими движками.",
+                        Section(tr("s450f6d6926")) {
+                            Text(tr("s2844d139e9"),
                                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            SplitModeDrop("Режим", r.netMode, "Выключено", "Только эти — через VPN", "Эти — мимо VPN") { c.setNetMode(it) }
+                            SplitModeDrop(tr("sff0fbd56f4"), r.netMode, tr("sd934aed196"), tr("sc7ed1bba81"), tr("s4f23f277a0")) { c.setNetMode(it) }
                             if (r.netMode != SplitTunnelMode.OFF) NetRulesEditor(c, ui)
                         }
                     }
@@ -110,7 +113,7 @@ internal fun RoutingScreen(c: AppController, ui: UiState, startTab: RouteTab = R
                 RouteTab.DPI -> dpiItems(c, ui)
                 RouteTab.EXITS -> {
                     item {
-                        Text("Выход — это то, откуда трафик выходит в сеть: VPN, напрямую, обход DPI, Telegram по WebSocket или любой сервер. Здесь собираются группы выходов и цепочки серверов.",
+                        Text(tr("s3af9575af9"),
                             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     exitsItems(c, ui)
@@ -137,15 +140,15 @@ private fun AppsEditor(c: AppController, apps: List<String>) {
     var picking by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(input, { input = it }, Modifier.weight(1f), singleLine = true,
-            label = { Text(if (Platform.os == Os.WINDOWS) "chrome.exe или C:\\Program Files\\…\\app.exe" else "firefox или /usr/bin/app") })
-        Button(onClick = { c.addApps(listOf(input)); input = "" }, enabled = input.isNotBlank()) { Text("Добавить") }
-        OutlinedButton(onClick = { picking = true }) { Text("Из запущенных…") }
+            label = { Text(if (Platform.os == Os.WINDOWS) tr("s24e3be4ff5") else tr("s6840996a3e")) })
+        Button(onClick = { c.addApps(listOf(input)); input = "" }, enabled = input.isNotBlank()) { Text(tr("s559a87f7cc")) }
+        OutlinedButton(onClick = { picking = true }) { Text(tr("sf32c05a92d")) }
     }
     apps.forEach { a ->
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(a, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
-            Text(if (Rules.isPath(a)) "путь" else "имя процесса", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            IconButton(onClick = { c.removeApp(a) }) { Icon(Icons.Default.Close, "Убрать") }
+            Text(if (Rules.isPath(a)) tr("s55a097df76") else tr("sfca3a9cc3e"), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            IconButton(onClick = { c.removeApp(a) }) { Icon(Icons.Default.Close, tr("s9c7449bfd1")) }
         }
     }
     if (picking) ProcessPicker(apps, onDismiss = { picking = false }) { chosen -> c.addApps(chosen); picking = false }
@@ -163,13 +166,13 @@ private fun ProcessPicker(current: List<String>, onDismiss: () -> Unit, onPick: 
         .let { list -> if (byPath) list else list.distinctBy { it.name.lowercase() } }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Запущенные программы") },
+        title = { Text(tr("sf1b63dad1e")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Поиск") })
+                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(tr("s6433b522a1")) })
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(byPath, { byPath = it })
-                    Text("Точнее: по полному пути (не совпадёт с одноимёнными программами из других папок)", fontSize = 12.sp)
+                    Text(tr("s13dbf5d0a1"), fontSize = 12.sp)
                 }
                 ScrollLazyColumn(Modifier.heightIn(max = 360.dp)) {
                     items(shown, key = { if (byPath) it.path else it.name.lowercase() }) { p ->
@@ -187,11 +190,11 @@ private fun ProcessPicker(current: List<String>, onDismiss: () -> Unit, onPick: 
                         }
                     }
                 }
-                if (all.isEmpty()) Text("Список процессов недоступен — впишите имя вручную.", color = Warn, fontSize = 12.sp)
+                if (all.isEmpty()) Text(tr("s6d67b81053"), color = Warn, fontSize = 12.sp)
             }
         },
-        confirmButton = { TextButton(onClick = { onPick(chosen.toList()) }, enabled = chosen.isNotEmpty()) { Text("Добавить (${chosen.size})") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        confirmButton = { TextButton(onClick = { onPick(chosen.toList()) }, enabled = chosen.isNotEmpty()) { Text(t("scdcc653daf", "Добавить ({0})", chosen.size)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("s0ec753be8d")) } },
     )
 }
 
@@ -199,26 +202,26 @@ private fun ProcessPicker(current: List<String>, onDismiss: () -> Unit, onPick: 
 private fun NetRulesEditor(c: AppController, ui: UiState) {
     var input by remember { mutableStateOf("") }
     var type by remember { mutableStateOf<NetRuleType?>(null) }
-    val types = listOf(null to "Авто", NetRuleType.DOMAIN_SUFFIX to "Домен + поддомены", NetRuleType.DOMAIN to "Точный домен",
-        NetRuleType.DOMAIN_KEYWORD to "Слово в домене", NetRuleType.IP_CIDR to "IP / подсеть")
-    DropField("Тип", types.first { it.first == type }.second, types, { type = it }, selected = type)
+    val types = listOf(null to tr("s5695330ffb"), NetRuleType.DOMAIN_SUFFIX to tr("sfa3b9864e1"), NetRuleType.DOMAIN to tr("sf50ff16f92"),
+        NetRuleType.DOMAIN_KEYWORD to tr("s448a277e65"), NetRuleType.IP_CIDR to tr("s62a90f58b5"))
+    DropField(tr("sd25691ca40"), types.first { it.first == type }.second, types, { type = it }, selected = type)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(input, { input = it }, Modifier.weight(1f), singleLine = true,
-            label = { Text("youtube.com, 8.8.8.8, 10.0.0.0/8 … (можно несколько через пробел или запятую)") })
+            label = { Text(tr("s4a2ae93fff")) })
         Button(onClick = {
             val parts = input.split(',', ' ', ';', '\n').map { it.trim() }.filter { it.isNotEmpty() }
             val failed = parts.filterNot { c.addNetRule(type, it) }
             input = failed.joinToString(", ")
-        }, enabled = input.isNotBlank()) { Text("Добавить") }
+        }, enabled = input.isNotBlank()) { Text(tr("s559a87f7cc")) }
     }
     val rules = ui.data.settings.routing.netRules
-    if (rules.isEmpty()) Text("Правил нет — фильтр не действует.", color = Warn, fontSize = 12.sp)
+    if (rules.isEmpty()) Text(tr("s0479a95e34"), color = Warn, fontSize = 12.sp)
     rules.forEach { rule ->
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(rule.value, Modifier.weight(1f), fontSize = 13.sp)
             Text(types.firstOrNull { it.first == rule.type }?.second ?: rule.type.name, fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            IconButton(onClick = { c.removeNetRule(rule) }) { Icon(Icons.Default.Close, "Убрать") }
+            IconButton(onClick = { c.removeNetRule(rule) }) { Icon(Icons.Default.Close, tr("s9c7449bfd1")) }
         }
     }
 }
@@ -234,19 +237,19 @@ private fun GeoSection(c: AppController, ui: UiState) {
     val withDomains = remember(geoDir) {
         geoDir?.let { File(it, "geosite").list()?.map { n -> n.removeSuffix(".srs") }?.toSet() }.orEmpty()
     }
-    Section("По странам (geoip/geosite)") {
-        if (geoDir == null) { Text("Базы geo не найдены в пакете — функция недоступна.", color = Warn, fontSize = 13.sp); return@Section }
-        val geoOpts = listOf(GeoRoutingMode.OFF to "Выключено", GeoRoutingMode.DIRECT to "Эти страны — мимо VPN", GeoRoutingMode.VIA_PROXY to "Только эти страны — через VPN")
-        DropField("Режим", geoOpts.first { it.first == r.geoMode }.second, geoOpts, { m -> c.updateRouting { it.copy(geoMode = m) } }, selected = r.geoMode)
+    Section(tr("s41c6158219")) {
+        if (geoDir == null) { Text(tr("s11f4bb72c7"), color = Warn, fontSize = 13.sp); return@Section }
+        val geoOpts = listOf(GeoRoutingMode.OFF to tr("sd934aed196"), GeoRoutingMode.DIRECT to tr("s8a9c6e86c8"), GeoRoutingMode.VIA_PROXY to tr("s0233c7c774"))
+        DropField(tr("sff0fbd56f4"), geoOpts.first { it.first == r.geoMode }.second, geoOpts, { m -> c.updateRouting { it.copy(geoMode = m) } }, selected = r.geoMode)
         if (r.geoMode == GeoRoutingMode.OFF) return@Section
         Text(
-            if (r.geoCountries.isEmpty()) "Страны не выбраны" else r.geoCountries.sorted().joinToString(", ") { countryName(it) },
+            if (r.geoCountries.isEmpty()) tr("s13126b3c70") else r.geoCountries.sorted().joinToString(", ") { countryName(it) },
             color = if (r.geoCountries.isEmpty()) Danger else Accent, fontSize = 13.sp,
         )
-        Text("По доменам (geosite), кроме IP: ${withDomains.sorted().joinToString(", ") { countryName(it) }}; для остальных стран — только IP-адреса.",
+        Text(t("sab8da01971", "По доменам (geosite), кроме IP: {0}; для остальных стран — только IP-адреса.", withDomains.sorted().joinToString(", ") { countryName(it) }),
             fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         var query by remember { mutableStateOf("") }
-        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Найти страну (название или код)") })
+        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(tr("seb9e0f25bf")) })
         val q = query.trim()
         val shown = if (q.isEmpty()) all.filter { it.first in r.geoCountries }
         else all.filter { (code, name) -> name.contains(q, true) || code.equals(q, true) }.sortedBy { it.second }.take(30)
@@ -254,11 +257,11 @@ private fun GeoSection(c: AppController, ui: UiState) {
             Row(Modifier.fillMaxWidth().clickable { c.toggleGeoCountry(code) }, verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(code in r.geoCountries, { c.toggleGeoCountry(code) })
                 Text(name, Modifier.weight(1f), fontSize = 13.sp)
-                Text(code.uppercase() + if (code in withDomains) " · IP+домены" else " · IP", fontSize = 11.sp,
+                Text(code.uppercase() + if (code in withDomains) tr("sc1e61b0b0c") else " · IP", fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        if (q.isNotEmpty() && shown.isEmpty()) Text("Не найдено", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (q.isNotEmpty() && shown.isEmpty()) Text(tr("sdef2045842"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -266,35 +269,35 @@ private fun GeoSection(c: AppController, ui: UiState) {
 private fun ProfilesSection(c: AppController, ui: UiState) {
     var naming by remember { mutableStateOf(false) }
     var toDelete by remember { mutableStateOf<String?>(null) }
-    Section("Профили маршрутизации") {
-        Text("Снимок всех настроек маршрутизации (DNS, страны, MTU, фрагментация, IPv6, правила по программам и сайтам) — «Дом», «Работа», «Поездка».",
+    Section(tr("sa4b7d533a2")) {
+        Text(tr("s83a2be4e85"),
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (ui.data.profiles.isEmpty()) Text("Сохранённых профилей нет.", fontSize = 13.sp)
+        if (ui.data.profiles.isEmpty()) Text(tr("s258b5cb094"), fontSize = 13.sp)
         ui.data.profiles.forEach { p ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(p.name, Modifier.weight(1f), fontWeight = FontWeight.Medium)
-                TextButton(onClick = { c.applyProfile(p.name) }) { Text("Применить") }
-                TextButton(onClick = { toDelete = p.name }) { Text("Удалить", color = Danger) }
+                TextButton(onClick = { c.applyProfile(p.name) }) { Text(tr("s768af67762")) }
+                TextButton(onClick = { toDelete = p.name }) { Text(tr("s86ea33aef5"), color = Danger) }
             }
         }
-        OutlinedButton(onClick = { naming = true }) { Text("Сохранить текущие настройки как профиль…") }
+        OutlinedButton(onClick = { naming = true }) { Text(tr("s56992a26ce")) }
     }
     if (naming) {
         var name by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { naming = false },
-            title = { Text("Название профиля") },
-            text = { OutlinedTextField(name, { name = it.take(40) }, singleLine = true, label = { Text("Например, «Дом»") }) },
-            confirmButton = { TextButton(onClick = { c.saveProfile(name); naming = false }, enabled = name.isNotBlank()) { Text("Сохранить") } },
-            dismissButton = { TextButton(onClick = { naming = false }) { Text("Отмена") } },
+            title = { Text(tr("s7c5815637f")) },
+            text = { OutlinedTextField(name, { name = it.take(40) }, singleLine = true, label = { Text(tr("s1a5444c140")) }) },
+            confirmButton = { TextButton(onClick = { c.saveProfile(name); naming = false }, enabled = name.isNotBlank()) { Text(tr("s4864057d62")) } },
+            dismissButton = { TextButton(onClick = { naming = false }) { Text(tr("s0ec753be8d")) } },
         )
     }
     toDelete?.let { n ->
         AlertDialog(
             onDismissRequest = { toDelete = null },
-            title = { Text("Удалить профиль «$n»?") },
-            confirmButton = { TextButton(onClick = { c.deleteProfile(n); toDelete = null }) { Text("Удалить", color = Danger) } },
-            dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Отмена") } },
+            title = { Text(t("s18ce7a9131", "Удалить профиль «{0}»?", n)) },
+            confirmButton = { TextButton(onClick = { c.deleteProfile(n); toDelete = null }) { Text(tr("s86ea33aef5"), color = Danger) } },
+            dismissButton = { TextButton(onClick = { toDelete = null }) { Text(tr("s0ec753be8d")) } },
         )
     }
 }

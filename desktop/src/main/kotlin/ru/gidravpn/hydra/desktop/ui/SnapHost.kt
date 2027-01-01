@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.desktop.ui
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -90,8 +93,8 @@ internal fun SnapHost(
         if (result == null) {
             failed = true
             done = true
-            message = "${Platform.appName} не удалось корректно отключить VPN и вернуть системные настройки — удаление отменено.\n" +
-                "Нажмите «Отключить» в окне и повторите."
+            message = t("sd20d68e8e2", "{0} не удалось корректно отключить VPN и вернуть системные настройки — удаление отменено.\\n", Platform.appName) +
+                tr("s3c1f9b4d48")
             return@LaunchedEffect
         }
         val (p, error, trace) = result
@@ -142,27 +145,27 @@ internal fun SnapHost(
 internal fun SnapConfirmDialog(summary: String?, onConfirm: (purge: Boolean) -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Удалить ${Platform.appName}?") },
+        title = { Text(t("s410d05b8bb", "Удалить {0}?", Platform.appName)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(summary ?: "Программа будет удалена с этого компьютера.")
+                Text(summary ?: tr("sce9185767a"))
                 Text(
-                    "«Сохранив данные» — серверы, подписки, настройки и профили обхода DPI останутся в " +
-                        "${Platform.dataDir.absolutePath} и будут подхвачены при следующей установке.\n" +
-                        "«Вместе с данными» — удаляется и этот каталог. Отменить нельзя.",
+                    tr("sb58709e6f4") +
+                        t("sbaf1f27ac4", "{0} и будут подхвачены при следующей установке.\\n", Platform.dataDir.absolutePath) +
+                        tr("s5129c98bea"),
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },
         confirmButton = {
-            Button(onClick = { onConfirm(false) }) { Text("Удалить, сохранив данные") }
+            Button(onClick = { onConfirm(false) }) { Text(tr("s709213ec94")) }
         },
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton(onClick = { onConfirm(true) }) {
-                    Text("Удалить вместе с данными", color = Danger)
+                    Text(tr("s9f562ba47b"), color = Danger)
                 }
-                TextButton(onClick = onDismiss) { Text("Отмена") }
+                TextButton(onClick = onDismiss) { Text(tr("s0ec753be8d")) }
             }
         },
     )
@@ -183,7 +186,7 @@ internal fun UninstallerScreen(busy: String?, onExit: () -> Unit, purgeArg: Bool
     val start: (Boolean) -> Unit = { p -> purge = p; active = true }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         SnapHost(
-            active = active, windowTitle = "Удаление ${Platform.appName}", teardown = { true }, purge = purge,
+            active = active, windowTitle = t("s5fb3611af5", "Удаление {0}", Platform.appName), teardown = { true }, purge = purge,
             onExit = onExit, onDismiss = { active = false },
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -196,21 +199,21 @@ internal fun UninstallerScreen(busy: String?, onExit: () -> Unit, purgeArg: Bool
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text("${if (Platform.pro) "HYDRA" else "HYDRA LITE"} // THE SNAP", color = Danger, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    Text("Удаление ${Platform.appName}", color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    Text(t("s5fb3611af5", "Удаление {0}", Platform.appName), color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "${plan?.summary ?: ""}\n" + if (purgeArg) "Данные ${Platform.appName} (серверы, подписки, настройки) будут удалены вместе с программой."
-                        else "Можно удалить программу, сохранив данные, или вместе с данными.",
+                        "${plan?.summary ?: ""}\n" + if (purgeArg) t("s59aaf84a79", "Данные {0} (серверы, подписки, настройки) будут удалены вместе с программой.", Platform.appName)
+                        else tr("s7f09181261"),
                         color = muted, fontSize = 13.sp, textAlign = TextAlign.Center,
                     )
                     if (busy != null) {
                         Text(busy, color = Warn, fontSize = 13.sp, textAlign = TextAlign.Center)
-                        TextButton(onClick = onExit) { Text("Закрыть") }
+                        TextButton(onClick = onExit) { Text(tr("s4ae50d3073")) }
                     } else {
                         Button(
                             onClick = { if (purgeArg) start(true) else confirm = true },
                             colors = ButtonDefaults.buttonColors(containerColor = Danger, contentColor = Color.White),
                             modifier = Modifier.height(46.dp),
-                        ) { Text(if (purgeArg) "Удалить вместе с данными" else "Удалить ${Platform.appName}", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                        ) { Text(if (purgeArg) tr("s9f562ba47b") else t("sd64a1c09bb", "Удалить {0}", Platform.appName), fontSize = 16.sp, fontWeight = FontWeight.Bold) }
                     }
                 }
             }

@@ -74,6 +74,12 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    // 0.8.7-b: общий каталог /i18n/*.properties из commonMain/resources нужен и JVM-юнит-тестам Android.
+    sourceSets {
+        getByName("test") {
+            resources.srcDirs("src/commonMain/resources")
+        }
+    }
 }
 
 // Домен CfProxy для «Telegram через WebSocket» (0.8.5): `kws<N>.<домен>` ведёт на адрес ЦОДа N. Сам домен

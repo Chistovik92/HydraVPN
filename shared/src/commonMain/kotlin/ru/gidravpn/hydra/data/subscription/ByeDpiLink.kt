@@ -1,5 +1,7 @@
 package ru.gidravpn.hydra.data.subscription
 
+import ru.gidravpn.hydra.i18n.tr
+
 import org.json.JSONObject
 import ru.gidravpn.hydra.data.dpi.DpiEngine
 import ru.gidravpn.hydra.data.dpi.DpiSettings
@@ -20,7 +22,7 @@ object ByeDpiLink {
     fun parse(link: String): ServerProfile? {
         if (!link.startsWith(PREFIX, ignoreCase = true)) return null
         val body = link.substring(PREFIX.length)
-        val name = decode(body.substringAfter('#', "")).ifBlank { "Обход DPI" }
+        val name = decode(body.substringAfter('#', "")).ifBlank { tr("s391eb47591") }
         val params = body.substringBefore('#').substringAfter('?', "").split('&')
         val engine = DpiEngine.fromId(params.firstOrNull { it.startsWith("e=") }?.substring(2))
         // строгий декодер: битая кодировка → умолчание своего движка, а не сырая строка в аргументы движка.

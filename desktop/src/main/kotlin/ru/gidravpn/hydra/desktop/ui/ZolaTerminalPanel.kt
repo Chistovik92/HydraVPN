@@ -1,5 +1,7 @@
 package ru.gidravpn.hydra.desktop.ui
 
+import ru.gidravpn.hydra.i18n.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
@@ -66,9 +68,9 @@ internal fun ZolaTerminalPanel(
     var input by remember { mutableStateOf("") }
     ZolaTerminalFrame(modifier) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("ТЕРМИНАЛ ЗОЛЫ // КАНАЛ TVA", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Text(tr("s5083390f05"), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontFamily = FontFamily.Monospace, fontSize = 10.sp)
-            TextButton(onClick = { lines.clear() }, enabled = lines.isNotEmpty()) { Text("Очистить", fontSize = 11.sp) }
+            TextButton(onClick = { lines.clear() }, enabled = lines.isNotEmpty()) { Text(tr("s98b2073ed1"), fontSize = 11.sp) }
         }
         if (lines.isEmpty()) {
             Text("/status · /clearance · /branch · /hydra", color = ZolaDim, fontFamily = FontFamily.Monospace, fontSize = 10.sp)

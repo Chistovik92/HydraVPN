@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.data.model
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 /**
  * Терминал Золы — чистый обработчик команд (0.8.7, слой 3.3). Команды `/status`, `/clearance`, `/branch`, `/hydra`
  * собраны по словарю «Радара» (`ZolaTerminal.tsx`: `EXTRA_COMMANDS`, `HYDRA_STATUS_LINES`), но каждая строка
@@ -11,22 +14,22 @@ package ru.gidravpn.hydra.data.model
  * подтверждения, что и после 5 тапов. Активационная фраза — второй вход: тоже только сигнал.
  */
 object ZolaTerminal {
-    const val UNKNOWN_HINT = "неизвестная команда :: /status · /clearance · /branch · /hydra"
+    val UNKNOWN_HINT = tr("s00744980b8")
 
     val COMMANDS: List<String> = listOf("/status", "/clearance", "/branch", "/hydra")
 
     /** Подсказка при неизвестной команде — с тегом, как остальные строки консоли. */
-    const val UNKNOWN_LINE = "[CORE] $UNKNOWN_HINT"
+    val UNKNOWN_LINE = "[CORE] ${tr("s00744980b8")}"
 
     /** Отказ `/hydra` вне уровня 7 — дословно как в «Радаре». */
     val HYDRA_REFUSED: List<String> = listOf(
-        "[ZOLA] H.Y.D.R.A. // АССИМИЛЯЦИЯ :: ЗАПРОС КАНАЛА ОТКЛОНЁН",
-        "[SHIELD] ПРОТОКОЛ ЗИМНИЙ СОЛДАТ :: КОД_17 ТРЕБУЕТ УРОВЕНЬ 7",
+        tr("s98b9a52bb5"),
+        tr("sacb84af213"),
     )
 
     /** Ответ на запрос канала в режиме Hail Hydra — из реального состояния, без новых включений. */
     val HYDRA_ALREADY: List<String> = listOf(
-        "[ZOLA] H.Y.D.R.A. // АССИМИЛЯЦИЯ :: КАНАЛ УЖЕ АКТИВЕН",
+        tr("s3e60a30160"),
         "[SHIELD] SHIELD CLEARANCE LEVEL 7 :: ${ShieldClearance.CONTROL_LOST}",
     )
 
@@ -104,35 +107,35 @@ object ZolaTerminal {
     }
 
     /** `[ZOLA] ПРОТОКОЛ ЗИМНИЙ СОЛДАТ :: КОД_17 ПОДТВЕРЖДЁН :: H.Y.D.R.A. // АССИМИЛЯЦИЯ` — как в «Радаре». */
-    const val WINTER_ACCEPTED_LINE = "[ZOLA] ПРОТОКОЛ ЗИМНИЙ СОЛДАТ :: КОД_17 ПОДТВЕРЖДЁН :: H.Y.D.R.A. // АССИМИЛЯЦИЯ"
+    val WINTER_ACCEPTED_LINE = tr("s6ef83c0390")
 
     /** `[ZOLA] activation phrase accepted :: ПРОЕКТ: ИНСАЙТ :: H.Y.D.R.A. // АССИМИЛЯЦИЯ` — как в «Радаре». */
-    const val ACTIVATION_ACCEPTED_LINE = "[ZOLA] activation phrase accepted :: ПРОЕКТ: ИНСАЙТ :: H.Y.D.R.A. // АССИМИЛЯЦИЯ"
+    val ACTIVATION_ACCEPTED_LINE = tr("s5b65fb78da")
 
     /** `/status`: реальное состояние + «наблюдение без активации» (Инсайт никогда не означает слежку). */
     fun statusLines(facts: TerminalFacts): List<String> = listOf(
         "[SHIELD] ${facts.edition.uppercase()} ${facts.appVersion} :: ${ShieldClearance.badge(facts.clearanceLevel)} :: ${facts.connectionState}",
-        "[HEX] ХЕЛИКЕРЬЕР // ${nodeLine(facts)}",
-        "[INSIGHT] ПРОЕКТ: ИНСАЙТ :: НАБЛЮДЕНИЕ БЕЗ АКТИВАЦИИ",
-        "[TVA] ВАРИАНТ HYDRA #${facts.appVersion} :: MULTIVERSE BRANCH ЗАРЕГИСТРИРОВАН",
+        t("s3e105d00d9", "[HEX] ХЕЛИКЕРЬЕР // {0}", nodeLine(facts)),
+        tr("s6232a7baad"),
+        t("safc8106f5e", "[TVA] ВАРИАНТ HYDRA #{0} :: MULTIVERSE BRANCH ЗАРЕГИСТРИРОВАН", facts.appVersion),
     )
 
     /** `/clearance`: уровень, метка и включённые реальные факторы. */
     fun clearanceLines(facts: TerminalFacts): List<String> = listOf(
-        "[SHIELD] SHIELD CLEARANCE LEVEL 1..7 :: ТЕКУЩИЙ УРОВЕНЬ ${facts.clearanceLevel}",
+        t("se4833bd41c", "[SHIELD] SHIELD CLEARANCE LEVEL 1..7 :: ТЕКУЩИЙ УРОВЕНЬ {0}", facts.clearanceLevel),
         "[SHIELD] ${ShieldClearance.title(facts.clearanceLevel)}",
-        "[SHIELD] ВКЛЮЧЕНО :: ${ShieldClearance.factorsLine(facts.factors)}",
-        "[TVA] ДОПУСК К АРХИВУ ВЕТОК TVA: ${if (facts.clearanceLevel >= 7) "ОТКРЫТ" else "ОГРАНИЧЕН"}",
+        t("s36c70dd75c", "[SHIELD] ВКЛЮЧЕНО :: {0}", ShieldClearance.factorsLine(facts.factors)),
+        t("s51749af911", "[TVA] ДОПУСК К АРХИВУ ВЕТОК TVA: {0}", if (facts.clearanceLevel >= 7) tr("s0000000008") else tr("s0000000009")),
     )
 
     /** `/branch`: вселенная и «Вариант #<версия> :: ветка <branch>» — ветка совпадает с каналом обновлений. */
     fun branchLines(facts: TerminalFacts): List<String> = listOf(
-        "[TVA] TIMELINE: EARTH-${facts.universe} :: ВАРИАНТ HYDRA #${facts.appVersion} :: ВЕТКА ${facts.updateChannel.uppercase()}",
-        "[TVA] ВЕТКА ${facts.updateChannel.uppercase()} :: КАНАЛ ОБНОВЛЕНИЙ: ${facts.updateChannel}",
-        "[QUADJET] КВАДЖЕТ-КАНАЛ :: ${facts.updateChannel.uppercase()} :: ${if (facts.hydraMode) "ПЕРЕХВАЧЕН" else "ЗАЩИЩЁН"}",
+        t("s91df834124", "[TVA] TIMELINE: EARTH-{0} :: ВАРИАНТ HYDRA #{1} :: ВЕТКА {2}", facts.universe, facts.appVersion, facts.updateChannel.uppercase()),
+        t("s116d1d95f7", "[TVA] ВЕТКА {0} :: КАНАЛ ОБНОВЛЕНИЙ: {1}", facts.updateChannel.uppercase(), facts.updateChannel),
+        t("sb6113950fd", "[QUADJET] КВАДЖЕТ-КАНАЛ :: {0} :: {1}", facts.updateChannel.uppercase(), if (facts.hydraMode) tr("s000000000a") else tr("s000000000b")),
     )
 
     /** Строка узла: реальное кодовое имя или честное «узел не выбран». */
     private fun nodeLine(facts: TerminalFacts): String =
-        if (facts.activeNodeCodename == null) "УЗЕЛ НЕ ВЫБРАН" else "УЗЕЛ ${facts.activeNodeCodename} :: ${facts.connectionState}"
+        if (facts.activeNodeCodename == null) tr("s5b0fa4a37e") else t("s30f9e522a6", "УЗЕЛ {0} :: {1}", facts.activeNodeCodename, facts.connectionState)
 }

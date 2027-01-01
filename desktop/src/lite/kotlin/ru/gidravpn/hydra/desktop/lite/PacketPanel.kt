@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.desktop.lite
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import ru.gidravpn.hydra.desktop.AppController
 import ru.gidravpn.hydra.desktop.ConnectionMode
 import ru.gidravpn.hydra.desktop.UiState
@@ -27,30 +30,30 @@ internal class PacketPanel(private val c: AppController, private val engine: Zap
     private val quiet = Quiet()
     private val state = bold("", 13f)
     private val error = note("", Danger)
-    private val relaunch = button("Перезапустить от администратора", onRelaunchAdmin)
-    private val start = button("Запустить") { c.startPacket(engine) }
-    private val stop = button("Остановить") { c.stopZapret2() }
+    private val relaunch = button(tr("se51601547c"), onRelaunchAdmin)
+    private val start = button(tr("s85ab1c5daf")) { c.startPacket(engine) }
+    private val stop = button(tr("sd4f447c130")) { c.stopZapret2() }
     private val preset = JComboBox(packetPresetTitles)
     private val presetNote = note("")
     private val strategy = note("")
     private val custom = JTextArea(4, 64).apply { lineWrap = true; wrapStyleWord = true }
     private val customError = note("", Danger)
-    private val saveCustom = button("Сохранить стратегию") {
+    private val saveCustom = button(tr("s515c23d710")) {
         c.updatePacket(engine) { it.copy(custom = custom.text.trim()) }
     }
-    private val debug = Check("Писать в журнал подробный вывод ${engine.exe} (--debug)", quiet) { v -> c.updatePacket(engine) { it.copy(debug = v) } }
+    private val debug = Check(t("sd4cc217381", "Писать в журнал подробный вывод {0} (--debug)", engine.exe), quiet) { v -> c.updatePacket(engine) { it.copy(debug = v) } }
 
     val component: Component = section(
-        "$engine — перехват на уровне пакетов (${engine.exe})",
-        note("$engine перехватывает исходящие пакеты программ этой системы, режет и подменяет их, чтобы DPI провайдера не узнал сайт. " +
-            "Не VPN: ваш IP он не скрывает. Работает независимо от профиля «Обход DPI» и не заменяет его."),
+        t("s19e2bacba2", "{0} — перехват на уровне пакетов ({1})", engine, engine.exe),
+        note(t("s3b5a520cab", "{0} перехватывает исходящие пакеты программ этой системы, режет и подменяет их, чтобы DPI провайдера не узнал сайт. ", engine) +
+            tr("sc704a36265")),
         state,
         error,
         row(start, stop),
         relaunch,
-        note("TUN и PPTP забирают маршрут по умолчанию: подменённые пакеты уйдут в туннель. С режимом «Системный прокси» $engine работает; " +
-            "при подключении в режиме TUN или PPTP он останавливается."),
-        row(JLabel("Стратегия:"), preset),
+        note(t("s695621cd1a", "TUN и PPTP забирают маршрут по умолчанию: подменённые пакеты уйдут в туннель. С режимом «Системный прокси» {0} работает; ", engine) +
+            tr("s5f4197cb93")),
+        row(JLabel(tr("s46d4c22cbf")), preset),
         presetNote,
         strategy,
         JScrollPane(custom),
@@ -81,14 +84,14 @@ internal class PacketPanel(private val c: AppController, private val engine: Zap
         val running = ui.zapret2Running && ui.packetEngine == engine
         state.foreground = if (running) Accent else Muted
         state.text = when {
-            running -> "Перехват идёт: пакеты программ этой системы режутся и подменяются, пока $engine не остановлен."
-            ui.zapret2Busy -> "Запуск или остановка…"
-            ui.zapret2Running -> "Остановлен: работает ${ui.packetEngine.title}. Остановите его, чтобы запустить $engine."
+            running -> t("s15398c3e18", "Перехват идёт: пакеты программ этой системы режутся и подменяются, пока {0} не остановлен.", engine)
+            ui.zapret2Busy -> tr("s50f4824977")
+            ui.zapret2Running -> t("s82ff109d69", "Остановлен: работает {0}. Остановите его, чтобы запустить {1}.", ui.packetEngine.title, engine)
             ui.active && ui.operationalSettings?.mode == ConnectionMode.TUN ->
-                "Остановлен: Hydra подключена в режиме TUN. Отключите Hydra или выберите «Системный прокси»."
-            !available -> "Остановлен: для $engine нужны Windows 10 или новее (x64 или x86)."
-            !c.isElevated -> "Остановлен: Hydra запущена без прав администратора — $engine.exe (перехват пакетов) без них не стартует."
-            else -> "Остановлен."
+                tr("s3cc56d5213")
+            !available -> t("s83182b2994", "Остановлен: для {0} нужны Windows 10 или новее (x64 или x86).", engine)
+            !c.isElevated -> t("s32eefd1013", "Остановлен: Hydra запущена без прав администратора — {0}.exe (перехват пакетов) без них не стартует.", engine)
+            else -> tr("s5fad0a9d55")
         }
         error.text = ui.zapret2Error.takeIf { ui.packetEngine == engine }.orEmpty()
         error.isVisible = error.text.isNotEmpty()

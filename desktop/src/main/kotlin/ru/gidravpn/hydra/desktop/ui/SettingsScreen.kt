@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.desktop.ui
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.size
@@ -44,7 +47,6 @@ import ru.gidravpn.hydra.desktop.AppController
 import ru.gidravpn.hydra.desktop.AppIcon
 import ru.gidravpn.hydra.desktop.AppTheme
 import ru.gidravpn.hydra.desktop.i18n.AppLang
-import ru.gidravpn.hydra.desktop.i18n.tr
 import ru.gidravpn.hydra.desktop.ConnectionMode
 import ru.gidravpn.hydra.desktop.Os
 import ru.gidravpn.hydra.desktop.Platform
@@ -63,21 +65,21 @@ internal fun SettingsScreen(c: AppController, ui: UiState) {
     val s = ui.data.settings
     val r = s.routing
     ScrollLazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { Header(tr("settings.title", "Настройки")) {} }
-        if (ui.active || ui.blocked) item { Text(tr("settings.mode.apply", "Режим подключения применяется сразу — с переподключением. Остальные изменения — при следующем подключении."), color = Warn, fontSize = 13.sp) }
+        item { Header(tr("settings.title")) {} }
+        if (ui.active || ui.blocked) item { Text(tr("settings.mode.apply"), color = Warn, fontSize = 13.sp) }
 
         item {
-            Section(tr("settings.appearance", "Оформление")) {
-                Text(tr("settings.language", "Язык интерфейса"), fontSize = 13.sp)
+            Section(tr("settings.appearance")) {
+                Text(tr("settings.language"), fontSize = 13.sp)
                 ChipRow {
                     AppLang.entries.forEach { lang ->
                         FilterChip(selected = s.language == lang, onClick = { c.updateSettings { it.copy(language = lang) } },
                             label = { Text(lang.label) })
                     }
                 }
-                Text(tr("settings.language.hint", "Язык применяется сразу ко всем вкладкам и сохраняется в hydra.json."),
+                Text(tr("settings.language.hint"),
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(tr("settings.theme", "Тема"), fontSize = 13.sp)
+                Text(tr("settings.theme"), fontSize = 13.sp)
                 ChipRow {
                     AppTheme.entries.forEach { t ->
                         FilterChip(selected = s.theme == t, onClick = { c.updateSettings { it.copy(theme = t) } },
@@ -85,7 +87,7 @@ internal fun SettingsScreen(c: AppController, ui: UiState) {
                     }
                 }
                 Text(s.theme.description, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Иконка окна, панели задач и трея", fontSize = 13.sp)
+                Text(tr("sb797602904"), fontSize = 13.sp)
                 // 0.7.14: настоящие миниатюры вместо подписей — видно, что выбираешь.
                 ChipRow {
                     AppIcon.entries.filter { it != AppIcon.FOLLOW_THEME && it.match(s.theme) }.forEach { i ->
@@ -105,22 +107,22 @@ internal fun SettingsScreen(c: AppController, ui: UiState) {
                     FilterChip(selected = s.appIcon == AppIcon.FOLLOW_THEME, onClick = { c.updateSettings { it.copy(appIcon = AppIcon.FOLLOW_THEME) } },
                         label = { Text(AppIcon.FOLLOW_THEME.title) })
                 }
-                Text("Выбор меняет окно, панель задач и трей сразу; ярлыки на рабочем столе, в «Пуске» (Windows) и в меню приложений (Linux) обновляются сами. Закреплённый на панели задач значок Windows хранит сам — открепите и закрепите заново.",
+                Text(tr("se4f4656bfb"),
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
 
         item {
-            Section("Режим подключения") {
-                ModeOption(s.mode == ConnectionMode.PROXY, "Системный прокси",
-                    "HTTP/SOCKS5 на ${displayProxyEndpoint(ui)}. Права администратора не нужны. Работает для браузеров и программ, " +
-                        "которые используют системный прокси.") { c.setConnectionMode(ConnectionMode.PROXY) }
-                ModeOption(s.mode == ConnectionMode.TUN, "TUN — весь трафик",
+            Section(tr("s4e38b3e4d6")) {
+                ModeOption(s.mode == ConnectionMode.PROXY, tr("sa6af23db75"),
+                    t("s424ab912b5", "HTTP/SOCKS5 на {0}. Права администратора не нужны. Работает для браузеров и программ, ", displayProxyEndpoint(ui)) +
+                        tr("s5ac0c064ef")) { c.setConnectionMode(ConnectionMode.PROXY) }
+                ModeOption(s.mode == ConnectionMode.TUN, tr("s946ad7aeb2"),
                     when (Platform.os) {
-                        Os.WINDOWS -> "Виртуальный адаптер для всех программ. Нужен запуск Hydra от имени администратора."
-                        Os.LINUX -> "Виртуальный адаптер для всех программ. При первом включении система один раз спросит пароль (права CAP_NET_ADMIN для ядра)."
-                        Os.MACOS -> "Виртуальный адаптер для всех программ. При подключении и отключении macOS спросит пароль администратора."
+                        Os.WINDOWS -> tr("s70ad894314")
+                        Os.LINUX -> tr("sc85871ea24")
+                        Os.MACOS -> tr("sb5925cac6d")
                     }) { c.setConnectionMode(ConnectionMode.TUN) }
             }
         }
@@ -128,57 +130,57 @@ internal fun SettingsScreen(c: AppController, ui: UiState) {
         item { EnginesSection(c, ui) }
 
         item {
-            Section("Безопасность") {
+            Section(tr("sd4fab13964")) {
                 ToggleRow("Kill switch", s.killSwitch,
-                    "Если соединение оборвалось, программы не пойдут в интернет мимо VPN. Режим прокси: системный прокси остаётся " +
-                        "включённым, пока вы не нажмёте «Отключить». В режиме TUN блокировки на уровне ОС нет: до переподключения трафик идёт напрямую.") {
+                    tr("s2ad0353c28") +
+                        tr("s2b3945e7f1")) {
                     v -> c.updateSettings { it.copy(killSwitch = v) }
                 }
-                ToggleRow("Переподключаться автоматически", s.autoReconnect,
-                    "Если ядро остановилось, Hydra переподключится: через 2, 4, 8, 16, 30 с… до 10 попыток.") {
+                ToggleRow(tr("s64133ce16e"), s.autoReconnect,
+                    tr("s26b839d67a")) {
                     v -> c.updateSettings { it.copy(autoReconnect = v) }
                 }
-                ToggleRow("Трафик Hydra через VPN", s.appThroughVpn,
-                    "SSH к вашим серверам, загрузка подписок и обновления идут через туннель, пока VPN включён, — так открываются и серверы, " +
-                        "недоступные без VPN. Применяется при следующем подключении.") {
+                ToggleRow(tr("s2ab1f16f26"), s.appThroughVpn,
+                    tr("s396874c205") +
+                        tr("sbc5e2467d4")) {
                     v -> c.updateSettings { it.copy(appThroughVpn = v) }
                 }
-                ToggleRow("Управление с клавиатуры", s.keyboardControl,
-                    "Включено: на главной Пробел или Enter включает и отключает VPN, Tab переходит между кнопками. " +
-                        "Выключено — кнопка подключения откликается только на мышь, случайный пробел VPN не переключит.") {
+                ToggleRow(tr("s61b20696ac"), s.keyboardControl,
+                    tr("s2b77c9d5fc") +
+                        tr("s91a16c9b47")) {
                     v -> c.updateSettings { it.copy(keyboardControl = v) }
                 }
-                ToggleRow("Подключаться при запуске ${Platform.appName}", s.autoConnect, "К выбранному серверу, сразу после старта.") {
+                ToggleRow(t("s1ddac926cf", "Подключаться при запуске {0}", Platform.appName), s.autoConnect, tr("s383ec4c163")) {
                     v -> c.updateSettings { it.copy(autoConnect = v) }
                 }
-                ToggleRow("Запускать ${Platform.appName} при входе в систему", s.launchAtLogin,
-                    if (Autostart.available) "${Platform.appName} стартует свёрнутой в трей; вместе с предыдущим пунктом — подключение сразу после входа."
-                    else "Доступно в установленной ${Platform.appName} (не в режиме разработки).", enabled = Autostart.available) { v -> c.setLaunchAtLogin(v) }
+                ToggleRow(t("sc51b0b39bd", "Запускать {0} при входе в систему", Platform.appName), s.launchAtLogin,
+                    if (Autostart.available) t("sdeee1aab27", "{0} стартует свёрнутой в трей; вместе с предыдущим пунктом — подключение сразу после входа.", Platform.appName)
+                    else t("sa5d89bcdb7", "Доступно в установленной {0} (не в режиме разработки).", Platform.appName), enabled = Autostart.available) { v -> c.setLaunchAtLogin(v) }
             }
         }
 
         item {
-            Section("Прокси") {
+            Section(tr("s2a1fdbf518")) {
                 var port by remember(s.proxyPort) { mutableStateOf(s.proxyPort.toString()) }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(port, { v ->
                         port = v.filter(Char::isDigit).take(5)
                         port.toIntOrNull()?.takeIf { it in 1024..65535 }?.let { p -> c.updateSettings { it.copy(proxyPort = p) } }
-                    }, Modifier.width(140.dp), singleLine = true, label = { Text("Порт") },
+                    }, Modifier.width(140.dp), singleLine = true, label = { Text(tr("s84543ec4ee")) },
                         isError = port.toIntOrNull()?.let { it !in 1024..65535 } ?: true)
                     Switch(s.setSystemProxy, { v -> c.updateSettings { it.copy(setSystemProxy = v) } })
-                    Text("Включать системный прокси автоматически")
+                    Text(tr("s1316234e0b"))
                 }
             }
         }
 
         if (c.elevationAvailable) item {
-            Section("Права администратора") {
-                Text(if (c.isElevated) "Hydra запущена от администратора." else "Hydra запущена с обычными правами.")
-                Text("Нужны для режима TUN; системному прокси не обязательны, но так Hydra сможет всё, что доступно администратору. " +
-                    "Подключение после перезапуска восстановится само (если включено «Подключаться при запуске»).",
+            Section(tr("s41f20eb8e6")) {
+                Text(if (c.isElevated) tr("s6cf12f825a") else tr("s89e8a06475"))
+                Text(tr("s036a43069e") +
+                    tr("s56628b1b85"),
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedButton(onClick = { c.relaunchElevated() }, enabled = !c.isElevated) { Text("Перезапустить от администратора") }
+                OutlinedButton(onClick = { c.relaunchElevated() }, enabled = !c.isElevated) { Text(tr("se51601547c")) }
             }
         }
 
@@ -196,21 +198,21 @@ internal fun SettingsScreen(c: AppController, ui: UiState) {
                         ru.gidravpn.hydra.data.model.DnsProvider.ADGUARD.endpoint!! to "AdGuard",
                         ru.gidravpn.hydra.data.model.DnsProvider.ADGUARD_FAMILY.endpoint!! to "AdGuard Family",
                         ru.gidravpn.hydra.data.model.DnsProvider.ADGUARD_UNFILTERED.endpoint!! to "AdGuard Non-filtering",
-                        "system" to "Системный") +
+                        "system" to tr("seca17171d2")) +
                         // Приватный DNS проекта — только вошедшим через бота (адрес с токеном в настройки не пишется).
-                        if (c.hydraDnsAvailable) listOf(ru.gidravpn.hydra.desktop.HYDRA_DNS to "Hydra VPN (приватный)") else emptyList())
+                        if (c.hydraDnsAvailable) listOf(ru.gidravpn.hydra.desktop.HYDRA_DNS to tr("s532eb4d9cb")) else emptyList())
                         .forEach { (v, label) ->
                             FilterChip(selected = r.dns == v, onClick = { dns = v; invalid = false; c.setDns(v) }, label = { Text(label) })
                         }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(dns, { v -> dns = v; invalid = false }, Modifier.weight(1f), singleLine = true, isError = invalid,
-                        label = { Text("Свой DNS: IP, https://…/dns-query, tls://…, udp://…") })
-                    OutlinedButton(onClick = { invalid = !c.setDns(dns) }, enabled = dns.trim() != r.dns) { Text("Сохранить") }
+                        label = { Text(tr("s7c453a82ea")) })
+                    OutlinedButton(onClick = { invalid = !c.setDns(dns) }, enabled = dns.trim() != r.dns) { Text(tr("s4864057d62")) }
                 }
-                if (invalid) Text("Не похоже на адрес DNS-сервера", color = Danger, fontSize = 12.sp)
+                if (invalid) Text(tr("s12f2a3b753"), color = Danger, fontSize = 12.sp)
                 if (DnsEndpoint.parse(r.dns)?.type == DnsEndpoint.TYPE_TLS) {
-                    Text("DoT Xray не поддерживает — при движке Xray тот же сервер используется в виде DoH (DNS приложений всё равно идёт через туннель).",
+                    Text(tr("s6aa0c88af5"),
                         fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -219,52 +221,52 @@ internal fun SettingsScreen(c: AppController, ui: UiState) {
         item {
             // Блокировка рекламы (0.8.7): правила AdGuard DNS Filter внутри конфига sing-box. Статус — по факту
             // запущенного соединения (ui.adBlockActive), а не по переключателю.
-            Section("Блокировка рекламы") {
-                ToggleRow("Блокировать рекламу и трекеры", r.dnsAdblock, "Действует, только пока соединение Hydra установлено") { v -> c.setDnsAdblock(v) }
+            Section(tr("s7f2be1ba3d")) {
+                ToggleRow(tr("s0049e95adc"), r.dnsAdblock, tr("s133fa09420")) { v -> c.setDnsAdblock(v) }
                 val singBoxEngine = ui.engine in setOf(ru.gidravpn.hydra.data.model.EngineToggles.Kind.SINGBOX, ru.gidravpn.hydra.data.model.EngineToggles.Kind.XRAY)
                 val listOk = ru.gidravpn.hydra.desktop.core.DesktopConfig.adBlockDomains() != null
                 val (text, warn) = when {
-                    !r.dnsAdblock -> "Выключено" to false
-                    !listOk -> "Недоступно в этой сборке: список блокировки не читается" to true
-                    !ui.active -> "Включено, но соединение не установлено — блокировка пока не действует" to false
-                    ui.engine != null && !singBoxEngine -> "Недоступно с этим ядром: правила работают только с движком sing-box (и Xray поверх него)" to true
-                    !ui.adBlockActive -> "Включено, но в работающем соединении правил ещё нет — идёт переподключение" to false
-                    else -> "Работает: правила есть в конфиге подключённого соединения" to false
+                    !r.dnsAdblock -> tr("sd934aed196") to false
+                    !listOk -> tr("s91fc5abcc5") to true
+                    !ui.active -> tr("sf49759bc8e") to false
+                    ui.engine != null && !singBoxEngine -> tr("s14d0cf3c5e") to true
+                    !ui.adBlockActive -> tr("s5763ad26ff") to false
+                    else -> tr("s47acb8ae90") to false
                 }
                 Text(text, fontSize = 13.sp, color = if (warn) Danger else MaterialTheme.colorScheme.primary)
-                Text("Что блокируется: домены рекламы и трекеров из AdGuard DNS Filter ${ru.gidravpn.hydra.data.model.AdGuardDnsFilter.VERSION} " +
-                    "(${ru.gidravpn.hydra.data.model.AdGuardDnsFilter.LAST_MODIFIED}), ${ru.gidravpn.hydra.data.model.AdGuardDnsFilter.DOMAIN_COUNT} доменов. " +
-                    "Список обновляется только вместе с приложением; ничего не скачивается и не отправляется, телеметрии нет.",
+                Text(t("s5dd9dd89e2", "Что блокируется: домены рекламы и трекеров из AdGuard DNS Filter {0} ", ru.gidravpn.hydra.data.model.AdGuardDnsFilter.VERSION) +
+                    t("s2212877172", "({0}), {1} доменов. ", ru.gidravpn.hydra.data.model.AdGuardDnsFilter.LAST_MODIFIED, ru.gidravpn.hydra.data.model.AdGuardDnsFilter.DOMAIN_COUNT) +
+                    tr("sbebbc4b17b"),
                     fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Правила живут внутри соединения Hydra, а не в отдельном VPN. Приложения, исключённые из туннеля, не блокируются. " +
-                    "Пресеты AdGuard выше — другое: с ними DNS-запросы уходят серверам AdGuard.",
+                Text(tr("s72abf06cbf") +
+                    tr("sfd29fb9020"),
                     fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
         item {
-            Section("Туннель") {
-                Text("Фрагментация TLS ClientHello (обход DPI; только движок sing-box, VLESS/VMess/Trojan с TLS)", fontSize = 13.sp)
+            Section(tr("s19d3437fad")) {
+                Text(tr("s97bb65f808"), fontSize = 13.sp)
                 ChipRow {
-                    listOf(TlsFragmentMode.OFF to "Выключено", TlsFragmentMode.RECORD to "TLS-записи", TlsFragmentMode.TCP to "TCP-сегменты")
+                    listOf(TlsFragmentMode.OFF to tr("sd934aed196"), TlsFragmentMode.RECORD to tr("s45ca4cb417"), TlsFragmentMode.TCP to tr("s76464d15b8"))
                         .forEach { (m, label) -> FilterChip(selected = r.tlsFragment == m, onClick = { c.updateRouting { it.copy(tlsFragment = m) } }, label = { Text(label) }) }
                 }
-                Text("MTU адаптера TUN (меньше — если сайты «висят» на загрузке: туннель поверх туннеля, мобильный интернет)", fontSize = 13.sp)
+                Text(tr("s84a0469579"), fontSize = 13.sp)
                 ChipRow {
                     MtuPreset.entries.forEach { m ->
                         FilterChip(selected = r.mtu == m, onClick = { c.updateRouting { it.copy(mtu = m) } },
-                            label = { Text(if (m == MtuPreset.AUTO) "Авто (9000)" else "${m.value}") })
+                            label = { Text(if (m == MtuPreset.AUTO) tr("s16171136df") else "${m.value}") })
                     }
                 }
-                ToggleRow("IPv6 через туннель", r.ipv6,
-                    "Выключено (как на Android по умолчанию): в TUN IPv6 блокируется, имена разрешаются только в IPv4 — без утечек. " +
-                        "Включайте, если у сервера есть IPv6 наружу.") { v -> c.updateRouting { it.copy(ipv6 = v) } }
+                ToggleRow(tr("se2998ba3f3"), r.ipv6,
+                    tr("sc0913b8b5f") +
+                        tr("s3a1101f462")) { v -> c.updateRouting { it.copy(ipv6 = v) } }
             }
         }
 
         item {
-            Section("Проверка утечек") {
-                Text("Подключитесь и откройте проверку в браузере: в режиме TUN — любым браузером, в режиме прокси — браузером, использующим системный прокси.",
+            Section(tr("sf1f7f75e1d")) {
+                Text(tr("s0074e85b76"),
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 ChipRow {
                     OutlinedButton(onClick = { openUrl("https://ipleak.net/") }) { Text("ipleak.net") }
@@ -276,28 +278,28 @@ internal fun SettingsScreen(c: AppController, ui: UiState) {
         item { BackupSection(c, ui) }
 
         item {
-            Section("О программе") {
+            Section(tr("s3da0b9ef71")) {
                 Text("${Platform.appName} ${Platform.version} · sing-box hiddify-9b9a3c2 · Xray-core 26.12.31 · ${System.getProperty("os.name")} ${System.getProperty("os.arch")}", fontSize = 13.sp)
-                Text("Данные: ${Platform.dataDir.absolutePath}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("На ПК поддерживаются: VLESS (в т.ч. REALITY), VMess, Trojan, Shadowsocks (sing-box или Xray), Hysteria2, TUIC, WireGuard (sing-box), " +
-                    "olcRTC и OpenFlux (бета), AmneziaWG 1.0–3.x (все — ядро sing-box). SSTP и L2TP пока только в Android.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                ToggleRow("Проверять обновления при запуске", s.checkUpdates, "Запрос к GitHub: есть ли релиз новее. Скачивание — только по кнопке «Обновить».") {
+                Text(t("sc0ec7ea586", "Данные: {0}", Platform.dataDir.absolutePath), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr("s010878ca70") +
+                    tr("sae3a27f456"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                ToggleRow(tr("s931b5fbfab"), s.checkUpdates, tr("s7f5690cc44")) {
                     v -> c.updateSettings { it.copy(checkUpdates = v) }
                 }
                 val ch = ru.gidravpn.hydra.update.UpdateChannel.fromId(s.updateChannel)
-                ToggleRow("Участвовать в бета-тестировании", ch != ru.gidravpn.hydra.update.UpdateChannel.STABLE,
-                    "Выключено — только выпуски. Включено — ещё и пре-релизы выбранного уровня. В пре-релизах возможны ошибки.") { v ->
+                ToggleRow(tr("s6ffcb57fc7"), ch != ru.gidravpn.hydra.update.UpdateChannel.STABLE,
+                    tr("sb63882a496")) { v ->
                     c.updateSettings { it.copy(updateChannel = if (v) "rc" else "stable") }; c.checkForUpdates(manual = true)
                 }
                 if (ch != ru.gidravpn.hydra.update.UpdateChannel.STABLE) ChipRow {
-                    Text("Уровень:", fontSize = 13.sp)
+                    Text(tr("sb6dd22ce26"), fontSize = 13.sp)
                     FilterChip(selected = ch == ru.gidravpn.hydra.update.UpdateChannel.RC, onClick = { c.updateSettings { it.copy(updateChannel = "rc") }; c.checkForUpdates(manual = true) },
-                        label = { Text("Релиз-кандидаты (-rc)") })
+                        label = { Text(tr("s35fb0a2679")) })
                     FilterChip(selected = ch == ru.gidravpn.hydra.update.UpdateChannel.DEV, onClick = { c.updateSettings { it.copy(updateChannel = "dev") }; c.checkForUpdates(manual = true) },
-                        label = { Text("Разработчик (+ альфы -a и беты -b)") })
+                        label = { Text(tr("sf262c86452")) })
                 }
                 ChipRow {
-                    OutlinedButton(onClick = { c.checkForUpdates(manual = true) }) { Text("Проверить сейчас") }
+                    OutlinedButton(onClick = { c.checkForUpdates(manual = true) }) { Text(tr("sfd309d8706")) }
                     ui.update?.let { u -> UpdateBanner(c, ui, u) }
                 }
                 // «Щелчок» (0.8.6-a2): удаление ${Platform.appName} прямо из приложения.
@@ -307,7 +309,7 @@ internal fun SettingsScreen(c: AppController, ui: UiState) {
                 OutlinedButton(
                     onClick = { snapAsk = true },
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
-                ) { Text("Удалить ${Platform.appName}") }
+                ) { Text(t("sd64a1c09bb", "Удалить {0}", Platform.appName)) }
                 if (snapAsk) SnapConfirmDialog(
                     summary = snapSummary,
                     onConfirm = { purge -> snapAsk = false; c.snapHandler?.invoke(purge) },
@@ -322,37 +324,37 @@ internal fun SettingsScreen(c: AppController, ui: UiState) {
 private fun EnginesSection(c: AppController, ui: UiState) {
     val s = ui.data.settings
     val xrayBuilt = c.xrayAvailable
-    Section("Движки") {
-        Text("Как на Android: какое ядро обслуживает протокол. Маршрутизация, DNS и режимы TUN/прокси работают одинаково с обоими.",
+    Section(tr("s846ecbb224")) {
+        Text(tr("s8a74ad2a3f"),
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         ToggleRow("sing-box", s.singBoxEnabled,
             "VLESS/REALITY, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard.") { v -> c.setEngine(EngineToggles.Kind.SINGBOX, v) }
         ToggleRow("Xray-core", s.xrayEnabled && xrayBuilt,
-            if (xrayBuilt) "VLESS (XTLS Vision, REALITY, XHTTP), VMess, Trojan, Shadowsocks. Запускается отдельным процессом, sing-box — мост к нему."
-            else "Ядро Xray не найдено в пакете — переустановите Hydra.", enabled = xrayBuilt) { v -> c.setEngine(EngineToggles.Kind.XRAY, v) }
+            if (xrayBuilt) tr("s2e02b939aa")
+            else tr("sbf9a986a1a"), enabled = xrayBuilt) { v -> c.setEngine(EngineToggles.Kind.XRAY, v) }
         if (xrayBuilt && s.xrayEnabled && s.singBoxEnabled) {
             Row(Modifier.padding(start = 24.dp)) {
-                ToggleRow("Предпочитать Xray для VLESS/VMess/Trojan/Shadowsocks", s.preferXray,
-                    "Выключено — эти протоколы обслуживает sing-box, Xray — только если sing-box выключен.") {
+                ToggleRow(tr("sbc34a7da75"), s.preferXray,
+                    tr("sc9320a6bb0")) {
                     v -> c.updateSettings { it.copy(preferXray = v) }
                 }
             }
         }
         // 0.7.4 (BETA): клиенты «подпроцесс → SOCKS5», sing-box — мост к ним (как на Android).
         ToggleRow("olcRTC (BETA)", s.olcRtcEnabled && c.olcRtcAvailable,
-            if (c.olcRtcAvailable) "TCP поверх WebRTC через сервисы видеозвонков (Jitsi, Телемост, WB Stream). Нужен свой сервер olcRTC с тем же ключом; апстрим заморожен."
-            else "Клиент olcRTC не вошёл в эту сборку.", enabled = c.olcRtcAvailable) { v -> c.setEngine(EngineToggles.Kind.OLCRTC, v) }
+            if (c.olcRtcAvailable) tr("sf0c6e94a22")
+            else tr("s4551aa3b24"), enabled = c.olcRtcAvailable) { v -> c.setEngine(EngineToggles.Kind.OLCRTC, v) }
         ToggleRow("OpenFlux (BETA)", s.openFluxEnabled && c.openFluxAvailable,
-            if (c.openFluxAvailable) "TCP-туннель через сервисы документов и чатов (Яндекс, MAX, Mail.ru, Cups) или напрямую до своего узла. Нужен exit-узел OpenFlux."
-            else "Клиент OpenFlux не вошёл в эту сборку.", enabled = c.openFluxAvailable) { v -> c.setEngine(EngineToggles.Kind.OPENFLUX, v) }
+            if (c.openFluxAvailable) tr("sa59c55a9f1")
+            else tr("sef3b2df803"), enabled = c.openFluxAvailable) { v -> c.setEngine(EngineToggles.Kind.OPENFLUX, v) }
         ToggleRow("WDTT (BETA)", s.wdttEnabled && c.wdttAvailable,
-            if (c.wdttAvailable) "WireGuard поверх TURN-релеев ВКонтакте: подключение через гостевой аккаунт VK Teams (аккаунт VK и капча не нужны). Нужен свой сервер wdtt-server."
-            else "Клиент WDTT не вошёл в эту сборку.", enabled = c.wdttAvailable) { v -> c.setEngine(EngineToggles.Kind.WDTT, v) }
+            if (c.wdttAvailable) tr("s7ef016d7b5")
+            else tr("seac99e2731"), enabled = c.wdttAvailable) { v -> c.setEngine(EngineToggles.Kind.WDTT, v) }
         ToggleRow("Slipstream (BETA)", s.slipstreamEnabled && c.slipstreamAvailable,
-            if (c.slipstreamAvailable) "Туннель через DNS-запросы до своего сервера Slipstream («Мои серверы»): работает там, где закрыт остальной трафик. На конце туннеля — SOCKS5 без пароля, ставится на сервере вместе с ним."
-            else "Клиент Slipstream не входит в эту сборку Hydra (есть в сборках для Linux и Windows).", enabled = c.slipstreamAvailable) { v -> c.setEngine(EngineToggles.Kind.SLIPSTREAM, v) }
-        if (!s.singBoxEnabled && !(s.xrayEnabled && xrayBuilt)) Text("Все движки выключены — подключиться не к чему.", color = Danger, fontSize = 12.sp)
-        else if (!s.singBoxEnabled) Text("Hysteria2, TUIC и WireGuard без sing-box недоступны.", color = Warn, fontSize = 12.sp)
+            if (c.slipstreamAvailable) tr("s4ffd449aea")
+            else tr("s400bfeb552"), enabled = c.slipstreamAvailable) { v -> c.setEngine(EngineToggles.Kind.SLIPSTREAM, v) }
+        if (!s.singBoxEnabled && !(s.xrayEnabled && xrayBuilt)) Text(tr("se0a46b1a38"), color = Danger, fontSize = 12.sp)
+        else if (!s.singBoxEnabled) Text(tr("s5167bb58c7"), color = Warn, fontSize = 12.sp)
     }
 }
 
@@ -360,11 +362,11 @@ private fun EnginesSection(c: AppController, ui: UiState) {
 private fun LanSection(c: AppController, ui: UiState) {
     val lan = ui.data.settings.lanShare
     val shownLan = displayLanShare(ui)
-    Section("Раздача VPN в локальную сеть") {
-        Text("Другие устройства вашей сети (телефон, ТВ, приставка) смогут ходить через этот VPN, указав прокси " +
-            "с логином и паролем. Порт открывается на всех сетевых адаптерах — брандмауэр ОС может спросить разрешение.",
+    Section(tr("s535acec8f5")) {
+        Text(tr("sfb88c2631f") +
+            tr("sef0ca05ebb"),
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        ToggleRow("Включить", lan.enabled, "") { v -> c.setLanShare(v) }
+        ToggleRow(tr("s66be7e0c9a"), lan.enabled, "") { v -> c.setLanShare(v) }
         if (lan.enabled) {
             var port by remember(lan.port) { mutableStateOf(lan.port.toString()) }
             var user by remember(lan.username) { mutableStateOf(lan.username) }
@@ -373,23 +375,23 @@ private fun LanSection(c: AppController, ui: UiState) {
                 OutlinedTextField(port, { v ->
                     port = v.filter(Char::isDigit).take(5)
                     port.toIntOrNull()?.takeIf { it in HotspotSettings.PORT_RANGE }?.let { p -> c.updateLanShare { it.copy(port = p) } }
-                }, Modifier.width(110.dp), singleLine = true, label = { Text("Порт") })
+                }, Modifier.width(110.dp), singleLine = true, label = { Text(tr("s84543ec4ee")) })
                 OutlinedTextField(user, { v -> user = v.take(64); if (user.isNotBlank()) c.updateLanShare { it.copy(username = user.trim()) } },
-                    Modifier.width(160.dp), singleLine = true, label = { Text("Логин") })
+                    Modifier.width(160.dp), singleLine = true, label = { Text(tr("se2d97c93ec")) })
                 OutlinedTextField(pass, { v -> pass = v.take(128); c.updateLanShare { it.copy(password = pass) } },
-                    Modifier.widthIn(min = 220.dp), singleLine = true, label = { Text("Пароль (от ${HotspotSettings.MIN_PASSWORD} символов)") },
+                    Modifier.widthIn(min = 220.dp), singleLine = true, label = { Text(t("s7d953b5c99", "Пароль (от {0} символов)", HotspotSettings.MIN_PASSWORD)) },
                     isError = pass.length < HotspotSettings.MIN_PASSWORD)
-                OutlinedButton(onClick = { c.regenerateLanPassword() }) { Text("Новый пароль") }
+                OutlinedButton(onClick = { c.regenerateLanPassword() }) { Text(tr("s5e611d705a")) }
             }
             if (ui.data.settings.mode == ConnectionMode.PROXY && lan.port == ui.data.settings.proxyPort) {
-                Text("Порт совпадает с локальным прокси — выберите другой.", color = Danger, fontSize = 12.sp)
+                Text(tr("s525d9f2a5f"), color = Danger, fontSize = 12.sp)
             }
-            if (!lan.isUsable) Text("Раздача не поднимется, пока не заданы порт, логин и пароль.", color = Warn, fontSize = 12.sp)
+            if (!lan.isUsable) Text(tr("sa28f686ec0"), color = Warn, fontSize = 12.sp)
         }
         val ips = remember { localIps() }
         if (shownLan?.isUsable == true && ips.isNotEmpty()) {
-            Text("На устройстве укажите HTTP- или SOCKS5-прокси: " + ips.joinToString(" или ") { "$it:${shownLan.port}" } +
-                ", логин «${shownLan.username}».", fontSize = 12.sp)
+            Text(tr("sdb5c2e0057") + ips.joinToString(tr("s8bad5b26cf")) { "$it:${shownLan.port}" } +
+                t("sf2c902f7f8", ", логин «{0}».", shownLan.username), fontSize = 12.sp)
         }
     }
 }
@@ -397,21 +399,21 @@ private fun LanSection(c: AppController, ui: UiState) {
 @Composable
 private fun BackupSection(c: AppController, ui: UiState) {
     var confirmFile by remember { mutableStateOf<File?>(null) }
-    Section("Резервная копия") {
-        Text("Серверы, подписки, настройки и профили в одном файле. В файле пароли серверов — храните его в надёжном месте.",
+    Section(tr("s72f931bda2")) {
+        Text(tr("s2f1f7c28c7"),
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         ChipRow {
-            OutlinedButton(onClick = { chooseFile(save = true)?.let { c.exportBackup(it) } }) { Text("Сохранить в файл…") }
-            OutlinedButton(onClick = { chooseFile(save = false)?.let { confirmFile = it } }, enabled = !ui.active) { Text("Восстановить из файла…") }
+            OutlinedButton(onClick = { chooseFile(save = true)?.let { c.exportBackup(it) } }) { Text(tr("sd0842e143b")) }
+            OutlinedButton(onClick = { chooseFile(save = false)?.let { confirmFile = it } }, enabled = !ui.active) { Text(tr("sd4ecec4250")) }
         }
     }
     confirmFile?.let { f ->
         AlertDialog(
             onDismissRequest = { confirmFile = null },
-            title = { Text("Восстановить из «${f.name}»?") },
-            text = { Text("Текущие серверы, подписки и настройки будут заменены содержимым файла.") },
-            confirmButton = { TextButton(onClick = { c.importBackup(f); confirmFile = null }) { Text("Восстановить", color = Danger) } },
-            dismissButton = { TextButton(onClick = { confirmFile = null }) { Text("Отмена") } },
+            title = { Text(t("s944730984a", "Восстановить из «{0}»?", f.name)) },
+            text = { Text(tr("sf740fa4e99")) },
+            confirmButton = { TextButton(onClick = { c.importBackup(f); confirmFile = null }) { Text(tr("s29f3b29df0"), color = Danger) } },
+            dismissButton = { TextButton(onClick = { confirmFile = null }) { Text(tr("s0ec753be8d")) } },
         )
     }
 }
@@ -441,7 +443,7 @@ private fun ModeOption(selected: Boolean, title: String, text: String, onClick: 
 }
 
 private fun chooseFile(save: Boolean): File? = runCatching {
-    val d = FileDialog(null as Frame?, if (save) "Сохранить резервную копию" else "Открыть резервную копию",
+    val d = FileDialog(null as Frame?, if (save) tr("s123ed53cbd") else tr("sa92df67def"),
         if (save) FileDialog.SAVE else FileDialog.LOAD)
     if (save) d.file = "${if (Platform.pro) "hydra" else "hydra-lite"}-backup.json"
     d.isVisible = true

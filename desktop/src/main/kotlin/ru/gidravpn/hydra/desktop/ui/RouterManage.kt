@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.desktop.ui
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -62,7 +65,7 @@ internal fun MCard(title: String, content: @Composable () -> Unit) {
 @Composable
 internal fun Hint(text: String) = Text(text, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-private val ACTIONS = listOf("connection" to "Через VPN", "bypass" to "Мимо VPN", "block" to "Блокировать")
+private val ACTIONS = listOf("connection" to tr("s3c0423bc77"), "bypass" to tr("s513fdbd322"), "block" to tr("se481dedaf2"))
 private val PROVIDERS = listOf("singbox", "zapret", "zapret2", "byedpi", "auto")
 
 internal fun lines(s: String) = s.lines().map { it.trim() }.filter { it.isNotEmpty() }
@@ -82,29 +85,29 @@ private fun SectionDialog(existing: RouterSection?, m: RouterManager, busy: Bool
 
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(if (existing == null) "Новый раздел" else "Раздел «${existing.title}»") },
+        title = { Text(if (existing == null) tr("sca87a65f13") else t("s966129162a", "Раздел «{0}»", existing.title)) },
         text = {
             ScrollableColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (existing == null) {
                     OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, isError = name.isNotEmpty() && !nameOk,
-                        label = { Text("Имя (латиница, цифры, - _ .)") })
+                        label = { Text(tr("sf9978c6d31")) })
                 }
-                OutlinedTextField(label, { label = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Название") })
+                OutlinedTextField(label, { label = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(tr("s3de49828e8")) })
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Switch(enabled, { enabled = it }); Text("Включён")
+                    Switch(enabled, { enabled = it }); Text(tr("s12b6f10396"))
                 }
                 ChipRow {
-                    Hint("Действие:")
+                    Hint(tr("sc7c82934b3"))
                     ACTIONS.forEach { (v, t) -> FilterChip(selected = action == v, onClick = { action = v }, label = { Text(t) }) }
                 }
                 ChipRow {
-                    Hint("Движок:")
+                    Hint(tr("s30eff38d4b"))
                     PROVIDERS.forEach { p -> FilterChip(selected = provider == p, onClick = { provider = p }, label = { Text(p) }) }
                 }
-                OutlinedTextField(community, { community = it }, Modifier.fillMaxWidth().height(90.dp), label = { Text("Списки сообществ (по одному в строке)") })
-                OutlinedTextField(ruleSet, { ruleSet = it }, Modifier.fillMaxWidth().height(90.dp), label = { Text("rule_set (ссылки, по одной в строке)") })
-                OutlinedTextField(fully, { fully = it }, Modifier.fillMaxWidth().height(90.dp), label = { Text("Весь трафик этих IP (по одному в строке)") })
-                Hint("Остальные поля раздела на роутере не меняются. Изменение видят все устройства за роутером.")
+                OutlinedTextField(community, { community = it }, Modifier.fillMaxWidth().height(90.dp), label = { Text(tr("seedca48633")) })
+                OutlinedTextField(ruleSet, { ruleSet = it }, Modifier.fillMaxWidth().height(90.dp), label = { Text(tr("sf0dbdbffbd")) })
+                OutlinedTextField(fully, { fully = it }, Modifier.fillMaxWidth().height(90.dp), label = { Text(tr("sd249a9aff6")) })
+                Hint(tr("s6fa0a9fb52"))
             }
         },
         confirmButton = {
@@ -115,87 +118,87 @@ private fun SectionDialog(existing: RouterSection?, m: RouterManager, busy: Bool
                     if (existing == null) m.addSection(name.trim(), e) else m.saveSection(existing, e)
                     onClose()
                 },
-            ) { Text("Сохранить", color = Accent) }
+            ) { Text(tr("s4864057d62"), color = Accent) }
         },
-        dismissButton = { TextButton(onClick = onClose) { Text("Отмена") } },
+        dismissButton = { TextButton(onClick = onClose) { Text(tr("s0ec753be8d")) } },
     )
 }
 
 @Composable
-internal fun EditableSectionsCard(r: RouterUi, m: RouterManager, ask: (String, String, () -> Unit) -> Unit) = MCard("Разделы") {
+internal fun EditableSectionsCard(r: RouterUi, m: RouterManager, ask: (String, String, () -> Unit) -> Unit) = MCard(tr("s946ee08764")) {
     var editing by remember { mutableStateOf<RouterSection?>(null) }
     var adding by remember { mutableStateOf(false) }
-    if (r.sections.isEmpty()) Hint("Разделов нет.")
+    if (r.sections.isEmpty()) Hint(tr("sfd71b4b071"))
     r.sections.forEach { s ->
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Switch(s.enabled, { m.setSectionEnabled(s, it) }, enabled = s.editable && !r.busy)
             Column(Modifier.weight(1f)) {
                 Text(s.title, fontSize = 13.sp)
-                Hint("${s.name} · ${s.action} · ${s.provider}" + if (s.editable) "" else " · есть личные ссылки — правка только на роутере")
+                Hint("${s.name} · ${s.action} · ${s.provider}" + if (s.editable) "" else tr("s6da3ba04fd"))
             }
-            IconButton(onClick = { editing = s }, enabled = s.editable && !r.busy) { Icon(Icons.Default.Edit, "Изменить") }
+            IconButton(onClick = { editing = s }, enabled = s.editable && !r.busy) { Icon(Icons.Default.Edit, tr("s9d809f884b")) }
             IconButton(
-                onClick = { ask("Удалить раздел «${s.title}»?", "Раздел исчезнет у всех устройств за роутером. Раздел с подпиской удалить нельзя.") { m.deleteSection(s.name) } },
+                onClick = { ask(t("s98478b40c7", "Удалить раздел «{0}»?", s.title), tr("s49e5308ee1")) { m.deleteSection(s.name) } },
                 enabled = !r.busy,
-            ) { Icon(Icons.Default.Delete, "Удалить") }
+            ) { Icon(Icons.Default.Delete, tr("s86ea33aef5")) }
         }
     }
-    OutlinedButton(onClick = { adding = true }, enabled = !r.busy) { Text("Добавить раздел") }
+    OutlinedButton(onClick = { adding = true }, enabled = !r.busy) { Text(tr("s2425d9fb2c")) }
     editing?.let { s -> SectionDialog(s, m, r.busy) { editing = null } }
     if (adding) SectionDialog(null, m, r.busy) { adding = false }
 }
 
 @Composable
-internal fun RouterRadarCard(r: RouterUi, m: RouterManager, sectionNames: List<String>) = MCard("Аккаунт Hydra VPN (бот «Радар») на роутере") {
+internal fun RouterRadarCard(r: RouterUi, m: RouterManager, sectionNames: List<String>) = MCard(tr("s2b7df09c2b")) {
     val radar = r.radar
     if (radar != null && radar.linked) {
-        Text(if (radar.username.isNotBlank()) "Подключён как @${radar.username}" else "Подключён к боту", fontWeight = FontWeight.Medium, fontSize = 13.sp)
+        Text(if (radar.username.isNotBlank()) t("secec0465ce", "Подключён как @{0}", radar.username) else tr("sfe4949d09e"), fontWeight = FontWeight.Medium, fontSize = 13.sp)
         if (radar.server.isNotBlank()) Hint(radar.server)
-        Hint("Роутер сам раз в 12 часов забирает выданные в боте подписки; удалённые в боте с роутера не убираются.")
+        Hint(tr("s76c5da0522"))
         ChipRow {
-            OutlinedButton(onClick = { m.radarSync(null) }, enabled = !r.busy) { Text("Получить подписки сейчас") }
-            TextButton(onClick = { m.radarUnlink() }, enabled = !r.busy) { Text("Отключить роутер от бота") }
+            OutlinedButton(onClick = { m.radarSync(null) }, enabled = !r.busy) { Text(tr("s7f710da414")) }
+            TextButton(onClick = { m.radarUnlink() }, enabled = !r.busy) { Text(tr("sc1c52e0c98")) }
         }
     } else {
         var server by remember { mutableStateOf("") }
         var code by remember { mutableStateOf("") }
         var section by remember(sectionNames) { mutableStateOf(sectionNames.firstOrNull().orEmpty()) }
-        Hint("Роутер войдёт в ваш аккаунт бота и сам заведёт выданные подписки. В боте: «VPN» → «Подключить приложение» — код действует 5 минут.")
+        Hint(tr("s7ddcc9493b"))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(server, { server = it }, Modifier.weight(1f), singleLine = true, label = { Text("Адрес сервера бота") })
-            OutlinedTextField(code, { code = it.filter(Char::isDigit).take(8) }, Modifier.width(170.dp), singleLine = true, label = { Text("Код (8 цифр)") })
+            OutlinedTextField(server, { server = it }, Modifier.weight(1f), singleLine = true, label = { Text(tr("sd802450944")) })
+            OutlinedTextField(code, { code = it.filter(Char::isDigit).take(8) }, Modifier.width(170.dp), singleLine = true, label = { Text(tr("s13922022cf")) })
         }
         if (sectionNames.size > 1) {
             ChipRow {
-                Hint("Раздел для подписок:")
+                Hint(tr("s60befabf05"))
                 sectionNames.forEach { n -> FilterChip(selected = section == n, onClick = { section = n }, label = { Text(n) }) }
             }
         }
         Button(
             onClick = { m.radarLink(server.trim(), code, section.ifBlank { null }); code = "" },
             enabled = server.isNotBlank() && code.length == 8 && !r.busy,
-        ) { Text("Подключить роутер к боту") }
+        ) { Text(tr("s653c1d49f4")) }
     }
 }
 
 @Composable
-internal fun RouterChecksCard(r: RouterUi, m: RouterManager) = MCard("Диагностика роутера") {
+internal fun RouterChecksCard(r: RouterUi, m: RouterManager) = MCard(tr("s3c37b3f31f")) {
     ChipRow {
-        listOf("global" to "Общая", "dns" to "DNS", "singbox" to "sing-box", "nft" to "Файрвол", "proxy" to "Прокси").forEach { (id, t) ->
+        listOf("global" to tr("sd7672c5e4a"), "dns" to "DNS", "singbox" to "sing-box", "nft" to tr("sba6d97507d"), "proxy" to tr("s2a1fdbf518")).forEach { (id, t) ->
             OutlinedButton(onClick = { m.runCheck(id) }, enabled = !r.busy) { Text(t) }
         }
     }
     r.checks.forEach { (name, text) ->
-        Hint("Проверка «$name»:")
+        Hint(t("sb57f5d9e01", "Проверка «{0}»:", name))
         SelectionContainer {
-            Text(text.ifBlank { "(пустой ответ)" }, fontFamily = FontFamily.Monospace, fontSize = 11.sp,
+            Text(text.ifBlank { tr("sa6eece81f9") }, fontFamily = FontFamily.Monospace, fontSize = 11.sp,
                 modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background, RoundedCornerShape(6.dp)).padding(8.dp))
         }
     }
-    if (r.checks.isEmpty()) Hint("Выберите проверку — роутер выполнит её и вернёт отчёт (до минуты).")
+    if (r.checks.isEmpty()) Hint(tr("sf7e18c8014"))
     if (r.statusDetails.isNotEmpty()) {
         Spacer(Modifier.height(4.dp))
-        Hint("Состояние службы:")
+        Hint(tr("sd5983e06f9"))
         r.statusDetails.forEach { (k, v) -> Hint("$k: $v") }
     }
 }

@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.router
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -73,11 +76,11 @@ class RouterManager(
     /** Ссылка `hydravpn-router://…` или адрес + отдельно токен. */
     fun add(link: String, token: String, name: String): Boolean {
         val l = RouterLink.parse(link, token.ifBlank { null })
-            ?: return false.also { toast("Не похоже на ссылку роутера. Возьмите её в веб-интерфейсе роутера или командой `hydravpn-router pair`.") }
+            ?: return false.also { toast(tr("sd650fbdad4")) }
         val named = l.copy(name = name.trim().take(40).ifEmpty { l.host })
         saveRouters(routers().filterNot { it.baseUrl == named.baseUrl } + named)
         _ui.update { RouterUi(selected = named.baseUrl) }
-        if (named.insecure) toast("Роутер без TLS: токен передаётся по сети открыто. Включите api_tls_cert/api_tls_key на роутере и сопрягитесь заново.")
+        if (named.insecure) toast(tr("s6d07499967"))
         refresh()
         return true
     }
@@ -135,11 +138,11 @@ class RouterManager(
     fun checkUpdate() = call(null) { c ->
         val st = c.updateCheck()
         _ui.update { it.copy(update = st) }
-        toast(if (st.optBoolean("update_available")) "Есть обновление роутера: ${st.optString("latest")}" else "Роутер обновлён до последней версии")
+        toast(if (st.optBoolean("update_available")) t("s66e695841f", "Есть обновление роутера: {0}", st.optString("latest")) else tr("sfdd3a88be1"))
     }
 
     /** [version] — конкретная (в том числе старая: откат); null — последняя. Роутер перезапустится сам. */
-    fun installUpdate(version: String?) = call("Роутер обновляется и перезапустится сам — это займёт минуту") { c ->
+    fun installUpdate(version: String?) = call(tr("s03e0d93950")) { c ->
         c.updateInstall(version)
         _ui.update { st -> st.copy(update = runCatching { c.updateStatus() }.getOrNull() ?: st.update) }
     }
@@ -150,38 +153,38 @@ class RouterManager(
     }
 
     /** [version]: x.y.z, latest или beta. Установка идёт на роутере в фоне — статус обновится при опросе. */
-    fun installCore(name: String, version: String) = call("Роутер устанавливает $name $version") { c ->
+    fun installCore(name: String, version: String) = call(t("sa4211d07d7", "Роутер устанавливает {0} {1}", name, version)) { c ->
         c.installCore(name, version)
         _ui.update { it.copy(cores = runCatching { c.cores() }.getOrDefault(it.cores)) }
     }
 
     // ------------------------------------------------------------ маршрутизация: правила и списки
 
-    fun saveRule(index: Int?, rule: JSONObject) = call(if (index == null) "Правило добавлено" else "Правило сохранено") { c ->
+    fun saveRule(index: Int?, rule: JSONObject) = call(if (index == null) tr("s4f597442b1") else tr("s2df1adda77")) { c ->
         if (index == null) c.addRule(rule) else c.replaceRule(index, rule)
         _ui.update { it.copy(rules = c.rules()) }
     }
 
-    fun deleteRule(index: Int) = call("Правило удалено") { c -> c.deleteRule(index); _ui.update { it.copy(rules = c.rules()) } }
+    fun deleteRule(index: Int) = call(tr("s7e381a73cb")) { c -> c.deleteRule(index); _ui.update { it.copy(rules = c.rules()) } }
 
-    fun saveList(existing: String?, list: JSONObject) = call("Список «${list.optString("name")}» сохранён") { c ->
+    fun saveList(existing: String?, list: JSONObject) = call(t("s59a6d3c61c", "Список «{0}» сохранён", list.optString("name"))) { c ->
         if (existing == null) c.addList(list) else c.replaceList(existing, list)
         _ui.update { it.copy(lists = c.lists()) }
     }
 
-    fun deleteList(name: String) = call("Список «$name» удалён") { c -> c.deleteList(name); _ui.update { it.copy(lists = c.lists()) } }
+    fun deleteList(name: String) = call(t("s87f379c036", "Список «{0}» удалён", name)) { c -> c.deleteList(name); _ui.update { it.copy(lists = c.lists()) } }
 
     // ------------------------------------------------------------ серверы, подписки, настройки, SMS
 
-    fun saveServer(existing: String?, server: JSONObject) = call("Сервер «${server.optString("name")}» сохранён") { c ->
+    fun saveServer(existing: String?, server: JSONObject) = call(t("s4933ac697c", "Сервер «{0}» сохранён", server.optString("name"))) { c ->
         if (existing == null) c.addServer(server) else c.replaceServer(existing, server)
         _ui.update { it.copy(servers = c.servers()) }
     }
 
-    fun deleteServer(name: String) = call("Сервер «$name» удалён") { c -> c.deleteServer(name); _ui.update { it.copy(servers = c.servers()) } }
+    fun deleteServer(name: String) = call(t("s12576e60cb", "Сервер «{0}» удалён", name)) { c -> c.deleteServer(name); _ui.update { it.copy(servers = c.servers()) } }
 
     /** Правка подписки: раздел и интервал; замаскированный адрес роутер оставит прежним. */
-    fun editSubscription(s: RouterSubscription, section: String, updateHours: Int) = call("Подписка сохранена") { c ->
+    fun editSubscription(s: RouterSubscription, section: String, updateHours: Int) = call(tr("s98f5fb614c")) { c ->
         c.replaceSubscription(s.index, JSONObject().put("section", section).put("url", s.url)
             .put("subscription_update_enabled", updateHours > 0)
             .put("subscription_update_interval", updateHours.coerceAtLeast(1) * 3_600_000_000_000L))
@@ -189,34 +192,34 @@ class RouterManager(
     }
 
     /** Меняет одну настройку; значение — Boolean, число, строка ("6h") или список. */
-    fun setSetting(key: String, value: Any) = call("Настройка $key сохранена") { c ->
+    fun setSetting(key: String, value: Any) = call(t("s9fc55094c2", "Настройка {0} сохранена", key)) { c ->
         c.patchSettings(JSONObject().put(key, if (value is List<*>) JSONArray(value) else value))
         _ui.update { it.copy(settings = c.settings()) }
     }
 
-    fun sendSms(to: String, text: String) = call("SMS отправлено на $to") { c -> c.sendSms(to, text) }
+    fun sendSms(to: String, text: String) = call(t("sc63eefbea7", "SMS отправлено на {0}", to)) { c -> c.sendSms(to, text) }
 
     fun refreshSms() = call(quiet = true) { c ->
         val (modems, msgs) = c.sms()
         _ui.update { it.copy(smsModems = modems, sms = msgs) }
     }
 
-    fun selectNode(group: String, node: String) = call("Узел «$node» выбран") { c -> c.selectNode(group, node); reload(c) }
+    fun selectNode(group: String, node: String) = call(t("s345caf755a", "Узел «{0}» выбран", node)) { c -> c.selectNode(group, node); reload(c) }
 
     fun testNode(node: String) = call(quiet = true) { c ->
         val ms = c.testNode(node)
         _ui.update { it.copy(delays = it.delays + (node to ms)) }
     }
 
-    fun addSubscription(section: String, url: String) = call("Подписка добавлена на роутер") { c -> c.addSubscription(section, url); reload(c) }
+    fun addSubscription(section: String, url: String) = call(tr("s79e19b6c25")) { c -> c.addSubscription(section, url); reload(c) }
 
-    fun refreshSubscription(index: Int) = call("Подписка на роутере обновлена") { c -> c.refreshSubscription(index); reload(c) }
+    fun refreshSubscription(index: Int) = call(tr("sd35d0223f6")) { c -> c.refreshSubscription(index); reload(c) }
 
-    fun deleteSubscription(index: Int) = call("Подписка удалена с роутера") { c -> c.deleteSubscription(index); reload(c) }
+    fun deleteSubscription(index: Int) = call(tr("s41521ce10d")) { c -> c.deleteSubscription(index); reload(c) }
 
-    fun restart() = call("Роутер перезапускает службу…") { c -> c.restart() }
+    fun restart() = call(tr("sfb01da1a20")) { c -> c.restart() }
 
-    fun reloadConfig() = call("Конфигурация роутера перечитана") { c -> c.reload(); reload(c) }
+    fun reloadConfig() = call(tr("s19deaae1c7")) { c -> c.reload(); reload(c) }
 
     // ------------------------------------------------------------ разделы
 
@@ -232,20 +235,20 @@ class RouterManager(
     }
 
     fun setSectionEnabled(s: RouterSection, on: Boolean) {
-        if (!s.editable) return toast("В разделе «${s.title}» личные ссылки — роутер скрывает их от приложения, поэтому правьте его в веб-интерфейсе роутера.")
+        if (!s.editable) return toast(t("sef1bacaac7", "В разделе «{0}» личные ссылки — роутер скрывает их от приложения, поэтому правьте его в веб-интерфейсе роутера.", s.title))
         saveSection(s, SectionEdit(s.label, on, s.action, s.provider, s.list("community_lists"), s.list("rule_set"), s.list("fully_routed_ips")))
     }
 
     fun saveSection(s: RouterSection, e: SectionEdit) {
-        if (!s.editable) return toast("В разделе «${s.title}» личные ссылки — правьте его в веб-интерфейсе роутера.")
-        call("Раздел «${s.title}» сохранён на роутере") { c -> c.replaceSection(s.name, merged(s.raw, s.name, e)); reloadSections(c) }
+        if (!s.editable) return toast(t("s31221efd8a", "В разделе «{0}» личные ссылки — правьте его в веб-интерфейсе роутера.", s.title))
+        call(t("s7a57391a92", "Раздел «{0}» сохранён на роутере", s.title)) { c -> c.replaceSection(s.name, merged(s.raw, s.name, e)); reloadSections(c) }
     }
 
-    fun addSection(name: String, e: SectionEdit) = call("Раздел «$name» добавлен на роутер") { c ->
+    fun addSection(name: String, e: SectionEdit) = call(t("sd7822397b9", "Раздел «{0}» добавлен на роутер", name)) { c ->
         c.addSection(merged(null, name, e)); reloadSections(c)
     }
 
-    fun deleteSection(name: String) = call("Раздел «$name» удалён с роутера") { c -> c.deleteSection(name); reloadSections(c) }
+    fun deleteSection(name: String) = call(t("s3833c3d157", "Раздел «{0}» удалён с роутера", name)) { c -> c.deleteSection(name); reloadSections(c) }
 
     private fun reloadSections(c: RouterClient) {
         val sections = c.sections()
@@ -263,7 +266,7 @@ class RouterManager(
 
     fun radarSync(section: String?) = call(null) { c -> toast(radarText(c.radarSync(section))); reload(c) }
 
-    fun radarUnlink() = call("Роутер отключён от бота") { c -> c.radarUnlink(); refreshRadar(c) }
+    fun radarUnlink() = call(tr("seae6161a65")) { c -> c.radarUnlink(); refreshRadar(c) }
 
     private fun refreshRadar(c: RouterClient) {
         val r = runCatching { c.radar() }.getOrNull() ?: return
@@ -271,8 +274,8 @@ class RouterManager(
     }
 
     private fun radarText(o: JSONObject): String {
-        val r = o.optJSONObject("result") ?: return if (o.optString("status") == "applying") "Роутер применяет изменения — подписки появятся через минуту." else "Готово."
-        return "Подписки бота на роутере: добавлено ${r.optInt("added")}, уже были ${r.optInt("present")}, пропущено ${r.optInt("skipped")}."
+        val r = o.optJSONObject("result") ?: return if (o.optString("status") == "applying") tr("s852a6dee23") else tr("scbdfd0ab89")
+        return t("s56835a0786", "Подписки бота на роутере: добавлено {0}, уже были {1}, пропущено {2}.", r.optInt("added"), r.optInt("present"), r.optInt("skipped"))
     }
 
     /** Диагностика роутера (`global`, `dns`, `singbox`, `nft`, `proxy`): ответ показывается в карточке. */
@@ -287,7 +290,7 @@ class RouterManager(
             val v = st.opt(k)
             val text = when (v) {
                 null, JSONObject.NULL -> return@mapNotNull null
-                is JSONArray -> if (v.length() == 0) return@mapNotNull null else "${v.length()} шт."
+                is JSONArray -> if (v.length() == 0) return@mapNotNull null else t("s3ff46a02a0", "{0} шт.", v.length())
                 is JSONObject -> v.keys().asSequence().take(6).joinToString(", ") { kk -> "$kk=${v.opt(kk)}".take(40) }
                 else -> v.toString()
             }
@@ -312,14 +315,14 @@ class RouterManager(
                     val msg = when (e) {
                         is RouterException -> e.message
                         is javax.net.ssl.SSLException -> "TLS: ${e.message}"
-                        is java.net.ConnectException, is java.net.SocketTimeoutException -> "роутер ${link.host}:${link.port} не отвечает"
+                        is java.net.ConnectException, is java.net.SocketTimeoutException -> t("saa40a9b5f0", "роутер {0}:{1} не отвечает", link.host, link.port)
                         // Android без исключения для HTTP (network_security_config): работает только TLS.
                         else -> if (e.message?.contains("cleartext", true) == true)
-                            "система запрещает HTTP без TLS — включите api_tls_cert/api_tls_key на роутере и сопрягитесь заново по https-ссылке"
+                            tr("s9e21807bcf")
                         else e.message ?: e.toString()
                     }
                     _ui.update { it.copy(online = e is RouterException, error = msg) }
-                    if (!quiet) toast("Роутер: $msg")
+                    if (!quiet) toast(t("s1822ae0aa7", "Роутер: {0}", msg))
                 } finally {
                     _ui.update { it.copy(busy = false) }
                 }

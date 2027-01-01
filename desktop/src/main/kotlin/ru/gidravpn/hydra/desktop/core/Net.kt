@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.desktop.core
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -79,11 +82,11 @@ object Subscriptions {
             .build()
         http.newCall(req).execute().use { r ->
             check(r.isSuccessful) { "HTTP ${r.code}" }
-            val src = r.body?.source() ?: error("пустой ответ")
-            check(!src.request(MAX_BYTES + 1)) { "ответ больше ${MAX_BYTES shr 20} МБ — это не подписка" }
+            val src = r.body?.source() ?: error(tr("sf93e968f0a"))
+            check(!src.request(MAX_BYTES + 1)) { t("s6b15d760db", "ответ больше {0} МБ — это не подписка", MAX_BYTES shr 20) }
             val body = src.buffer.readUtf8()
             val servers = LinkParser.parseSubscription(body, subscriptionId)
-            check(servers.isNotEmpty()) { "в ответе нет поддерживаемых ссылок" }
+            check(servers.isNotEmpty()) { tr("s6616e25b5c") }
             return Fetched(servers, SubscriptionHeaders.parse { r.header(it) })
         }
     }

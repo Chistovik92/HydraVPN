@@ -1,5 +1,7 @@
 package ru.gidravpn.hydra.desktop
 
+import ru.gidravpn.hydra.i18n.t
+
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -34,10 +36,10 @@ fun main(args: Array<String>) {
         val failure = SingleInstance.lastError
         when {
             failure != null -> javax.swing.JOptionPane.showMessageDialog(null,
-                "Не удалось проверить блокировку единственного экземпляра:\n$failure\nЗапуск отменён, чтобы не оставить два набора ядер.",
+                t("s47f3c6f142", "Не удалось проверить блокировку единственного экземпляра:\\n{0}\\nЗапуск отменён, чтобы не оставить два набора ядер.", failure),
                 Platform.appName, javax.swing.JOptionPane.ERROR_MESSAGE)
             deepLink != null -> ru.gidravpn.hydra.desktop.core.LinkHandoff.offer(deepLink)
-            else -> javax.swing.JOptionPane.showMessageDialog(null, "${Platform.appName} уже запущена.", Platform.appName, javax.swing.JOptionPane.INFORMATION_MESSAGE)
+            else -> javax.swing.JOptionPane.showMessageDialog(null, t("s096108dc70", "{0} уже запущена.", Platform.appName), Platform.appName, javax.swing.JOptionPane.INFORMATION_MESSAGE)
         }
         exitProcess(if (failure != null) 1 else 0)
     }
@@ -49,7 +51,7 @@ fun main(args: Array<String>) {
         val scope = remember {
             kotlinx.coroutines.CoroutineScope(
                 composeScope.coroutineContext + kotlinx.coroutines.SupervisorJob(composeScope.coroutineContext[kotlinx.coroutines.Job]) +
-                    kotlinx.coroutines.CoroutineExceptionHandler { _, e -> System.err.println("Hydra: необработанная ошибка в фоновой задаче: ${e::class.simpleName}: ${e.message}") },
+                    kotlinx.coroutines.CoroutineExceptionHandler { _, e -> System.err.println(t("sd396918ad8", "Hydra: необработанная ошибка в фоновой задаче: {0}: {1}", e::class.simpleName, e.message)) },
             )
         }
         val controller = remember { AppController(scope) }
@@ -144,12 +146,12 @@ internal fun defaultWindowSize(): DpSize {
 private fun runUninstaller(purge: Boolean): Unit = application(exitProcessOnExit = true) {
     val busy = when {
         SingleInstance.acquire() -> null
-        SingleInstance.lastError != null -> "Не удалось проверить, запущена ли ${Platform.appName} (${SingleInstance.lastError}).\nУдалите ${Platform.appName} штатным средством системы."
-        else -> "${Platform.appName} сейчас запущена. Закройте её (значок в трее → «Выход») и запустите удаление снова."
+        SingleInstance.lastError != null -> t("sf01684f37a", "Не удалось проверить, запущена ли {0} ({1}).\\nУдалите {2} штатным средством системы.", Platform.appName, SingleInstance.lastError, Platform.appName)
+        else -> t("sa66539d852", "{0} сейчас запущена. Закройте её (значок в трее → «Выход») и запустите удаление снова.", Platform.appName)
     }
     Window(
         onCloseRequest = ::exitApplication,
-        title = "Удаление ${Platform.appName}",
+        title = t("s5fb3611af5", "Удаление {0}", Platform.appName),
         state = rememberWindowState(size = DpSize(640.dp, 480.dp)),
     ) {
         window.minimumSize = java.awt.Dimension(560, 420)

@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.data.subscription
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import ru.gidravpn.hydra.data.model.ServerProfile
 
 /**
@@ -29,10 +32,10 @@ object SlipstreamArgs {
      * [gso] — `--gso` (ускорение отправки; по умолчанию выключено, как у апстрима).
      */
     fun build(p: ServerProfile, tcpListenPort: Int, gso: Boolean = false): List<String> {
-        require(tcpListenPort in 1..65535) { "Порт слушателя Slipstream вне диапазона: $tcpListenPort" }
+        require(tcpListenPort in 1..65535) { t("s39d702172e", "Порт слушателя Slipstream вне диапазона: {0}", tcpListenPort) }
         val domain = p.uuidOrPassword.trim().lowercase().removeSuffix(".")
-        require(SlipstreamLink.validDomain(domain)) { "Slipstream: не задан домен туннеля (например, tunnel.example.com)" }
-        require(SlipstreamLink.validHost(p.address.trim().removeSurrounding("[", "]"))) { "Slipstream: не задан резолвер" }
+        require(SlipstreamLink.validDomain(domain)) { tr("sd0374d55a9") }
+        require(SlipstreamLink.validHost(p.address.trim().removeSurrounding("[", "]"))) { tr("s5678a26b53") }
         return buildList {
             add("--tcp-listen-port=$tcpListenPort")
             resolverArgs(p).forEach(::add)
@@ -48,8 +51,8 @@ object SlipstreamArgs {
      * `127.0.0.1:<socksPort>`, сертификат ([cert], [key]) — самоподписанный, клиент его не проверяет.
      */
     fun serverArgs(domain: String, socksPort: Int, cert: String, key: String, dnsPort: Int = DNS_PORT): List<String> {
-        require(SlipstreamLink.validDomain(domain)) { "Slipstream: неверный домен $domain" }
-        require(socksPort in 1..65535 && dnsPort in 1..65535) { "Slipstream: порт вне диапазона" }
+        require(SlipstreamLink.validDomain(domain)) { t("s8623deee49", "Slipstream: неверный домен {0}", domain) }
+        require(socksPort in 1..65535 && dnsPort in 1..65535) { tr("s1c6025fa01") }
         return listOf(
             "--dns-listen-port=$dnsPort",
             "--target-address=127.0.0.1:$socksPort",

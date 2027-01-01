@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.desktop.ui
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -75,20 +78,20 @@ internal fun RoutersScreen(c: AppController, ui: UiState) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        Header("Роутеры") {
-            OutlinedButton(onClick = { m.refresh() }, enabled = current != null && !r.busy) { Text("Обновить") }
-            OutlinedButton(onClick = { m.reloadConfig() }, enabled = current != null && !r.busy) { Text("Перечитать конфиг") }
+        Header(tr("s20beac463b")) {
+            OutlinedButton(onClick = { m.refresh() }, enabled = current != null && !r.busy) { Text(tr("sc2f668e54f")) }
+            OutlinedButton(onClick = { m.reloadConfig() }, enabled = current != null && !r.busy) { Text(tr("sb14f37485f")) }
             OutlinedButton(
                 onClick = {
-                    confirm = Pending("Перезапустить службу?", "HydraVPN for Router на «${current?.name}» перезапустится, VPN в сети роутера прервётся на несколько секунд.") { m.restart() }
+                    confirm = Pending(tr("sb9fccc812c"), t("s0beb7c46e5", "HydraVPN for Router на «{0}» перезапустится, VPN в сети роутера прервётся на несколько секунд.", current?.name)) { m.restart() }
                 },
                 enabled = current != null && !r.busy,
-            ) { Text("Перезапустить службу") }
+            ) { Text(tr("s43db56ed22")) }
         }
         AddRouterForm(m)
         Spacer(Modifier.height(12.dp))
         if (links.isEmpty()) {
-            Empty("Роутеров нет. Ссылку сопряжения показывает веб-интерфейс роутера или команда `hydravpn-router pair --host <адрес>`.")
+            Empty(tr("se8363ba6bf"))
         } else {
             RouterChips(links, r.selected, m)
             Spacer(Modifier.height(12.dp))
@@ -101,8 +104,8 @@ internal fun RoutersScreen(c: AppController, ui: UiState) {
             onDismissRequest = { confirm = null },
             title = { Text(p.title) },
             text = { Text(p.text) },
-            confirmButton = { TextButton(onClick = { confirm = null; p.action() }) { Text("Да", color = Danger) } },
-            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Отмена") } },
+            confirmButton = { TextButton(onClick = { confirm = null; p.action() }) { Text(tr("s8d2fab2d12"), color = Danger) } },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text(tr("s0ec753be8d")) } },
         )
     }
 }
@@ -114,12 +117,12 @@ private fun AddRouterForm(m: RouterManager) {
     var name by remember { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(link, { link = it }, Modifier.fillMaxWidth(), singleLine = true,
-            label = { Text("Ссылка hydravpn-router://… или адрес[:порт]") })
+            label = { Text(tr("s535006019e")) })
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(token, { token = it }, Modifier.weight(1f), singleLine = true,
-                visualTransformation = PasswordVisualTransformation(), label = { Text("Токен (если не в ссылке)", maxLines = 1) })
-            OutlinedTextField(name, { name = it }, Modifier.width(200.dp), singleLine = true, label = { Text("Название") })
-            Button(onClick = { if (m.add(link, token, name)) { link = ""; token = ""; name = "" } }, enabled = link.isNotBlank()) { Text("Добавить") }
+                visualTransformation = PasswordVisualTransformation(), label = { Text(tr("s02dee32ce6"), maxLines = 1) })
+            OutlinedTextField(name, { name = it }, Modifier.width(200.dp), singleLine = true, label = { Text(tr("s3de49828e8")) })
+            Button(onClick = { if (m.add(link, token, name)) { link = ""; token = ""; name = "" } }, enabled = link.isNotBlank()) { Text(tr("s559a87f7cc")) }
         }
     }
 }
@@ -131,14 +134,14 @@ private fun RouterChips(links: List<RouterLink>, selected: String?, m: RouterMan
             FilterChip(
                 selected = l.baseUrl == selected,
                 onClick = { m.select(l.baseUrl) },
-                label = { Text(l.name + if (l.insecure) " · без TLS" else "") },
+                label = { Text(l.name + if (l.insecure) tr("se6100890cc") else "") },
             )
         }
         val cur = links.firstOrNull { it.baseUrl == selected }
         if (cur != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${cur.host}:${cur.port}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                IconButton(onClick = { m.remove(cur.baseUrl) }) { Icon(Icons.Default.Delete, "Забыть роутер") }
+                IconButton(onClick = { m.remove(cur.baseUrl) }) { Icon(Icons.Default.Delete, tr("s7dd778da22")) }
             }
         }
     }
@@ -180,31 +183,31 @@ private fun RCard(title: String, content: @Composable () -> Unit) {
 private fun Muted(text: String) = Text(text, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
-private fun StatusCard(link: RouterLink, r: RouterUi) = RCard("Состояние") {
+private fun StatusCard(link: RouterLink, r: RouterUi) = RCard(tr("s81e4bb361c")) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val (label, color) = when {
-            r.busy && !r.online && r.error == null -> "Подключение…" to Warn
-            r.online -> "Онлайн" to Accent
-            else -> "Недоступен" to Danger
+            r.busy && !r.online && r.error == null -> tr("s40b27edf9a") to Warn
+            r.online -> tr("s76e9fb6aa1") to Accent
+            else -> tr("s425e209c99") to Danger
         }
         Text(label, color = color, fontWeight = FontWeight.Bold)
         if (r.busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-        if (r.version.isNotEmpty()) Muted("версия ${r.version}")
-        if (r.state.isNotEmpty()) Muted("служба: ${r.state}")
-        if (r.uptime.isNotEmpty()) Muted("работает ${r.uptime}")
+        if (r.version.isNotEmpty()) Muted(t("s23375d2aa2", "версия {0}", r.version))
+        if (r.state.isNotEmpty()) Muted(t("s5d635553fd", "служба: {0}", r.state))
+        if (r.uptime.isNotEmpty()) Muted(t("s49500475a7", "работает {0}", r.uptime))
     }
-    if (link.insecure) Text("Соединение без TLS: токен виден в сети. Включите api_tls_cert/api_tls_key на роутере и добавьте его заново по новой ссылке.", color = Warn, fontSize = 12.sp)
-    else if (link.tls && link.fingerprint == null) Muted("TLS без закрепления отпечатка: сертификат проверяется обычной цепочкой доверия.")
+    if (link.insecure) Text(tr("s275e96359c"), color = Warn, fontSize = 12.sp)
+    else if (link.tls && link.fingerprint == null) Muted(tr("s96c44786fd"))
     r.error?.let { Text(it, color = Danger, fontSize = 13.sp) }
-    if (r.lastError.isNotEmpty()) Text("Последняя ошибка службы: ${r.lastError}", color = Warn, fontSize = 12.sp)
+    if (r.lastError.isNotEmpty()) Text(t("sc41e378664", "Последняя ошибка службы: {0}", r.lastError), color = Warn, fontSize = 12.sp)
 }
 
 @Composable
-private fun NodesCard(r: RouterUi, m: RouterManager) = RCard("Узлы") {
-    r.nodesError?.let { Text("Список узлов недоступен: $it", color = Warn, fontSize = 12.sp) }
+private fun NodesCard(r: RouterUi, m: RouterManager) = RCard(tr("s3293ac18db")) {
+    r.nodesError?.let { Text(t("s9768aef228", "Список узлов недоступен: {0}", it), color = Warn, fontSize = 12.sp) }
     val byName = r.nodes.associateBy { it.name }
     val groups = r.nodes.filter { it.isGroup && it.type.equals("Selector", true) }
-    if (groups.isEmpty() && r.nodesError == null) Muted("Групп выбора нет — узлы появятся после загрузки подписки.")
+    if (groups.isEmpty() && r.nodesError == null) Muted(tr("se29f3b122e"))
     groups.forEach { g ->
         Text(g.name, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         g.members.forEach { name ->
@@ -214,51 +217,51 @@ private fun NodesCard(r: RouterUi, m: RouterManager) = RCard("Узлы") {
                 FilterChip(selected = g.now == name, onClick = { m.selectNode(g.name, name) }, label = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) })
                 node?.country?.takeIf { it.isNotEmpty() }?.let { Muted(it) }
                 when {
-                    ms > 0 -> Text("$ms мс", fontSize = 12.sp, color = Accent)
-                    ms < 0 -> Text("нет ответа", fontSize = 12.sp, color = Danger)
+                    ms > 0 -> Text(t("s29c6c0e10d", "{0} мс", ms), fontSize = 12.sp, color = Accent)
+                    ms < 0 -> Text(tr("s967d691b4f"), fontSize = 12.sp, color = Danger)
                 }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = { m.testNode(name) }, enabled = !r.busy) { Text("Проверить") }
+                TextButton(onClick = { m.testNode(name) }, enabled = !r.busy) { Text(tr("s52dec92eda")) }
             }
         }
     }
 }
 
 @Composable
-private fun SubscriptionsCard(c: AppController, ui: UiState, r: RouterUi, m: RouterManager, ask: (Pending) -> Unit) = RCard("Подписки на роутере") {
+private fun SubscriptionsCard(c: AppController, ui: UiState, r: RouterUi, m: RouterManager, ask: (Pending) -> Unit) = RCard(tr("s045461d285")) {
     r.subscriptions.forEach { s ->
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(s.url, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Muted("секция ${s.section}" + if (s.autoUpdate) " · автообновление раз в ${"%.0f".format(s.updateIntervalHours)} ч" else " · без автообновления")
+                Muted(t("sea9237970c", "секция {0}", s.section) + if (s.autoUpdate) t("s8f76f8a8b2", " · автообновление раз в {0} ч", "%.0f".format(s.updateIntervalHours)) else tr("sf36718c000"))
             }
-            IconButton(onClick = { m.refreshSubscription(s.index) }, enabled = !r.busy) { Icon(Icons.Default.Refresh, "Обновить сейчас") }
+            IconButton(onClick = { m.refreshSubscription(s.index) }, enabled = !r.busy) { Icon(Icons.Default.Refresh, tr("s2b2dff43bf")) }
             IconButton(
-                onClick = { ask(Pending("Удалить подписку с роутера?", "Узлы этой подписки исчезнут у всех устройств за роутером.") { m.deleteSubscription(s.index) }) },
+                onClick = { ask(Pending(tr("s3ee3cd4666"), tr("s0f0fd2893d")) { m.deleteSubscription(s.index) }) },
                 enabled = !r.busy,
-            ) { Icon(Icons.Default.Delete, "Удалить") }
+            ) { Icon(Icons.Default.Delete, tr("s86ea33aef5")) }
         }
     }
-    if (r.subscriptions.isEmpty()) Muted("Подписок нет.")
+    if (r.subscriptions.isEmpty()) Muted(tr("s2839caa166"))
 
     var section by remember(r.sections) { mutableStateOf(r.sections.firstOrNull()?.name.orEmpty()) }
     var url by remember { mutableStateOf("") }
     Spacer(Modifier.height(4.dp))
     if (r.sections.isEmpty()) {
-        Muted("Чтобы добавить подписку, на роутере должна быть хотя бы одна секция.")
+        Muted(tr("sd124a7d46b"))
         return@RCard
     }
     ChipRow {
-        Muted("Секция:")
+        Muted(tr("sf3a753d97d"))
         r.sections.forEach { s -> FilterChip(selected = section == s.name, onClick = { section = s.name }, label = { Text(s.title) }) }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(url, { url = it }, Modifier.weight(1f), singleLine = true, label = { Text("Адрес подписки (https://…)") })
-        Button(onClick = { m.addSubscription(section, url.trim()); url = "" }, enabled = url.isNotBlank() && section.isNotEmpty() && !r.busy) { Text("Добавить") }
+        OutlinedTextField(url, { url = it }, Modifier.weight(1f), singleLine = true, label = { Text(tr("sdb237e254a")) })
+        Button(onClick = { m.addSubscription(section, url.trim()); url = "" }, enabled = url.isNotBlank() && section.isNotEmpty() && !r.busy) { Text(tr("s559a87f7cc")) }
     }
     val own = ui.data.subscriptions.filter { it.url.startsWith("http", true) }
     if (own.isNotEmpty()) {
-        Muted("Отправить на роутер подписку из Hydra:")
+        Muted(tr("sea778285ff"))
         ChipRow {
             own.forEach { s ->
                 OutlinedButton(
@@ -271,9 +274,9 @@ private fun SubscriptionsCard(c: AppController, ui: UiState, r: RouterUi, m: Rou
 }
 
 @Composable
-private fun RouterLog(r: RouterUi) = RCard("Журнал роутера") {
+private fun RouterLog(r: RouterUi) = RCard(tr("s71e844654c")) {
     if (r.logs.isEmpty()) {
-        Muted("Записей пока нет.")
+        Muted(tr("s95f67624b0"))
         return@RCard
     }
     SelectionContainer {

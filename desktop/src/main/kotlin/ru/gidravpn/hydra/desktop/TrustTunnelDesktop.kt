@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.desktop
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import ru.gidravpn.hydra.data.model.ServerProfile
 import ru.gidravpn.hydra.data.subscription.TrustTunnelArgs
 import ru.gidravpn.hydra.desktop.core.CoreRunner
@@ -12,7 +15,7 @@ internal object TrustTunnelDesktop {
         profile: ServerProfile,
         socksPort: Int,
         exe: File = Platform.bundledTrustTunnel()
-            ?: error("TrustTunnel не входит в эту сборку Hydra — выберите другой сервер"),
+            ?: error(tr("s69f06212c8")),
         runDir: File = Platform.runDir,
     ): Sidecar {
         val config = TrustTunnelArgs.toConfig(profile)
@@ -26,7 +29,7 @@ internal object TrustTunnelDesktop {
             val tmp = File(toml.parentFile, toml.name + ".tmp")
             val cleanup = CoreRunner.cleanupSecretFiles(listOf(tmp))
             if (!cleanup.isComplete) {
-                throw IllegalStateException("${e.message ?: e}; отключение не завершено: ${cleanup.errorMessage}", e)
+                throw IllegalStateException(t("s3080dcdb99", "{0}; отключение не завершено: {1}", e.message ?: e, cleanup.errorMessage), e)
             }
             throw e
         }

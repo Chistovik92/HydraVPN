@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.desktop.lite
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import java.awt.BorderLayout
 import java.awt.Color
 import java.awt.Component
@@ -107,13 +110,13 @@ internal fun openUrl(url: String) {
 }
 
 internal fun bytes(b: Long): String = when {
-    b >= 1L shl 30 -> "%.2f ГБ".format(b / (1L shl 30).toDouble())
-    b >= 1L shl 20 -> "%.1f МБ".format(b / (1L shl 20).toDouble())
-    b >= 1L shl 10 -> "%.0f КБ".format(b / 1024.0)
-    else -> "$b Б"
+    b >= 1L shl 30 -> tr("sf4aee12c68").format(b / (1L shl 30).toDouble())
+    b >= 1L shl 20 -> tr("s93eb0c0182").format(b / (1L shl 20).toDouble())
+    b >= 1L shl 10 -> tr("s5e4bff39bd").format(b / 1024.0)
+    else -> t("s75e16f6e58", "{0} Б", b)
 }
 
-internal fun speed(b: Long) = bytes(b) + "/с"
+internal fun speed(b: Long) = bytes(b) + tr("sa9208f0400")
 
 internal fun dateOf(ms: Long, time: Boolean = false): String =
     java.text.SimpleDateFormat(if (time) "dd.MM.yyyy HH:mm" else "dd.MM.yyyy").format(java.util.Date(ms))
@@ -153,7 +156,7 @@ internal class Field(columns: Int, private val quiet: Quiet, private val onText:
 
 /** Подтверждение необратимого удаления (по умолчанию выбрана «Отмена»). */
 internal fun confirmDelete(text: String): Boolean {
-    val options = arrayOf<Any>("Удалить", "Отмена")
+    val options = arrayOf<Any>(tr("s86ea33aef5"), tr("s0ec753be8d"))
     return javax.swing.JOptionPane.showOptionDialog(
         null, text, "Hydra", javax.swing.JOptionPane.DEFAULT_OPTION,
         javax.swing.JOptionPane.WARNING_MESSAGE, null, options, options[1],

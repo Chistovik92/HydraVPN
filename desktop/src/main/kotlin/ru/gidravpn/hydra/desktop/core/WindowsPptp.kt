@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.desktop.core
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import org.json.JSONObject
 import ru.gidravpn.hydra.data.model.ServerProfile
 import ru.gidravpn.hydra.desktop.Os
@@ -30,12 +33,12 @@ object WindowsPptp {
 
     /** Создаёт подключение и поднимает его. Ошибка - понятный текст для интерфейса. */
     fun connect(p: ServerProfile): Result<Unit> = runCatching {
-        check(available) { "PPTP на ПК поддержан только в Windows (встроенный клиент RAS)" }
+        check(available) { tr("se02e18cf02") }
         val extra = runCatching { JSONObject(p.extra) }.getOrDefault(JSONObject())
         val user = extra.optString("username")
-        check(user.isNotBlank() && p.uuidOrPassword.isNotBlank()) { "PPTP: нужны имя и пароль (pptp://user:pass@host)" }
+        check(user.isNotBlank() && p.uuidOrPassword.isNotBlank()) { tr("s21cddcd11c") }
         val level = if (extra.optString("mppe").equals("off", true)) "Optional" else "Required"
-        val server = p.address.takeIf { it.matches(Regex("^[A-Za-z0-9.:-]{1,253}$")) } ?: error("PPTP: недопустимый адрес сервера")
+        val server = p.address.takeIf { it.matches(Regex("^[A-Za-z0-9.:-]{1,253}$")) } ?: error(tr("s21de9fe600"))
 
         // Старое подключение с тем же именем заменяется: параметры могут измениться.
         run(15, "powershell", "-NoProfile", "-NonInteractive", "-Command",
@@ -106,20 +109,20 @@ object WindowsPptp {
                 val script = "\$c = Get-VpnConnection -Name '$CONNECTION'$scope -ErrorAction SilentlyContinue; " +
                     "if (\$null -ne \$c) { Remove-VpnConnection -Name '$CONNECTION' -Force -ErrorAction Stop$scope }"
                 val out = runCommand(15, listOf("powershell", "-NoProfile", "-NonInteractive", "-Command", script))
-                removalError = if (out.exitCode != 0) out.text.trim().ifBlank { "Remove-VpnConnection завершился с кодом ${out.exitCode}" }
-                else "Remove-VpnConnection вернул успех, а профиль остался"
+                removalError = if (out.exitCode != 0) out.text.trim().ifBlank { t("s4be7adc1f6", "Remove-VpnConnection завершился с кодом {0}", out.exitCode) }
+                else tr("s191b8b1116")
                 // Код выхода 0 — не доказательство: подтверждением служит только отсутствие профиля.
                 if (out.exitCode == 0 && !readConnectionState(runCommand).exists) { removed = true; break }
             }
-            if (!removed) failures += "удаление PPTP: $removalError"
+            if (!removed) failures += t("s6ab9ee2399", "удаление PPTP: {0}", removalError)
         } catch (e: Exception) {
-            failures += "удаление PPTP: ${e.message ?: e}"
+            failures += t("s5cb2530b3c", "удаление PPTP: {0}", e.message ?: e)
         }
 
         val state = try {
             readConnectionState(runCommand)
         } catch (e: Exception) {
-            failures += "проверка PPTP: ${e.message ?: e}"
+            failures += t("s672e8d9707", "проверка PPTP: {0}", e.message ?: e)
             null
         }
         // Unknown и существующий профиль требуют повтора; только Absent доказывает, что owned RAS-ресурса больше нет.
@@ -127,10 +130,10 @@ object WindowsPptp {
         // Профиль подтверждённо отсутствует: ошибка самой команды удаления уже ничего не значит, повтор не нужен.
         // Ошибка rasdial не скрывается — сессия RAS могла остаться поднятой.
         if (state?.exists == false) {
-            failures.removeIf { it.startsWith("удаление PPTP") }
+            failures.removeIf { it.startsWith(tr("sbf68de7e82")) }
             if (failures.isEmpty()) return
         }
-        if (failures.isEmpty()) failures += "PPTP: RAS-подключение не удалено"
+        if (failures.isEmpty()) failures += tr("sc4954129d5")
         throw IllegalStateException(failures.joinToString("; "))
     }
 
@@ -151,7 +154,7 @@ object WindowsPptp {
             "if (\$null -eq \$c) { \$c = Get-VpnConnection -Name '$CONNECTION' -AllUserConnection -ErrorAction SilentlyContinue }; " +
             "if (\$null -eq \$c) { 'Absent' } else { [string]\$c.ConnectionStatus }"
         val out = runCommand(10, listOf("powershell", "-NoProfile", "-NonInteractive", "-Command", script))
-        check(out.exitCode == 0) { out.text.trim().ifBlank { "Get-VpnConnection завершился с кодом ${out.exitCode}" } }
+        check(out.exitCode == 0) { out.text.trim().ifBlank { t("sffb8a497aa", "Get-VpnConnection завершился с кодом {0}", out.exitCode) } }
         val status = out.text.trim().lines().lastOrNull { it.isNotBlank() }?.trim().orEmpty()
         val absent = status.equals("Absent", ignoreCase = true) || status.equals(NO_VPN_CMDLETS, ignoreCase = true)
         return ConnectionState(exists = !absent, connected = status.equals("Connected", ignoreCase = true))
@@ -166,11 +169,11 @@ object WindowsPptp {
     private fun rasError(text: String): String {
         val code = Regex("\\b(\\d{3,4})\\b").find(text)?.groupValues?.get(1)?.toIntOrNull()
         return when (code) {
-            691 -> "сервер отклонил имя или пароль (ошибка 691)"
-            800 -> "не удалось связаться с сервером PPTP (ошибка 800): порт 1723 или GRE заблокированы"
-            619 -> "порт закрыт (ошибка 619): часто блокируется GRE (протокол 47) у провайдера или роутера"
-            741, 742 -> "сервер не поддерживает требуемое шифрование (ошибка $code)"
-            else -> text.trim().lines().lastOrNull { it.isNotBlank() }?.take(200) ?: "ошибка rasdial"
+            691 -> tr("s6add159116")
+            800 -> tr("s282449f6b1")
+            619 -> tr("s89bf85483a")
+            741, 742 -> t("s596fa3b85c", "сервер не поддерживает требуемое шифрование (ошибка {0})", code)
+            else -> text.trim().lines().lastOrNull { it.isNotBlank() }?.take(200) ?: tr("s756b9addd8")
         }
     }
 }

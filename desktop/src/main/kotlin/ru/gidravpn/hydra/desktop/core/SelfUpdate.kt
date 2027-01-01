@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.desktop.core
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import ru.gidravpn.hydra.desktop.Os
 import ru.gidravpn.hydra.desktop.Platform
 import ru.gidravpn.hydra.desktop.Store
@@ -62,11 +65,11 @@ object SelfUpdate {
             n.endsWith(".zip") -> unzip(archive, stage)
             n.endsWith(".tar.gz") -> run(listOf("tar", "-xzf", archive.absolutePath, "-C", stage.absolutePath))
             n.endsWith(".dmg") -> extractDmg(archive, stage)
-            else -> error("неизвестный формат архива: ${archive.name}")
+            else -> error(t("s84acf9c19c", "неизвестный формат архива: {0}", archive.name))
         }
         val children = stage.listFiles()?.filter { !it.name.startsWith(".") }.orEmpty()
-        val payload = children.singleOrNull { it.isDirectory } ?: error("в архиве ожидалась одна папка приложения")
-        check(File(payload, launcherPath(os)).exists()) { "в архиве нет ${launcherPath(os)} — это не Hydra" }
+        val payload = children.singleOrNull { it.isDirectory } ?: error(tr("s60f4cfb927"))
+        check(File(payload, launcherPath(os)).exists()) { t("s5b3f180438", "в архиве нет {0} — это не Hydra", launcherPath(os)) }
         return payload
     }
 
@@ -85,7 +88,7 @@ object SelfUpdate {
                 val e = zin.nextEntry ?: break
                 val out = dest.resolve(e.name).canonicalFile
                 // Защита от zip-slip: ничего вне каталога распаковки.
-                check(out.toPath().startsWith(base)) { "небезопасный путь в архиве: ${e.name}" }
+                check(out.toPath().startsWith(base)) { t("s2d488d9735", "небезопасный путь в архиве: {0}", e.name) }
                 if (e.isDirectory) out.mkdirs() else { out.parentFile.mkdirs(); out.outputStream().use { zin.copyTo(it) } }
             }
         }
@@ -96,7 +99,7 @@ object SelfUpdate {
         val mount = Files.createTempDirectory("hydra-dmg").toFile()
         run(listOf("hdiutil", "attach", "-nobrowse", "-readonly", "-noverify", "-mountpoint", mount.absolutePath, dmg.absolutePath))
         try {
-            val app = mount.listFiles()?.firstOrNull { it.name.endsWith(".app") } ?: error("в образе нет приложения")
+            val app = mount.listFiles()?.firstOrNull { it.name.endsWith(".app") } ?: error(tr("s1decd490e5"))
             run(listOf("ditto", app.absolutePath, File(dest, app.name).absolutePath))
         } finally {
             runCatching { run(listOf("hdiutil", "detach", "-force", mount.absolutePath)) }

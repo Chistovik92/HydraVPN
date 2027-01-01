@@ -1,6 +1,7 @@
 package ru.gidravpn.hydra.desktop.ui
 
 import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -49,6 +50,7 @@ import ru.gidravpn.hydra.desktop.AppController
 import ru.gidravpn.hydra.desktop.UiState
 import ru.gidravpn.hydra.desktop.core.Ping
 import ru.gidravpn.hydra.desktop.i18n.Strings
+import ru.gidravpn.hydra.proservers.UiLang
 import ru.gidravpn.hydra.proservers.AwgGeneration
 import ru.gidravpn.hydra.proservers.AdGuardPanel
 import ru.gidravpn.hydra.proservers.AdGuardTls
@@ -565,7 +567,7 @@ private fun PanelBody(c: AppController, srv: MyServer, m: MyServersManager, s: M
     }
     // закрытая извне панель (0.8.1-rc2): сайт — через SSH-туннель; адрес туннеля приходит после подключения к серверу
     LaunchedEffect(tunnel, openWhenReady) { if (openWhenReady && tunnel != null) { openWhenReady = false; open(tunnel) } }
-    SelectionContainer { Text(tr("s838970ab03") + (if (p.username.isNotBlank()) "\nЛогин: ${p.username}" else ""), fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
+    SelectionContainer { Text(tr("s838970ab03") + (if (p.username.isNotBlank()) t("sfe7f2422c3", "\\nЛогин: {0}", p.username) else ""), fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
     if (local) Text(tr("s2993eff639") +
         if (XuiPanel.isHttps(p.baseUrl)) tr("s4358ba4e2b") + (if (p.fqdn.isNotBlank()) tr("saaee140914") else tr("s46a09ec521")) +
             tr("s068089ff16") else "",
@@ -857,7 +859,7 @@ private fun InstallForm(kind: ServerKind, busy: Boolean, onCancel: () -> Unit, o
     val domainField = kind.panel?.let { PanelCert.supports(it) } == true
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(when (kind) { ServerKind.AMNEZIAWG -> tr("s7c212b7719"); ServerKind.OPENFLUX -> tr("sbae04f6f09"); ServerKind.SLIPSTREAM -> tr("sd9d5f79de2"); ServerKind.ADGUARD_TLS -> "Свой домен и сертификат для AdGuard Home"; else -> tr("s02b5810e07") }, fontWeight = FontWeight.SemiBold)
+            Text(when (kind) { ServerKind.AMNEZIAWG -> tr("s7c212b7719"); ServerKind.OPENFLUX -> tr("sbae04f6f09"); ServerKind.SLIPSTREAM -> tr("sd9d5f79de2"); ServerKind.ADGUARD_TLS -> tr("s9533b41de5"); else -> tr("s02b5810e07") }, fontWeight = FontWeight.SemiBold)
             if (kind == ServerKind.PANEL_SUI || kind == ServerKind.PANEL_XUI) {
                 Text(tr("s9bb6a470b6"),
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -943,7 +945,7 @@ private fun InstallForm(kind: ServerKind, busy: Boolean, onCancel: () -> Unit, o
                     supportingText = { Text(if (Fqdn.valid(fqdn)) Fqdn.HINT else Fqdn.INVALID, fontSize = 12.sp) },
                     isError = !Fqdn.valid(fqdn))
                 Text(tr("s13c5a30622") +
-                    (FriendlyText.planSentences(kind, openFw, Strings.lang, fqdn = fqdn.ifBlank { "panel.example.com" }).lastOrNull() ?: "") +
+                    (FriendlyText.planSentences(kind, openFw, UiLang.of(Strings.lang), fqdn = fqdn.ifBlank { "panel.example.com" }).lastOrNull() ?: "") +
                     tr("sc33c514c5b") +
                     tr("se400ca2c80"),
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -989,20 +991,20 @@ private fun InstallPanel(i: ru.gidravpn.hydra.proservers.InstallUi, s: MyServers
                 ServerKind.AMNEZIAWG -> tr("s0700b851dc")
                 ServerKind.OPENFLUX -> tr("s8a49ee5def")
                 ServerKind.SLIPSTREAM -> tr("sd9d5f79de2")
-                ServerKind.ADGUARD_TLS -> "Свой домен и сертификат для AdGuard Home"
+                ServerKind.ADGUARD_TLS -> tr("s9533b41de5")
                 else -> tr("s1306707115")
             }, fontWeight = FontWeight.SemiBold)
             when (i.stage) {
                 InstallStage.CHECKING -> Busy(s.progress.ifBlank { tr("sc497e683f2") })
                 InstallStage.READY -> {
                     i.preflight?.let { pre ->
-                        FriendlyText.checklist(pre, Strings.lang).forEach { item ->
+                        FriendlyText.checklist(pre, UiLang.of(Strings.lang)).forEach { item ->
                             Text((if (item.ok) "✓ " else "✗ ") + item.title, color = if (item.ok) Ok else Danger, fontSize = 13.sp)
                             if (!item.ok) Text(item.help, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp))
                         }
                     }
                     Text(tr("s6f8212ca52"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    FriendlyText.planSentences(i.form.kind, i.form.openFirewall, Strings.lang, https = i.form.sslIp, fqdn = i.form.fqdn).forEachIndexed { n, t -> Text("${n + 1}. $t", fontSize = 13.sp) }
+                    FriendlyText.planSentences(i.form.kind, i.form.openFirewall, UiLang.of(Strings.lang), https = i.form.sslIp, fqdn = i.form.fqdn).forEachIndexed { n, t -> Text("${n + 1}. $t", fontSize = 13.sp) }
                     TextButton(onClick = { details = !details }) { Text(if (details) tr("s96b64a24aa") else tr("s8ea5fcca20")) }
                     if (details) SelectionContainer {
                         Column {
@@ -1023,7 +1025,7 @@ private fun InstallPanel(i: ru.gidravpn.hydra.proservers.InstallUi, s: MyServers
                     OutlinedButton(onClick = { m.stop() }) { Text(tr("sd4f447c130")) }
                 }
                 InstallStage.DONE -> {
-                    Text(if (i.form.kind == ServerKind.ADGUARD_TLS) "Готово: сертификат выпущен и продлевается сам — адреса DoH/DoT на карточке сервера (кнопка «Проверить»)."
+                    Text(if (i.form.kind == ServerKind.ADGUARD_TLS) tr("se205371b8a")
                         else if (i.form.kind.panel != null && i.form.kind != ServerKind.PANEL_3XUI) tr("s67e1825a03")
                         else tr("s3ec46681cf"), color = Ok, fontSize = 13.sp)
                     LogBox(s.log)
@@ -1056,27 +1058,27 @@ private fun AdGuardTlsForm(busy: Boolean, onCancel: () -> Unit, onNext: (Service
     val ok = hostsOk && methodOk && (doh || dot || doq) && (!openWeb || doh)
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Свой домен и сертификат для AdGuard Home", fontWeight = FontWeight.SemiBold)
-            Text("Hydra выпустит настоящий сертификат Let's Encrypt для вашего домена и включит выбранные службы шифрованного DNS (DoH, DoT, DNS-over-QUIC). " +
-                "Домен должен уже указывать на этот сервер, AdGuard Home должна быть установлена. Секреты хранятся на сервере файлами с правами только для root; продление — автоматически раз в сутки.",
+            Text(tr("s9533b41de5"), fontWeight = FontWeight.SemiBold)
+            Text(tr("sf57cf2fc32") +
+                tr("sa234868973"),
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(hosts, { hosts = it.lowercase() }, Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text("Домены (через запятую, до ${AdGuardTls.MAX_HOSTS})") }, placeholder = { Text("dns.example.com") },
-                supportingText = { Text("Первый домен — основной, он же в адресах DoH и DoT. без https:// и порта") },
+                label = { Text(t("s07f022c795", "Домены (через запятую, до {0})", AdGuardTls.MAX_HOSTS)) }, placeholder = { Text("dns.example.com") },
+                supportingText = { Text(tr("sc85e079b03")) },
                 isError = hosts.isNotBlank() && !hostsOk)
-            Text("Способ проверки домена:", fontSize = 13.sp)
+            Text(tr("s352e13d68f"), fontSize = 13.sp)
             ChipRow {
-                FilterChip(selected = method == AdGuardTls.METHOD_HTTP, onClick = { method = AdGuardTls.METHOD_HTTP }, label = { Text("Через сайт (HTTP-01)") })
+                FilterChip(selected = method == AdGuardTls.METHOD_HTTP, onClick = { method = AdGuardTls.METHOD_HTTP }, label = { Text(tr("s1e7bed9426")) })
                 FilterChip(selected = method == AdGuardTls.METHOD_CLOUDFLARE, onClick = { method = AdGuardTls.METHOD_CLOUDFLARE }, label = { Text("Cloudflare (DNS-01)") })
             }
             Text(if (method == AdGuardTls.METHOD_CLOUDFLARE)
-                "Нужен токен Cloudflare с правами Zone:Read и DNS:Edit для этого домена — он сохранится на сервере файлом 0600 и используется для продления."
-                else "Порт 80 должен быть доступен из интернета (файрвол сервера и облачный файрвол).",
+                tr("s26004166f3")
+                else tr("se021d3a363"),
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (method == AdGuardTls.METHOD_CLOUDFLARE)
                 OutlinedTextField(token, { token = it.trim() }, Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text("Токен Cloudflare") }, isError = token.isNotBlank() && !AdGuardTls.validToken(token))
-            Text("Какие службы включить:", fontSize = 13.sp)
+                    label = { Text(tr("s090ccca342")) }, isError = token.isNotBlank() && !AdGuardTls.validToken(token))
+            Text(tr("s8e344131e3"), fontSize = 13.sp)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(doh, { doh = it }); Text("DoH — https://$hosts/dns-query (443/tcp)", fontSize = 13.sp)
             }
@@ -1087,7 +1089,7 @@ private fun AdGuardTlsForm(busy: Boolean, onCancel: () -> Unit, onNext: (Service
                 Checkbox(doq, { doq = it }); Text("DNS-over-QUIC (853/udp)", fontSize = 13.sp)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(openWeb, { openWeb = it }); Text("DoH на всех адресах сервера (иначе — только через туннель Hydra; требует ufw или firewalld)", fontSize = 13.sp)
+                Checkbox(openWeb, { openWeb = it }); Text(tr("sd7713f02ec"), fontSize = 13.sp)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(enabled = ok && !busy, onClick = {
@@ -1104,12 +1106,12 @@ private fun AdGuardTlsForm(busy: Boolean, onCancel: () -> Unit, onNext: (Service
 @Composable
 private fun AdGuardTlsSection(srv: MyServer, st: ServerStatus?, m: MyServersManager, s: MyServersUi, onConfirm: (Confirm) -> Unit, onInstall: () -> Unit) {
     val ep = st?.adguardTls
-    Text("Свой домен и сертификат AdGuard Home", fontWeight = FontWeight.SemiBold)
+    Text(tr("s3bc7e2dc83"), fontWeight = FontWeight.SemiBold)
     if (ep?.configured != true) {
-        Text("Не настроен. Можно выпустить настоящий сертификат Let's Encrypt на свой домен и включить шифрованный DNS (DoH, DoT, DNS-over-QUIC).",
+        Text(tr("s57b360a1f1"),
             fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (srv.panel?.kind == PanelKind.ADGUARD)
-            OutlinedButton(onClick = onInstall, enabled = !s.busy) { Text("Настроить свой домен") }
+            OutlinedButton(onClick = onInstall, enabled = !s.busy) { Text(tr("s98cd46603b")) }
         return
     }
     SelectionContainer {
@@ -1119,13 +1121,13 @@ private fun AdGuardTlsSection(srv: MyServer, st: ServerStatus?, m: MyServersMana
         }
     }
     ChipRow {
-        ep.dohUrl?.let { OutlinedButton(onClick = { copySecret(it) }) { Text("Скопировать DoH") } }
-        ep.dotUrl?.let { OutlinedButton(onClick = { copySecret(it) }) { Text("Скопировать DoT") } }
+        ep.dohUrl?.let { OutlinedButton(onClick = { copySecret(it) }) { Text(tr("sdd809dffed")) } }
+        ep.dotUrl?.let { OutlinedButton(onClick = { copySecret(it) }) { Text(tr("s010745d7cf")) } }
         TextButton(onClick = {
-            onConfirm(Confirm("Убрать свой домен и сертификат AdGuard Home с «${srv.name}»?",
-                "Сертификат, ключи ACME и таймер продления будут удалены, порты шифрованного DNS закроются, если их открывала Hydra. Сам AdGuard Home и обычный DNS продолжат работать.",
+            onConfirm(Confirm(t("sc71cb6a971", "Убрать свой домен и сертификат AdGuard Home с «{0}»?", srv.name),
+                tr("s758ea45b57"),
                 tr("s86ea33aef5")) { m.uninstallService(srv.id, ServerKind.ADGUARD_TLS) })
-        }, enabled = !s.busy) { Text("Убрать сертификат", color = Danger) }
+        }, enabled = !s.busy) { Text(tr("sf805b7dc41"), color = Danger) }
     }
 }
 
@@ -1146,7 +1148,7 @@ private fun Busy(text: String) = Row(verticalAlignment = Alignment.CenterVertica
 
 @Composable
 private fun ErrorBox(raw: String) {
-    val f = FriendlyText.explain(raw, Strings.lang)
+    val f = FriendlyText.explain(raw, UiLang.of(Strings.lang))
     var details by remember { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Danger.copy(alpha = 0.08f))) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

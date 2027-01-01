@@ -2,8 +2,16 @@
 Type=Application
 Name=Удалить Hydra
 Name[en]=Uninstall Hydra
+Name[ru]=Удалить Hydra
+Name[uk]=Видалити Hydra
+Name[fa]=حذف هیدرا
+Name[zh_CN]=卸载 Hydra
 Comment=Удалить Hydra VPN с этого компьютера
-Comment[en]=Remove Hydra VPN from this computer
+Comment[en]=Uninstall Hydra VPN from this computer
+Comment[ru]=Удалить Hydra VPN с этого компьютера
+Comment[uk]=Видалити Hydra VPN з цього комп'ютера
+Comment[fa]=حذف Hydra VPN از این رایانه
+Comment[zh_CN]=从此计算机卸载 Hydra VPN
 Exec=/opt/hydra-vpn/bin/Hydra --uninstall
 Icon=hydra-vpn
 Categories=Network;

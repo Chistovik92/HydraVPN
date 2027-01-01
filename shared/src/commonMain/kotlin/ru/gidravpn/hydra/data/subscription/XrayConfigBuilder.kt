@@ -1,5 +1,7 @@
 package ru.gidravpn.hydra.data.subscription
 
+import ru.gidravpn.hydra.i18n.t
+
 import org.json.JSONArray
 import org.json.JSONObject
 import ru.gidravpn.hydra.data.model.Protocol
@@ -33,7 +35,7 @@ object XrayConfigBuilder {
         auth: SocksAuth? = null,
         logLevel: String = "warning",
     ): JSONObject {
-        require(p.protocol in XRAY_PROTOCOLS) { "Xray не обслуживает ${p.protocol?.displayName ?: p.protocolId}" }
+        require(p.protocol in XRAY_PROTOCOLS) { t("s20ac6c03f9", "Xray не обслуживает {0}", p.protocol?.displayName ?: p.protocolId) }
         val extra = runCatching { JSONObject(p.extra) }.getOrDefault(JSONObject())
         val root = JSONObject()
 

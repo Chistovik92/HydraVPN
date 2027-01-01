@@ -49,7 +49,17 @@ EOF
 cat > "$PKG_DIR/usr/share/applications/hydravpn.desktop" << EOF
 [Desktop Entry]
 Name=HydraVPN
+Name[en]=HydraVPN
+Name[ru]=HydraVPN
+Name[uk]=HydraVPN
+Name[fa]=هیدرا VPN
+Name[zh_CN]=HydraVPN
 Comment=Multi-protocol VPN client
+Comment[en]=Multi-protocol VPN client
+Comment[ru]=Многопротокольный VPN-клиент
+Comment[uk]=Багатопротокольний VPN-клієнт
+Comment[fa]=کلاینت VPN چندپروتکلی
+Comment[zh_CN]=多协议 VPN 客户端
 Exec=/usr/bin/java -jar /opt/hydravpn/hydravpn.jar
 Icon=/usr/share/icons/hicolor/256x256/apps/hydravpn.png
 Type=Application

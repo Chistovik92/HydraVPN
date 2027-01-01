@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.data.tgws
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import java.io.BufferedInputStream
 import java.io.Closeable
 import java.io.EOFException
@@ -81,7 +84,7 @@ class TgWsProxy(
     private fun startLocked(port: Int): Int {
         if (!stopped.get() && server != null) return server!!.localPort
         check(!stopped.get() || (server == null && mtServer == null && active.isEmpty() && accepters.isEmpty())) {
-            "Прежние TG WS-ресурсы ещё не закрыты — повторите остановку"
+            tr("sa49af552cb")
         }
         val s = ServerSocket()
         s.reuseAddress = true
@@ -89,7 +92,7 @@ class TgWsProxy(
         server = s
         stopped.set(false)
         startAcceptor(s, ::handle)
-        log("TG WS: слушаю 127.0.0.1:${s.localPort}")
+        log(t("s99ae19f214", "TG WS: слушаю 127.0.0.1:{0}", s.localPort))
         return s.localPort
     }
 
@@ -99,7 +102,7 @@ class TgWsProxy(
     @Synchronized
     private fun startMtProtoLocked(mtPort: Int): Int {
         check(!stopped.get() || (server == null && mtServer == null && active.isEmpty() && accepters.isEmpty())) {
-            "Прежние TG WS-ресурсы ещё не закрыты — повторите остановку"
+            tr("sa49af552cb")
         }
         mtServer?.let { return it.localPort }
         val s = ServerSocket()
@@ -108,7 +111,7 @@ class TgWsProxy(
         mtServer = s
         stopped.set(false)
         startAcceptor(s, ::handleMt)
-        log("TG WS: MTProto-прокси 127.0.0.1:${s.localPort}")
+        log(t("s3b53cf0555", "TG WS: MTProto-прокси 127.0.0.1:{0}", s.localPort))
         return s.localPort
     }
 
@@ -127,7 +130,7 @@ class TgWsProxy(
                         if (stopped.get() || s.isClosed) break
                         // Повтор с паузой; запись в журнал — только при смене причины, без потока одинаковых строк.
                         val reason = "${e.javaClass.simpleName}: ${e.message}"
-                        if (reason != reported) { reported = reason; log("TG WS: ошибка приёма соединения ($reason) — повтор") }
+                        if (reason != reported) { reported = reason; log(t("sb6a2844582", "TG WS: ошибка приёма соединения ({0}) — повтор", reason)) }
                         failures++
                         try { Thread.sleep(minOf(1_000L, 100L * failures)) } catch (_: InterruptedException) { break }
                         continue
@@ -179,7 +182,7 @@ class TgWsProxy(
         for (t in pending) {
             if (t === Thread.currentThread()) continue
             runCatching { t.join(RELEASE_TIMEOUT_MS) }
-            if (t.isAlive) failures += "поток приёма ${t.name} не завершился за ${RELEASE_TIMEOUT_MS / 1000} с"
+            if (t.isAlive) failures += t("sab8f5d9248", "поток приёма {0} не завершился за {1} с", t.name, RELEASE_TIMEOUT_MS / 1000)
         }
         if (failures.isNotEmpty()) throw IllegalStateException("TG WS: ${failures.joinToString("; ")}")
     }
@@ -207,7 +210,7 @@ class TgWsProxy(
         server?.let { s -> closeListener("SOCKS5", s) { if (server === s) server = null } }
         mtServer?.let { s -> closeListener("MTProto", s) { if (mtServer === s) mtServer = null } }
         // ArrayList(коллекция) берёт снимок через toArray(): toList() на конкурентном множестве мог упасть посреди обхода.
-        ArrayList(active).forEach { socket -> close("активный сокет", socket) { active -= socket } }
+        ArrayList(active).forEach { socket -> close(tr("s2f1a6ee863"), socket) { active -= socket } }
         if (failures.isNotEmpty()) throw IllegalStateException("TG WS: ${failures.joinToString("; ")}")
         return pending
     }
@@ -259,10 +262,10 @@ class TgWsProxy(
                 val byIp = if (v6 != null) v6Dc(v6) else IP_TO_DC[dst]
                 val dc = byIp?.first
                 val media = byIp?.second ?: false
-                if (dc == null || dc !in dcIps) { tcpFallback(client, inp, out, dst, port, prefix, "неизвестный ЦОД"); return }
+                if (dc == null || dc !in dcIps) { tcpFallback(client, inp, out, dst, port, prefix, tr("s90ab640e3f")); return }
                 client.soTimeout = 0
                 val ws = openWs(dc, media)
-                if (ws == null) { tcpFallback(client, inp, out, dst, port, prefix, "WebSocket недоступен"); return }
+                if (ws == null) { tcpFallback(client, inp, out, dst, port, prefix, tr("sa91d2bf383")); return }
                 wsConnections++
                 // Свою обфускацию строим сами: ретранслятор Telegram ждёт obfuscated2, а клиент говорит открытым текстом.
                 val obf = ObfClient(plainTag, if (media) -dc else dc)
@@ -284,11 +287,11 @@ class TgWsProxy(
                 dc = byIp?.first; media = byIp?.second ?: false
                 if (dc != null && dc in dcIps) init = patchInitDc(init, if (media) -dc else dc)
             }
-            if (dc == null || dc !in dcIps) { tcpFallback(client, inp, out, dst, port, init, "неизвестный ЦОД"); return }
+            if (dc == null || dc !in dcIps) { tcpFallback(client, inp, out, dst, port, init, tr("s90ab640e3f")); return }
 
             client.soTimeout = 0
             val ws = openWs(dc, media)
-            if (ws == null) { tcpFallback(client, inp, out, dst, port, init, "WebSocket недоступен"); return }
+            if (ws == null) { tcpFallback(client, inp, out, dst, port, init, tr("sa91d2bf383")); return }
 
             wsConnections++
             val splitter = MsgSplitter(init)
@@ -296,7 +299,7 @@ class TgWsProxy(
             bridge(client, inp, out, ws, splitter)
         } catch (e: Exception) {
             // 0.8.7 (аудит): неожиданная ошибка обработчика раньше глохла молча — пользователь видел лишь обрыв сессии.
-            if (!stopped.get()) log("TG WS: ошибка обработчика (клиент ${client.port}): ${e::class.simpleName}: ${e.message}")
+            if (!stopped.get()) log(t("sf6aeeea0c5", "TG WS: ошибка обработчика (клиент {0}): {1}: {2}", client.port, e::class.simpleName, e.message))
         } finally {
             runCatching { client.close() }
         }
@@ -319,11 +322,11 @@ class TgWsProxy(
             val cltDec = ctr(sha256(hs.copyOfRange(8, 40) + MT_SECRET), hs.copyOfRange(40, 56))
             val plain = cltDec.update(hs)
             val tag = ((plain[56].toInt() and 255) shl 24) or ((plain[57].toInt() and 255) shl 16) or ((plain[58].toInt() and 255) shl 8) or (plain[59].toInt() and 255)
-            if (tag !in VALID_PROTOS) { log("TG WS: MTProto-прокси: неверный секрет или протокол"); return }
+            if (tag !in VALID_PROTOS) { log(tr("s303ce5c457")); return }
             val dcRaw = ((plain[60].toInt() and 255) or (plain[61].toInt() shl 8)).toShort().toInt()
             val dc = kotlin.math.abs(dcRaw)
             val media = dcRaw < 0
-            if (dc !in dcIps) { log("TG WS: MTProto-прокси: неизвестный ЦОД $dc"); return }
+            if (dc !in dcIps) { log(t("sd8b1f116c6", "TG WS: MTProto-прокси: неизвестный ЦОД {0}", dc)); return }
             val rev = hs.copyOfRange(8, 56).reversedArray()
             val cltEnc = ctr(sha256(rev.copyOfRange(0, 32) + MT_SECRET), rev.copyOfRange(32, 48))
             client.soTimeout = 0
@@ -337,7 +340,7 @@ class TgWsProxy(
                 return
             }
             // WebSocket недоступен - прямой TCP до ЦОД с тем же перешифрованием потока.
-            log("TG WS: MTProto-прокси: WebSocket недоступен → прямой TCP до ЦОД$dc")
+            log(t("s0af20181a7", "TG WS: MTProto-прокси: WebSocket недоступен → прямой TCP до ЦОД{0}", dc))
             tcpFallbacks++
             val remote = Socket()
             try {
@@ -422,8 +425,8 @@ class TgWsProxy(
                     if (result.isDone || stopped.get()) return@execute
                     val ws = WebSocket.connect(ip, domain, timeout, c.path)
                     if (!stopped.get() && result.complete(ws)) goodWs[key] = domain to ip else ws.close()
-                } catch (e: WebSocket.Redirect) { redirects.incrementAndGet(); log("TG WS: ЦОД$dc $domain ($ip) → редирект ${e.code}") }
-                catch (e: Exception) { badIp[ip] = System.currentTimeMillis() + 300_000; log("TG WS: ЦОД$dc $domain ($ip): ${e.message}") }
+                } catch (e: WebSocket.Redirect) { redirects.incrementAndGet(); log(t("s0061b35ec9", "TG WS: ЦОД{0} {1} ({2}) → редирект {3}", dc, domain, ip, e.code)) }
+                catch (e: Exception) { badIp[ip] = System.currentTimeMillis() + 300_000; log(t("s509c24e789", "TG WS: ЦОД{0} {1} ({2}): {3}", dc, domain, ip, e.message)) }
                 finally { if (left.decrementAndGet() == 0) result.complete(null) }
             }
         }
@@ -515,7 +518,7 @@ class TgWsProxy(
         // 0.8.7 (аудит): после stop() обработчик не уходит в запасной прямой TCP — иначе он жил бы ещё до 10 с
         // и открывал соединение до ЦОД уже после «Отключить».
         if (stopped.get()) { runCatching { client.close() }; return }
-        log("TG WS: $why → прямой TCP до $dst:$port")
+        log(t("s0711a25f88", "TG WS: {0} → прямой TCP до {1}:{2}", why, dst, port))
         tcpFallbacks++
         passthrough(client, inp, out, dst, port, init, reply = false)
     }
@@ -527,7 +530,7 @@ class TgWsProxy(
             remote.connect(InetSocketAddress(dst, port), 10_000)
         } catch (e: Exception) {
             // 0.8.7 (аудит): причина прямого отказа (таймаут, отказ ЦОД, блокировка) раньше не попадала в журнал.
-            if (!stopped.get()) log("TG WS: прямой TCP до $dst:$port не удался: ${e::class.simpleName}: ${e.message}")
+            if (!stopped.get()) log(t("sc0ccbaecf4", "TG WS: прямой TCP до {0}:{1} не удался: {2}: {3}", dst, port, e::class.simpleName, e.message))
             if (reply) out.write(reply(5))
             return
         }
@@ -670,7 +673,7 @@ class TgWsProxy(
                     val len = ((buf[pos].toInt() and 255) or ((buf[pos + 1].toInt() and 255) shl 8) or ((buf[pos + 2].toInt() and 255) shl 16) or ((buf[pos + 3].toInt() and 127) shl 24))
                     total = 4 + len
                 }
-                if (total <= 0 || total > MAX_MESSAGE) throw IOException("недопустимая длина сообщения MTProto: $total")
+                if (total <= 0 || total > MAX_MESSAGE) throw IOException(t("s4f329686c4", "недопустимая длина сообщения MTProto: {0}", total))
                 if (avail < total) break
                 out += buf.copyOfRange(pos, pos + total)
                 pos += total
@@ -707,7 +710,7 @@ class TgWsProxy(
                 var len = (b1 and 0x7f).toLong()
                 if (len == 126L) len = ((inp.read() shl 8) or inp.read()).toLong()
                 else if (len == 127L) { len = 0; repeat(8) { len = (len shl 8) or inp.read().toLong() } }
-                if (len > 16 * 1024 * 1024) throw IOException("кадр слишком большой")
+                if (len > 16 * 1024 * 1024) throw IOException(tr("s01051121f7"))
                 val mask = if (b1 and 0x80 != 0) inp.readFully(4) else null
                 val payload = inp.readFully(len.toInt())
                 if (mask != null) for (i in payload.indices) payload[i] = (payload[i].toInt() xor mask[i and 3].toInt()).toByte()

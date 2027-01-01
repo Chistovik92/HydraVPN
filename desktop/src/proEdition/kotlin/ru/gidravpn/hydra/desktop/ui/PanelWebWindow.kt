@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.desktop.ui
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -67,7 +70,7 @@ object PanelWebFx {
 @Composable
 fun PanelWebWindow(panel: PanelInstance, title: String, url: String, onFailed: () -> Unit, onClose: () -> Unit) {
     val login = remember(url) { PanelWeb.login(panel, url) }
-    var status by remember { mutableStateOf(if (login != null) "Вхожу в панель…" else "") }
+    var status by remember { mutableStateOf(if (login != null) tr("s03dc37dcdd") else "") }
     var engine by remember { mutableStateOf<javafx.scene.web.WebEngine?>(null) }
     DisposableEffect(Unit) {
         onDispose {
@@ -75,13 +78,13 @@ fun PanelWebWindow(panel: PanelInstance, title: String, url: String, onFailed: (
             javafx.application.Platform.runLater { runCatching { e?.load("about:blank") } }
         }
     }
-    Window(onCloseRequest = onClose, title = "Панель ${panel.kind.title} — $title", state = rememberWindowState(size = DpSize(1180.dp, 800.dp))) {
+    Window(onCloseRequest = onClose, title = t("scd57a6284f", "Панель {0} — {1}", panel.kind.title, title), state = rememberWindowState(size = DpSize(1180.dp, 800.dp))) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(status.ifBlank { url }, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { val e = engine; javafx.application.Platform.runLater { e?.reload() } }) { Text("Обновить") }
-                    TextButton(onClick = onClose) { Text("Закрыть") }
+                    TextButton(onClick = { val e = engine; javafx.application.Platform.runLater { e?.reload() } }) { Text(tr("sc2f668e54f")) }
+                    TextButton(onClick = onClose) { Text(tr("s4ae50d3073")) }
                 }
                 SwingPanel(modifier = Modifier.fillMaxSize(), factory = {
                     javafx.embed.swing.JFXPanel().also { fx ->
@@ -111,7 +114,7 @@ fun PanelWebWindow(panel: PanelInstance, title: String, url: String, onFailed: (
                                                 val pw = runCatching { (eng.executeScript(PanelWeb.PASSWORD_FIELDS_JS) as Number).toInt() }.getOrDefault(1)
                                                 when {
                                                     PanelWeb.loggedIn(r, start, location, pw) -> { status = ""; t.cancel() }
-                                                    r == "fail" -> { status = "Войти автоматически не получилось — пароль скопирован на 30 секунд, вставьте его в поле"; onFailed(); t.cancel() }
+                                                    r == "fail" -> { status = tr("s06f8a63f4f"); onFailed(); t.cancel() }
                                                     ++n > 60 -> t.cancel()
                                                 }
                                             }

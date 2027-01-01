@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.desktop.core
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import org.json.JSONObject
 
 /**
@@ -14,8 +17,8 @@ import org.json.JSONObject
 enum class Zapret2Preset(val title: String, val note: String, val strategy: String) {
     /** `NFQWS2_OPT` из config.default апстрима без списков доменов (там MODE_FILTER=none заменяет их пустой строкой). */
     DEFAULT(
-        "Стандартный",
-        "Как штатный zapret2: фейк с испорченной контрольной суммой и разрез для HTTP и TLS, фейк для QUIC.",
+        tr("sc341df4f15"),
+        tr("s0cea086d35"),
         "--filter-tcp=80 --filter-l7=http --payload=http_req --lua-desync=fake:blob=fake_default_http:tcp_md5 --lua-desync=multisplit:pos=method+2 " +
             "--new --filter-tcp=443 --filter-l7=tls --payload=tls_client_hello " +
             "--lua-desync=fake:blob=fake_default_tls:tcp_md5:tcp_seq=-10000 --lua-desync=multidisorder:pos=1,midsld " +
@@ -23,8 +26,8 @@ enum class Zapret2Preset(val title: String, val note: String, val strategy: Stri
     ),
     /** 50-fake-multi.sh из blockcheck2 с её же значениями по умолчанию (FAKE_REPEATS=1, fooling tcp_md5, разрез «2»). */
     FAKE_SPLIT(
-        "Фейк и разрез",
-        "Тот же фейк, но разрез обычный: куски уходят по порядку, без сдвига номера серии.",
+        tr("s719cc0cee5"),
+        tr("sba055a47bb"),
         "--filter-tcp=80 --filter-l7=http --payload=http_req --lua-desync=fake:blob=fake_default_http:tcp_md5:repeats=1 " +
             "--lua-desync=multisplit:pos=method+2,midsld " +
             "--new --filter-tcp=443 --filter-l7=tls --payload=tls_client_hello " +
@@ -33,12 +36,12 @@ enum class Zapret2Preset(val title: String, val note: String, val strategy: Stri
     ),
     /** Разрезы из 20-multi.sh blockcheck2; QUIC не режется и не затрагивается. */
     SPLIT(
-        "Только разрез",
-        "Без фейков: запрос режется на куски, которые уходят по порядку. QUIC не затрагивается.",
+        tr("sa114a0dd0d"),
+        tr("sd1bf814a3c"),
         "--filter-tcp=80 --filter-l7=http --payload=http_req --lua-desync=multisplit:pos=method+2,midsld " +
             "--new --filter-tcp=443 --filter-l7=tls --payload=tls_client_hello --lua-desync=multisplit:pos=2,midsld",
     ),
-    CUSTOM("Своя стратегия", "Строка профилей winws2 целиком: --filter-*, --payload, --lua-desync и --new между профилями.", "");
+    CUSTOM(tr("s30cfa4119a"), tr("s0a5adc63ef"), "");
 
     companion object {
         fun of(name: String?): Zapret2Preset = entries.firstOrNull { it.name == name } ?: DEFAULT
@@ -100,11 +103,11 @@ object Zapret2Args {
         val custom = settings.preset == Zapret2Preset.CUSTOM
         val tokens = if (engine == ZapretEngine.ZAPRET) tokens(strategy, TOKEN_Z1) else tokens(strategy, TOKEN)
         val allowed = if (engine == ZapretEngine.ZAPRET)
-            "Стратегию не понять: допустимы только --new, --filter-tcp, --filter-udp, --filter-l7, --dpi-desync* и значения без пробелов, кавычек и @ " +
-                "(кроме @files/fake/…)."
+            tr("s9ce51e7372") +
+                tr("se4e8de1ccd")
         else
-            "Стратегию не понять: допустимы только --new, --filter-tcp, --filter-udp, --filter-l7, --payload, " +
-                "--out-range, --lua-desync и значения без пробелов, кавычек и @."
+            tr("s8e1a0f858c") +
+                tr("s681e6d9d46")
         val t = tokens ?: return Built(emptyList(), allowed)
         val tcp = linkedSetOf<String>()
         val udp = linkedSetOf<String>()
@@ -118,11 +121,11 @@ object Zapret2Args {
             // `*` и `~` (все порты / все, кроме перечисленных) движки тоже принимают, но перехват «всех портов»
             // из строки стратегии не выводится — порты задаются явно.
             if (!PORTS.matches(v) || v.split(',').any { badPort(it) }) {
-                return Built(emptyList(), "Порт в «$tk» задан неявно: нужны номера или диапазоны через дефис, без * и ~.")
+                return Built(emptyList(), t("s85dd4dc281", "Порт в «{0}» задан неявно: нужны номера или диапазоны через дефис, без * и ~.", tk))
             }
             portList += v.split(',')
         }
-        if (tcp.isEmpty() && udp.isEmpty()) return Built(emptyList(), "В стратегии не задан ни один порт --filter-tcp / --filter-udp.")
+        if (tcp.isEmpty() && udp.isEmpty()) return Built(emptyList(), tr("s7d8e076b3c"))
         val args = mutableListOf<String>()
         if (engine == ZapretEngine.ZAPRET) {
             if (tcp.isNotEmpty()) args += "--wf-tcp=" + tcp.joinToString(",")

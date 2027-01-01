@@ -1,8 +1,5 @@
 package ru.gidravpn.hydra.desktop
 
-import ru.gidravpn.hydra.i18n.tr
-import ru.gidravpn.hydra.i18n.t
-
 import com.sun.net.httpserver.HttpServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -30,7 +27,7 @@ class OpenFluxLiveTest {
     private fun freePort() = ServerSocket(0).use { it.localPort }
 
     @Test fun linksAndArguments() {
-        val p = LinkParser.parseLine(tr("sdf82c1826c"))!!
+        val p = LinkParser.parseLine("openflux://direct?url=10.0.0.5%3A9000&key=s3cret#Мой узел")!!
         assertEquals(Protocol.OPENFLUX, p.protocol); assertEquals("direct", p.transport); assertEquals("10.0.0.5:9000", p.address)
         assertTrue(p.hasValidEndpoint)
         val args = OpenFluxArgs.build(p, 10810, "/tmp/k")
@@ -46,8 +43,8 @@ class OpenFluxLiveTest {
         val yaml = OlcRtcConfigBuilder.build(olc, 10809)
         assertTrue("mode: cnc" in yaml && "\"room42\"" in yaml && "port: 10809" in yaml)
         // 0.7.10: комната со слешем — без «\/» (YAML такой последовательности не знает), имя после $ раскодировано.
-        val jitsi = LinkParser.parseLine(t("sd1bd5c10a9", "olcrtc://jitsi?datachannel@meet.jit.si/Room1#{0}\${'$'}Мой%20узел", "ab".repeat(32)))!!
-        assertEquals(tr("s18d54e3c4f"), jitsi.name)
+        val jitsi = LinkParser.parseLine("olcrtc://jitsi?datachannel@meet.jit.si/Room1#${"ab".repeat(32)}\$Мой%20узел")!!
+        assertEquals("Мой узел", jitsi.name)
         val jy = OlcRtcConfigBuilder.build(jitsi, 10809)
         assertTrue(jy, "id: \"meet.jit.si/Room1\"" in jy && "\\/" !in jy)
     }
@@ -67,7 +64,7 @@ class OpenFluxLiveTest {
     /** Ссылки читает и делает ядро: наш разбор и сборка обязаны с ним совпадать (замороженные ссылки из share/compat_test.go). */
     @Test fun officialLinksAgreeWithCore() {
         val exe = bundledExe()
-        assumeTrue(tr("s8ee5ec013c"), exe != null)
+        assumeTrue("нет бинаря OpenFlux", exe != null)
         val frozen = listOf(
             "openflux://v1/TMpBCsIwEAXQu_y1aTCJm4B4EHEhNehAnAmTaUVK7y6ii771W2B65d5ErSOfF9i7FWSMU-vClbhgh0krMh5mrWfvia3oTOU1fNPwW77SXNwoN-K7P6nI87j_cyGE4GKM0aWUkjtsYL2snwAAAP__",
             "openflux://v1/qlbKS8xNVbJS8k3MzNErKlVIK8pMzUtR0lEqKUrMKy7ILyopVrKKrlYqqSwAKctNzMwpKlXSUSotylGyUnJMck5xTXPPMNT3zPLO8c3zLzBSqo2tBQQAAP__",
@@ -105,12 +102,12 @@ class OpenFluxLiveTest {
 
     @Test fun exportedProfileLinkIsReadByCore() {
         val exe = bundledExe()
-        assumeTrue(tr("s8ee5ec013c"), exe != null)
-        val p = LinkParser.parseLine(tr("sd7512f463a"))!!
+        assumeTrue("нет бинаря OpenFlux", exe != null)
+        val p = LinkParser.parseLine("openflux://direct?url=10.0.0.5%3A9000&key=0123456789abcdef#Мой узел")!!
         val link = LinkBuilder.toLink(p)!!
         assertTrue(link, link.startsWith("openflux://v1/"))
         val cfg = core(exe!!, "--parse-link", link).getJSONObject("config")
-        assertEquals(tr("s18d54e3c4f"), cfg.getString("name"))
+        assertEquals("Мой узел", cfg.getString("name"))
         assertEquals("10.0.0.5:9000", cfg.getJSONArray("transports").getJSONObject(0).getString("dial"))
     }
 
@@ -122,12 +119,12 @@ class OpenFluxLiveTest {
     private fun carryTraffic(session: Boolean) {
         val exe = listOf("openflux.exe", "openflux").flatMap { n -> File("build/hydra-app-resources").listFiles()?.map { File(it, n) }.orEmpty() }
             .firstOrNull { it.isFile && it.canExecute() }
-        assumeTrue(tr("s8ee5ec013c"), exe != null)
+        assumeTrue("нет бинаря OpenFlux", exe != null)
         exe!!
         // Узел выхода не ходит на loopback — цель берём на адресе одного из сетевых адаптеров этой машины.
         val lan = java.net.NetworkInterface.getNetworkInterfaces().asSequence().flatMap { it.inetAddresses.asSequence() }
             .firstOrNull { it is java.net.Inet4Address && !it.isLoopbackAddress }
-        assumeTrue(tr("s8285355bf6"), lan != null)
+        assumeTrue("нет сетевого адреса, отличного от loopback", lan != null)
         val target = lan!!.address
         val web = HttpServer.create(InetSocketAddress("0.0.0.0", 0), 0)
         web.createContext("/") { ex -> val b = "hello-through-openflux".toByteArray(); ex.sendResponseHeaders(200, b.size.toLong()); ex.responseBody.use { it.write(b) } }
@@ -158,7 +155,7 @@ class OpenFluxLiveTest {
                 out.write(byteArrayOf(5, 1, 0, 1, target[0], target[1], target[2], target[3], (port shr 8).toByte(), port.toByte())); out.flush()
                 val reply = ByteArray(10); var n = 0
                 while (n < 10) { val r = inp.read(reply, n, 10 - n); if (r < 0) break; n += r }
-                assertEquals(t("s62c9675881", "SOCKS5 CONNECT отклонён: {0}", reply.joinToString()), 0, reply[1].toInt())
+                assertEquals("SOCKS5 CONNECT отклонён: ${reply.joinToString()}", 0, reply[1].toInt())
                 out.write("GET / HTTP/1.0\r\nHost: x\r\n\r\n".toByteArray()); out.flush()
                 inp.readBytes().toString(Charsets.UTF_8)
             }
@@ -171,7 +168,7 @@ class OpenFluxLiveTest {
                 last = r.exceptionOrNull(); body = r.getOrNull().orEmpty()
                 Thread.sleep(2_000)
             }
-            assertTrue(t("s17e6edf45e", "ответ не дошёл через туннель: {0} {1}", body, last ?: ""), "hello-through-openflux" in body)
+            assertTrue("ответ не дошёл через туннель: $body ${last ?: ""}", "hello-through-openflux" in body)
         } finally {
             client.destroyForcibly(); exit.destroyForcibly(); web.stop(0)
         }

@@ -1,5 +1,7 @@
 package ru.gidravpn.hydra.desktop.core
 
+import ru.gidravpn.hydra.i18n.t
+
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -37,13 +39,13 @@ internal class WinWs2Runner(
      * а в тексте — причина (последние строки вывода).
      */
     fun start(args: List<String>, timeoutMs: Long = START_TIMEOUT_MS): String? {
-        check(process == null || process?.isAlive == false) { "$name уже запущен" }
+        check(process == null || process?.isAlive == false) { t("sad1e415edf", "{0} уже запущен", name) }
         val p = try {
             // Рабочий каталог — папка движка: `--lua-init=@lua/…` и файлы фейков раскрываются относительно него.
             ProcessBuilder(listOf(exe.absolutePath) + args).redirectErrorStream(true)
                 .directory(requireNotNull(exe.absoluteFile.parentFile)).start()
         } catch (e: IOException) {
-            return "$name не запущен: ${e.message ?: e}"
+            return t("se6dea1936a", "{0} не запущен: {1}", name, e.message ?: e)
         }
         synchronized(tailLock) { tail.clear() }
         ready = false
@@ -64,13 +66,13 @@ internal class WinWs2Runner(
                 val code = runCatching { p.waitFor() }.getOrDefault(-1)
                 val worked = ready
                 ready = false
-                if (worked && !stopping) onExit("$name завершился (код $code). ${summary()}")
+                if (worked && !stopping) onExit(t("s8e405ee6f2", "{0} завершился (код {1}). {2}", name, code, summary()))
             }
         }
         val deadline = System.currentTimeMillis() + timeoutMs
         while (!ready && p.isAlive && System.currentTimeMillis() < deadline) Thread.sleep(25)
         if (ready && p.isAlive) return null
-        val reason = if (p.isAlive) "$name не начал перехват за ${timeoutMs / 1000} с" else "$name не запустился"
+        val reason = if (p.isAlive) t("s1d9779a62a", "{0} не начал перехват за {1} с", name, timeoutMs / 1000) else t("s1204a9e7c9", "{0} не запустился", name)
         stopping = true   // ошибку выдаёт start, а не поток чтения
         kill(p)
         return "$reason. ${summary()}"

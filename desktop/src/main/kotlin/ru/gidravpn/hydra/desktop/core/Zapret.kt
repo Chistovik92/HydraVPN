@@ -1,5 +1,7 @@
 package ru.gidravpn.hydra.desktop.core
 
+import ru.gidravpn.hydra.i18n.tr
+
 /**
  * Пакетные движки обхода DPI (0.8.6-b2): перехват на уровне пакетов через WinDivert. Не прокси и не движки
  * профиля «Обход DPI» ([ru.gidravpn.hydra.data.dpi.DpiEngine]): правят пакеты всех программ системы, пока их не
@@ -44,28 +46,28 @@ val packetPresets: List<Pair<String, String>> = Zapret2Preset.entries.map { it.n
 enum class Zapret1Preset(val title: String, val note: String, val strategy: String) {
     /** `NFQWS_OPT` из config.default апстрима. */
     DEFAULT(
-        "Стандартный",
-        "Как штатный zapret: фейк с испорченной контрольной суммой и разрез для HTTP и TLS, фейк для QUIC.",
+        tr("sc341df4f15"),
+        tr("sd563cc7654"),
         "--filter-tcp=80 --dpi-desync=fake,multisplit --dpi-desync-split-pos=method+2 --dpi-desync-fooling=md5sig " +
             "--new --filter-tcp=443 --dpi-desync=fake,multidisorder --dpi-desync-split-pos=1,midsld --dpi-desync-fooling=badseq,md5sig " +
             "--new --filter-udp=443 --dpi-desync=fake --dpi-desync-repeats=6",
     ),
     /** Тот же фейк, но разрез обычный: куски уходят по порядку. */
     FAKE_SPLIT(
-        "Фейк и разрез",
-        "Тот же фейк, но разрез обычный: куски уходят по порядку, без сдвига номера серии.",
+        tr("s719cc0cee5"),
+        tr("sba055a47bb"),
         "--filter-tcp=80 --dpi-desync=fake,multisplit --dpi-desync-split-pos=method+2,midsld --dpi-desync-fooling=md5sig " +
             "--new --filter-tcp=443 --dpi-desync=fake,multisplit --dpi-desync-split-pos=2,midsld --dpi-desync-fooling=md5sig " +
             "--new --filter-udp=443 --dpi-desync=fake --dpi-desync-repeats=1",
     ),
     /** Без фейков: только разрезы; QUIC не затрагивается. */
     SPLIT(
-        "Только разрез",
-        "Без фейков: запрос режется на куски, которые уходят по порядку. QUIC не затрагивается.",
+        tr("sa114a0dd0d"),
+        tr("sd1bf814a3c"),
         "--filter-tcp=80 --dpi-desync=multisplit --dpi-desync-split-pos=method+2,midsld " +
             "--new --filter-tcp=443 --dpi-desync=multisplit --dpi-desync-split-pos=2,midsld",
     ),
-    CUSTOM("Своя стратегия", "Строка профилей winws целиком: --filter-*, --dpi-desync* и --new между профилями.", "");
+    CUSTOM(tr("s30cfa4119a"), tr("s3ed89c1ba2"), "");
 
     companion object {
         fun of(name: String?): Zapret1Preset = entries.firstOrNull { it.name == name } ?: DEFAULT
@@ -103,22 +105,22 @@ object PacketWizard {
 
     fun candidates(engine: ZapretEngine): List<Candidate> = when (engine) {
         ZapretEngine.ZAPRET -> listOf(
-            Candidate("Фейк и беспорядок (стандарт)", z1("--filter-tcp=443 --dpi-desync=fake,multidisorder --dpi-desync-split-pos=1,midsld --dpi-desync-fooling=badseq,md5sig")),
-            Candidate("Фейк и разрез по порядку", z1("--filter-tcp=443 --dpi-desync=fake,multisplit --dpi-desync-split-pos=2,midsld --dpi-desync-fooling=md5sig")),
-            Candidate("Только разрез", z1("--filter-tcp=443 --dpi-desync=multisplit --dpi-desync-split-pos=2,midsld", HTTP_SPLIT, "")),
-            Candidate("Только беспорядок", z1("--filter-tcp=443 --dpi-desync=multidisorder --dpi-desync-split-pos=1,midsld", HTTP_SPLIT, "")),
-            Candidate("Фейк и разрез по 2 байта", z1("--filter-tcp=443 --dpi-desync=fake,split2 --dpi-desync-fooling=md5sig")),
-            Candidate("Фейк и беспорядок по 2 байта", z1("--filter-tcp=443 --dpi-desync=fake,disorder2 --dpi-desync-fooling=md5sig")),
-            Candidate("Фейк, разрез и сдвиг номера", z1("--filter-tcp=443 --dpi-desync=fake,multisplit --dpi-desync-split-pos=1,midsld --dpi-desync-split-seqovl=2 --dpi-desync-fooling=md5sig")),
-            Candidate("Фейк без обмана контрольной суммы", z1("--filter-tcp=443 --dpi-desync=fake,multidisorder --dpi-desync-split-pos=1,midsld")),
+            Candidate(tr("s85d2bcd08e"), z1("--filter-tcp=443 --dpi-desync=fake,multidisorder --dpi-desync-split-pos=1,midsld --dpi-desync-fooling=badseq,md5sig")),
+            Candidate(tr("sd9d7f4f579"), z1("--filter-tcp=443 --dpi-desync=fake,multisplit --dpi-desync-split-pos=2,midsld --dpi-desync-fooling=md5sig")),
+            Candidate(tr("sa114a0dd0d"), z1("--filter-tcp=443 --dpi-desync=multisplit --dpi-desync-split-pos=2,midsld", HTTP_SPLIT, "")),
+            Candidate(tr("sf9bbd89e6d"), z1("--filter-tcp=443 --dpi-desync=multidisorder --dpi-desync-split-pos=1,midsld", HTTP_SPLIT, "")),
+            Candidate(tr("s6b2ec9aed3"), z1("--filter-tcp=443 --dpi-desync=fake,split2 --dpi-desync-fooling=md5sig")),
+            Candidate(tr("sf4a63fae61"), z1("--filter-tcp=443 --dpi-desync=fake,disorder2 --dpi-desync-fooling=md5sig")),
+            Candidate(tr("see85b994e6"), z1("--filter-tcp=443 --dpi-desync=fake,multisplit --dpi-desync-split-pos=1,midsld --dpi-desync-split-seqovl=2 --dpi-desync-fooling=md5sig")),
+            Candidate(tr("s9e8a2f14b6"), z1("--filter-tcp=443 --dpi-desync=fake,multidisorder --dpi-desync-split-pos=1,midsld")),
         )
         ZapretEngine.ZAPRET2 -> listOf(
-            Candidate("Фейк и беспорядок (стандарт)", z2("--filter-tcp=443 --filter-l7=tls --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:tcp_seq=-10000 --lua-desync=multidisorder:pos=1,midsld")),
-            Candidate("Фейк и разрез по порядку", z2("--filter-tcp=443 --filter-l7=tls --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:repeats=1 --lua-desync=multisplit:pos=2,midsld")),
-            Candidate("Только разрез", z2("--filter-tcp=443 --filter-l7=tls --payload=tls_client_hello --lua-desync=multisplit:pos=2,midsld", Z2_HTTP_SPLIT, "")),
-            Candidate("Только беспорядок", z2("--filter-tcp=443 --filter-l7=tls --payload=tls_client_hello --lua-desync=multidisorder:pos=1,midsld", Z2_HTTP_SPLIT, "")),
-            Candidate("Двойной фейк", z2("--filter-tcp=443 --filter-l7=tls --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:repeats=2 --lua-desync=multisplit:pos=1,midsld")),
-            Candidate("Фейк без обмана контрольной суммы", z2("--filter-tcp=443 --filter-l7=tls --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls --lua-desync=multidisorder:pos=1,midsld")),
+            Candidate(tr("s85d2bcd08e"), z2("--filter-tcp=443 --filter-l7=tls --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:tcp_seq=-10000 --lua-desync=multidisorder:pos=1,midsld")),
+            Candidate(tr("sd9d7f4f579"), z2("--filter-tcp=443 --filter-l7=tls --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:repeats=1 --lua-desync=multisplit:pos=2,midsld")),
+            Candidate(tr("sa114a0dd0d"), z2("--filter-tcp=443 --filter-l7=tls --payload=tls_client_hello --lua-desync=multisplit:pos=2,midsld", Z2_HTTP_SPLIT, "")),
+            Candidate(tr("sf9bbd89e6d"), z2("--filter-tcp=443 --filter-l7=tls --payload=tls_client_hello --lua-desync=multidisorder:pos=1,midsld", Z2_HTTP_SPLIT, "")),
+            Candidate(tr("s3ca56d8d4b"), z2("--filter-tcp=443 --filter-l7=tls --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:repeats=2 --lua-desync=multisplit:pos=1,midsld")),
+            Candidate(tr("s9e8a2f14b6"), z2("--filter-tcp=443 --filter-l7=tls --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls --lua-desync=multidisorder:pos=1,midsld")),
         )
     }
 

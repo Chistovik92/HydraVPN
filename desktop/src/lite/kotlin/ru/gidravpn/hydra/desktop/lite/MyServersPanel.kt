@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.desktop.lite
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -66,12 +69,12 @@ internal class MyServersPanel(private val c: AppController, scope: CoroutineScop
         val servers = app?.data?.myServers.orEmpty()
         content.removeAll()
         content.add(column(
-            row(button("Добавить сервер") { addServer() }, button("У меня уже есть панель") { connectPanel() }),
-            note("Свои VPS: установка AmneziaWG, OpenFlux, панелей и нод через общий менеджер Hydra. Данные входа хранятся зашифрованными только на этом компьютере."),
+            row(button(tr("s1feff61693")) { addServer() }, button(tr("s8799dc0c6e")) { connectPanel() }),
+            note(tr("s61f1a15edc")),
             gap = 8,
         ).apply { border = BorderFactory.createEmptyBorder(12, 14, 6, 14) })
-        if (state.stage != Stage.IDLE && state.opServer == null) content.add(section("Добавление сервера", wizard()))
-        if (servers.isEmpty() && state.stage == Stage.IDLE) content.add(note("Серверов пока нет. Нужен VPS с Debian или Ubuntu и вход по SSH."))
+        if (state.stage != Stage.IDLE && state.opServer == null) content.add(section(tr("s1568da76bb"), wizard()))
+        if (servers.isEmpty() && state.stage == Stage.IDLE) content.add(note(tr("sfc547dc09d")))
         servers.forEach { content.add(serverCard(it)) }
         state.error?.takeIf { state.opServer == null && state.stage == Stage.IDLE }?.let { content.add(errorArea(it)) }
         content.revalidate()
@@ -80,52 +83,52 @@ internal class MyServersPanel(private val c: AppController, scope: CoroutineScop
 
     private fun wizard(): Component = when (state.stage) {
         Stage.CONFIRM_FINGERPRINT -> column(
-            note("Проверьте отпечаток SSH. Дальше Hydra будет доверять только ему."),
+            note(tr("s0ff4b54188")),
             JTextArea(state.fingerprint).apply { isEditable = false; lineWrap = true },
-            if (state.previousFingerprint.isBlank()) JLabel("") else note("ВНИМАНИЕ: отпечаток изменился! Раньше: ${state.previousFingerprint}", Danger),
-            row(button("Доверять и войти") { m.confirmFingerprint() }, button("Отмена") { m.reset() }),
+            if (state.previousFingerprint.isBlank()) JLabel("") else note(t("s5180e83608", "ВНИМАНИЕ: отпечаток изменился! Раньше: {0}", state.previousFingerprint), Danger),
+            row(button(tr("s742ed097d8")) { m.confirmFingerprint() }, button(tr("s0ec753be8d")) { m.reset() }),
         )
-        Stage.DONE -> column(note(state.progress), button("Готово") { m.reset() })
-        else -> column(note(state.progress.ifBlank { state.error.orEmpty() }), button("Закрыть") { m.reset() })
+        Stage.DONE -> column(note(state.progress), button(tr("s398c7d4f7b")) { m.reset() })
+        else -> column(note(state.progress.ifBlank { state.error.orEmpty() }), button(tr("s4ae50d3073")) { m.reset() })
     }
 
     private fun serverCard(srv: MyServer): Component {
         val st = state.status[srv.id]
         val busy = state.busy
         val parts = mutableListOf<Component>()
-        parts += row(bold(srv.name), JLabel(if (st?.error != null) "недоступен" else if (st != null) "на связи" else "не проверен"))
-        parts += note("${srv.sshUser}@${srv.host}:${srv.sshPort}" + (srv.nodeOf?.let { " · нода ${it.kind.title} панели «${it.mainName}»" }.orEmpty()))
-        st?.takeIf { it.error == null && it.uptimeSec > 0 }?.let { parts += note("Нагрузка ${it.load} · память ${it.mem} · диск ${it.disk}") }
+        parts += row(bold(srv.name), JLabel(if (st?.error != null) tr("sfe81cd4e60") else if (st != null) tr("sabb33556ec") else tr("sc592c9063a")))
+        parts += note("${srv.sshUser}@${srv.host}:${srv.sshPort}" + (srv.nodeOf?.let { t("sd87ff2429c", " · нода {0} панели «{1}»", it.kind.title, it.mainName) }.orEmpty()))
+        st?.takeIf { it.error == null && it.uptimeSec > 0 }?.let { parts += note(t("sf1e18f3044", "Нагрузка {0} · память {1} · диск {2}", it.load, it.mem, it.disk)) }
         parts += row(
-            button("Проверить") { m.refresh(srv.id) }.apply { isEnabled = !busy },
-            button("Установить") { install(srv) }.apply { isEnabled = !busy && srv.nodeOf == null && !srv.panelOnly },
-            button("Установить ноду") { installNode(srv) }.apply { isEnabled = !busy && !srv.hasServices && srv.nodeOf == null && !srv.panelOnly },
-            button("Данные входа") { login(srv) }.apply { isEnabled = !busy && !srv.panelOnly },
+            button(tr("s52dec92eda")) { m.refresh(srv.id) }.apply { isEnabled = !busy },
+            button(tr("sce88d35b18")) { install(srv) }.apply { isEnabled = !busy && srv.nodeOf == null && !srv.panelOnly },
+            button(tr("s9550a53290")) { installNode(srv) }.apply { isEnabled = !busy && !srv.hasServices && srv.nodeOf == null && !srv.panelOnly },
+            button(tr("s2d71ae4cc5")) { login(srv) }.apply { isEnabled = !busy && !srv.panelOnly },
         )
         srv.awg?.let { awg ->
-            parts += note("AmneziaWG ${awg.generation.label} · UDP ${awg.port} · устройств: ${srv.clients.size}")
-            parts += row(button("Добавить устройство") { addClient(srv) }.apply { isEnabled = !busy },
-                button("Перезапустить AWG") { m.restartService(srv.id, ServerKind.AMNEZIAWG) }.apply { isEnabled = !busy })
+            parts += note(t("s0bc39dc961", "AmneziaWG {0} · UDP {1} · устройств: {2}", awg.generation.label, awg.port, srv.clients.size))
+            parts += row(button(tr("s8c5bfa4afa")) { addClient(srv) }.apply { isEnabled = !busy },
+                button(tr("sc90e94ae31")) { m.restartService(srv.id, ServerKind.AMNEZIAWG) }.apply { isEnabled = !busy })
             srv.clients.forEach { cl -> parts += row(JLabel("• ${cl.name} · ${cl.address}"),
-                button("Конфиг") { m.clientConf(srv.id, cl.name)?.let { m.showConf(cl.name, it) } }.apply { isEnabled = cl.privateKey.isNotBlank() }) }
+                button(tr("s63fb280fd3")) { m.clientConf(srv.id, cl.name)?.let { m.showConf(cl.name, it) } }.apply { isEnabled = cl.privateKey.isNotBlank() }) }
         }
         srv.ofx?.let { ofx ->
-            parts += note("OpenFlux · канал ${ofx.channel} · TCP ${ofx.port}")
-            parts += row(button("Ссылка") { m.ofxLink(srv.id)?.let { m.showConf(srv.name, it) } },
-                button("Перезапустить OpenFlux") { m.restartService(srv.id, ServerKind.OPENFLUX) }.apply { isEnabled = !busy })
+            parts += note(t("sdff12a1b4b", "OpenFlux · канал {0} · TCP {1}", ofx.channel, ofx.port))
+            parts += row(button(tr("s046e475e5a")) { m.ofxLink(srv.id)?.let { m.showConf(srv.name, it) } },
+                button(tr("sc8d9229fa7")) { m.restartService(srv.id, ServerKind.OPENFLUX) }.apply { isEnabled = !busy })
         }
         srv.panel?.let { p ->
-            parts += note("Панель ${p.kind.title} ${p.version} · ${p.baseUrl}")
-            parts += row(button("Открыть панель") { openPanel(srv) },
-                button("Добавить пользователя") { addPanelUser(srv) }.apply { isEnabled = !busy },
-                button("Пользователи") { m.loadPanelClients(srv.id) }.apply { isEnabled = !busy },
-                button("Подключить ноду") { attachNode(srv) }.apply { isEnabled = !busy && srv.fingerprint.isNotBlank() && PanelNodes.supports(p.kind) })
-            p.nodes.forEach { n -> parts += row(JLabel("• нода ${n.name} (${n.host})"), button("Убрать") {
-                if (confirmDelete("Убрать ноду «${n.name}» и удалить её службы?")) m.removePanelNode(srv.id, n.serverId)
+            parts += note(t("s8bb005f913", "Панель {0} {1} · {2}", p.kind.title, p.version, p.baseUrl))
+            parts += row(button(tr("s3d7591a462")) { openPanel(srv) },
+                button(tr("s1a5565a6ec")) { addPanelUser(srv) }.apply { isEnabled = !busy },
+                button(tr("s0f0b8f55ed")) { m.loadPanelClients(srv.id) }.apply { isEnabled = !busy },
+                button(tr("s2a985b0748")) { attachNode(srv) }.apply { isEnabled = !busy && srv.fingerprint.isNotBlank() && PanelNodes.supports(p.kind) })
+            p.nodes.forEach { n -> parts += row(JLabel(t("s8be440f0c4", "• нода {0} ({1})", n.name, n.host)), button(tr("s9c7449bfd1")) {
+                if (confirmDelete(t("sf3073819b6", "Убрать ноду «{0}» и удалить её службы?", n.name))) m.removePanelNode(srv.id, n.serverId)
             }.apply { isEnabled = !busy }) }
-            state.panelClients[srv.id]?.forEach { email -> parts += row(JLabel("• $email"), button("Ссылка") { m.showPanelLinks(srv.id, email) }) }
+            state.panelClients[srv.id]?.forEach { email -> parts += row(JLabel("• $email"), button(tr("s046e475e5a")) { m.showPanelLinks(srv.id, email) }) }
         }
-        if (srv.broken) parts += note("Запись повреждена. Уберите её и подключите панель заново.", Danger)
+        if (srv.broken) parts += note(tr("s1ec34ba854"), Danger)
         val install = state.install?.takeIf { it.serverId == srv.id }
         if (install != null) parts += installPanel(install)
         if (state.opServer == srv.id) {
@@ -133,12 +136,12 @@ internal class MyServersPanel(private val c: AppController, scope: CoroutineScop
             state.error?.takeIf { install == null }?.let { parts += errorArea(it) }
             if (state.log.isNotEmpty() && install == null) parts += logArea(state.log)
         }
-        parts += row(button("Перезагрузить") {
-            if (confirmDelete("Перезагрузить сервер «${srv.name}»?")) m.reboot(srv.id)
-        }.apply { isEnabled = !busy && !srv.panelOnly }, button("Очистить сервер") {
-            if (confirmDelete("Удалить с сервера всё, что ставила Hydra?")) m.wipe(srv.id)
-        }.apply { isEnabled = !busy && !srv.panelOnly; foreground = Danger }, button("Убрать из списка") {
-            if (confirmDelete("Убрать запись из приложения? На сервере ничего не изменится.")) m.forget(srv.id)
+        parts += row(button(tr("s942438813d")) {
+            if (confirmDelete(t("s4ed61ce536", "Перезагрузить сервер «{0}»?", srv.name))) m.reboot(srv.id)
+        }.apply { isEnabled = !busy && !srv.panelOnly }, button(tr("sd93b3beadf")) {
+            if (confirmDelete(tr("s2556be3ed0"))) m.wipe(srv.id)
+        }.apply { isEnabled = !busy && !srv.panelOnly; foreground = Danger }, button(tr("sec2c11cdfd")) {
+            if (confirmDelete(tr("sca24de1b45"))) m.forget(srv.id)
         }.apply { isEnabled = !busy })
         return section(srv.name, *parts.toTypedArray()).apply {
             alignmentX = Component.LEFT_ALIGNMENT
@@ -148,67 +151,67 @@ internal class MyServersPanel(private val c: AppController, scope: CoroutineScop
     }
 
     private fun installPanel(i: ru.gidravpn.hydra.proservers.InstallUi): Component {
-        val parts = mutableListOf<Component>(bold("Установка ${i.form.kind.panel?.title ?: i.form.kind.name}"))
+        val parts = mutableListOf<Component>(bold(t("s85d215da97", "Установка {0}", i.form.kind.panel?.title ?: i.form.kind.name)))
         when (i.stage) {
             InstallStage.CHECKING -> parts += note(state.progress)
             InstallStage.READY -> {
                 i.preflight?.let { pre -> FriendlyText.checklist(pre).forEach { parts += note((if (it.ok) "✓ " else "✗ ") + it.title + if (it.ok) "" else " — ${it.help}", if (it.ok) Muted else Danger) } }
                 FriendlyText.planSentences(i.form.kind, i.form.openFirewall, UiLang.RU, https = i.form.sslIp).forEach { parts += note("• $it") }
-                i.plan.forEach { parts += note("Команда: ${it.title}") }
-                parts += row(button("Установить") { m.runInstall() }.apply { isEnabled = i.preflight?.ok == true && !state.busy }, button("Отмена") { m.closeInstall() })
+                i.plan.forEach { parts += note(t("s0c9d5dd641", "Команда: {0}", it.title)) }
+                parts += row(button(tr("sce88d35b18")) { m.runInstall() }.apply { isEnabled = i.preflight?.ok == true && !state.busy }, button(tr("s0ec753be8d")) { m.closeInstall() })
             }
-            InstallStage.RUNNING -> { parts += note(state.progress); parts += logArea(state.log); parts += button("Остановить") { m.stop() } }
-            InstallStage.DONE -> { parts += note("Готово."); parts += logArea(state.log); parts += button("Закрыть") { m.closeInstall() } }
-            InstallStage.FAILED -> { state.error?.let { parts += errorArea(it) }; parts += logArea(state.log); parts += button("Закрыть") { m.closeInstall() } }
+            InstallStage.RUNNING -> { parts += note(state.progress); parts += logArea(state.log); parts += button(tr("sd4f447c130")) { m.stop() } }
+            InstallStage.DONE -> { parts += note(tr("scbdfd0ab89")); parts += logArea(state.log); parts += button(tr("s4ae50d3073")) { m.closeInstall() } }
+            InstallStage.FAILED -> { state.error?.let { parts += errorArea(it) }; parts += logArea(state.log); parts += button(tr("s4ae50d3073")) { m.closeInstall() } }
         }
-        return section("План установки", *parts.toTypedArray())
+        return section(tr("sd93e6092b2"), *parts.toTypedArray())
     }
 
     private fun addServer() {
         val host = JTextField(22); val port = JTextField("22", 5); val user = JTextField("root", 10)
-        val password = JPasswordField(16); val remember = JCheckBox("Запомнить данные входа", true)
-        val form = JPanel().apply { layout = BoxLayout(this, BoxLayout.Y_AXIS); add(row(JLabel("Адрес:"), host)); add(row(JLabel("SSH-порт:"), port, JLabel("Пользователь:"), user)); add(row(JLabel("Пароль:"), password)); add(remember) }
-        if (JOptionPane.showConfirmDialog(this, form, "Добавить сервер", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return
+        val password = JPasswordField(16); val remember = JCheckBox(tr("s83645e34ce"), true)
+        val form = JPanel().apply { layout = BoxLayout(this, BoxLayout.Y_AXIS); add(row(JLabel(tr("s71bd042bc6")), host)); add(row(JLabel(tr("sf74252617d")), port, JLabel(tr("sfed2441dd2")), user)); add(row(JLabel(tr("sfb125cf3ca")), password)); add(remember) }
+        if (JOptionPane.showConfirmDialog(this, form, tr("s1feff61693"), JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return
         val p = port.text.toIntOrNull() ?: 0
         if (!ru.gidravpn.hydra.proservers.MyServersManager.validHost(host.text.trim()) || p !in 1..65535 || password.password.isEmpty()) {
-            JOptionPane.showMessageDialog(this, "Укажите адрес, SSH-порт и пароль."); return
+            JOptionPane.showMessageDialog(this, tr("sa22856b85d")); return
         }
         m.reset(); m.begin(ServerForm(host.text.trim(), SshTarget(host.text.trim(), p, user.text.ifBlank { "root" }, String(password.password)), remember.isSelected))
     }
 
     private fun login(srv: MyServer) {
-        val user = JTextField(srv.sshUser, 12); val password = JPasswordField(18); val remember = JCheckBox("Запомнить", m.hasSavedLogin(srv.id))
-        if (JOptionPane.showConfirmDialog(this, row(JLabel("Пользователь:"), user, JLabel("Пароль:"), password, remember), "Данные входа", JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION)
+        val user = JTextField(srv.sshUser, 12); val password = JPasswordField(18); val remember = JCheckBox(tr("sd37de3ad18"), m.hasSavedLogin(srv.id))
+        if (JOptionPane.showConfirmDialog(this, row(JLabel(tr("sfed2441dd2")), user, JLabel(tr("sfb125cf3ca")), password, remember), tr("s2d71ae4cc5"), JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION)
             m.changeLogin(srv.id, SshTarget(srv.host, srv.sshPort, user.text, String(password.password)), remember.isSelected)
     }
 
     private fun connectPanel() {
         val address = JTextField(28); val token = JTextField(28); val name = JTextField(16)
-        val form = column(row(JLabel("Название:"), name), row(JLabel("Адрес 3x-ui:"), address), row(JLabel("API-токен:"), token))
-        if (JOptionPane.showConfirmDialog(this, form, "У меня уже есть панель", JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION)
+        val form = column(row(JLabel(tr("s37e1ddf1dc")), name), row(JLabel(tr("s15c75f45df")), address), row(JLabel(tr("s311a6c3c5b")), token))
+        if (JOptionPane.showConfirmDialog(this, form, tr("s8799dc0c6e"), JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION)
             m.connectPanel(name.text, address.text, token.text)
     }
 
     private fun install(srv: MyServer) {
         val kinds = ServerKind.entries.toTypedArray()
         val choice = JComboBox(kinds)
-        val port = JTextField("51820", 6); val channel = JTextField("hydra", 12); val fw = JCheckBox("Открыть порт в файрволе")
-        if (JOptionPane.showConfirmDialog(this, column(row(JLabel("Служба:"), choice), row(JLabel("Порт AWG:"), port, JLabel("Канал OpenFlux:"), channel), fw), "Установить на ${srv.name}", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return
+        val port = JTextField("51820", 6); val channel = JTextField("hydra", 12); val fw = JCheckBox(tr("s33d9528b97"))
+        if (JOptionPane.showConfirmDialog(this, column(row(JLabel(tr("se754a68bd7")), choice), row(JLabel(tr("s5758bfb748")), port, JLabel(tr("sbc1cd4a4dd")), channel), fw), t("s082544258f", "Установить на {0}", srv.name), JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return
         val kind = choice.selectedItem as ServerKind
-        if (kind == ServerKind.OPENFLUX && !OfxNodeSpec.validChannel(channel.text)) { JOptionPane.showMessageDialog(this, "Некорректное имя канала"); return }
+        if (kind == ServerKind.OPENFLUX && !OfxNodeSpec.validChannel(channel.text)) { JOptionPane.showMessageDialog(this, tr("s49e446e37e")); return }
         m.prepareInstall(srv.id, ServiceForm(kind = kind, generation = AwgGeneration.V2_0, awgPort = port.text.toIntOrNull() ?: 51820, openFirewall = fw.isSelected, channel = channel.text))
     }
 
     private fun installNode(srv: MyServer) {
         val panels = m.nodePanels(srv.id)
-        if (panels.isEmpty()) { JOptionPane.showMessageDialog(this, "Сначала установите 3x-ui, PasarGuard, Remnawave или Nexora на другом сервере."); return }
-        choose("Установить ноду", panels, "Hydra установит ноду и откроет её порты только для главного сервера.") { m.installNode(srv.id, it.id) }
+        if (panels.isEmpty()) { JOptionPane.showMessageDialog(this, tr("s9542b5ec9c")); return }
+        choose(tr("s9550a53290"), panels, tr("se81ff33118")) { m.installNode(srv.id, it.id) }
     }
 
     private fun attachNode(srv: MyServer) {
         val candidates = m.nodeCandidates(srv.id)
-        if (candidates.isEmpty()) { JOptionPane.showMessageDialog(this, "Нет свободного сервера. Добавьте второй сервер без служб Hydra."); return }
-        choose("Подключить ноду к ${srv.panel?.kind?.title}", candidates, "Выберите сервер будущей ноды.") { m.addPanelNode(srv.id, it.id) }
+        if (candidates.isEmpty()) { JOptionPane.showMessageDialog(this, tr("sc83501ad5b")); return }
+        choose(t("se4a9734412", "Подключить ноду к {0}", srv.panel?.kind?.title), candidates, tr("s2f70ba1941")) { m.addPanelNode(srv.id, it.id) }
     }
 
     private fun choose(title: String, servers: List<MyServer>, text: String, action: (MyServer) -> Unit) {
@@ -217,13 +220,13 @@ internal class MyServersPanel(private val c: AppController, scope: CoroutineScop
     }
 
     private fun addClient(srv: MyServer) {
-        val name = JOptionPane.showInputDialog(this, "Имя устройства латиницей:")?.trim().orEmpty()
+        val name = JOptionPane.showInputDialog(this, tr("s78eab1ab88"))?.trim().orEmpty()
         if (name.matches(Regex("[A-Za-z0-9_-]{1,24}")) && srv.clients.none { it.name == name }) m.addClient(srv.id, name)
-        else if (name.isNotEmpty()) JOptionPane.showMessageDialog(this, "Некорректное или занятое имя")
+        else if (name.isNotEmpty()) JOptionPane.showMessageDialog(this, tr("sd8735de699"))
     }
 
     private fun addPanelUser(srv: MyServer) {
-        val name = JOptionPane.showInputDialog(this, "Имя пользователя:")?.trim().orEmpty()
+        val name = JOptionPane.showInputDialog(this, tr("s7548eeac3b"))?.trim().orEmpty()
         if (name.isNotBlank()) m.addPanelClient(srv.id, name)
     }
 
@@ -248,8 +251,8 @@ internal class MyServersPanel(private val c: AppController, scope: CoroutineScop
             if (loginShown == req.serverId + req.title + req.error) return
             loginShown = req.serverId + req.title + req.error
             SwingUtilities.invokeLater {
-                val password = JPasswordField(20); val remember = JCheckBox("Запомнить", true)
-                val ok = JOptionPane.showConfirmDialog(this, column(note(req.error ?: req.title), row(JLabel("Пароль:"), password), remember), "Вход на сервер", JOptionPane.OK_CANCEL_OPTION)
+                val password = JPasswordField(20); val remember = JCheckBox(tr("sd37de3ad18"), true)
+                val ok = JOptionPane.showConfirmDialog(this, column(note(req.error ?: req.title), row(JLabel(tr("sfb125cf3ca")), password), remember), tr("s689b6b774c"), JOptionPane.OK_CANCEL_OPTION)
                 val srv = app?.data?.myServers?.firstOrNull { it.id == req.serverId }
                 if (ok == JOptionPane.OK_OPTION && srv != null) m.provideLogin(SshTarget(srv.host, srv.sshPort, srv.sshUser, String(password.password)), remember.isSelected) else m.cancelLogin()
             }
@@ -260,7 +263,7 @@ internal class MyServersPanel(private val c: AppController, scope: CoroutineScop
             shownConfig = conf
             SwingUtilities.invokeLater {
                 val area = JTextArea(conf, 16, 60).apply { isEditable = false; lineWrap = true }
-                JOptionPane.showMessageDialog(this, JScrollPane(area), "Подключение «$name» — ключ доступа, не публикуйте", JOptionPane.INFORMATION_MESSAGE)
+                JOptionPane.showMessageDialog(this, JScrollPane(area), t("sd1c2a66161", "Подключение «{0}» — ключ доступа, не публикуйте", name), JOptionPane.INFORMATION_MESSAGE)
                 m.hideShown()
             }
         }

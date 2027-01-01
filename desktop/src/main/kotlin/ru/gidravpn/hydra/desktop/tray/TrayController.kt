@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.desktop.tray
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -64,13 +67,13 @@ class TrayController(
     fun install(): Boolean {
         if (!runCatching { SystemTray.isSupported() }.getOrDefault(false)) return false
         val menu = PopupMenu()
-        MenuItem("Открыть ${Platform.appName}").also { it.addActionListener { onOpen() }; menu.add(it) }
-        toggleItem = MenuItem("Подключить").also { it.addActionListener { toggle() }; menu.add(it) }
+        MenuItem(t("sadae081f6a", "Открыть {0}", Platform.appName)).also { it.addActionListener { onOpen() }; menu.add(it) }
+        toggleItem = MenuItem(tr("s124298ec71")).also { it.addActionListener { toggle() }; menu.add(it) }
         if (controller.elevationAvailable && !controller.isElevated) {
-            MenuItem("Перезапустить от администратора").also { it.addActionListener { controller.relaunchElevated() }; menu.add(it) }
+            MenuItem(tr("se51601547c")).also { it.addActionListener { controller.relaunchElevated() }; menu.add(it) }
         }
         menu.addSeparator()
-        MenuItem("Выход").also { it.addActionListener { onQuit() }; menu.add(it) }
+        MenuItem(tr("sc42457057d")).also { it.addActionListener { onQuit() }; menu.add(it) }
         val ti = TrayIcon(image, Platform.appName, menu).apply { isImageAutoSize = true }
         ti.addMouseListener(object : MouseAdapter() {
             // Левая кнопка — плашка; правая отдаётся системному меню.
@@ -113,7 +116,7 @@ class TrayController(
         }
         if (ui.status == Status.CONNECTED && prev?.status != Status.CONNECTED) connectedSince = System.currentTimeMillis()
         icon?.toolTip = tooltip(ui)
-        toggleItem.label = if (ui.active || ui.blocked) "Отключить" else "Подключить"
+        toggleItem.label = if (ui.active || ui.blocked) tr("s94d07a2171") else tr("s124298ec71")
         plaque?.update(ui, connectedSince)
         if (prev != null && prev.status != ui.status) notifyChange(prev, ui)
     }
@@ -122,10 +125,10 @@ class TrayController(
     private fun notifyChange(prev: UiState, ui: UiState) {
         val ti = icon ?: return
         when (ui.status) {
-            Status.CONNECTED -> ti.displayMessage("${Platform.appName} — подключено", serverLine(ui) ?: "Туннель зашифрован", TrayIcon.MessageType.INFO)
-            Status.ERROR -> ti.displayMessage("${Platform.appName} — ошибка", ui.statusText, TrayIcon.MessageType.ERROR)
+            Status.CONNECTED -> ti.displayMessage(t("s49a0cda810", "{0} — подключено", Platform.appName), serverLine(ui) ?: tr("s5592db1179"), TrayIcon.MessageType.INFO)
+            Status.ERROR -> ti.displayMessage(t("sb754c40bbf", "{0} — ошибка", Platform.appName), ui.statusText, TrayIcon.MessageType.ERROR)
             Status.DISCONNECTED -> if (prev.status == Status.CONNECTED || prev.status == Status.STOPPING)
-                ti.displayMessage("${Platform.appName} — отключено", "Туннель остановлен", TrayIcon.MessageType.NONE)
+                ti.displayMessage(t("s23fcac6071", "{0} — отключено", Platform.appName), tr("s4d87cae7a3"), TrayIcon.MessageType.NONE)
             else -> {}
         }
     }
@@ -164,13 +167,13 @@ class TrayController(
         }
 
         fun bytes(b: Long): String = when {
-            b >= 1L shl 30 -> "%.2f ГБ".format(b / (1L shl 30).toDouble())
-            b >= 1L shl 20 -> "%.1f МБ".format(b / (1L shl 20).toDouble())
-            b >= 1L shl 10 -> "%.0f КБ".format(b / 1024.0)
-            else -> "$b Б"
+            b >= 1L shl 30 -> tr("sf4aee12c68").format(b / (1L shl 30).toDouble())
+            b >= 1L shl 20 -> tr("s93eb0c0182").format(b / (1L shl 20).toDouble())
+            b >= 1L shl 10 -> tr("s5e4bff39bd").format(b / 1024.0)
+            else -> t("s75e16f6e58", "{0} Б", b)
         }
 
-        fun speed(b: Long) = bytes(b) + "/с"
+        fun speed(b: Long) = bytes(b) + tr("sa9208f0400")
 
         /** 3725 с → «1:02:05». */
         fun duration(ms: Long): String {
@@ -194,7 +197,7 @@ private class Plaque(private val onToggle: () -> Unit, private val onOpen: () ->
     private val totals = label(color = dim, size = 11f)
     private val check = label(color = dim, size = 11f)
     private val toggle = JButton().apply { addActionListener { this@Plaque.hide(); onToggle() } }
-    private val open = JButton("Открыть").apply { addActionListener { this@Plaque.hide(); onOpen() } }
+    private val open = JButton(tr("s1259571a15")).apply { addActionListener { this@Plaque.hide(); onOpen() } }
 
     val isShowing get() = window.isVisible
 
@@ -236,17 +239,17 @@ private class Plaque(private val onToggle: () -> Unit, private val onOpen: () ->
         }
         title.foreground = fg
         title.text = ui.statusText
-        server.text = TrayController.serverLine(ui) ?: "Сервер не выбран"
+        server.text = TrayController.serverLine(ui) ?: tr("sf5031c86bd")
         val live = ui.status == Status.CONNECTED
         traffic.isVisible = live; totals.isVisible = live; check.isVisible = live
         if (live) {
             traffic.text = "↓ ${TrayController.speed(ui.downSpeed)}    ↑ ${TrayController.speed(ui.upSpeed)}"
-            totals.text = "Всего: ↓ ${TrayController.bytes(ui.downTotal)}   ↑ ${TrayController.bytes(ui.upTotal)}"
-            val time = if (connectedSince > 0) "Соединение: " + TrayController.duration(System.currentTimeMillis() - connectedSince) else ""
-            val ping = ui.delayMs?.let { "Проверка: $it мс" } ?: ""
+            totals.text = t("s82b20d02a5", "Всего: ↓ {0}   ↑ {1}", TrayController.bytes(ui.downTotal), TrayController.bytes(ui.upTotal))
+            val time = if (connectedSince > 0) tr("s5562ba06b5") + TrayController.duration(System.currentTimeMillis() - connectedSince) else ""
+            val ping = ui.delayMs?.let { t("sf358d5ab7a", "Проверка: {0} мс", it) } ?: ""
             check.text = listOf(time, ping).filter { it.isNotEmpty() }.joinToString("   ").ifEmpty { " " }
         }
-        toggle.text = if (ui.active || ui.blocked) "Отключить" else "Подключить"
+        toggle.text = if (ui.active || ui.blocked) tr("s94d07a2171") else tr("s124298ec71")
         toggle.isEnabled = ui.status != Status.STOPPING
         window.pack()
         window.size = Dimension(maxOf(window.width, 300), window.height)

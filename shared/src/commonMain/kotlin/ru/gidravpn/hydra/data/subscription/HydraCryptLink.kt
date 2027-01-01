@@ -1,5 +1,7 @@
 package ru.gidravpn.hydra.data.subscription
 
+import ru.gidravpn.hydra.i18n.tr
+
 import org.json.JSONObject
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
@@ -55,7 +57,7 @@ object HydraCryptLink {
     private val key: SecretKeySpec by lazy {
         val a = hex(KEYMAT_A_HEX)
         val b = hex(KEYMAT_B_HEX)
-        require(a.size == 32 && b.size == 32) { "keymat повреждён" }
+        require(a.size == 32 && b.size == 32) { tr("s47f5e2145c") }
         val seed = (SALT_P1 + SALT_P2 + SALT_P3 + SALT_P4).toByteArray(StandardCharsets.UTF_8) + a + b
         SecretKeySpec(sha256(seed), "AES")
     }

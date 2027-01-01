@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.desktop.ui
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
@@ -67,18 +70,18 @@ import java.text.DateFormat
 import java.util.Date
 
 private val kindNames = mapOf(
-    RouteKind.APP to "Приложение (Android)", RouteKind.PROCESS to "Программа", RouteKind.DOMAIN to "Домен", RouteKind.SUFFIX to "Суффикс домена",
-    RouteKind.KEYWORD to "Ключевое слово", RouteKind.REGEX to "Regex", RouteKind.CIDR to "Диапазон IP", RouteKind.SRC_CIDR to "IP клиента",
-    RouteKind.PORT to "Порт", RouteKind.PROTOCOL to "Протокол (tls, http, quic…)", RouteKind.NETWORK to "Сеть (tcp/udp)",
-    RouteKind.GEOIP to "Страна (IP)", RouteKind.GEOSITE to "Страна (домены)",
+    RouteKind.APP to tr("sc03264a415"), RouteKind.PROCESS to tr("s87163ce62b"), RouteKind.DOMAIN to tr("s98bda38eab"), RouteKind.SUFFIX to tr("s6af929c79f"),
+    RouteKind.KEYWORD to tr("sb259f34c88"), RouteKind.REGEX to "Regex", RouteKind.CIDR to tr("sc294cfe718"), RouteKind.SRC_CIDR to tr("sf4ad4c044e"),
+    RouteKind.PORT to tr("s84543ec4ee"), RouteKind.PROTOCOL to tr("s7b62cd975f"), RouteKind.NETWORK to tr("s9296726d5c"),
+    RouteKind.GEOIP to tr("s312b34bcdf"), RouteKind.GEOSITE to tr("s2e809a857d"),
 )
 
 private fun targetName(t: String, servers: List<ServerProfile>, groups: List<RouteGroup>): String = when (t) {
     RouteTarget.PROXY -> "VPN"
-    RouteTarget.DIRECT -> "Напрямую"
-    RouteTarget.DPI -> "Обход DPI"
-    RouteTarget.TGWS -> "Telegram по WebSocket"
-    RouteTarget.BLOCK -> "Блок"
+    RouteTarget.DIRECT -> tr("s1667336ad3")
+    RouteTarget.DPI -> tr("s391eb47591")
+    RouteTarget.TGWS -> tr("s43af6af559")
+    RouteTarget.BLOCK -> tr("s00eb06d58a")
     else -> RouteTarget.nodeId(t)?.let { id -> servers.firstOrNull { it.id == id }?.name }
         ?: groups.firstOrNull { it.tag == t }?.let { "◎ ${it.name}" } ?: t
 }
@@ -109,136 +112,136 @@ internal fun dpiEngineChoice(ui: UiState): DpiEngineChoice =
 private fun DpiWizardSection(c: AppController, ui: UiState) {
     val probe by c.dpiProbe.collectAsState()
     val choice = dpiEngineChoice(ui)
-    Section("Подобрать обход за меня") {
+    Section(tr("sc71e239917")) {
         val ps = ui.data.settings.routing.routes.dpi.probe
         when (choice) {
             is DpiEngineChoice.Proxy -> {
                 val engine = choice.engine
-                Text("Отметьте, что должно открываться. Hydra переберёт готовые стратегии движка $engine на вашем подключении и покажет лучшие.",
+                Text(t("sd8c8de3acd", "Отметьте, что должно открываться. Hydra переберёт готовые стратегии движка {0} на вашем подключении и покажет лучшие.", engine),
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (Platform.bundledDpi(engine) == null) {
-                    Text("$engine не вошёл в эту сборку — подбор недоступен.", color = Warn, fontSize = 12.sp)
+                    Text(t("sb94114e455", "{0} не вошёл в эту сборку — подбор недоступен.", engine), color = Warn, fontSize = 12.sp)
                     return@Section
                 }
             }
             is DpiEngineChoice.Packet -> {
                 val engine = choice.engine
-                Text("Отметьте, что должно открываться. Hydra по очереди запустит стратегии движка ${engine.title} на этой системе и проверит сайты напрямую — так же, как ими пользуется браузер и остальные программы.",
+                Text(t("s99b6a2e08c", "Отметьте, что должно открываться. Hydra по очереди запустит стратегии движка {0} на этой системе и проверит сайты напрямую — так же, как ими пользуется браузер и остальные программы.", engine.title),
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (!c.packetAvailable(engine)) {
-                    Text("${engine.title} не вошёл в эту сборку — подбор недоступен.", color = Warn, fontSize = 12.sp)
+                    Text(t("se2e613a0b9", "{0} не вошёл в эту сборку — подбор недоступен.", engine.title), color = Warn, fontSize = 12.sp)
                     return@Section
                 }
-                if (!c.isElevated) Text("Для запуска ${engine.exe} нужны права администратора — перезапустите Hydra от его имени.", color = Warn, fontSize = 12.sp)
+                if (!c.isElevated) Text(t("s42523f9106", "Для запуска {0} нужны права администратора — перезапустите Hydra от его имени.", engine.exe), color = Warn, fontSize = 12.sp)
             }
         }
         var extra by remember { mutableStateOf("") }
         var listsDialog by remember { mutableStateOf(false) }
         var showAll by remember { mutableStateOf(false) }
-        val chosen = ps.selectedSites().keys.map { groupNames[it] ?: it }.joinToString(", ").ifEmpty { "Ничего не выбрано" }
+        val chosen = ps.selectedSites().keys.map { groupNames[it] ?: it }.joinToString(", ").ifEmpty { tr("s00c1c5b21b") }
         Box {
-            OutlinedTextField(chosen, {}, Modifier.fillMaxWidth(), readOnly = true, singleLine = true, label = { Text("Списки доменов") },
+            OutlinedTextField(chosen, {}, Modifier.fillMaxWidth(), readOnly = true, singleLine = true, label = { Text(tr("s61dd24d503")) },
                 trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) })
             Box(Modifier.matchParentSize().clickable { listsDialog = true })
         }
         if (listsDialog) SiteListsDialog(c, ui) { listsDialog = false }
-        OutlinedTextField(extra, { extra = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Свой сайт (необязательно), например example.com") })
+        OutlinedTextField(extra, { extra = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(tr("s184712bb49")) })
         // Уровень скана (0.8.6, blockcheck2 SCANLEVEL): быстро / стандартно / принудительно. Хранится в настройках подбора.
-        Text("Глубина проверки", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(tr("s1dec8d5eb4"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         ChipRow {
             DpiScanLevel.entries.forEach { l ->
                 val title = when (l) {
-                    DpiScanLevel.QUICK -> "Быстро (первые стратегии, стоп на первой удаче)"
-                    DpiScanLevel.STANDARD -> "Стандартно (все готовые стратегии)"
-                    DpiScanLevel.FORCE -> "Принудительно (всё подряд, даже если сайты открываются без обхода)"
+                    DpiScanLevel.QUICK -> tr("s0837cd790d")
+                    DpiScanLevel.STANDARD -> tr("s55be208191")
+                    DpiScanLevel.FORCE -> tr("s5f65e69123")
                 }
                 FilterChip(selected = ps.scan == l, onClick = { c.setProbe { it.copy(scan = l) } }, label = { Text(title) })
             }
         }
         // По какому протоколу обращаться к сайтам (blockcheck2: отдельные проверки https tls 1.2 / tls 1.3 / http3).
-        Text("Как обращаться к сайтам", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(tr("sa91ee7c5dd"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         ChipRow {
             DpiProbe.Protocol.entries.forEach { p ->
                 val title = when (p) {
-                    DpiProbe.Protocol.AUTO -> "Как обычно (TLS 1.2 или 1.3)"
-                    DpiProbe.Protocol.TLS12 -> "Только TLS 1.2"
-                    DpiProbe.Protocol.TLS13 -> "Только TLS 1.3"
-                    DpiProbe.Protocol.HTTP3 -> "Только HTTP/3 (QUIC)"
+                    DpiProbe.Protocol.AUTO -> tr("s44df921578")
+                    DpiProbe.Protocol.TLS12 -> tr("s5969c26603")
+                    DpiProbe.Protocol.TLS13 -> tr("sf9c45a2415")
+                    DpiProbe.Protocol.HTTP3 -> tr("sca674b5877")
                 }
                 // Честно: чего платформа не умеет — помечаем, а не выдаём поддельный результат.
                 FilterChip(selected = ps.protocol == p, onClick = { c.setProbe { it.copy(protocol = p) } },
-                    label = { Text(if (DpiProbe.supports(p)) title else "$title — недоступно на этой платформе") })
+                    label = { Text(if (DpiProbe.supports(p)) title else t("sd472a84f46", "{0} — недоступно на этой платформе", title)) })
             }
         }
-        if (probe.running) OutlinedButton(onClick = { c.cancelProbe() }) { Text("Остановить") }
+        if (probe.running) OutlinedButton(onClick = { c.cancelProbe() }) { Text(tr("sd4f447c130")) }
         else Button(onClick = {
             when (choice) {
                 is DpiEngineChoice.Proxy -> c.probeDpi(extra, ps.scan, ps.protocol)
                 is DpiEngineChoice.Packet -> c.probePacket(choice.engine, extra, ps.scan, ps.protocol)
             }
-        }) { Text("Начать подбор") }
+        }) { Text(tr("s14f145ccd3")) }
         if (ui.active && ui.data.settings.mode == ru.gidravpn.hydra.desktop.ConnectionMode.TUN)
-            Text("Идёт подключение в режиме TUN: проверка пойдёт через VPN. Отключитесь для честного результата.", color = Warn, fontSize = 12.sp)
+            Text(tr("sb68fda69ad"), color = Warn, fontSize = 12.sp)
         // 0.8.6: пакетный движок правит пакеты всех программ — и проверки мастера; результат тогда ничего не говорит о стратегии.
         if (ui.zapret2Running)
-            Text("Работает ${ui.packetEngine.title}: он уже режет и подменяет пакеты, поэтому любая стратегия покажется рабочей. Выберите его в списке «Движок» и выключите «Перехватывать пакеты» для честного результата.",
+            Text(t("sd2754e8a9c", "Работает {0}: он уже режет и подменяет пакеты, поэтому любая стратегия покажется рабочей. Выберите его в списке «Движок» и выключите «Перехватывать пакеты» для честного результата.", ui.packetEngine.title),
                 color = Warn, fontSize = 12.sp)
         if (probe.running) {
             LinearProgressIndicator(progress = { if (probe.total == 0) 0f else probe.done.toFloat() / probe.total }, Modifier.fillMaxWidth())
-            Text("Проверено ${probe.done} из ${probe.total}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(t("s3611b4a3e2", "Проверено {0} из {1}", probe.done, probe.total), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         probe.error?.let { Text(it, color = Danger, fontSize = 12.sp) }
         if (probe.finished && probe.ipBlocked.isNotEmpty()) {
             // 0.8.5: не открывается ни с одной стратегией и серверы не отвечают даже по TCP — блокировка по IP.
             val names = probe.ipBlocked.joinToString(", ") { groupNames[it] ?: it }
-            Text("$names: серверы не отвечают даже на уровне TCP — провайдер блокирует по IP. Обход DPI здесь не поможет, подключитесь через VPN-сервер.",
+            Text(t("sc3678998d0", "{0}: серверы не отвечают даже на уровне TCP — провайдер блокирует по IP. Обход DPI здесь не поможет, подключитесь через VPN-сервер.", names),
                 color = Danger, fontSize = 12.sp)
         }
         // 0.8.6 (логика blockcheck2): подмена DNS, подмена ответа редиректом, неразрешающиеся домены.
         if (probe.finished || probe.unresolved.isNotEmpty()) {
             val names = { s: Set<String> -> s.joinToString(", ") { groupNames[it] ?: it } }
-            if (probe.dnsHijack.isNotEmpty()) Text("${names(probe.dnsHijack)}: DNS отдаёт только заглушки вместо адресов — провайдер подменяет DNS. Обход DPI это не исправит: выберите шифрованный «DNS (внутри туннеля)».",
+            if (probe.dnsHijack.isNotEmpty()) Text(t("s4555e6222d", "{0}: DNS отдаёт только заглушки вместо адресов — провайдер подменяет DNS. Обход DPI это не исправит: выберите шифрованный «DNS (внутри туннеля)».", names(probe.dnsHijack)),
                 color = Danger, fontSize = 12.sp)
-            if (probe.dnsMismatch.isNotEmpty()) Text("${names(probe.dnsMismatch)}: системный DNS отвечает иначе, чем публичный (8.8.8.8, 1.1.1.1), — ни один адрес сайта не совпал. Провайдер может подменять DNS. Обход DPI это не исправит: выберите шифрованный «DNS (внутри туннеля)».",
+            if (probe.dnsMismatch.isNotEmpty()) Text(t("sf3369d3ef8", "{0}: системный DNS отвечает иначе, чем публичный (8.8.8.8, 1.1.1.1), — ни один адрес сайта не совпал. Провайдер может подменять DNS. Обход DPI это не исправит: выберите шифрованный «DNS (внутри туннеля)».", names(probe.dnsMismatch)),
                 color = Danger, fontSize = 12.sp)
-            if (probe.httpRedirect.isNotEmpty()) Text("${names(probe.httpRedirect)}: по обычному HTTP провайдер отвечает редиректом на чужой сайт — DPI подменяет ответы, обход нужен.",
+            if (probe.httpRedirect.isNotEmpty()) Text(t("sd1554abf3a", "{0}: по обычному HTTP провайдер отвечает редиректом на чужой сайт — DPI подменяет ответы, обход нужен.", names(probe.httpRedirect)),
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (probe.unresolved.isNotEmpty()) Text("${names(probe.unresolved)}: домены не разрешаются в IP-адреса. Проверьте подключение и DNS.",
+            if (probe.unresolved.isNotEmpty()) Text(t("s3959e7ab65", "{0}: домены не разрешаются в IP-адреса. Проверьте подключение и DNS.", names(probe.unresolved)),
                 color = Danger, fontSize = 12.sp)
             // 0.8.6 (blockcheck2, check_dpi_ip_block): подмена IP; curl_test_https_tls12 / tls13 без обхода.
-            if (probe.ipSubstituted.isNotEmpty()) Text("${names(probe.ipSubstituted)}: открывается, если соединяться с чужым адресом — провайдер блокирует по IP, а не по имени. Стратегии обхода DPI здесь не помогут, подключитесь через VPN-сервер.",
+            if (probe.ipSubstituted.isNotEmpty()) Text(t("s7705d47a90", "{0}: открывается, если соединяться с чужым адресом — провайдер блокирует по IP, а не по имени. Стратегии обхода DPI здесь не помогут, подключитесь через VPN-сервер.", names(probe.ipSubstituted)),
                 color = Danger, fontSize = 12.sp)
-            if (probe.sniBlock.isNotEmpty()) Text("${names(probe.sniBlock)}: адреса отвечают, но соединение режется по имени домена — именно для этого нужны стратегии обхода DPI.",
+            if (probe.sniBlock.isNotEmpty()) Text(t("se00ae558e3", "{0}: адреса отвечают, но соединение режется по имени домена — именно для этого нужны стратегии обхода DPI.", names(probe.sniBlock)),
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (probe.tls12Opens.isNotEmpty()) Text("${names(probe.tls12Opens)}: без обхода сайт открывается по принудительному TLS 1.2, но не по TLS 1.3 — DPI режет соединения TLS 1.3.",
+            if (probe.tls12Opens.isNotEmpty()) Text(t("s5d7ea24143", "{0}: без обхода сайт открывается по принудительному TLS 1.2, но не по TLS 1.3 — DPI режет соединения TLS 1.3.", names(probe.tls12Opens)),
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (probe.tls13Opens.isNotEmpty()) Text("${names(probe.tls13Opens)}: без обхода сайт открывается по принудительному TLS 1.3, но не по TLS 1.2 — DPI режет соединения TLS 1.2.",
+            if (probe.tls13Opens.isNotEmpty()) Text(t("s19dcd194b1", "{0}: без обхода сайт открывается по принудительному TLS 1.3, но не по TLS 1.2 — DPI режет соединения TLS 1.2.", names(probe.tls13Opens)),
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (probe.cleanUnavailable) Text("${ps.cleanHost} не открывается без обхода — проверка подмены IP пропущена.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (probe.cleanUnavailable) Text(t("s42626a55b7", "{0} не открывается без обхода — проверка подмены IP пропущена.", ps.cleanHost), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         // Выбранного протокола платформа не умеет («tests disabled» у blockcheck2) — честно, без поддельных результатов.
         if (ps.protocol in probe.unavailable) {
             val p = when (ps.protocol) {
                 DpiProbe.Protocol.TLS12 -> "TLS 1.2"; DpiProbe.Protocol.TLS13 -> "TLS 1.3"; DpiProbe.Protocol.HTTP3 -> "HTTP/3"; DpiProbe.Protocol.AUTO -> ""
             }
-            Text("Проверка «$p» недоступна на этой платформе: клиент не умеет принудительно использовать этот протокол.", color = Danger, fontSize = 12.sp)
+            Text(t("s485e7278fc", "Проверка «{0}» недоступна на этой платформе: клиент не умеет принудительно использовать этот протокол.", p), color = Danger, fontSize = 12.sp)
         }
         probe.baseline?.let { b ->
-            Text(if (b.percent >= 95) "Без обхода уже открывается ${b.percent}% сайтов — скорее всего, обход вам не нужен." else "Без обхода открывается только ${b.percent}% сайтов.",
+            Text(if (b.percent >= 95) t("s948f691697", "Без обхода уже открывается {0}% сайтов — скорее всего, обход вам не нужен.", b.percent) else t("sbb8407c3fa", "Без обхода открывается только {0}% сайтов.", b.percent),
                 fontSize = 12.sp, color = if (b.percent >= 95) Accent else MaterialTheme.colorScheme.onSurfaceVariant)
         }
         val packet = probe.packetEngine
         if (packet == null && probe.results.isNotEmpty() && choice is DpiEngineChoice.Proxy && probe.engine != choice.engine)
-            Text("Результаты найдены движком ${probe.engine.label}: «Использовать» переключит движок обхода на него.", fontSize = 12.sp, color = Warn)
+            Text(t("s712635bd4b", "Результаты найдены движком {0}: «Использовать» переключит движок обхода на него.", probe.engine.label), fontSize = 12.sp, color = Warn)
         if (packet != null && (choice as? DpiEngineChoice.Packet)?.engine != packet)
-            Text("Результаты найдены движком ${packet.title}: «Использовать» выберет его в списке «Движок».", fontSize = 12.sp, color = Warn)
+            Text(t("s3d458224a6", "Результаты найдены движком {0}: «Использовать» выберет его в списке «Движок».", packet.title), fontSize = 12.sp, color = Warn)
         (if (showAll) probe.results else probe.results.take(3)).forEachIndexed { i, r -> StrategyResult(c, i, r, best = i == 0, engine = probe.engine, packet = packet) }
-        if (probe.results.size > 3) OutlinedButton(onClick = { showAll = !showAll }) { Text(if (showAll) "Свернуть" else "Показать все результаты (${probe.results.size})") }
+        if (probe.results.size > 3) OutlinedButton(onClick = { showAll = !showAll }) { Text(if (showAll) tr("s4faa82f560") else t("s33280e6e6d", "Показать все результаты ({0})", probe.results.size)) }
         // (и не пишем «ничего не помогло», когда выбранного протокола платформа не умеет — об этом строка выше)
         if (probe.finished && ps.protocol !in probe.unavailable && (probe.results.isNotEmpty() || (probe.baseline?.percent ?: 0) < 95)) Text(
-            if (probe.results.firstOrNull()?.ok ?: 0 == 0) "Ничего не помогло. Попробуйте «Стандартно», «Принудительно» или другое подключение."
-            else if (packet != null) "Готово. «Использовать» сохраняет стратегию движка ${packet.title} и выбирает его в списке «Движок» — запуск ниже, кнопкой-переключателем."
-            else "Готово. «Использовать» включает обход для трафика напрямую; «Сохранить профилем» добавляет отдельный профиль «Обход DPI».",
+            if (probe.results.firstOrNull()?.ok ?: 0 == 0) tr("s580bde6d5c")
+            else if (packet != null) t("s2e0712445e", "Готово. «Использовать» сохраняет стратегию движка {0} и выбирает его в списке «Движок» — запуск ниже, кнопкой-переключателем.", packet.title)
+            else tr("s0e4e419f5f"),
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -258,7 +261,7 @@ private fun DpiSection(c: AppController, ui: UiState) {
     val choice = dpiEngineChoice(ui)
     var picker by remember { mutableStateOf(false) }
     var enginePicker by remember { mutableStateOf(false) }
-    Section("Обход DPI для трафика напрямую") {
+    Section(tr("s291cff92bb")) {
         // Движок (0.8.6): ByeDPI или SpoofDPI; 0.8.6-b2 — ещё пакетные zapret и zapret2. У движков разные аргументы, поэтому смена движка заменяет и стратегию.
         val options = DpiEngine.entries.map { EngineOpt(it.id, it.label, packet = false) } +
             ru.gidravpn.hydra.desktop.core.ZapretEngine.entries
@@ -270,10 +273,10 @@ private fun DpiSection(c: AppController, ui: UiState) {
         }
         Box {
             OutlinedTextField(current.label, {}, Modifier.fillMaxWidth(), readOnly = true, singleLine = true,
-                label = { Text("Движок") }, trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) })
+                label = { Text(tr("s8b6c780030")) }, trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) })
             Box(Modifier.matchParentSize().clickable { enginePicker = true })
         }
-        if (enginePicker) PickDialog("Движок обхода DPI", options, current, { _, e -> e.label }, { e ->
+        if (enginePicker) PickDialog(tr("s8ef34e2486"), options, current, { _, e -> e.label }, { e ->
             if (e.packet) c.setDpiEngine(e.id) else c.showProxyEngine(DpiEngine.fromId(e.id))
             enginePicker = false
         }, { enginePicker = false })
@@ -289,16 +292,16 @@ private fun DpiSection(c: AppController, ui: UiState) {
 @Composable
 private fun ProxyEngine(c: AppController, ui: UiState, engine: DpiEngine, dpi: DpiSettings, picker: Boolean, setPicker: (Boolean) -> Unit) {
     val presets = DpiStrategies.presets(engine)
-    Text("Локальный движок ($engine) — прокси, который режет и подделывает первые пакеты соединения, чтобы DPI провайдера не узнал сайт. Это не VPN: ваш IP он не скрывает.",
+    Text(t("sc6be9d0270", "Локальный движок ({0}) — прокси, который режет и подделывает первые пакеты соединения, чтобы DPI провайдера не узнал сайт. Это не VPN: ваш IP он не скрывает.", engine),
         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Пускать трафик «напрямую» через обход DPI", Modifier.weight(1f))
+        Text(tr("s7931cdefd9"), Modifier.weight(1f))
         Switch(checked = dpi.enabled, onCheckedChange = { v -> c.setDpi { it.copy(enabled = v) } }, enabled = Platform.bundledDpi(engine) != null)
     }
     val idx = presets.indexOf(dpi.strategy)
     Box {
-        OutlinedTextField(if (idx >= 0) "Готовая стратегия ${idx + 1} из ${presets.size}" else "Своя", {}, Modifier.fillMaxWidth(),
-            readOnly = true, singleLine = true, label = { Text("Стратегия") }, trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) })
+        OutlinedTextField(if (idx >= 0) t("se7b155813b", "Готовая стратегия {0} из {1}", idx + 1, presets.size) else tr("s3e1836e5d6"), {}, Modifier.fillMaxWidth(),
+            readOnly = true, singleLine = true, label = { Text(tr("s974319b781")) }, trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) })
         Box(Modifier.matchParentSize().clickable { setPicker(true) })
     }
     androidx.compose.foundation.text.selection.SelectionContainer {
@@ -306,12 +309,12 @@ private fun ProxyEngine(c: AppController, ui: UiState, engine: DpiEngine, dpi: D
     }
     var custom by remember(dpi.strategy) { mutableStateOf(dpi.strategy) }
     OutlinedTextField(custom, { custom = it }, Modifier.fillMaxWidth(),
-        label = { Text("Или впишите свою (аргументы движка, для опытных)") }, isError = !DpiArgs.isUsable(custom, engine))
+        label = { Text(tr("sceaa30d16e")) }, isError = !DpiArgs.isUsable(custom, engine))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { c.setDpi { it.copy(strategy = custom.trim().ifBlank { defaultStrategy(it.engine) }) } }) { Text("Применить") }
-        OutlinedButton(onClick = { c.addByeDpiProfile(dpi.strategy) }) { Text("Добавить профиль «Обход DPI»") }
+        Button(onClick = { c.setDpi { it.copy(strategy = custom.trim().ifBlank { defaultStrategy(it.engine) }) } }) { Text(tr("s768af67762")) }
+        OutlinedButton(onClick = { c.addByeDpiProfile(dpi.strategy) }) { Text(tr("s6749316e4e")) }
     }
-    if (picker) PickDialog("Выберите стратегию", presets, dpi.strategy, { i, s -> "${i + 1}. $s" },
+    if (picker) PickDialog(tr("saf40efbc9a"), presets, dpi.strategy, { i, s -> "${i + 1}. $s" },
         { s -> c.setDpi { it.copy(strategy = s) }; setPicker(false) }, { setPicker(false) })
 }
 
@@ -330,38 +333,38 @@ private fun PacketEngine(c: AppController, ui: UiState, engine: ru.gidravpn.hydr
     val check = Zapret2Args.build(engine, s.copy(custom = customDraft))
     val running = ui.zapret2Running && ui.packetEngine == engine
     val available = c.packetAvailable(engine)
-    Text("$engine — перехват на уровне пакетов (${engine.exe}): режет и подменяет первые пакеты соединений всех программ этой системы, чтобы DPI провайдера не узнал сайт. Это не VPN: ваш IP он не скрывает.",
+    Text(t("sfaac8430df", "{0} — перехват на уровне пакетов ({1}): режет и подменяет первые пакеты соединений всех программ этой системы, чтобы DPI провайдера не узнал сайт. Это не VPN: ваш IP он не скрывает.", engine, engine.exe),
         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Перехватывать пакеты (работает для всех программ, пока не отключено)", Modifier.weight(1f))
+        Text(tr("se379d95244"), Modifier.weight(1f))
         Switch(checked = running, onCheckedChange = { on -> if (on) c.startZapret() else c.stopZapret2() },
             enabled = !ui.zapret2Busy && (running || (!ui.zapret2Running && check.error == null && available)))
     }
-    if (ui.zapret2Busy) OutlinedButton(onClick = {}, enabled = false) { Text("Подождите…") }
+    if (ui.zapret2Busy) OutlinedButton(onClick = {}, enabled = false) { Text(tr("s9674b15f97")) }
     val status = when {
-        running -> "Перехват идёт: пакеты программ этой системы режутся и подменяются, пока $engine не остановлен."
-        ui.zapret2Busy -> "Запуск или остановка…"
-        !available -> "Для $engine нужны Windows 10 или новее (x64 или x86) — в этой сборке его нет."
-        !c.isElevated -> "Hydra запущена без прав администратора — ${engine.exe} (перехват пакетов) без них не стартует."
-        ui.zapret2Running -> "Работает ${ui.packetEngine.title}: остановите его, чтобы запустить $engine."
+        running -> t("s15398c3e18", "Перехват идёт: пакеты программ этой системы режутся и подменяются, пока {0} не остановлен.", engine)
+        ui.zapret2Busy -> tr("s50f4824977")
+        !available -> t("s53718925e4", "Для {0} нужны Windows 10 или новее (x64 или x86) — в этой сборке его нет.", engine)
+        !c.isElevated -> t("sd7690ddf03", "Hydra запущена без прав администратора — {0} (перехват пакетов) без них не стартует.", engine.exe)
+        ui.zapret2Running -> t("sf6d20e96c9", "Работает {0}: остановите его, чтобы запустить {1}.", ui.packetEngine.title, engine)
         ui.active && ui.operationalSettings?.mode == ru.gidravpn.hydra.desktop.ConnectionMode.TUN ->
-            "Hydra подключена в режиме TUN: перехваченные пакеты уйдут в туннель. Отключите Hydra или выберите «Системный прокси»."
-        ui.active -> "Hydra подключена в режиме «Системный прокси» — с ним $engine работает."
-        else -> "Остановлен."
+            tr("s6216f09478")
+        ui.active -> t("s1dd5165aec", "Hydra подключена в режиме «Системный прокси» — с ним {0} работает.", engine)
+        else -> tr("s5fad0a9d55")
     }
     Text(status, color = if (running) Accent else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
     if (!c.isElevated && c.elevationAvailable && available) {
-        OutlinedButton(onClick = { c.relaunchElevated() }) { Text("Перезапустить от администратора") }
+        OutlinedButton(onClick = { c.relaunchElevated() }) { Text(tr("se51601547c")) }
     }
     ui.zapret2Error?.takeIf { ui.packetEngine == engine }?.let { err -> Text(err, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
 
     var presetPicker by remember { mutableStateOf(false) }
     Box {
         OutlinedTextField(packetPresets.firstOrNull { it.first == s.preset.name }?.second ?: s.preset.title, {}, Modifier.fillMaxWidth(),
-            readOnly = true, singleLine = true, label = { Text("Стратегия") }, trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) })
+            readOnly = true, singleLine = true, label = { Text(tr("s974319b781")) }, trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) })
         Box(Modifier.matchParentSize().clickable { presetPicker = true })
     }
-    if (presetPicker) PickDialog("Стратегия $engine", packetPresets.map { it.first }, s.preset.name, { _, n -> packetPresets.first { it.first == n }.second },
+    if (presetPicker) PickDialog(t("s93a506e40c", "Стратегия {0}", engine), packetPresets.map { it.first }, s.preset.name, { _, n -> packetPresets.first { it.first == n }.second },
         { n -> c.updatePacket(engine) { it.copy(preset = Zapret2Preset.of(n)) }; presetPicker = false }, { presetPicker = false })
     Text(when (engine) {
         ru.gidravpn.hydra.desktop.core.ZapretEngine.ZAPRET -> Zapret1Preset.of(s.preset.name).note
@@ -373,13 +376,13 @@ private fun PacketEngine(c: AppController, ui: UiState, engine: ru.gidravpn.hydr
             value = customDraft,
             onValueChange = { customDraft = it },
             modifier = Modifier.fillMaxWidth(),
-            label = { Text(if (engine == ru.gidravpn.hydra.desktop.core.ZapretEngine.ZAPRET) "Профили winws" else "Профили winws2") },
+            label = { Text(if (engine == ru.gidravpn.hydra.desktop.core.ZapretEngine.ZAPRET) tr("s2d206210f0") else tr("sbfd940e521")) },
             isError = check.error != null,
             minLines = 3,
             maxLines = 6,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { c.updatePacket(engine) { it.copy(custom = customDraft) } }, enabled = check.error == null) { Text("Сохранить") }
+            OutlinedButton(onClick = { c.updatePacket(engine) { it.copy(custom = customDraft) } }, enabled = check.error == null) { Text(tr("s4864057d62")) }
         }
         check.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
     } else {
@@ -388,13 +391,13 @@ private fun PacketEngine(c: AppController, ui: UiState, engine: ru.gidravpn.hydr
         }
     }
     Text(
-        "Перехватываются только порты, названные в стратегии (--filter-tcp, --filter-udp); остальной трафик $engine не трогает. " +
-            "Готовую стратегию для вашего провайдера найдёт «Подобрать обход за меня» выше.",
+        t("s52ddfd9377", "Перехватываются только порты, названные в стратегии (--filter-tcp, --filter-udp); остальной трафик {0} не трогает. ", engine) +
+            tr("s1e867052ff"),
         color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp,
     )
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Switch(checked = s.debug, onCheckedChange = { v -> c.updatePacket(engine) { it.copy(debug = v) } })
-        Text("Писать в журнал подробный вывод ${engine.exe}", fontSize = 12.sp)
+        Text(t("s2ad277ffca", "Писать в журнал подробный вывод {0}", engine.exe), fontSize = 12.sp)
     }
 }
 
@@ -404,31 +407,31 @@ internal fun defaultStrategy(engine: DpiEngine): String = DpiStrategies.defaultF
 @Composable
 private fun TgWsSection(c: AppController, ui: UiState) {
     val on = TgWsPreset.isApplied(ui.data.settings.routing.routes.rules)
-    Section("Telegram по WebSocket") {
-        Text("Когда Telegram не грузится даже с обходом DPI: его трафик идёт к серверам Telegram по WebSocket поверх TLS (kws*.web.telegram.org) " +
-            "вместо обычного TCP, который провайдеры душат. Свой сервер не нужен. ",
+    Section(tr("s43af6af559")) {
+        Text(tr("sdc91a060a0") +
+            tr("sa556541f53"),
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Пускать Telegram через WebSocket", Modifier.weight(1f))
+            Text(tr("sa059b1a8ec"), Modifier.weight(1f))
             Switch(checked = on, onCheckedChange = { c.toggleTgWsPreset() })
         }
         // 0.8.5: если серверы Telegram заблокированы по IP — WebSocket идёт через Cloudflare.
         val cf = ui.data.settings.routing.routes.tgws
         var cfProxy by remember(cf.cfProxyDomain) { mutableStateOf(cf.cfProxyDomain) }
         var workers by remember(cf.workerDomains) { mutableStateOf(cf.workerDomains.joinToString(", ")) }
-        Text("Когда серверы Telegram недоступны по IP, WebSocket идёт через Cloudflare: через домен проекта (записи kws* на нём уже заведены) " +
-            "или через ваш Worker. MTProto зашифрован, Cloudflare видит только шифротекст.",
+        Text(tr("s45ae2bceac") +
+            tr("sa14ccba6ed"),
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedTextField(cfProxy, { cfProxy = it.trim() }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Свой домен CfProxy (необязательно; пусто — выключено)") })
-        OutlinedTextField(workers, { workers = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Свой Cloudflare Worker (необязательно), несколько — через запятую") })
+        OutlinedTextField(cfProxy, { cfProxy = it.trim() }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(tr("s68ad4683cf")) })
+        OutlinedTextField(workers, { workers = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(tr("s451280bacc")) })
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { c.setTgWsCloudflare(ru.gidravpn.hydra.data.tgws.TgWsCloudflare(cfProxy, ru.gidravpn.hydra.data.tgws.TgWsCloudflare.parseWorkers(workers))) }) {
-                Text("Применить")
+                Text(tr("s768af67762"))
             }
             TextButton(onClick = {
                 cfProxy = ru.gidravpn.hydra.data.tgws.TgWsCloudflare.DEFAULT_CF_PROXY_DOMAIN; workers = ""
                 c.setTgWsCloudflare(ru.gidravpn.hydra.data.tgws.TgWsCloudflare(cfProxyDomain = ru.gidravpn.hydra.data.tgws.TgWsCloudflare.DEFAULT_CF_PROXY_DOMAIN))
-            }) { Text("Сбросить") }
+            }) { Text(tr("s058f162d29")) }
         }
     }
 }
@@ -449,20 +452,20 @@ private fun RulesSection(c: AppController, ui: UiState, programs: Boolean) {
     val rules = cfg.rules.filter { r -> r !in presetRules && if (programs) r.kind == RouteKind.PROCESS else (r.kind != RouteKind.PROCESS && r.kind != RouteKind.APP) }
     val tgOn = !programs && TgWsPreset.isApplied(cfg.rules)
     val exits = exitOptions(cfg, servers)
-    Section(if (programs) "Свой выход для программы" else "Правила для сайтов, IP, стран и портов") {
-        Text(if (programs) "Например: одна программа — через выбранный сервер или обход DPI, остальные — по режиму выше. Имя процесса (chrome.exe, firefox) или полный путь."
-            else "Что подходит → какой выход. Правила проверяются сверху вниз, срабатывает первое подходящее.",
+    Section(if (programs) tr("s7ce8ba9d53") else tr("sd2deda41d5")) {
+        Text(if (programs) tr("s14d94b4e58")
+            else tr("s27b284e432"),
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (rules.isEmpty() && !tgOn) Text("Правил пока нет", fontSize = 12.sp)
+        if (rules.isEmpty() && !tgOn) Text(tr("seae414c716"), fontSize = 12.sp)
         if (tgOn) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Telegram  →  ${targetName(RouteTarget.TGWS, servers, cfg.groups)}", Modifier.weight(1f), fontSize = 13.sp)
-            TextButton(onClick = { c.toggleTgWsPreset() }) { Text("Удалить", color = Danger) }
+            TextButton(onClick = { c.toggleTgWsPreset() }) { Text(tr("s86ea33aef5"), color = Danger) }
         }
         rules.forEach { r ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text((if (r.invert) "НЕ " else "") + "${kindNames[r.kind]}  ${r.value}" + (if (r.group.isNotBlank()) " [${r.group}]" else "") +
+                Text((if (r.invert) tr("sd3fe4abc97") else "") + "${kindNames[r.kind]}  ${r.value}" + (if (r.group.isNotBlank()) " [${r.group}]" else "") +
                     "  →  ${targetName(r.target, servers, cfg.groups)}", Modifier.weight(1f), fontSize = 13.sp)
-                TextButton(onClick = { c.removeRouteRule(r) }) { Text("Удалить", color = Danger) }
+                TextButton(onClick = { c.removeRouteRule(r) }) { Text(tr("s86ea33aef5"), color = Danger) }
             }
         }
         var kind by remember { mutableStateOf(RouteKind.DOMAIN) }
@@ -474,30 +477,30 @@ private fun RulesSection(c: AppController, ui: UiState, programs: Boolean) {
         val kinds = RouteKind.entries.filter { it != RouteKind.APP && it != RouteKind.PROCESS }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
             if (programs) {
-                OutlinedTextField(value, { value = it }, Modifier.weight(1f), singleLine = true, label = { Text("Программа: имя процесса или путь") })
+                OutlinedTextField(value, { value = it }, Modifier.weight(1f), singleLine = true, label = { Text(tr("sfb9af9ddc3")) })
             } else {
-                DropField("Условие", kindNames.getValue(kind), kinds.map { it to kindNames.getValue(it) }, { kind = it }, Modifier.weight(0.45f), selected = kind)
+                DropField(tr("s1d10d9c55d"), kindNames.getValue(kind), kinds.map { it to kindNames.getValue(it) }, { kind = it }, Modifier.weight(0.45f), selected = kind)
                 OutlinedTextField(value, { value = it }, Modifier.weight(0.55f), singleLine = true, label = { Text(kindHints.getValue(kind)) })
             }
         }
-        DropField("Выход", targetName(target, servers, cfg.groups), exits, { target = it }, selected = target)
+        DropField(tr("sc42457057d"), targetName(target, servers, cfg.groups), exits, { target = it }, selected = target)
         if (!programs) {
-            TextButton(onClick = { more = !more }) { Text((if (more) "▾ " else "▸ ") + "Дополнительно") }
+            TextButton(onClick = { more = !more }) { Text((if (more) "▾ " else "▸ ") + tr("sd7907f4d43")) }
             if (more) {
-                Text("«НЕ» переворачивает условие. Правила с одной меткой склеиваются по «И» (например, порт 443 И страна).",
+                Text(tr("s602e1f0ebc"),
                     fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = invert, onClick = { invert = !invert }, label = { Text("НЕ") })
-                    OutlinedTextField(group, { group = it }, Modifier.weight(1f), singleLine = true, label = { Text("Метка группы «И» (необязательно)") })
+                    FilterChip(selected = invert, onClick = { invert = !invert }, label = { Text(tr("se31b8b4f7b")) })
+                    OutlinedTextField(group, { group = it }, Modifier.weight(1f), singleLine = true, label = { Text(tr("s20f19bbf9e")) })
                 }
             }
         }
         ChipRow {
             Button(onClick = {
                 if (value.isNotBlank()) { c.addRouteRule(RouteRule(if (programs) RouteKind.PROCESS else kind, value.trim(), target, invert, group.trim())); value = "" }
-            }) { Text("Добавить правило") }
+            }) { Text(tr("s3d573025c3")) }
             if (!programs) {
-                OutlinedButton(onClick = { c.applyBlockedRuPreset() }) { Text("Заблокированное в РФ → обход DPI") }
+                OutlinedButton(onClick = { c.applyBlockedRuPreset() }) { Text(tr("sfd15ad8643")) }
                 OutlinedButton(onClick = { c.toggleTgWsPreset() }) { Text(if (tgOn) "Telegram → WebSocket ✓" else "Telegram → WebSocket") }
             }
         }
@@ -505,11 +508,11 @@ private fun RulesSection(c: AppController, ui: UiState, programs: Boolean) {
 }
 
 private val kindHints = mapOf(
-    RouteKind.DOMAIN to "Домен, например example.com", RouteKind.SUFFIX to "Окончание домена, например .ru", RouteKind.KEYWORD to "Слово в домене, например google",
-    RouteKind.REGEX to "Регулярное выражение для домена", RouteKind.CIDR to "Диапазон IP, например 149.154.160.0/20", RouteKind.SRC_CIDR to "IP клиента или диапазон (раздача в сеть)",
-    RouteKind.PORT to "Порт или диапазон: 443 или 6881-6889", RouteKind.PROTOCOL to "Протокол: tls, http, quic, dns…", RouteKind.NETWORK to "tcp или udp",
-    RouteKind.GEOIP to "Код страны или набор, например ru", RouteKind.GEOSITE to "Набор доменов, например category-ru, youtube",
-    RouteKind.APP to "Приложение", RouteKind.PROCESS to "Программа",
+    RouteKind.DOMAIN to tr("s1727a1eb77"), RouteKind.SUFFIX to tr("s4ba72bdb0e"), RouteKind.KEYWORD to tr("s0744340765"),
+    RouteKind.REGEX to tr("sd14d6c9516"), RouteKind.CIDR to tr("s9c2873df3a"), RouteKind.SRC_CIDR to tr("s8c5a74e87c"),
+    RouteKind.PORT to tr("s29a8afc177"), RouteKind.PROTOCOL to tr("sf204af4e63"), RouteKind.NETWORK to tr("s747ae2cdd8"),
+    RouteKind.GEOIP to tr("scb810ca685"), RouteKind.GEOSITE to tr("s86b2b12f95"),
+    RouteKind.APP to tr("sf9886ca2bc"), RouteKind.PROCESS to tr("s87163ce62b"),
 )
 
 @Composable
@@ -517,14 +520,14 @@ private fun GroupsSection(c: AppController, ui: UiState) {
     val cfg = ui.data.settings.routing.routes
     val servers = ui.data.servers
     val nodes = servers.filter { it.protocol?.engine == Engine.SINGBOX || it.protocol?.engine == Engine.OPENFLUX || it.protocol?.engine == Engine.OLCRTC }
-    Section("Группы выходов") {
-        Text("Автоматически (самый быстрый живой выход, с переключением при сбое) или ручной выбор. Группа может быть целью правила или членом другой группы.",
+    Section(tr("s34cb2e0c00")) {
+        Text(tr("sbcd9a0d556"),
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         cfg.groups.forEach { g ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("◎ ${g.name} · ${if (g.type == RouteGroup.TYPE_URLTEST) "авто" else "ручной"}: " + g.members.joinToString { targetName(it, servers, cfg.groups) },
+                Text(t("s46fd8dc988", "◎ {0} · {1}: ", g.name, if (g.type == RouteGroup.TYPE_URLTEST) tr("s0000000001") else tr("s0000000002")) + g.members.joinToString { targetName(it, servers, cfg.groups) },
                     Modifier.weight(1f), fontSize = 13.sp)
-                TextButton(onClick = { c.removeRouteGroup(g) }) { Text("Удалить", color = Danger) }
+                TextButton(onClick = { c.removeRouteGroup(g) }) { Text(tr("s86ea33aef5"), color = Danger) }
             }
         }
         var name by remember { mutableStateOf("") }
@@ -533,20 +536,20 @@ private fun GroupsSection(c: AppController, ui: UiState) {
         var picker by remember { mutableStateOf(false) }
         val options = (listOf(RouteTarget.PROXY, RouteTarget.DIRECT, RouteTarget.DPI, RouteTarget.TGWS) + nodes.map { RouteTarget.node(it.id) })
             .map { it to targetName(it, servers, cfg.groups) }
-        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Название группы") })
-        val auto = "Авто — самый быстрый живой выход, с переключением при сбое"
-        val manual = "Ручной — выход выбираете вы"
-        DropField("Тип группы", if (type == RouteGroup.TYPE_URLTEST) auto else manual,
+        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(tr("s22d67742ad")) })
+        val auto = tr("sa2d809633e")
+        val manual = tr("sa4ae42792e")
+        DropField(tr("se49ac3300e"), if (type == RouteGroup.TYPE_URLTEST) auto else manual,
             listOf(RouteGroup.TYPE_URLTEST to auto, RouteGroup.TYPE_SELECTOR to manual), { type = it }, selected = type)
         Box {
-            OutlinedTextField(if (members.isEmpty()) "Нажмите, чтобы выбрать выходы" else members.joinToString { targetName(it, servers, cfg.groups) }, {}, Modifier.fillMaxWidth(),
-                readOnly = true, singleLine = true, label = { Text("Состав группы") }, trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) })
+            OutlinedTextField(if (members.isEmpty()) tr("s3bda7823f5") else members.joinToString { targetName(it, servers, cfg.groups) }, {}, Modifier.fillMaxWidth(),
+                readOnly = true, singleLine = true, label = { Text(tr("sf811d18684")) }, trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) })
             Box(Modifier.matchParentSize().clickable { picker = true })
         }
         Button(onClick = { if (name.isNotBlank() && members.isNotEmpty()) { c.addRouteGroup(RouteGroup(name.trim(), type, members.toList())); name = ""; members = emptySet() } }) {
-            Text("Создать группу")
+            Text(tr("s305f472574"))
         }
-        if (picker) MultiPickDialog("Состав группы", options, members, { t -> members = if (t in members) members - t else members + t }, { picker = false })
+        if (picker) MultiPickDialog(tr("sf811d18684"), options, members, { t -> members = if (t in members) members - t else members + t }, { picker = false })
     }
 }
 
@@ -555,17 +558,17 @@ private fun ChainsSection(c: AppController, ui: UiState) {
     val servers = ui.data.servers
     val chainable = servers.filter { it.protocolId in setOf("vless", "vmess", "trojan", "ss") }
     val nodes = servers.filter { it.protocol?.engine == Engine.SINGBOX || it.protocol?.engine == Engine.OPENFLUX || it.protocol?.engine == Engine.OLCRTC }
-    Section("Цепочки «протокол внутри протокола»") {
-        Text("Пускать соединение самого сервера через обход DPI или через другой сервер (только TCP-протоколы). Цепочка может быть любой глубины.",
+    Section(tr("se9e2f280ba")) {
+        Text(tr("saa0f6722d5"),
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (chainable.isEmpty()) Text("Добавьте сервер VLESS, VMess, Trojan или Shadowsocks.", fontSize = 12.sp)
+        if (chainable.isEmpty()) Text(tr("s45c7ca76d3"), fontSize = 12.sp)
         chainable.forEach { s ->
             val via = viaOf(s)
             val opts = listOf<String?>(null, RouteTarget.DPI) + nodes.filter { it.id != s.id }.map { RouteTarget.node(it.id) }
-            DropField<String?>(s.name, if (via == null) "Напрямую" else targetName(via, servers, emptyList()),
-                opts.map { it to (if (it == null) "Напрямую" else targetName(it, servers, emptyList())) }, { c.setServerVia(s, it) }, selected = via)
+            DropField<String?>(s.name, if (via == null) tr("s1667336ad3") else targetName(via, servers, emptyList()),
+                opts.map { it to (if (it == null) tr("s1667336ad3") else targetName(it, servers, emptyList())) }, { c.setServerVia(s, it) }, selected = via)
         }
-        Text("UDP-протоколы (Hysteria2, TUIC, WireGuard) в цепочку не ставятся.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(tr("s3b8b8eb368"), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -573,38 +576,38 @@ private fun ChainsSection(c: AppController, ui: UiState) {
 private fun GeoLayerSection(c: AppController, ui: UiState) {
     val g = ui.data.settings.routing.geo
     val entries = remember(ui.geoTick) { Platform.geoStore.entries() }
-    Section("Geo-базы") {
-        Text("Списки стран и сайтов для маршрутизации Hydra скачивает сама и заменяет атомарно. Вшитые списки — запасные: на первый запуск и офлайн.",
+    Section(tr("sca9dc7d056")) {
+        Text(tr("s97199f0c2b"),
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Автообновление (раз в ${g.intervalHours} ч)", Modifier.weight(1f))
+            Text(t("s412d987147", "Автообновление (раз в {0} ч)", g.intervalHours), Modifier.weight(1f))
             Switch(checked = g.autoUpdate, onCheckedChange = { v -> c.setGeo { it.copy(autoUpdate = v) } })
         }
         ChipRow {
-            listOf(6, 12, 24, 72, 168).forEach { h -> FilterChip(selected = g.intervalHours == h, onClick = { c.setGeo { it.copy(intervalHours = h) } }, label = { Text("$h ч") }) }
+            listOf(6, 12, 24, 72, 168).forEach { h -> FilterChip(selected = g.intervalHours == h, onClick = { c.setGeo { it.copy(intervalHours = h) } }, label = { Text(t("sc733ccd928", "{0} ч", h)) }) }
         }
-        Button(onClick = { c.updateGeo(manual = true) }) { Text("Обновить сейчас") }
-        Text("IP-диапазоны из:", fontSize = 12.sp)
+        Button(onClick = { c.updateGeo(manual = true) }) { Text(tr("s2b2dff43bf")) }
+        Text(tr("s3940f731f7"), fontSize = 12.sp)
         ChipRow { GeoSources.ALL.forEach { s -> FilterChip(selected = g.ipSource == s.id, onClick = { c.setGeo { it.copy(ipSource = s.id) } }, label = { Text(s.title) }) } }
-        Text("Домены из:", fontSize = 12.sp)
+        Text(tr("s344ff21d12"), fontSize = 12.sp)
         ChipRow { GeoSources.ALL.forEach { s -> FilterChip(selected = g.siteSource == s.id, onClick = { c.setGeo { it.copy(siteSource = s.id) } }, label = { Text(s.title) }) } }
-        Text("Зеркала пробуются по очереди, поэтому заблокированный GitHub не мешает обновлению. Источники .dat конвертируются на устройстве.",
+        Text(tr("s99a9cde4b7"),
             fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         var name by remember { mutableStateOf("") }
-        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Имя набора, например ru-blocked или youtube") })
+        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(tr("sb75e916d09")) })
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { val n = name.trim().lowercase(); if (n.isNotEmpty()) { c.setGeo { it.copy(extraIp = (it.extraIp + n).distinct()) }; name = "" } }) { Text("+ список IP") }
-            OutlinedButton(onClick = { val n = name.trim().lowercase(); if (n.isNotEmpty()) { c.setGeo { it.copy(extraSite = (it.extraSite + n).distinct()) }; name = "" } }) { Text("+ список доменов") }
+            OutlinedButton(onClick = { val n = name.trim().lowercase(); if (n.isNotEmpty()) { c.setGeo { it.copy(extraIp = (it.extraIp + n).distinct()) }; name = "" } }) { Text(tr("s88ae49baa5")) }
+            OutlinedButton(onClick = { val n = name.trim().lowercase(); if (n.isNotEmpty()) { c.setGeo { it.copy(extraSite = (it.extraSite + n).distinct()) }; name = "" } }) { Text(tr("seea42ef28a")) }
         }
         (g.extraIp.map { GeoKind.IP to it } + g.extraSite.map { GeoKind.SITE to it }).forEach { (k, n) ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("${k.dir}: $n", Modifier.weight(1f), fontSize = 13.sp)
-                TextButton(onClick = { c.setGeo { if (k == GeoKind.IP) it.copy(extraIp = it.extraIp - n) else it.copy(extraSite = it.extraSite - n) } }) { Text("Убрать", color = Danger) }
+                TextButton(onClick = { c.setGeo { if (k == GeoKind.IP) it.copy(extraIp = it.extraIp - n) else it.copy(extraSite = it.extraSite - n) } }) { Text(tr("s9c7449bfd1"), color = Danger) }
             }
         }
 
-        Text("Свой список — прямая ссылка (https): текстовый список (CIDR или домены), готовый .srs или запись из .dat.", fontSize = 12.sp)
+        Text(tr("sbf55099372"), fontSize = 12.sp)
         var ckind by remember { mutableStateOf(GeoKind.IP) }
         var ctype by remember { mutableStateOf(CustomGeoSource.TYPE_LIST) }
         var cname by remember { mutableStateOf("") }
@@ -616,7 +619,7 @@ private fun GeoLayerSection(c: AppController, ui: UiState) {
                 FilterChip(selected = ctype == t, onClick = { ctype = t }, label = { Text(".$t") })
             }
         }
-        OutlinedTextField(cname, { cname = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Имя") })
+        OutlinedTextField(cname, { cname = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(tr("saee78fe860")) })
         OutlinedTextField(curl, { curl = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("URL") })
         Button(onClick = {
             val n = cname.trim().lowercase(); val u = curl.trim()
@@ -624,22 +627,22 @@ private fun GeoLayerSection(c: AppController, ui: UiState) {
                 c.setGeo { it.copy(custom = it.custom.filterNot { x -> x.kind == ckind && x.name == n } + CustomGeoSource(ckind, n, u, ctype)) }
                 cname = ""; curl = ""
             }
-        }) { Text("Сохранить") }
+        }) { Text(tr("s4864057d62")) }
         g.custom.forEach { x ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("${x.kind.dir}/${x.name} ← ${x.url}", Modifier.weight(1f), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                TextButton(onClick = { c.setGeo { it.copy(custom = it.custom - x) } }) { Text("Убрать", color = Danger) }
+                TextButton(onClick = { c.setGeo { it.copy(custom = it.custom - x) } }) { Text(tr("s9c7449bfd1"), color = Danger) }
             }
         }
 
-        Text("Скачано", fontWeight = FontWeight.Medium)
-        if (entries.isEmpty()) Text("Пока ничего не скачано — работают вшитые списки", fontSize = 12.sp)
+        Text(tr("sbc4f6aad9e"), fontWeight = FontWeight.Medium)
+        if (entries.isEmpty()) Text(tr("s19ded0fc2e"), fontSize = 12.sp)
         val df = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
         entries.forEach { e ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("${e.kind.dir}/${e.name} · ${e.source} · ${e.size / 1024} КБ · ${df.format(Date(e.updatedAt))} · ${e.sha256.take(8)}", Modifier.weight(1f), fontSize = 12.sp)
-                if (e.hasPrev) TextButton(onClick = { c.rollbackGeo(e.kind, e.name) }) { Text("Откат") }
-                TextButton(onClick = { c.removeGeo(e.kind, e.name) }) { Text("Удалить", color = Danger) }
+                Text(t("sdbbf5dfc2c", "{0}/{1} · {2} · {3} КБ · {4} · {5}", e.kind.dir, e.name, e.source, e.size / 1024, df.format(Date(e.updatedAt)), e.sha256.take(8)), Modifier.weight(1f), fontSize = 12.sp)
+                if (e.hasPrev) TextButton(onClick = { c.rollbackGeo(e.kind, e.name) }) { Text(tr("sd3b5ca6543")) }
+                TextButton(onClick = { c.removeGeo(e.kind, e.name) }) { Text(tr("s86ea33aef5"), color = Danger) }
             }
         }
     }
@@ -650,8 +653,8 @@ private fun GeoLayerSection(c: AppController, ui: UiState) {
 // ---------------------------------------------------------------------------------------------------------------------
 
 private val groupNames = mapOf(
-    "youtube" to "YouTube", "discord" to "Discord", "telegram" to "Telegram", "general" to "Общие",
-    "cloudflare" to "Cloudflare", "googlevideo" to "Googlevideo", "social" to "Соцсети", "turkiye" to "Türkiye", "custom" to "Свой сайт",
+    "youtube" to "YouTube", "discord" to "Discord", "telegram" to "Telegram", "general" to tr("sfdd17d17b5"),
+    "cloudflare" to "Cloudflare", "googlevideo" to "Googlevideo", "social" to tr("s5e513ad59a"), "turkiye" to "Türkiye", "custom" to tr("s350977fba3"),
 )
 
 /** Окно «Списки доменов»: галочки у встроенных и своих списков, «Добавить список», удаление своих. */
@@ -663,7 +666,7 @@ private fun SiteListsDialog(c: AppController, ui: UiState, onDismiss: () -> Unit
     var domains by remember { mutableStateOf("") }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Списки доменов") },
+        title = { Text(tr("s61dd24d503")) },
         text = {
             ScrollLazyColumn(Modifier.heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(DpiStrategies.GROUP_ORDER.size) { i ->
@@ -680,8 +683,8 @@ private fun SiteListsDialog(c: AppController, ui: UiState, onDismiss: () -> Unit
                 }
                 item {
                     if (adding) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Название списка") })
-                        OutlinedTextField(domains, { domains = it }, Modifier.fillMaxWidth(), minLines = 3, label = { Text("Домены, по одному в строке") })
+                        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(tr("s60773ffc77")) })
+                        OutlinedTextField(domains, { domains = it }, Modifier.fillMaxWidth(), minLines = 3, label = { Text(tr("saa77b7c7d7")) })
                         Button(onClick = {
                             val list = domains.split('\n', ' ', ',', ';').map { it.trim().removePrefix("https://").removePrefix("http://").substringBefore('/') }.filter { it.isNotEmpty() }.distinct()
                             val n = name.trim()
@@ -689,12 +692,12 @@ private fun SiteListsDialog(c: AppController, ui: UiState, onDismiss: () -> Unit
                                 c.setProbe { p -> p.copy(custom = p.custom.filterNot { it.name == n } + ru.gidravpn.hydra.data.dpi.CustomSiteList(n, list), groups = p.groups + n) }
                                 name = ""; domains = ""; adding = false
                             }
-                        }) { Text("Сохранить список") }
-                    } else OutlinedButton(onClick = { adding = true }) { Text("Добавить список") }
+                        }) { Text(tr("s0551ed825c")) }
+                    } else OutlinedButton(onClick = { adding = true }) { Text(tr("sa7eaa4a52d")) }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Готово") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("s398c7d4f7b")) } },
     )
 }
 
@@ -706,7 +709,7 @@ private fun SiteListRow(title: String, domains: List<String>, on: Boolean, onDel
             Text(title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             Text(domains.take(4).joinToString(", ") + if (domains.size > 4) ", …" else "", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (onDelete != null) TextButton(onClick = onDelete) { Text("Удалить", color = Danger) }
+        if (onDelete != null) TextButton(onClick = onDelete) { Text(tr("s86ea33aef5"), color = Danger) }
     }
 }
 
@@ -720,7 +723,7 @@ private fun StrategyResult(c: AppController, i: Int, r: ru.gidravpn.hydra.data.d
     packet: ru.gidravpn.hydra.desktop.core.ZapretEngine? = null) {
     val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
-    Section((if (best) "★ " else "") + "Вариант ${i + 1} — открылось ${r.ok} из ${r.total} (${r.percent}%)") {
+    Section((if (best) "★ " else "") + t("s5cb9c373d5", "Вариант {0} — открылось {1} из {2} ({3}%)", i + 1, r.ok, r.total, r.percent)) {
         Text(r.groups.joinToString(" · ") { "${groupNames[it.name] ?: it.name} ${it.ok}/${it.total}" }, fontSize = 12.sp)
         androidx.compose.foundation.text.selection.SelectionContainer {
             Text(r.strategy, fontSize = 11.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -728,12 +731,12 @@ private fun StrategyResult(c: AppController, i: Int, r: ru.gidravpn.hydra.data.d
         ChipRow {
             // Стратегия принадлежит движку, для которого её нашёл мастер.
             if (packet != null) {
-                Button(onClick = { c.usePacketStrategy(r.strategy, packet) }) { Text("Использовать") }
+                Button(onClick = { c.usePacketStrategy(r.strategy, packet) }) { Text(tr("s7e5d3a6dcd")) }
             } else {
-                Button(onClick = { c.useDpiStrategy(r.strategy, engine) }) { Text("Использовать") }
-                OutlinedButton(onClick = { c.addByeDpiProfile(r.strategy, engine) }) { Text("Сохранить профилем") }
+                Button(onClick = { c.useDpiStrategy(r.strategy, engine) }) { Text(tr("s7e5d3a6dcd")) }
+                OutlinedButton(onClick = { c.addByeDpiProfile(r.strategy, engine) }) { Text(tr("s968e2ba949")) }
             }
-            OutlinedButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(r.strategy)); copied = true }) { Text(if (copied) "Скопировано" else "Копировать") }
+            OutlinedButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(r.strategy)); copied = true }) { Text(if (copied) tr("s8922542f90") else tr("s4a05d8619d")) }
         }
     }
 }
@@ -745,29 +748,29 @@ private fun DpiProbeSettingsSection(c: AppController, ui: UiState) {
     val ps = dpi.probe
     var sni by remember(dpi.fakeSni) { mutableStateOf(dpi.fakeSni) }
     var own by remember(ps.customStrategies) { mutableStateOf(ps.customStrategies) }
-    Section("Настройки подбора") {
-        Text("Как проверять стратегии. Больше запросов и пауза — стабильнее, больше параллельных запросов — быстрее.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        DropField("Ожидание между проверками", "${ps.delaySec} с", (0..10).map { it to "$it с" }, { v -> c.setProbe { it.copy(delaySec = v) } }, selected = ps.delaySec)
-        Text("Увеличение значения повышает стабильность на слабой сети", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        DropField("Количество запросов к домену", "${ps.requests}", (1..5).map { it to "$it" }, { v -> c.setProbe { it.copy(requests = v) } }, selected = ps.requests)
-        Text("Сайт считается открытым, только если ответили все попытки. Больше — точнее, но дольше", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        DropField("Максимум параллельных запросов", "${ps.parallel}", listOf(1, 2, 4, 8, 12, 16, 20, 32, 50).map { it to "$it" }, { v -> c.setProbe { it.copy(parallel = v) } }, selected = ps.parallel)
-        Text("Больше — быстрее, но может снизить стабильность", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        DropField("Таймаут ответа домена", "${ps.timeoutSec} с", (1..15).map { it to "$it с" }, { v -> c.setProbe { it.copy(timeoutSec = v) } }, selected = ps.timeoutSec)
-        Text("Больше — медленнее, но стабильнее и точнее", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedTextField(sni, { sni = it.trim() }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("SNI фейк-пакетов") })
-        Text("Подставляется вместо {sni} в стратегиях — и при проверке, и в обычной работе", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Button(onClick = { c.setDpi { it.copy(fakeSni = sni.ifBlank { DpiStrategies.FAKE_SNI }) } }) { Text("Применить") }
+    Section(tr("sc2c7f05b22")) {
+        Text(tr("s22f9d34f55"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        DropField(tr("s308299a6a7"), t("s754b55d49b", "{0} с", ps.delaySec), (0..10).map { it to t("s80ec883cb5", "{0} с", it) }, { v -> c.setProbe { it.copy(delaySec = v) } }, selected = ps.delaySec)
+        Text(tr("sd06f763fb6"), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        DropField(tr("s2359b1d707"), "${ps.requests}", (1..5).map { it to "$it" }, { v -> c.setProbe { it.copy(requests = v) } }, selected = ps.requests)
+        Text(tr("s3857dab880"), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        DropField(tr("s7b5cef057d"), "${ps.parallel}", listOf(1, 2, 4, 8, 12, 16, 20, 32, 50).map { it to "$it" }, { v -> c.setProbe { it.copy(parallel = v) } }, selected = ps.parallel)
+        Text(tr("s7a60c2b78b"), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        DropField(tr("seac0df8682"), t("sd1b012fa58", "{0} с", ps.timeoutSec), (1..15).map { it to t("s80ec883cb5", "{0} с", it) }, { v -> c.setProbe { it.copy(timeoutSec = v) } }, selected = ps.timeoutSec)
+        Text(tr("s9b1dc1f6c4"), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedTextField(sni, { sni = it.trim() }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(tr("s3cbfcab123")) })
+        Text(tr("s2ba5e12a63"), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(onClick = { c.setDpi { it.copy(fakeSni = sni.ifBlank { DpiStrategies.FAKE_SNI }) } }) { Text(tr("s768af67762")) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Свой список стратегий")
-                Text("По одной в строке, строки с # пропускаются. Пока включено, встроенные 60 не проверяются.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr("s4f1d0d55b6"))
+                Text(tr("s2b07979b50"), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(checked = ps.customStrategiesOn, onCheckedChange = { v -> c.setProbe { it.copy(customStrategiesOn = v) } })
         }
         if (ps.customStrategiesOn) {
             OutlinedTextField(own, { own = it }, Modifier.fillMaxWidth(), minLines = 4)
-            Button(onClick = { c.setProbe { it.copy(customStrategies = own) } }) { Text("Применить список") }
+            Button(onClick = { c.setProbe { it.copy(customStrategies = own) } }) { Text(tr("s9f1ab73eaa")) }
         }
     }
 }
@@ -777,25 +780,25 @@ private fun DpiProbeSettingsSection(c: AppController, ui: UiState) {
 internal fun TelegramProxySection(c: AppController, ui: UiState, compact: Boolean = false) {
     val proxy = ui.telegramProxy
     val body: @Composable () -> Unit = {
-        if (!compact) Text("Оба входа работают локально и одновременно: MTProto и SOCKS5. Telegram спросит, включить ли выбранный прокси.",
+        if (!compact) Text(tr("sef857a730f"),
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         proxy.tgWsMtPort?.let { port ->
-            Text("MTProto · 127.0.0.1:$port · Telegram по WebSocket", fontSize = 12.sp)
-            Button(onClick = { c.openTelegramProxy(port) }) { Text("Подключить через MTProto") }
+            Text(t("s3131df0278", "MTProto · 127.0.0.1:{0} · Telegram по WebSocket", port), fontSize = 12.sp)
+            Button(onClick = { c.openTelegramProxy(port) }) { Text(tr("s382b412ac2")) }
         }
         proxy.tgWsSocksPort?.let { port ->
-            Text("SOCKS5 · 127.0.0.1:$port · Telegram по WebSocket", fontSize = 12.sp)
-            Button(onClick = { c.openTelegramProxy(port) }) { Text("Подключить через SOCKS5") }
+            Text(t("s844323dd3a", "SOCKS5 · 127.0.0.1:{0} · Telegram по WebSocket", port), fontSize = 12.sp)
+            Button(onClick = { c.openTelegramProxy(port) }) { Text(tr("sd181cac9c8")) }
         }
         if (proxy.tgWsMtPort == null && proxy.tgWsSocksPort == null) proxy.dpiPort?.let { port ->
-            Text("SOCKS5 · 127.0.0.1:$port · обход DPI", fontSize = 12.sp)
-            Button(onClick = { c.openTelegramProxy(port) }) { Text("Подключить Telegram к прокси") }
+            Text(t("s917afa9cab", "SOCKS5 · 127.0.0.1:{0} · обход DPI", port), fontSize = 12.sp)
+            Button(onClick = { c.openTelegramProxy(port) }) { Text(tr("sa5ce690491")) }
         }
-        if (proxy.endpointPort == null) Text("Локальный прокси не запущен. Включите TG WS и подключитесь к VPN.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (proxy.endpointPort == null) Text(tr("s4c886c009a"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         proxy.error?.let { Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.error) }
-        Text("Прокси работает, пока Hydra подключена. SOCKS5 поддерживает TCP; UDP звонков этот локальный вход не переносит.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(tr("sf4bc2c7e90"), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    Section("Telegram через локальный прокси") { body() }
+    Section(tr("sbb47e63f6d")) { body() }
 }
 
 /**
@@ -813,26 +816,26 @@ internal fun TelegramHomeCard(c: AppController, ui: UiState) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Telegram", style = MaterialTheme.typography.titleMedium)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Telegram по WebSocket (TG WS)", Modifier.weight(1f))
+                Text(tr("seb3a3920c9"), Modifier.weight(1f))
                 Switch(checked = tgOn, onCheckedChange = { c.toggleTgWsPreset() })
             }
             proxy.tgWsMtPort?.let { port ->
                 Text("MTProto · 127.0.0.1:$port", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Button(onClick = { c.openTelegramProxy(port) }) { Text("Открыть MTProto в Telegram") }
+                Button(onClick = { c.openTelegramProxy(port) }) { Text(tr("s16ba21475d")) }
             }
             proxy.tgWsSocksPort?.let { port ->
                 Text("SOCKS5 · 127.0.0.1:$port", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Button(onClick = { c.openTelegramProxy(port) }) { Text("Открыть SOCKS5 в Telegram") }
+                Button(onClick = { c.openTelegramProxy(port) }) { Text(tr("s5e375e36b6")) }
             }
             if (proxy.tgWsMtPort == null && proxy.tgWsSocksPort == null) proxy.dpiPort?.let { port ->
-                Text("SOCKS5 · 127.0.0.1:$port · обход DPI", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Button(onClick = { c.openTelegramProxy(port) }) { Text("Подключить Telegram к прокси") }
+                Text(t("s917afa9cab", "SOCKS5 · 127.0.0.1:{0} · обход DPI", port), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Button(onClick = { c.openTelegramProxy(port) }) { Text(tr("sa5ce690491")) }
             }
             if (!hasProxy) {
-                Text("Включите TG WS (или обход DPI во вкладке «Маршруты»), и Telegram будет подключаться через локальный прокси Hydra.",
+                Text(tr("s7779efa7db"),
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else if (proxy.endpointPort == null) {
-                Text("Сначала подключитесь: оба локальных входа появятся здесь после запуска.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr("seba6683e1d"), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             proxy.error?.let { Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.error) }
         }

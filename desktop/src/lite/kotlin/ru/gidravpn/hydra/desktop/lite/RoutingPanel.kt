@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.desktop.lite
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import ru.gidravpn.hydra.data.model.GeoRoutingMode
 import ru.gidravpn.hydra.data.model.NetRuleType
 import ru.gidravpn.hydra.data.model.NetworkRule
@@ -33,25 +36,25 @@ internal class RoutingPanel(private val c: AppController) : Renderable {
     private val hint = note("", Warn)
 
     // ---- по приложениям
-    private val appRadios = modeRadios("Все программы через VPN", "Только выбранные через VPN", "Выбранные — мимо VPN") { m -> c.setAppMode(m) }
+    private val appRadios = modeRadios(tr("s2afea4996a"), tr("s69aae6e68c"), tr("s49693145da")) { m -> c.setAppMode(m) }
     private val appModel = DefaultListModel<String>()
     private val appList = JList(appModel).apply { visibleRowCount = 5 }
     private val appInput = Field(26, quiet)
     private val appBox = column()
-    private val appEmpty = note("Список пуст — правило не действует.", Warn)
+    private val appEmpty = note(tr("s2b5b0259fe"), Warn)
 
     // ---- по сайтам и IP
-    private val netRadios = modeRadios("Выключено", "Только эти — через VPN", "Эти — мимо VPN") { m -> c.setNetMode(m) }
+    private val netRadios = modeRadios(tr("sd934aed196"), tr("sc7ed1bba81"), tr("s4f23f277a0")) { m -> c.setNetMode(m) }
     private val netModel = DefaultListModel<NetworkRule>()
     private val netList = JList(netModel).apply { visibleRowCount = 5 }
     private val netInput = Field(26, quiet)
     private val netTypes = listOf<Pair<NetRuleType?, String>>(
-        null to "Авто", NetRuleType.DOMAIN_SUFFIX to "Домен + поддомены", NetRuleType.DOMAIN to "Точный домен",
-        NetRuleType.DOMAIN_KEYWORD to "Слово в домене", NetRuleType.IP_CIDR to "IP / подсеть",
+        null to tr("s5695330ffb"), NetRuleType.DOMAIN_SUFFIX to tr("sfa3b9864e1"), NetRuleType.DOMAIN to tr("sf50ff16f92"),
+        NetRuleType.DOMAIN_KEYWORD to tr("s448a277e65"), NetRuleType.IP_CIDR to tr("s62a90f58b5"),
     )
     private val netType = JComboBox(netTypes.map { it.second }.toTypedArray())
     private val netBox = column()
-    private val netEmpty = note("Правил нет — фильтр не действует.", Warn)
+    private val netEmpty = note(tr("s0479a95e34"), Warn)
 
     // ---- по странам
     private val geoDir = Platform.geoDir()
@@ -59,9 +62,9 @@ internal class RoutingPanel(private val c: AppController) : Renderable {
         .orEmpty().sorted().map { it to countryName(it) }
     private val geoDomains: Set<String> = geoDir?.let { File(it, "geosite").list()?.map { n -> n.removeSuffix(".srs") }?.toSet() }.orEmpty()
     private val geoRadios = listOf(
-        Radio("Выключено", quiet) { c.updateRouting { it.copy(geoMode = GeoRoutingMode.OFF) } },
-        Radio("Эти страны — мимо VPN", quiet) { c.updateRouting { it.copy(geoMode = GeoRoutingMode.DIRECT) } },
-        Radio("Только эти страны — через VPN", quiet) { c.updateRouting { it.copy(geoMode = GeoRoutingMode.VIA_PROXY) } },
+        Radio(tr("sd934aed196"), quiet) { c.updateRouting { it.copy(geoMode = GeoRoutingMode.OFF) } },
+        Radio(tr("s8a9c6e86c8"), quiet) { c.updateRouting { it.copy(geoMode = GeoRoutingMode.DIRECT) } },
+        Radio(tr("s0233c7c774"), quiet) { c.updateRouting { it.copy(geoMode = GeoRoutingMode.VIA_PROXY) } },
     )
     private val geoSearch = Field(20, quiet) { refreshGeo() }
     private val geoModel = DefaultListModel<String>()
@@ -76,31 +79,31 @@ internal class RoutingPanel(private val c: AppController) : Renderable {
 
     private val root: javax.swing.JScrollPane = page(
         hint,
-        section("Профили маршрутизации",
-            note("Снимок всех настроек маршрутизации (DNS, страны, MTU, фрагментация, IPv6, правила по программам и сайтам) — «Дом», «Работа», «Поездка»."),
+        section(tr("sa4b7d533a2"),
+            note(tr("s83a2be4e85")),
             JScrollPane(profList).apply { alignmentX = Component.LEFT_ALIGNMENT; preferredSize = Dimension(300, 70) },
             row(
-                button("Применить") { profList.selectedValue?.let { c.applyProfile(it.name) } },
-                button("Удалить") { profList.selectedValue?.let { c.deleteProfile(it.name) } },
-                button("Сохранить текущие настройки как профиль…") {
-                    val n = JOptionPane.showInputDialog(root, "Название профиля (например, «Дом»):", "Профиль маршрутизации", JOptionPane.PLAIN_MESSAGE)
+                button(tr("s768af67762")) { profList.selectedValue?.let { c.applyProfile(it.name) } },
+                button(tr("s86ea33aef5")) { profList.selectedValue?.let { c.deleteProfile(it.name) } },
+                button(tr("s56992a26ce")) {
+                    val n = JOptionPane.showInputDialog(root, tr("s60140c77ca"), tr("sb64aab4daa"), JOptionPane.PLAIN_MESSAGE)
                     if (!n.isNullOrBlank()) c.saveProfile(n.trim().take(40))
                 },
             ),
         ),
-        section("По приложениям",
-            note("Какие программы идут через VPN. Укажите имя процесса (chrome.exe, firefox) или полный путь. " +
-                "В режиме «Системный прокси» правило действует только для программ, которые сами ходят через прокси; для всех программ выберите режим TUN."),
+        section(tr("s809c36946f"),
+            note(tr("scff967e1b1") +
+                tr("see43327ae9")),
             *appRadios.first.toTypedArray(),
             appBox,
         ),
-        section("По сайтам и IP-адресам",
-            note("Домены (youtube.com — вместе с поддоменами), ключевые слова и IP/подсети. Работает в обоих режимах и с обоими движками."),
+        section(tr("sc2e528dc47"),
+            note(tr("s2844d139e9")),
             *netRadios.first.toTypedArray(),
             netBox,
         ),
-        section("По странам (geoip/geosite)",
-            *(if (geoDir == null) arrayOf<Component>(note("Базы geo не найдены в пакете — функция недоступна.", Warn))
+        section(tr("s41c6158219"),
+            *(if (geoDir == null) arrayOf<Component>(note(tr("s11f4bb72c7"), Warn))
             else arrayOf<Component>(*geoRadios.toTypedArray(), geoBox)),
         ),
     )
@@ -109,21 +112,21 @@ internal class RoutingPanel(private val c: AppController) : Renderable {
     init {
         ButtonGroup().also { g -> geoRadios.forEach { g.add(it) } }
         // приложения
-        appBox.add(row(appInput, button("Добавить") { c.addApps(listOf(appInput.text)); appInput.text = "" },
-            button("Выбрать из запущенных…") { pickProcess() }))
+        appBox.add(row(appInput, button(tr("s559a87f7cc")) { c.addApps(listOf(appInput.text)); appInput.text = "" },
+            button(tr("sb8f758147c")) { pickProcess() }))
         appBox.add(JScrollPane(appList).apply { alignmentX = Component.LEFT_ALIGNMENT; preferredSize = Dimension(300, 90) })
-        appBox.add(row(button("Убрать выбранное") { appList.selectedValuesList.forEach { c.removeApp(it) } }))
+        appBox.add(row(button(tr("sa4f57fc17c")) { appList.selectedValuesList.forEach { c.removeApp(it) } }))
         appBox.add(appEmpty)
         // сайты и IP
-        netBox.add(row(JLabel("Тип:"), netType))
-        netBox.add(row(netInput, button("Добавить") {
+        netBox.add(row(JLabel(tr("s2345ad64ab")), netType))
+        netBox.add(row(netInput, button(tr("s559a87f7cc")) {
             val type = netTypes[netType.selectedIndex].first
             val parts = netInput.text.split(',', ' ', ';', '\n').map { it.trim() }.filter { it.isNotEmpty() }
             val failed = parts.filterNot { c.addNetRule(type, it) }
             netInput.text = failed.joinToString(", ")
         }))
         netBox.add(JScrollPane(netList).apply { alignmentX = Component.LEFT_ALIGNMENT; preferredSize = Dimension(300, 90) })
-        netBox.add(row(button("Убрать выбранное") { netList.selectedValuesList.forEach { c.removeNetRule(it) } }))
+        netBox.add(row(button(tr("sa4f57fc17c")) { netList.selectedValuesList.forEach { c.removeNetRule(it) } }))
         netBox.add(netEmpty)
         netList.cellRenderer = javax.swing.ListCellRenderer { _, r, _, sel, _ ->
             val label = netTypes.firstOrNull { it.first == r.type }?.second ?: r.type.name
@@ -134,8 +137,8 @@ internal class RoutingPanel(private val c: AppController) : Renderable {
         }
         // страны
         geoBox.add(geoChosen)
-        geoBox.add(note("По доменам (geosite), кроме IP: ${geoDomains.sorted().joinToString(", ") { countryName(it) }}; для остальных стран — только IP-адреса."))
-        geoBox.add(row(JLabel("Найти страну:"), geoSearch))
+        geoBox.add(note(t("sd355efc5be", "По доменам (geosite), кроме IP: {0}; для остальных стран — только IP-адреса.", geoDomains.sorted().joinToString(", ") { countryName(it) })))
+        geoBox.add(row(JLabel(tr("sc40db6b165")), geoSearch))
         geoBox.add(JScrollPane(geoList).apply { alignmentX = Component.LEFT_ALIGNMENT; preferredSize = Dimension(300, 130) })
         geoList.addMouseListener(object : MouseAdapter() {
             override fun mouseClicked(e: MouseEvent) {
@@ -157,7 +160,7 @@ internal class RoutingPanel(private val c: AppController) : Renderable {
         else geoCodes.filter { (code, name) -> name.contains(q, true) || code.equals(q, true) }.sortedBy { it.second }.take(40)
         geoModel.clear()
         shown.forEach { (code, name) ->
-            geoModel.addElement((if (code in r.geoCountries) "☑ " else "☐ ") + name + (if (code in geoDomains) " — IP+домены" else " — IP") + "  [" + code.uppercase() + "]")
+            geoModel.addElement((if (code in r.geoCountries) "☑ " else "☐ ") + name + (if (code in geoDomains) tr("s08db52a18b") else " — IP") + "  [" + code.uppercase() + "]")
         }
     }
 
@@ -172,9 +175,9 @@ internal class RoutingPanel(private val c: AppController) : Renderable {
                 }
             }
         }
-        if (all.isEmpty()) { JOptionPane.showMessageDialog(root, "Список процессов недоступен — впишите имя вручную."); return }
+        if (all.isEmpty()) { JOptionPane.showMessageDialog(root, tr("s6d67b81053")); return }
         val ok = JOptionPane.showConfirmDialog(root, JScrollPane(list).apply { preferredSize = Dimension(520, 320) },
-            "Запущенные программы", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
+            tr("sf1b63dad1e"), JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
         if (ok == JOptionPane.OK_OPTION) c.addApps(list.selectedValuesList.map { it.name })
     }
 
@@ -190,7 +193,7 @@ internal class RoutingPanel(private val c: AppController) : Renderable {
         uiNow = ui
         val s = ui.data.settings
         val r = s.routing
-        hint.text = if (ui.active) "Изменения применятся при следующем подключении." else ""
+        hint.text = if (ui.active) tr("s7041f1744e") else ""
         hint.isVisible = ui.active
 
         appRadios.second.forEachIndexed { i, m -> appRadios.first[i].set(r.appMode == m) }
@@ -206,7 +209,7 @@ internal class RoutingPanel(private val c: AppController) : Renderable {
         val modes = listOf(GeoRoutingMode.OFF, GeoRoutingMode.DIRECT, GeoRoutingMode.VIA_PROXY)
         geoRadios.forEachIndexed { i, rb -> rb.set(r.geoMode == modes[i]) }
         geoBox.isVisible = r.geoMode != GeoRoutingMode.OFF
-        geoChosen.text = if (r.geoCountries.isEmpty()) "Страны не выбраны" else r.geoCountries.sorted().joinToString(", ") { countryName(it) }
+        geoChosen.text = if (r.geoCountries.isEmpty()) tr("s13126b3c70") else r.geoCountries.sorted().joinToString(", ") { countryName(it) }
         geoChosen.foreground = if (r.geoCountries.isEmpty()) Danger else Accent
         refreshGeo()
     }

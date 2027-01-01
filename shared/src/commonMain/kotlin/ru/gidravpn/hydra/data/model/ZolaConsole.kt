@@ -1,5 +1,7 @@
 package ru.gidravpn.hydra.data.model
 
+import ru.gidravpn.hydra.i18n.tr
+
 /**
  * «Живая консоль» ZOLA-OS (0.8.7): строки `[ZOLA-AI]`, `[INSIGHT]`, `[TVA-MONITOR]`.
  *
@@ -42,7 +44,7 @@ object ZolaConsole {
     data class Line(val tag: Tag, val text: String)
 
     /** Ключевые слова «Озарения»: строка журнала с ними получает отдельную строку `[INSIGHT]`. */
-    val INSIGHT_KEYWORDS: List<String> = listOf("kill switch", "разорв", "ошибк", "переподключение не удалось", "блокирован")
+    val INSIGHT_KEYWORDS: List<String> = listOf("kill switch", tr("s00fb9a2d38"), tr("s7fed64a9d4"), tr("s8d66150bc6"), tr("s86a9e8499a"))
 
     /** Максимальное число строк в консоли (платформа держит столько же в журнале). */
     const val MAX_LINES = 40

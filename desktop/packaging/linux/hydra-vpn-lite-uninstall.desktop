@@ -2,8 +2,16 @@
 Type=Application
 Name=Удалить Hydra Lite
 Name[en]=Uninstall Hydra Lite
+Name[ru]=Удалить Hydra Lite
+Name[uk]=Видалити Hydra Lite
+Name[fa]=حذف هیدرا لایت
+Name[zh_CN]=卸载 Hydra Lite
 Comment=Удалить Hydra Lite VPN с этого компьютера
 Comment[en]=Remove Hydra Lite VPN from this computer
+Comment[ru]=Удалить Hydra Lite VPN с этого компьютера
+Comment[uk]=Видалити Hydra Lite VPN з цього комп'ютера
+Comment[fa]=حذف Hydra Lite VPN از این رایانه
+Comment[zh_CN]=从此计算机卸载 Hydra Lite VPN
 Exec=/opt/hydra-vpn-lite/bin/HydraLite --uninstall
 Icon=hydra-vpn-lite
 Categories=Network;

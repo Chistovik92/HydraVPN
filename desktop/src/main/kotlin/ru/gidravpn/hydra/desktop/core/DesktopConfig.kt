@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.desktop.core
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import org.json.JSONArray
 import org.json.JSONObject
 import ru.gidravpn.hydra.data.model.DnsEndpoint
@@ -39,7 +42,7 @@ import java.io.File
 object DesktopConfig {
 
     class UnsupportedProtocol(val profile: ServerProfile) :
-        IllegalArgumentException("Протокол «${profile.protocol?.displayName ?: profile.protocolId}» на ПК пока не поддерживается")
+        IllegalArgumentException(t("s927d8e1a46", "Протокол «{0}» на ПК пока не поддерживается", profile.protocol?.displayName ?: profile.protocolId))
 
     /** AmneziaWG (0.8.7) — эндпоинт `awg` форка hiddify-sing-box (тот же `with_awg`, что в libbox Android/iOS):
      *  все поколения 1.0–3.x. Его нет только в стоковом sing-box 1.14.7 — Hydra Classic для Windows (Windows 7, 32 бита). */
@@ -86,7 +89,7 @@ object DesktopConfig {
     fun realityWarning(p: ServerProfile, settings: DesktopSettings, xrayAvailable: Boolean): String? =
         if (isSupported(p) && settings.engines.realityWithoutXray(p, xrayAvailable)) REALITY_WARNING else null
 
-    const val REALITY_WARNING = "REALITY через sing-box: новые серверы Xray его не пустят — включите Xray (Настройки → Туннель)"
+    val REALITY_WARNING = tr("sad447e2652")
 
     data class Api(val port: Int, val secret: String)
 
@@ -94,9 +97,9 @@ object DesktopConfig {
     fun validateLanShare(settings: DesktopSettings) {
         val lan = settings.lanShare
         if (!lan.enabled) return
-        require(lan.isUsable) { "Раздача в локальную сеть включена, но настроена неверно: проверьте порт, логин и пароль" }
+        require(lan.isUsable) { tr("s2485a19563") }
         require(settings.mode != ConnectionMode.PROXY || lan.port != settings.proxyPort) {
-            "Порт раздачи в локальную сеть совпадает с локальным прокси (${settings.proxyPort}) — выберите другой порт"
+            t("s66628eeac7", "Порт раздачи в локальную сеть совпадает с локальным прокси ({0}) — выберите другой порт", settings.proxyPort)
         }
     }
 
@@ -134,7 +137,7 @@ object DesktopConfig {
 
         val split = SplitTunnel(netMode = r.netMode, netRules = r.netRules)
         // Блокировка рекламы (0.8.7): только при включённом переключателе; список — ресурс приложения.
-        val adBlock = if (r.dnsAdblock) adBlockDomains() ?: run { onWarn("Блокировка рекламы: список не читается из этой сборки — правила не добавлены"); null } else null
+        val adBlock = if (r.dnsAdblock) adBlockDomains() ?: run { onWarn(tr("s051e1a3d13")); null } else null
         val root = if (bridge != null) {
             SingBoxConfigBuilder.buildXrayBridge(
                 socksPort = bridge.port, splitTunnel = split, dns = dnsEndpoint(settings),
@@ -202,7 +205,7 @@ object DesktopConfig {
         val p = if (resolvedIp == null || resolvedIp == profile.address) profile
         else profile.copy(sni = profile.sni.ifBlank { profile.address }, address = resolvedIp)
         val dnsUrl = dnsEndpoint(settings)?.toXrayAddress()
-        return XrayConfigBuilder.build(p, bridge.port, dnsUrl, bridge.auth ?: error("для Xray нужен пароль socks-моста"))
+        return XrayConfigBuilder.build(p, bridge.port, dnsUrl, bridge.auth ?: error(tr("s85e795d92f")))
     }
 
     private fun dnsEndpoint(settings: DesktopSettings): DnsEndpoint? {

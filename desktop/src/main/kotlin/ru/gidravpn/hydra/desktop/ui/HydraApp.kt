@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.desktop.ui
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -123,7 +126,7 @@ private fun colorSchemeFor(theme: AppTheme) = theme.colors().let { c ->
     )
 }
 
-private enum class Tab(val title: String) { HOME("Главная"), SERVERS("Серверы"), SUBS("Подписки"), ROUTING("Маршруты"), ROUTERS("Роутеры"), MYSERVERS("Мои серверы"), SETTINGS("Настройки"), LOG("Журнал"), WDTT("WDTT") }
+private enum class Tab(val title: String) { HOME(tr("sffddd31c12")), SERVERS(tr("sbd5e9cf0e8")), SUBS(tr("s9f52d47392")), ROUTING(tr("s240fbd5058")), ROUTERS(tr("s20beac463b")), MYSERVERS(tr("sfd30527ac2")), SETTINGS(tr("settings.title")), LOG(tr("s67ade741ae")), WDTT("WDTT") }
 
 @Composable
 fun HydraApp(c: AppController, ui: UiState, onRelaunchAdmin: () -> Unit, startTab: Int = 0) {
@@ -297,38 +300,38 @@ private fun ServersScreen(c: AppController, ui: UiState, openMyServers: () -> Un
     if (manual) ManualAddDialog(c) { manual = false }
     editDomain?.let { s -> DomainProfileDialog(s, { c.setDomainProfile(s.id, it); editDomain = null }) { editDomain = null } }
     confirmDelete?.let { s ->
-        ConfirmDelete("Удалить сервер?", "«${s.name}» будет удалён из списка.", { c.deleteServer(s.id) }) { confirmDelete = null }
+        ConfirmDelete(tr("sf68d7ab4f3"), t("s9dd7023dc1", "«{0}» будет удалён из списка.", s.name), { c.deleteServer(s.id) }) { confirmDelete = null }
     }
     Column(Modifier.fillMaxSize()) {
-        Header("Серверы") {
+        Header(tr("sbd5e9cf0e8")) {
             // 0.8.2-a2: владелец искал установку своего сервера и «Создать подключение» здесь, а они — во вкладке «Мои серверы»
             // (на Android вход есть прямо на экране «Серверы»). Теперь и на ПК.
-            if (showMyServers) Button(onClick = openMyServers) { Text("Мой сервер и панели") }
-            FilterChip(selected = sortByPing, onClick = { sortByPing = !sortByPing }, label = { Text("По пингу") })
-            OutlinedButton(onClick = { c.import(clipboard()) }) { Text("Вставить из буфера") }
-            OutlinedButton(onClick = { manual = true }) { Text("Добавить вручную") }
+            if (showMyServers) Button(onClick = openMyServers) { Text(tr("s4c75884eea")) }
+            FilterChip(selected = sortByPing, onClick = { sortByPing = !sortByPing }, label = { Text(tr("s6ce34922c0")) })
+            OutlinedButton(onClick = { c.import(clipboard()) }) { Text(tr("s63d0737ecb")) }
+            OutlinedButton(onClick = { manual = true }) { Text(tr("sc5e9147e38")) }
             OutlinedButton(onClick = { c.pingAll() }, enabled = !ui.pinging && ui.data.servers.isNotEmpty()) {
-                Text(if (ui.pinging) "Пинг…" else "Пинг всех")
+                Text(if (ui.pinging) tr("sd23491c092") else tr("sf5877fe672"))
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             // 0.8.0-rc3: поле многострочное — вставленный целиком .conf (WireGuard/AmneziaWG) раньше склеивался в одну строку
             // и не разбирался. Добавляет кнопка «+» (Enter — новая строка).
             OutlinedTextField(input, { input = it }, Modifier.weight(1f), minLines = 1, maxLines = 6,
-                placeholder = { Text("vless://…, trojan://…, ss://…, .conf WireGuard/AmneziaWG или адрес подписки", maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                placeholder = { Text(tr("sd152ecd509"), maxLines = 1, overflow = TextOverflow.Ellipsis) })
             Spacer(Modifier.width(8.dp))
-            IconButton(onClick = { c.import(input); input = "" }, enabled = input.isNotBlank()) { Icon(Icons.Default.Add, "Добавить") }
+            IconButton(onClick = { c.import(input); input = "" }, enabled = input.isNotBlank()) { Icon(Icons.Default.Add, tr("s559a87f7cc")) }
         }
         Spacer(Modifier.height(12.dp))
         if (ui.data.servers.isEmpty()) {
-            Empty("Серверов пока нет. Скопируйте ссылку-конфиг или адрес подписки и нажмите «Вставить из буфера».")
+            Empty(tr("s697a88fa9f"))
             return
         }
         if (ui.data.servers.size > 5) {
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
                 leadingIcon = { Icon(Icons.Default.Search, null) },
-                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, "Сбросить поиск") } },
-                placeholder = { Text("Поиск по названию, адресу, протоколу") })
+                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, tr("seec2d77a2f")) } },
+                placeholder = { Text(tr("sf11fe258be")) })
             Spacer(Modifier.height(8.dp))
         }
         val q = query.trim()
@@ -336,7 +339,7 @@ private fun ServersScreen(c: AppController, ui: UiState, openMyServers: () -> Un
             q.isEmpty() || it.name.contains(q, true) || it.address.contains(q, true) ||
                 (it.protocol?.displayName ?: it.protocolId).contains(q, true)
         }
-        if (shown.isEmpty()) { Empty("Ничего не найдено по «$q»."); return }
+        if (shown.isEmpty()) { Empty(t("s2659ed0217", "Ничего не найдено по «{0}».", q)); return }
         val groups = shown.groupBy { it.subscriptionId }
         val subNames = ui.data.subscriptions.associate { it.id to it.displayName }
         val listState = rememberLazyListState()
@@ -344,7 +347,7 @@ private fun ServersScreen(c: AppController, ui: UiState, openMyServers: () -> Un
         LazyColumn(Modifier.fillMaxSize(), state = listState, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             groups.forEach { (subId, list) ->
                 item(key = "h$subId") {
-                    Text(subId?.let { subNames[it] ?: "Подписка" } ?: "Добавлены вручную",
+                    Text(subId?.let { subNames[it] ?: tr("s109f623f52") } ?: tr("s646b12c368"),
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
                 }
                 val ordered = if (sortByPing) list.sortedBy { if (it.pingMs >= 0) it.pingMs else Int.MAX_VALUE } else list
@@ -378,7 +381,7 @@ private fun ServerRow(c: AppController, ui: UiState, s: ServerProfile, onDelete:
             Text(
                 (s.protocol?.displayName ?: s.protocolId) + domainTag(s) + " · " + s.address + ":" + s.port + " · " +
                     when {
-                        !supported -> "на ПК недоступно"
+                        !supported -> tr("sdd75b88580")
                         else -> DesktopConfig.engineText(s, ui.data.settings, c.xrayAvailable, c.trustTunnelAvailable, ::engineLabel)
                     },
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -386,9 +389,9 @@ private fun ServerRow(c: AppController, ui: UiState, s: ServerProfile, onDelete:
         }
         Text(
             when {
-                ru.gidravpn.hydra.data.model.DomainProfiles.pingNotApplicable(s) -> "не измеряется"
-                s.pingMs == -2 -> "недоступно"
-                s.pingMs >= 0 -> "${s.pingMs} мс"
+                ru.gidravpn.hydra.data.model.DomainProfiles.pingNotApplicable(s) -> tr("se40a772446")
+                s.pingMs == -2 -> tr("s7a583d0ebb")
+                s.pingMs >= 0 -> t("s6beb618e48", "{0} мс", s.pingMs)
                 else -> ""
             },
             fontSize = 12.sp,
@@ -401,15 +404,15 @@ private fun ServerRow(c: AppController, ui: UiState, s: ServerProfile, onDelete:
         )
         IconButton(onClick = {
             val link = c.shareLink(s.id)
-            if (link == null) c.toast("Для этого протокола нет формата ссылки")
-            else { setClipboard(link); c.toast("Ссылка на «${s.name}» скопирована в буфер обмена.\nВ ней пароль сервера — передавайте только тем, кому доверяете.") }
+            if (link == null) c.toast(tr("sf190df088b"))
+            else { setClipboard(link); c.toast(t("s39b071e13b", "Ссылка на «{0}» скопирована в буфер обмена.\\nВ ней пароль сервера — передавайте только тем, кому доверяете.", s.name)) }
         }) {
-            Icon(Icons.Default.Share, "Поделиться", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.Default.Share, tr("s99ce26e806"), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         // 0.8.6-b: профиль домена сервера (прямой / CDN / ретранслятор / REALITY) — ручной выбор сильнее вывода
-        IconButton(onClick = onEditDomain) { Icon(Icons.Default.Edit, "Профиль домена", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        IconButton(onClick = onEditDomain) { Icon(Icons.Default.Edit, tr("s34fa2dc1c8"), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         IconButton(onClick = onDelete, enabled = !(ui.active && ui.connectedId == s.id)) {
-            Icon(Icons.Default.Delete, "Удалить", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.Default.Delete, tr("s86ea33aef5"), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -421,14 +424,14 @@ private fun DomainProfileDialog(s: ServerProfile, onPick: (DomainProfile?) -> Un
     val auto = DomainProfiles.infer(s)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Профиль домена") },
+        title = { Text(tr("s34fa2dc1c8")) },
         text = {
             Column {
-                Text("«${s.name}». Профиль описывает, как выдан домен сервера; на маршрут трафика он не влияет, но уходит в ссылку при обмене.",
+                Text(t("s2f62bf4311", "«{0}». Профиль описывает, как выдан домен сервера; на маршрут трафика он не влияет, но уходит в ссылку при обмене.", s.name),
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
                 val options: List<Pair<String, DomainProfile?>> = listOf(
-                    "Автоматически (сейчас: ${DomainProfiles.of(s).let(::domainProfileLabel)})" to null,
+                    t("s9775b4b239", "Автоматически (сейчас: {0})", DomainProfiles.of(s).let(::domainProfileLabel)) to null,
                     domainProfileLabel(DomainProfile.DIRECT) to DomainProfile.DIRECT,
                     domainProfileLabel(DomainProfile.CDN) to DomainProfile.CDN,
                     domainProfileLabel(DomainProfile.RELAY) to DomainProfile.RELAY,
@@ -443,15 +446,15 @@ private fun DomainProfileDialog(s: ServerProfile, onPick: (DomainProfile?) -> Un
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Закрыть") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("s4ae50d3073")) } },
     )
 }
 
 private fun domainProfileLabel(p: DomainProfile): String = when (p) {
-    DomainProfile.DIRECT -> "Прямой — домен указывает на сам сервер"
-    DomainProfile.CDN -> "CDN — домен обслуживает Cloudflare или другая CDN"
-    DomainProfile.RELAY -> "Ретранслятор — доступ через другой узел Hydra"
-    DomainProfile.REALITY -> "REALITY — своего домена нет, маскировка под чужой SNI"
+    DomainProfile.DIRECT -> tr("sc1840aee09")
+    DomainProfile.CDN -> tr("saa17258a62")
+    DomainProfile.RELAY -> tr("s1e6c27e466")
+    DomainProfile.REALITY -> tr("sb1c07a87dd")
 }
 
 @Composable
@@ -460,8 +463,8 @@ private fun ConfirmDelete(title: String, text: String, onConfirm: () -> Unit, on
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(text) },
-        confirmButton = { TextButton(onClick = { onConfirm(); onDismiss() }) { Text("Удалить", color = Danger) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        confirmButton = { TextButton(onClick = { onConfirm(); onDismiss() }) { Text(tr("s86ea33aef5"), color = Danger) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("s0ec753be8d")) } },
     )
 }
 
@@ -473,22 +476,22 @@ private fun SubscriptionsScreen(c: AppController, ui: UiState) {
     var confirmDelete by remember { mutableStateOf<ru.gidravpn.hydra.data.model.Subscription?>(null) }
     confirmDelete?.let { sub ->
         val count = ui.data.servers.count { it.subscriptionId == sub.id }
-        ConfirmDelete("Удалить подписку?", "«${sub.displayName}» и её серверы ($count) будут удалены.", { c.deleteSubscription(sub.id) }) { confirmDelete = null }
+        ConfirmDelete(tr("s6d039299cd"), t("sccacab0044", "«{0}» и её серверы ({1}) будут удалены.", sub.displayName, count), { c.deleteSubscription(sub.id) }) { confirmDelete = null }
     }
     Column(Modifier.fillMaxSize()) {
-        Header("Подписки") {
-            OutlinedButton(onClick = { c.refreshAll() }, enabled = ui.data.subscriptions.isNotEmpty()) { Text("Обновить все") }
+        Header(tr("s9f52d47392")) {
+            OutlinedButton(onClick = { c.refreshAll() }, enabled = ui.data.subscriptions.isNotEmpty()) { Text(tr("s29b7dd6086")) }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(url, { url = it }, Modifier.weight(2f), singleLine = true, label = { Text("Адрес подписки (https://…)") },
+            OutlinedTextField(url, { url = it }, Modifier.weight(2f), singleLine = true, label = { Text(tr("sdb237e254a")) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { if (url.isNotBlank()) { c.addSubscription(url, name); url = ""; name = "" } }))
-            OutlinedTextField(name, { name = it }, Modifier.weight(1f), singleLine = true, label = { Text("Название") })
-            Button(onClick = { c.addSubscription(url, name); url = ""; name = "" }, enabled = url.isNotBlank()) { Text("Добавить") }
+            OutlinedTextField(name, { name = it }, Modifier.weight(1f), singleLine = true, label = { Text(tr("s3de49828e8")) })
+            Button(onClick = { c.addSubscription(url, name); url = ""; name = "" }, enabled = url.isNotBlank()) { Text(tr("s559a87f7cc")) }
         }
         Spacer(Modifier.height(12.dp))
         if (ui.data.subscriptions.isEmpty()) {
-            Empty("Подписок нет. Адрес подписки выдаёт ваша панель (Remnawave, Marzban, 3x-ui и др.).")
+            Empty(tr("s0703bac51c"))
             return
         }
         ScrollLazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -499,18 +502,18 @@ private fun SubscriptionsScreen(c: AppController, ui: UiState) {
                             Text(s.displayName, fontWeight = FontWeight.Medium)
                             val count = ui.data.servers.count { it.subscriptionId == s.id }
                             val parts = buildList {
-                                add("серверов: $count")
-                                if (s.totalBytes > 0) add("трафик ${bytes(s.usedBytes)} из ${bytes(s.totalBytes)}")
-                                else if (s.usedBytes > 0) add("трафик ${bytes(s.usedBytes)}")
-                                if (s.expireAt > 0) add("до ${date(s.expireAt * 1000)}")
-                                if (s.lastUpdated > 0) add("обновлена ${date(s.lastUpdated, time = true)}")
+                                add(t("s20c052aa45", "серверов: {0}", count))
+                                if (s.totalBytes > 0) add(t("sdbdb27646e", "трафик {0} из {1}", bytes(s.usedBytes), bytes(s.totalBytes)))
+                                else if (s.usedBytes > 0) add(t("s3b20550b0a", "трафик {0}", bytes(s.usedBytes)))
+                                if (s.expireAt > 0) add(t("s01f10b2191", "до {0}", date(s.expireAt * 1000)))
+                                if (s.lastUpdated > 0) add(t("seb357e3df7", "обновлена {0}", date(s.lastUpdated, time = true)))
                             }
                             Text(parts.joinToString(" · "), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (s.lastError.isNotEmpty()) Text("Ошибка: ${s.lastError}", fontSize = 12.sp, color = Danger)
+                            if (s.lastError.isNotEmpty()) Text(t("s94a2f0b839", "Ошибка: {0}", s.lastError), fontSize = 12.sp, color = Danger)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Switch(s.autoUpdateHours > 0, { on -> c.setSubscriptionAutoUpdate(s.id, if (on) 12 else 0) })
                                 Spacer(Modifier.width(8.dp))
-                                Text(if (s.autoUpdateHours > 0) "Обновлять автоматически (раз в ${s.autoUpdateHours} ч)" else "Автообновление выключено", fontSize = 12.sp)
+                                Text(if (s.autoUpdateHours > 0) t("se6891f4f66", "Обновлять автоматически (раз в {0} ч)", s.autoUpdateHours) else tr("s4627ab856b"), fontSize = 12.sp)
                             }
                         }
                         IconButton(onClick = {
@@ -518,11 +521,11 @@ private fun SubscriptionsScreen(c: AppController, ui: UiState) {
                             // адрес панели и токен не видны в чате/на скриншоте; открывается в Hydra.
                             val link = ru.gidravpn.hydra.data.subscription.HydraCryptLink.encode(s.url, s.displayName) ?: s.url
                             setClipboard(link)
-                            c.toast("Зашифрованная ссылка на «${s.displayName}» скопирована в буфер.\nОткрывается в Hydra; адрес подписки в ней скрыт.")
-                        }) { Icon(Icons.Default.Share, "Поделиться зашифрованной ссылкой", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            c.toast(t("s3288a072cf", "Зашифрованная ссылка на «{0}» скопирована в буфер.\\nОткрывается в Hydra; адрес подписки в ней скрыт.", s.displayName))
+                        }) { Icon(Icons.Default.Share, tr("s8f33e0db19"), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                         if (s.id in ui.updatingSubs) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                        else IconButton(onClick = { c.refreshSubscription(s.id) }) { Icon(Icons.Default.Refresh, "Обновить") }
-                        IconButton(onClick = { confirmDelete = s }, enabled = !ui.active) { Icon(Icons.Default.Delete, "Удалить") }
+                        else IconButton(onClick = { c.refreshSubscription(s.id) }) { Icon(Icons.Default.Refresh, tr("sc2f668e54f")) }
+                        IconButton(onClick = { confirmDelete = s }, enabled = !ui.active) { Icon(Icons.Default.Delete, tr("s86ea33aef5")) }
                     }
                 }
             }
@@ -536,13 +539,13 @@ private fun LogScreen(c: AppController, ui: UiState) {
     val state = rememberLazyListState()
     LaunchedEffect(ui.log.size) { if (ui.log.isNotEmpty()) state.scrollToItem(ui.log.size - 1) }
     Column(Modifier.fillMaxSize()) {
-        Header("Журнал ядра") {
+        Header(tr("se10964f3d6")) {
             OutlinedButton(onClick = {
                 Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(ui.log.joinToString("\n")), null)
-            }, enabled = ui.log.isNotEmpty()) { Text("Копировать") }
-            OutlinedButton(onClick = { c.clearLog() }, enabled = ui.log.isNotEmpty()) { Text("Очистить") }
+            }, enabled = ui.log.isNotEmpty()) { Text(tr("s4a05d8619d")) }
+            OutlinedButton(onClick = { c.clearLog() }, enabled = ui.log.isNotEmpty()) { Text(tr("s98b2073ed1")) }
         }
-        if (ui.log.isEmpty()) { Empty("Журнал появится после подключения."); return }
+        if (ui.log.isEmpty()) { Empty(tr("s8c2354f54d")); return }
         SelectionContainer {
             ScrollBox(Modifier.fillMaxSize(), state = state) {
             LazyColumn(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(10.dp), state = state) {
@@ -602,10 +605,10 @@ internal fun clipboard(): String = runCatching {
 }.getOrDefault("")
 
 internal fun bytes(b: Long): String = when {
-    b >= 1L shl 30 -> "%.2f ГБ".format(b / (1L shl 30).toDouble())
-    b >= 1L shl 20 -> "%.1f МБ".format(b / (1L shl 20).toDouble())
-    b >= 1L shl 10 -> "%.0f КБ".format(b / 1024.0)
-    else -> "$b Б"
+    b >= 1L shl 30 -> tr("sf4aee12c68").format(b / (1L shl 30).toDouble())
+    b >= 1L shl 20 -> tr("s93eb0c0182").format(b / (1L shl 20).toDouble())
+    b >= 1L shl 10 -> tr("s5e4bff39bd").format(b / 1024.0)
+    else -> t("s75e16f6e58", "{0} Б", b)
 }
 
 private fun date(ms: Long, time: Boolean = false): String =
@@ -628,6 +631,6 @@ internal fun engineLabel(kind: ru.gidravpn.hydra.data.model.EngineToggles.Kind?)
     ru.gidravpn.hydra.data.model.EngineToggles.Kind.WDTT -> "WDTT (BETA)"
     ru.gidravpn.hydra.data.model.EngineToggles.Kind.SLIPSTREAM -> "Slipstream (BETA)"
     ru.gidravpn.hydra.data.model.EngineToggles.Kind.TRUSTTUNNEL -> "TrustTunnel"
-    null -> "ядро выключено"
+    null -> tr("sd69b91e487")
     else -> kind.name
 }

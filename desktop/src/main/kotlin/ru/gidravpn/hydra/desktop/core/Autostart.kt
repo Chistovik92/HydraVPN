@@ -1,5 +1,7 @@
 package ru.gidravpn.hydra.desktop.core
 
+import ru.gidravpn.hydra.i18n.tr
+
 import com.sun.jna.platform.win32.Advapi32Util
 import com.sun.jna.platform.win32.WinReg
 import ru.gidravpn.hydra.desktop.Os
@@ -29,7 +31,7 @@ object Autostart {
     val available: Boolean get() = launcher() != null
 
     fun set(enabled: Boolean): Result<Unit> = runCatching {
-        val exe = launcher() ?: error("автозапуск доступен только в установленной Hydra")
+        val exe = launcher() ?: error(tr("s8cb32372f8"))
         when (Platform.os) {
             Os.WINDOWS ->
                 // Classic запускается сценарием Hydra.vbs — через Windows Script Host (есть и в Windows 7).

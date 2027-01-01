@@ -179,7 +179,17 @@ case "$TARGET" in
 [Desktop Entry]
 Type=Application
 Name=$APP
+Name[en]=$APP
+Name[ru]=$APP
+Name[uk]=$APP
+Name[fa]=$APP
+Name[zh_CN]=$APP
 Comment=$APP VPN client
+Comment[en]=$APP VPN client
+Comment[ru]=Клиент VPN $APP
+Comment[uk]=Клієнт VPN $APP
+Comment[fa]=کلاینت VPN $APP
+Comment[zh_CN]=$APP VPN 客户端
 Exec=$LAUNCHER_NAME
 Icon=$PKG
 Categories=Network;

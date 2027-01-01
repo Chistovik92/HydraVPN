@@ -1,7 +1,17 @@
 [Desktop Entry]
 Type=Application
 Name=Hydra
+Name[en]=Hydra
+Name[ru]=Hydra
+Name[uk]=Hydra
+Name[fa]=هیدرا
+Name[zh_CN]=Hydra
 Comment=Hydra VPN client
+Comment[en]=Hydra VPN client
+Comment[ru]=Клиент VPN Hydra
+Comment[uk]=Клієнт VPN Hydra
+Comment[fa]=کلاینت VPN هیدرا
+Comment[zh_CN]=Hydra VPN 客户端
 Exec=/opt/hydra-vpn/bin/Hydra
 Icon=hydra-vpn
 Categories=Network;

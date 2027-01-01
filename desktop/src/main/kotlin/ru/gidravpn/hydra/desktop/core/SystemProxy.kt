@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.desktop.core
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import com.sun.jna.Native
 import com.sun.jna.Pointer
 import com.sun.jna.platform.win32.Advapi32Util
@@ -187,7 +190,7 @@ object SystemProxy {
 
         fun enable(port: Int) {
             val svcs = services()
-            check(svcs.isNotEmpty()) { "networksetup не нашёл сетевых служб" }
+            check(svcs.isNotEmpty()) { tr("s65cfe9e917") }
             svcs.forEach { svc -> kinds.forEach { k -> execChecked("networksetup", "-set$k", svc, "127.0.0.1", "$port") } }
         }
 
@@ -261,7 +264,7 @@ object SystemProxy {
                 kdeReparse()
                 applied = true
             }
-            check(applied) { "не найден ни gsettings, ни kwriteconfig — укажите прокси 127.0.0.1:$port в настройках системы вручную" }
+            check(applied) { t("sa265eb4ec1", "не найден ни gsettings, ни kwriteconfig — укажите прокси 127.0.0.1:{0} в настройках системы вручную", port) }
         }
 
         fun restore(b: JSONObject) {
@@ -316,7 +319,7 @@ object SystemProxy {
     private fun execChecked(vararg cmd: String) {
         val r = runBounded(15, *cmd)
         check(r.finished && r.exit == 0) {
-            "${cmd.first()}: ${r.out.trim().ifEmpty { if (r.finished) "код ${r.exit}" else "нет ответа за 15 с" }}"
+            t("s09a4dcf719", "{0}: {1}", cmd.first(), r.out.trim().ifEmpty { if (r.finished) t("s06c794f5c4", "код {0}", r.exit) else tr("s0000000006") })
         }
     }
 }

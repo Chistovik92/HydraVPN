@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.desktop.vpn
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.sync.Mutex
@@ -61,7 +64,7 @@ class SingBoxProcessManager {
         hotspot: HotspotSettings? = null,
     ): Result<Unit> = mutex.withLock {
         if (processRef.get() != null) {
-            return Result.failure(IllegalStateException("sing-box уже запущен"))
+            return Result.failure(IllegalStateException(tr("sb9581f23c6")))
         }
 
         return try {
@@ -97,7 +100,7 @@ class SingBoxProcessManager {
 
             if (!process.isAlive) {
                 val exitCode = process.exitValue()
-                val error = "sing-box завершился с кодом $exitCode"
+                val error = t("sfa64b4c26a", "sing-box завершился с кодом {0}", exitCode)
                 statusChannel.trySend(SingBoxStatus(false, profile, error))
                 processRef.set(null)
                 configFile.delete()

@@ -1,5 +1,10 @@
 package ru.gidravpn.hydra.desktop
 
+import ru.gidravpn.hydra.desktop.i18n.AppLang
+import ru.gidravpn.hydra.desktop.i18n.Strings
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import org.json.JSONArray
 import org.json.JSONObject
 import ru.gidravpn.hydra.data.model.EngineToggles
@@ -61,6 +66,7 @@ data class RoutingSettings(
 data class RoutingProfile(val name: String, val routing: RoutingSettings)
 
 data class DesktopSettings(
+    val language: AppLang = AppLang.SYSTEM,
     val mode: ConnectionMode = ConnectionMode.PROXY,
     val proxyPort: Int = 2080,
     val setSystemProxy: Boolean = true,
@@ -131,26 +137,26 @@ class Store(val file: File = File(Platform.dataDir, "hydra.json")) {
     private val lock = Any()
 
     /** Файл записан более новой версией Hydra: читать его с умолчаниями и перезаписывать нельзя. */
-    class NewerVersionException : java.io.IOException("Файл настроек сделан более новой версией Hydra — обновите приложение")
+    class NewerVersionException : java.io.IOException(tr("s889166ed51"))
 
     /** Файл не удалось ПРОЧИТАТЬ (блокировка антивирусом и т. п.): пустое состояние нельзя записывать поверх рабочего файла. */
     @Volatile private var unreadable = false
-    @Volatile private var unreadableWhy = "Файл настроек Hydra не удалось прочитать при запуске"
+    @Volatile private var unreadableWhy = tr("s400f4ace9f")
 
     fun load(): HydraState = synchronized(lock) {
-        if (!file.isFile) return HydraState()
+        if (!file.isFile) return HydraState().also { Strings.setOverride(it.settings.language.pref) }
         val text = readWithRetry()
         if (text == null) {
             unreadable = true
-            unreadableWhy = "Файл настроек Hydra не удалось прочитать при запуске"
+            unreadableWhy = tr("s400f4ace9f")
             return HydraState()
         }
         unreadable = false
-        runCatching { fromJson(JSONObject(text)) }.getOrElse {
+        val loaded = runCatching { fromJson(JSONObject(text)) }.getOrElse {
             if (it is NewerVersionException) {
                 // Более новая версия — файл не «битый»: оставляем его на месте и не даём затереть пустым состоянием
                 unreadable = true
-                unreadableWhy = it.message ?: "Файл настроек сделан более новой версией Hydra"
+                unreadableWhy = it.message ?: tr("s0edb2cb991")
                 return HydraState()
             }
             // Битый файл не теряем молча — откладываем рядом (прежнюю копию не затираем) и начинаем с пустого состояния.
@@ -158,6 +164,8 @@ class Store(val file: File = File(Platform.dataDir, "hydra.json")) {
             runCatching { file.copyTo(keep, overwrite = true) }
             HydraState()
         }
+        Strings.setOverride(loaded.settings.language.pref)
+        return loaded
     }
 
     /** Чтение с повторами: на Windows файл ненадолго занимает антивирус; пока не прочитан — не считаем его пустым. */
@@ -173,7 +181,8 @@ class Store(val file: File = File(Platform.dataDir, "hydra.json")) {
     }
 
     fun save(state: HydraState) = synchronized(lock) {
-        if (unreadable) throw java.io.IOException("$unreadableWhy — сохранение отключено, чтобы не затереть серверы и подписки. Перезапустите Hydra.")
+        Strings.setOverride(state.settings.language.pref)
+        if (unreadable) throw java.io.IOException(t("s1a4a473445", "{0} — сохранение отключено, чтобы не затереть серверы и подписки. Перезапустите Hydra.", unreadableWhy))
         writePrivateAtomic(file, toJson(state).toString(2))
     }
 
@@ -330,7 +339,9 @@ class Store(val file: File = File(Platform.dataDir, "hydra.json")) {
                 .put("username", s.lanShare.username).put("password", s.lanShare.password))
             .put("checkUpdates", s.checkUpdates)
             .put("updateChannel", s.updateChannel)
-            .put("theme", s.theme.name).put("appIcon", s.appIcon.name)
+            .put("theme", s.theme.name)
+            .put("language", s.language.name)
+            .put("language", s.language.name).put("appIcon", s.appIcon.name)
             .put("zapret2", s.zapret2.toJson())
             .put("zapret", s.zapret.toJson()).put("dpiEngine", s.dpiEngine)
 
@@ -339,6 +350,7 @@ class Store(val file: File = File(Platform.dataDir, "hydra.json")) {
             val routing = routingFromJson(o.optJSONObject("routing") ?: o)
             val lan = o.optJSONObject("lanShare") ?: JSONObject()
             return DesktopSettings(
+                language = AppLang.fromPref(o.optString("language", null)),
                 mode = runCatching { ConnectionMode.valueOf(o.optString("mode")) }.getOrDefault(ConnectionMode.PROXY),
                 proxyPort = o.optInt("proxyPort", 2080).takeIf { it in 1024..65535 } ?: 2080,
                 setSystemProxy = o.optBoolean("setSystemProxy", true),

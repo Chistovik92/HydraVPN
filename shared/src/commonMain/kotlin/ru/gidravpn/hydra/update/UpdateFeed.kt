@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.update
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -182,7 +185,7 @@ object UpdateFeed {
      * [onProgress] получает (скачано, всего); возврат false из него прерывает загрузку.
      */
     fun download(asset: ReleaseAsset, dest: File, onProgress: (Long, Long) -> Boolean = { _, _ -> true }): File {
-        require(trustedUrl(asset.url)) { "адрес файла не с GitHub" }
+        require(trustedUrl(asset.url)) { tr("sd8f91a12fc") }
         dest.parentFile?.mkdirs()
         val tmp = File(dest.parentFile, dest.name + ".part")
         tmp.delete()
@@ -200,7 +203,7 @@ object UpdateFeed {
                 if (code in 300..399) {
                     val next = c.getHeaderField("Location").orEmpty()
                     c.disconnect()
-                    if (++redirects > 5 || !trustedUrl(next)) throw IOException("переадресация на чужой адрес")
+                    if (++redirects > 5 || !trustedUrl(next)) throw IOException(tr("s12e41abed1"))
                     url = next
                     continue
                 }
@@ -218,18 +221,18 @@ object UpdateFeed {
                         val n = input.read(buf)
                         if (n < 0) break
                         out.write(buf, 0, n); md.update(buf, 0, n); done += n
-                        if (!onProgress(done, total)) throw IOException("загрузка отменена")
+                        if (!onProgress(done, total)) throw IOException(tr("sb0f53a9043"))
                     }
                 }
             }
-            if (asset.size > 0 && done != asset.size) throw IOException("файл скачан не полностью ($done из ${asset.size} байт)")
+            if (asset.size > 0 && done != asset.size) throw IOException(t("sd9bca8c0f4", "файл скачан не полностью ({0} из {1} байт)", done, asset.size))
             val hex = md.digest().joinToString("") { "%02x".format(it) }
-            if (asset.sha256 == null) throw IOException("у файла нет контрольной суммы — установка отклонена")
+            if (asset.sha256 == null) throw IOException(tr("s60b98524ca"))
             if (!hex.equals(asset.sha256, ignoreCase = true)) {
-                throw IOException("контрольная сумма не совпала — файл не будет установлен")
+                throw IOException(tr("s965991db7b"))
             }
             dest.delete()
-            if (!tmp.renameTo(dest)) throw IOException("не удалось сохранить файл")
+            if (!tmp.renameTo(dest)) throw IOException(tr("s274079ef3a"))
             return dest
         } catch (e: Exception) {
             tmp.delete()

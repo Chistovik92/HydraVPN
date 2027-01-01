@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.desktop.lite
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import ru.gidravpn.hydra.desktop.AppController
 import ru.gidravpn.hydra.desktop.ConnectionMode
 import ru.gidravpn.hydra.desktop.Status
@@ -31,7 +34,7 @@ internal class HomePanel(
 
     private val status = bold("", 20f)
     private val delay = JLabel(" ").apply { foreground = Accent }
-    private val connect = JButton("Подключить").apply {
+    private val connect = JButton(tr("s124298ec71")).apply {
         font = font.deriveFont(Font.BOLD, 18f)
         preferredSize = Dimension(260, 56)
         maximumSize = preferredSize
@@ -39,24 +42,24 @@ internal class HomePanel(
     }
     private val server = bold("")
     private val serverInfo = JLabel(" ").apply { foreground = Muted }
-    private val change = button("Выбрать сервер…") { openServers() }
-    private val proxy = Radio("Системный прокси", quiet) { c.updateSettings { it.copy(mode = ConnectionMode.PROXY) } }
-    private val tun = Radio("TUN (весь трафик)", quiet) { c.updateSettings { it.copy(mode = ConnectionMode.TUN) } }
+    private val change = button(tr("sfe5f5a135c")) { openServers() }
+    private val proxy = Radio(tr("sa6af23db75"), quiet) { c.updateSettings { it.copy(mode = ConnectionMode.PROXY) } }
+    private val tun = Radio(tr("sf00e548fca"), quiet) { c.updateSettings { it.copy(mode = ConnectionMode.TUN) } }
     private val down = bold("", 15f)
     private val up = bold("", 15f)
     private val totals = JLabel(" ").apply { foreground = Muted }
-    private val unblock = button("Снять блокировку (kill switch)") { c.disconnect() }
+    private val unblock = button(tr("s8ceef309ba")) { c.disconnect() }
     private val elev = section(
-        "Нужны права администратора",
-        note("Для режима TUN Hydra нужно запустить от имени администратора (так Windows разрешает создать сетевой адаптер)."),
+        tr("s991589e1be"),
+        note(tr("s7036570676")),
         row(
-            button("Перезапустить от администратора") { onRelaunchAdmin() },
-            button("Подключить как прокси") { c.updateSettings { it.copy(mode = ConnectionMode.PROXY) }; c.connect() },
+            button(tr("se51601547c")) { onRelaunchAdmin() },
+            button(tr("sd06ffb6829")) { c.updateSettings { it.copy(mode = ConnectionMode.PROXY) }; c.connect() },
         ),
     )
     private val updateLabel = JLabel(" ").apply { foreground = Accent }
-    private val updateButton = button("Обновить") { c.installUpdate() }
-    private val updateNews = JButton("Что нового")
+    private val updateButton = button(tr("sc2f668e54f")) { c.installUpdate() }
+    private val updateNews = JButton(tr("s7b55599e7a"))
     private val updateProgress = JProgressBar(0, 100).apply { isStringPainted = true; maximumSize = Dimension(320, 18) }
     private val update = column(updateLabel, centered(updateButton, updateNews), updateProgress)
     private val account = JPanel().apply { layout = BoxLayout(this, BoxLayout.Y_AXIS) }
@@ -89,20 +92,20 @@ internal class HomePanel(
             Status.CONNECTING, Status.STOPPING -> Warn
             Status.DISCONNECTED -> Color.DARK_GRAY
         }
-        delay.text = ui.delayMs?.let { "Проверка через туннель: $it мс" } ?: " "
-        connect.text = if (ui.active) "Отключить" else "Подключить"
+        delay.text = ui.delayMs?.let { t("s6fccdb0eae", "Проверка через туннель: {0} мс", it) } ?: " "
+        connect.text = if (ui.active) tr("s94d07a2171") else tr("s124298ec71")
         connect.isEnabled = ui.status != Status.STOPPING
         unblock.isVisible = ui.blocked
 
         val sel = ui.selected
         if (sel == null) {
-            server.text = "Сервер не выбран"
-            serverInfo.text = "Добавьте ссылку или подписку на вкладке «Серверы»"
+            server.text = tr("sf5031c86bd")
+            serverInfo.text = tr("sdcc9c4f536")
         } else {
             server.text = "${sel.flag} ${sel.name}"
             val engine = DesktopConfig.engineFor(sel, s, c.xrayAvailable, c.trustTunnelAvailable)
             val warn = DesktopConfig.realityWarning(sel, s, c.xrayAvailable)
-            serverInfo.text = sel.summary + " · " + DesktopConfig.engineText(sel, s, c.xrayAvailable, c.trustTunnelAvailable) { k -> k?.let { TrayController.engineLabel(it) } ?: "ядро выключено" } +
+            serverInfo.text = sel.summary + " · " + DesktopConfig.engineText(sel, s, c.xrayAvailable, c.trustTunnelAvailable) { k -> k?.let { TrayController.engineLabel(it) } ?: tr("sd69b91e487") } +
                 (warn?.let { " · $it" } ?: "")
             serverInfo.foreground = if (engine == null || warn != null) Danger else Muted
         }
@@ -113,7 +116,7 @@ internal class HomePanel(
         down.isVisible = ui.active; up.isVisible = ui.active; totals.isVisible = ui.active
         down.text = "↓ ${speed(ui.downSpeed)}"
         up.text = "   ↑ ${speed(ui.upSpeed)}"
-        totals.text = "Всего: ↓ ${bytes(ui.downTotal)}   ↑ ${bytes(ui.upTotal)}"
+        totals.text = t("sf0e85329a5", "Всего: ↓ {0}   ↑ {1}", bytes(ui.downTotal), bytes(ui.upTotal))
         elev.isVisible = ui.needsElevation
 
         val u = ui.update
@@ -123,9 +126,9 @@ internal class HomePanel(
             updateProgress.isVisible = p != null
             if (p != null) {
                 updateProgress.value = (p * 100).toInt()
-                updateLabel.text = "Загрузка Hydra ${u.version}…"
+                updateLabel.text = t("s8e5a622ccf", "Загрузка Hydra {0}…", u.version)
             } else {
-                updateLabel.text = if (u.asset != null) "Доступна Hydra ${u.version}" else "Доступна Hydra ${u.version} — скачайте со страницы релиза"
+                updateLabel.text = if (u.asset != null) t("sbdb7f75198", "Доступна Hydra {0}", u.version) else t("s672a9b9386", "Доступна Hydra {0} — скачайте со страницы релиза", u.version)
             }
             updateButton.isVisible = u.asset != null && p == null
             updateNews.isVisible = p == null
@@ -139,7 +142,7 @@ internal class HomePanel(
         subs.forEach { sub ->
             val text = buildString {
                 append(sub.displayName)
-                if (sub.expireAt > 0) append(" · до ").append(dateOf(sub.expireAt * 1000))
+                if (sub.expireAt > 0) append(tr("scbcb556cd6")).append(dateOf(sub.expireAt * 1000))
                 if (sub.totalBytes > 0) append(" · ").append(bytes(sub.usedBytes)).append(" / ").append(bytes(sub.totalBytes))
                 else if (sub.usedBytes > 0) append(" · ").append(bytes(sub.usedBytes))
             }

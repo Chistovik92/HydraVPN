@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.vpn.ppp
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import java.security.SecureRandom
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -105,21 +108,21 @@ class PppSession(
         if (closed.get()) return
         val now = System.currentTimeMillis()
         if (mppeRequired && phase == Phase.IPCP && !ccpOurAcked && now - lastCcpTxMs >= RESTART_MS) {
-            if (++ccpRetries > MAX_CONFIGURE) { terminate("MPPE: сервер не ответил на согласование шифрования"); return }
-            onLog("PPP CCP: повтор ConfReq (${ccpRetries}/$MAX_CONFIGURE)"); sendCcpConfigRequest()
+            if (++ccpRetries > MAX_CONFIGURE) { terminate(tr("s2bd1454db3")); return }
+            onLog(t("s5dd9dfb30a", "PPP CCP: повтор ConfReq ({0}/{1})", ccpRetries, MAX_CONFIGURE)); sendCcpConfigRequest()
         }
         when (phase) {
             Phase.LCP -> if (!lcpAcked && now - lastLcpTxMs >= RESTART_MS) {
-                if (++lcpRetries > MAX_CONFIGURE) terminate("LCP: сервер не ответил на Configure-Request")
-                else { onLog("PPP LCP: повтор ConfReq (${lcpRetries}/$MAX_CONFIGURE)"); sendLcpConfigRequest() }
+                if (++lcpRetries > MAX_CONFIGURE) terminate(tr("s8a550dc630"))
+                else { onLog(t("sd1908c91b1", "PPP LCP: повтор ConfReq ({0}/{1})", lcpRetries, MAX_CONFIGURE)); sendLcpConfigRequest() }
             }
             Phase.IPCP -> if (!ipcpAcked && now - lastIpcpTxMs >= RESTART_MS) {
-                if (++ipcpRetries > MAX_CONFIGURE) terminate("IPCP: сервер не ответил на Configure-Request")
-                else { onLog("PPP IPCP: повтор ConfReq (${ipcpRetries}/$MAX_CONFIGURE)"); sendIpcpConfigRequest() }
+                if (++ipcpRetries > MAX_CONFIGURE) terminate(tr("s678edb71fa"))
+                else { onLog(t("s3e753d96ae", "PPP IPCP: повтор ConfReq ({0}/{1})", ipcpRetries, MAX_CONFIGURE)); sendIpcpConfigRequest() }
             }
             Phase.OPEN -> if (now - lastRxMs >= ECHO_IDLE_MS && now - lastEchoMs >= ECHO_IDLE_MS) {
                 if (echoMisses >= MAX_ECHO_MISSES) {
-                    terminate("LCP: сервер не отвечает на Echo-Request")
+                    terminate(tr("sfd6027d2ba"))
                 } else {
                     echoMisses++; lastEchoMs = now
                     val magic = Ppp.int32((ourMagic and 0xFFFFFFFFL).toInt())
@@ -158,7 +161,7 @@ class PppSession(
             Ppp.PROTO_CCP -> onCcp(info)
             else -> {
                 // Protocol-Reject для неизвестных
-                if (phase != Phase.OPEN) onLog("PPP: неизвестный протокол 0x%04X".format(proto))
+                if (phase != Phase.OPEN) onLog(tr("s31f9b688f4").format(proto))
             }
         }
     }
@@ -185,7 +188,7 @@ class PppSession(
                     peerAcked = true
                     maybeAdvanceFromLcp()
                 } else {
-                    onLog("PPP LCP: ConfReq пира Nak/Reject — повторное согласование")
+                    onLog(tr("s8e9b514ca5"))
                 }
             }
             Ppp.CODE_CONF_ACK -> {
@@ -211,7 +214,7 @@ class PppSession(
             }
             Ppp.CODE_TERM_REQ -> {
                 sendFrame(Ppp.controlFrame(Ppp.PROTO_LCP, Ppp.CODE_TERM_ACK, pkt.id, ByteArray(0)))
-                terminate("LCP Terminate-Request от сервера")
+                terminate(tr("s7e5b14b713"))
             }
             Ppp.CODE_TERM_ACK -> terminate("LCP Terminate-Ack")
             Ppp.CODE_ECHO_REQ -> {
@@ -272,7 +275,7 @@ class PppSession(
         if (lcpAcked && peerAcked && phase == Phase.LCP) {
             if (negotiatedAuth != AUTH_NONE) {
                 phase = Phase.AUTH
-                onLog("PPP LCP: поднято, auth = " + when (negotiatedAuth) {
+                onLog(tr("s2c850b9564") + when (negotiatedAuth) {
                     Ppp.AUTH_CHAP_MS2 -> "MS-CHAPv2"
                     Ppp.AUTH_PAP -> "PAP"
                     else -> "0x%04X".format(negotiatedAuth)
@@ -280,7 +283,7 @@ class PppSession(
                 if (negotiatedAuth == Ppp.AUTH_PAP) sendPapAuth()
                 // CHAP: ждём Challenge от сервера
             } else {
-                onLog("PPP LCP: поднято, аутентификация не требуется")
+                onLog(tr("sf8d658b39a"))
                 startIpcp()
             }
         }
@@ -301,7 +304,7 @@ class PppSession(
                 val auth = runCatching {
                     MsChapV2.authenticate(userName, password, serverChallenge, peerChallenge)
                 }.getOrElse {
-                    onLog("PPP CHAP: ошибка вычисления MS-CHAPv2: ${it.message}")
+                    onLog(t("s13a3687416", "PPP CHAP: ошибка вычисления MS-CHAPv2: {0}", it.message))
                     terminate("MS-CHAPv2 failure")
                     return
                 }
@@ -312,7 +315,7 @@ class PppSession(
                 val value = peerChallenge + ByteArray(8) + auth.ntResponse + byteArrayOf(0)
                 val resp = byteArrayOf(value.size.toByte()) + value + userName.toByteArray(Charsets.UTF_8)
                 sendFrame(Ppp.controlFrame(Ppp.PROTO_CHAP, Ppp.CHAP_CODE_RESPONSE, pkt.id, resp))
-                onLog("PPP CHAP: MS-CHAPv2 Response отправлен (id=${pkt.id})")
+                onLog(t("sd6a0de6807", "PPP CHAP: MS-CHAPv2 Response отправлен (id={0})", pkt.id))
             }
             Ppp.CHAP_CODE_SUCCESS -> {
                 val msg = String(pkt.data, Charsets.US_ASCII)
@@ -321,17 +324,17 @@ class PppSession(
                 // взаимная аутентификация: сверяем authenticator response
                 val ok = lastAuth?.let { peerAuthenticatorResponse == it.authenticatorResponse } ?: false
                 if (!ok && lastAuth != null && peerAuthenticatorResponse != null) {
-                    onLog("PPP CHAP: authenticator response не совпал (возможен MITM) — разрыв")
+                    onLog(tr("s63b74a4ddd"))
                     terminate("CHAP authenticator mismatch")
                     return
                 }
-                onLog("PPP CHAP: аутентификация успешна ✓")
+                onLog(tr("sda28197f9d"))
                 onAuthenticated?.invoke(lastAuth, peerAuthenticatorResponse)
                 startIpcp()
             }
             Ppp.CHAP_CODE_FAILURE -> {
                 val msg = String(pkt.data, Charsets.US_ASCII)
-                onLog("PPP CHAP: отказ аутентификации: $msg")
+                onLog(t("s2146f2ca80", "PPP CHAP: отказ аутентификации: {0}", msg))
                 terminate("CHAP failure: $msg")
             }
         }
@@ -345,21 +348,21 @@ class PppSession(
         val pass = password.toByteArray(Charsets.UTF_8)
         val data = byteArrayOf(user.size.toByte()) + user + byteArrayOf(pass.size.toByte()) + pass
         sendFrame(Ppp.controlFrame(Ppp.PROTO_PAP, 1, id(), data))
-        onLog("PPP PAP: запрос аутентификации отправлен")
+        onLog(tr("scf14f8ba7a"))
     }
 
     private fun onPap(info: ByteArray) {
         val pkt = runCatching { Ppp.parseControl(info) }.getOrNull() ?: return
         when (pkt.code) {
             2 -> {
-                onLog("PPP PAP: аутентификация успешна ✓")
+                onLog(tr("sbd66e0e194"))
                 onAuthenticated?.invoke(null, null)
                 startIpcp()
             }
             3 -> {
                 val msg = if (pkt.data.size > 1)
                     String(pkt.data.copyOfRange(1, pkt.data.size), Charsets.US_ASCII) else ""
-                onLog("PPP PAP: отказ аутентификации: $msg")
+                onLog(t("s9cdc2f49e1", "PPP PAP: отказ аутентификации: {0}", msg))
                 terminate("PAP failure")
             }
         }
@@ -371,7 +374,7 @@ class PppSession(
         phase = Phase.IPCP
         sendIpcpConfigRequest()
         if (mppeRequired) {
-            if (lastAuth == null) { terminate("MPPE требует аутентификации MS-CHAPv2"); return }
+            if (lastAuth == null) { terminate(tr("saf159e65e2")); return }
             sendCcpConfigRequest()
         }
     }
@@ -421,13 +424,13 @@ class PppSession(
         if (ipcpAcked && peerIpcpAcked && phase == Phase.IPCP && (!mppeRequired || mppe != null)) {
             val ip = intToIp(requestedIp)
             if (ip == "0.0.0.0") {
-                onLog("PPP IPCP: сервер не назначил IP — разрыв")
+                onLog(tr("s80cc65a8da"))
                 terminate("no IP assigned")
                 return
             }
             assignedIp = ip
             phase = Phase.OPEN
-            onLog("PPP IPCP: поднят ✓ IP=$ip DNS=${dns1 ?: "-"}${dns2?.let { ", $it" } ?: ""}")
+            onLog(t("s346c7ef9f9", "PPP IPCP: поднят ✓ IP={0} DNS={1}{2}", ip, dns1 ?: "-", dns2?.let { ", $it" } ?: ""))
             onUp(ip, dns1, dns2)
         }
     }
@@ -451,7 +454,7 @@ class PppSession(
                     // Шифрование не включено в профиле (SSTP/L2TP): MPPE отклоняем, остальное подтверждаем.
                     if (mppeOpt != null) {
                         sendFrame(Ppp.controlFrame(Ppp.PROTO_CCP, Ppp.CODE_CONF_REJ, pkt.id, Ppp.encodeOptions(listOf(mppeOpt))))
-                        onLog("PPP CCP: MPPE отклонён (не включён)")
+                        onLog(tr("s31dfa2a4e6"))
                     } else sendFrame(Ppp.controlFrame(Ppp.PROTO_CCP, Ppp.CODE_CONF_ACK, pkt.id, pkt.data))
                     return
                 }
@@ -471,7 +474,7 @@ class PppSession(
                     // 40/56 бит и MPPC не поддерживаем: оставляем 128 бит.
                     val nak = Ppp.Option(m.CCP_OPTION, m.optionBytes(clean))
                     sendFrame(Ppp.controlFrame(Ppp.PROTO_CCP, Ppp.CODE_CONF_NAK, pkt.id, Ppp.encodeOptions(listOf(nak))))
-                    onLog("PPP CCP: сервер предложил MPPE 0x%08X - оставляем 128 бит".format(bits))
+                    onLog(tr("s53c3284f1a").format(bits))
                     return
                 }
                 sendFrame(Ppp.controlFrame(Ppp.PROTO_CCP, Ppp.CODE_CONF_ACK, pkt.id, pkt.data))
@@ -481,11 +484,11 @@ class PppSession(
             Ppp.CODE_CONF_ACK -> if (mppeRequired) { ccpOurAcked = true; tryActivateMppe() }
             Ppp.CODE_CONF_NAK -> if (mppeRequired) {
                 val bits = Ppp.parseOptions(pkt.data).firstOrNull { it.type == m.CCP_OPTION }?.let { m.optionBits(it.value) }
-                if (bits == null || bits and m.BIT_128 == 0) { terminate("MPPE: сервер не поддерживает 128-битное шифрование"); return }
+                if (bits == null || bits and m.BIT_128 == 0) { terminate(tr("sad20bfa50b")); return }
                 ccpOurBits = m.BIT_128 or (bits and m.BIT_STATELESS)
                 sendCcpConfigRequest()
             }
-            Ppp.CODE_CONF_REJ -> if (mppeRequired) terminate("MPPE: сервер отклонил шифрование")
+            Ppp.CODE_CONF_REJ -> if (mppeRequired) terminate(tr("s96672ead23"))
             CCP_RESET_REQ -> {
                 // Сервер потерял синхронизацию потока RC4 (stateful): ответить и начать поток заново.
                 mppe?.flushTx()
@@ -497,11 +500,11 @@ class PppSession(
 
     private fun tryActivateMppe() {
         if (!ccpOurAcked || !ccpPeerAcked || mppe != null) return
-        val key = lastAuth?.masterKey ?: run { terminate("MPPE требует аутентификации MS-CHAPv2"); return }
+        val key = lastAuth?.masterKey ?: run { terminate(tr("saf159e65e2")); return }
         val m = ru.gidravpn.hydra.vpn.pptp.Mppe
         // Биты запроса стороны определяют, как шифрует ОНА для нас: наш запрос -> приём, запрос сервера -> передача.
         mppe = ru.gidravpn.hydra.vpn.pptp.MppeSession(key, txStateless = ccpPeerBits and m.BIT_STATELESS != 0, rxStateless = ccpOurBits and m.BIT_STATELESS != 0)
-        onLog("PPP CCP: MPPE 128 бит согласован (${if (ccpOurBits and m.BIT_STATELESS != 0) "stateless" else "stateful"}) ✓")
+        onLog(t("s7466c2b33d", "PPP CCP: MPPE 128 бит согласован ({0}) ✓", if (ccpOurBits and m.BIT_STATELESS != 0) "stateless" else "stateful"))
         maybeIpcpUp()
     }
 
@@ -544,7 +547,7 @@ class PppSession(
     private fun terminate(reason: String) {
         stopTimers()
         phase = Phase.DEAD
-        onLog("PPP: сессия завершена: $reason")
+        onLog(t("s8fc0bf51fb", "PPP: сессия завершена: {0}", reason))
         onDown(reason)
     }
 

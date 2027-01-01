@@ -1,5 +1,7 @@
 package ru.gidravpn.hydra.data.subscription
 
+import ru.gidravpn.hydra.i18n.t
+
 import ru.gidravpn.hydra.data.model.DnsEndpoint
 import ru.gidravpn.hydra.data.model.GeoRoutingMode
 import ru.gidravpn.hydra.data.model.HotspotSettings
@@ -312,7 +314,7 @@ object SingBoxConfigBuilder {
             // Обязательных данных нет — отказ. Подставлять сюда `direct` нельзя: с `final: proxy` весь
             // трафик ушёл бы мимо туннеля при статусе «Подключено» (0.8.7, аудит).
             val o = HiddifyLinks.outbound(p)
-                ?: throw IllegalStateException("В профиле не хватает данных протокола ${p.protocol?.id} — подключение отменено")
+                ?: throw IllegalStateException(t("sa666d8b58e", "В профиле не хватает данных протокола {0} — подключение отменено", p.protocol?.id))
             o.put("tag", "proxy")
             if (p.protocol in DIAL_EXTRAS) HiddifyLinks.applyDialExtras(o, extra)
             return o
@@ -394,7 +396,7 @@ object SingBoxConfigBuilder {
             }
             // SSTP/L2TP/PPTP/AWG обрабатываются отдельными движками, не sing-box; сюда им хода нет —
             // и `direct` под видом `proxy` им подставлять нельзя (трафик ушёл бы мимо туннеля)
-            else -> throw IllegalStateException("Протокол ${p.protocol?.id} не собирается для sing-box — подключение отменено")
+            else -> throw IllegalStateException(t("sc63788a9ed", "Протокол {0} не собирается для sing-box — подключение отменено", p.protocol?.id))
         }
         if (p.protocol in DIAL_EXTRAS) HiddifyLinks.applyDialExtras(o, extra)   // мультиплексирование, finalmask
         return o

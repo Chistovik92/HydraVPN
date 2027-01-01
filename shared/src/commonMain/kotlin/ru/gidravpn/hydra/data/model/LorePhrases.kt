@@ -1,5 +1,7 @@
 package ru.gidravpn.hydra.data.model
 
+import ru.gidravpn.hydra.i18n.tr
+
 /**
  * Кодовые слова Зимнего Солдата и активационные фразы Г.И.Д.Р.А. — второй (после 5 тапов) вход в Hail Hydra
  * (0.8.7, слой 3.3). Списки перенесены из «Радара» (`landing/src/data.ts`: `WINTER_SOLDIER_CODES`,
@@ -10,29 +12,29 @@ package ru.gidravpn.hydra.data.model
  */
 object LorePhrases {
     /** Полная фраза активации из фильма — тоже в списке «Радара». */
-    const val ACTIVATION_PHRASE = "тоска ржавый семнадцать рассвет печь девять добросердечный возвращение на родину один грузовой вагон"
+    val ACTIVATION_PHRASE = tr("sd779109352")
 
     /** Кодовые слова Зимнего Солдата (русский и английский варианты) — как в «Радаре». */
     val WINTER_SOLDIER_CODES: List<String> = listOf(
-        "тоска", "ржавый", "семнадцать", "рассвет", "печь", "девять", "добросердечный", "возвращение на родину", "один", "грузовой вагон",
+        tr("se3f517e638"), tr("sa330cad892"), tr("s4997d2cf5d"), tr("s6768be7202"), tr("s69005e89f9"), tr("sd2c2965815"), tr("sa65b9764b6"), tr("sbc3b25779e"), tr("sec47b933d9"), tr("s5b6dc141ba"),
         "longing", "rusted", "seventeen", "daybreak", "furnace", "nine", "benign", "homecoming", "one", "freight car",
-        "код 17", "код17", "code 17", "code17", "протокол зимний солдат", "winter soldier",
+        tr("sf9bf482648"), tr("s2691af8247"), "code 17", "code17", tr("s173adbc203"), "winter soldier",
     )
 
     /** Альтернативные фразы активации H.Y.D.R.A. — как в «Радаре». */
     val HYDRA_ACTIVATION_PHRASES: List<String> = listOf(
         "hail hydra",
-        "хайль гидра",
-        "слава гидра",
-        "гидра",
-        "архив гидра",
-        "архив г.и.д.р.а.",
-        "проект инсайт",
+        tr("s3280897884"),
+        tr("s95ead4c93c"),
+        tr("sf54eef2d2e"),
+        tr("scc1ebb71ca"),
+        tr("s3dbfbfeeb0"),
+        tr("sf9d316e3b1"),
         "project insight",
-        "трискелион",
+        tr("s72fcfd96a4"),
         "triskelion",
-        "уровень допуска 7",
-        "хеликерьер",
+        tr("s907e82b800"),
+        tr("s3ce5325851"),
         ACTIVATION_PHRASE,
     )
 

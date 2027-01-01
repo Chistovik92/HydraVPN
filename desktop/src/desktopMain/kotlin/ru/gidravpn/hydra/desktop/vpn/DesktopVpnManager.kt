@@ -1,5 +1,7 @@
 package ru.gidravpn.hydra.desktop.vpn
 
+import ru.gidravpn.hydra.i18n.t
+
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -59,11 +61,11 @@ class DesktopVpnManagerImpl : DesktopVpnManager {
 
                 if (!process!!.isAlive) {
                     val exitCode = process!!.exitValue()
-                    throw RuntimeException("sing-box завершился с кодом $exitCode")
+                    throw RuntimeException(t("sfa64b4c26a", "sing-box завершился с кодом {0}", exitCode))
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
-                throw RuntimeException("Ошибка запуска VPN: ${e.message}", e)
+                throw RuntimeException(t("sfb94c9c94c", "Ошибка запуска VPN: {0}", e.message), e)
             }
         }
     }

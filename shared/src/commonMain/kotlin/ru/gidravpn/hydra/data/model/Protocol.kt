@@ -1,5 +1,7 @@
 package ru.gidravpn.hydra.data.model
 
+import ru.gidravpn.hydra.i18n.tr
+
 /**
  * Семейства протоколов, поддерживаемые клиентом.
  *
@@ -35,7 +37,7 @@ enum class Protocol(
     NAIVE     ("naive",  "Naive",                    Engine.SINGBOX, shortCode = "NAI"),
     SOAR      ("soar",   "SOAR (DNS)",               Engine.SINGBOX, shortCode = "SOA"),
     SUDOKU    ("sudoku", "Sudoku",                   Engine.SINGBOX, shortCode = "SUD"),
-    BOND      ("bond",   "Bond (несколько серверов)", Engine.SINGBOX, shortCode = "BND"),
+    BOND      ("bond",   tr("sf80473099a"), Engine.SINGBOX, shortCode = "BND"),
     GOOSERELAY("gooserelay", "GooseRelay",           Engine.SINGBOX, shortCode = "GSR"),
     PSIPHON   ("psiphon","Psiphon",                  Engine.SINGBOX, shortCode = "PSI"),
     DNSTT     ("dnstt",  "DNSTT (DNS)",              Engine.SINGBOX, shortCode = "DNT"),
@@ -43,13 +45,13 @@ enum class Protocol(
     MASQUE    ("masque", "WARP over MASQUE",         Engine.SINGBOX, shortCode = "MSQ"),
     WARP      ("warp",   "Cloudflare WARP",          Engine.SINGBOX, shortCode = "WARP"),
     CALL      ("call",   "Call tunnel",              Engine.SINGBOX, shortCode = "CALL"),
-    TUNNEL    ("tunnel", "Tunnel (обратный)",        Engine.SINGBOX, shortCode = "TUN"),
+    TUNNEL    ("tunnel", tr("sefbdcc5b1b"),        Engine.SINGBOX, shortCode = "TUN"),
     WIREGUARD ("wireguard", "WireGuard",             Engine.SINGBOX, shortCode = "WG"),
     AMNEZIAWG ("awg",    "AmneziaWG",                Engine.AWG,     shortCode = "AWG"),
     WDTT      ("wdtt",   "WDTT (WG over TURN, VK)",   Engine.WDTT,  beta = true),
     OLCRTC    ("olcrtc", "olcRTC (TCP over WebRTC)", Engine.OLCRTC, beta = true),
     OPENFLUX  ("openflux", "OpenFlux (Yandex/MAX/Mail.ru)", Engine.OPENFLUX, beta = true, shortCode = "OFX"),
-    BYEDPI    ("byedpi", "Обход DPI (ByeDPI)",       Engine.BYEDPI, shortCode = "DPI"),
+    BYEDPI    ("byedpi", tr("s75dba578fa"),       Engine.BYEDPI, shortCode = "DPI"),
     TRUSTTUNNEL("trusttunnel", "TrustTunnel",        Engine.TRUSTTUNNEL, shortCode = "TT"),
     // 0.8.6: Slipstream (EndPositive/slipstream) — скрытый канал поверх DNS на QUIC; клиент — только Linux (ПК)
     SLIPSTREAM("slipstream", "Slipstream (DNS/QUIC)", Engine.SLIPSTREAM, beta = true, shortCode = "SLP");

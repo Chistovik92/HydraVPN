@@ -1,5 +1,7 @@
 package ru.gidravpn.hydra.bot
 
+import ru.gidravpn.hydra.i18n.tr
+
 import org.json.JSONObject
 import ru.gidravpn.hydra.data.model.Subscription
 import java.io.IOException
@@ -92,9 +94,9 @@ class BotClient(private val timeoutMs: Int = 15_000) {
 
     /** Проверка адреса без токена (`GET /app/ping` → `{"api":1,"service":"radar"}`): понятная ошибка вместо «неверный код». */
     fun ping(server: String) {
-        val text = try { call("GET", "$server/api/v1/app/ping", null, null) } catch (e: BotException) { if (e.code == 404 || e.code == 0) throw e else throw BotException(-1, "Это не сервер бота «Радар» — проверьте адрес.") }
+        val text = try { call("GET", "$server/api/v1/app/ping", null, null) } catch (e: BotException) { if (e.code == 404 || e.code == 0) throw e else throw BotException(-1, tr("sd7a2a455d9")) }
         val o = runCatching { JSONObject(text) }.getOrNull()
-        if (o == null || o.optString("service") != "radar") throw BotException(-1, "Это не сервер бота «Радар» — проверьте адрес.")
+        if (o == null || o.optString("service") != "radar") throw BotException(-1, tr("sd7a2a455d9"))
     }
 
     fun link(server: String, code: String, device: String): String {
@@ -161,7 +163,7 @@ class BotClient(private val timeoutMs: Int = 15_000) {
  * ранее заведённые подхватываются по URL; выключенные в боте помечаются; ничего не удаляется.
  */
 object BotSyncPlanner {
-    const val DISABLED_MARK = "отключена в боте"
+    val DISABLED_MARK = tr("se50c0bd168")
 
     sealed interface Step {
         data class Add(val item: BotSubscription) : Step

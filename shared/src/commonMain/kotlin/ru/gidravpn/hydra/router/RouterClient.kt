@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.router
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -142,8 +145,8 @@ data class RouterRule(val index: Int, val raw: JSONObject) {
     fun list(key: String): List<String> = raw.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
     /** Краткое описание: домены, адреса, порт. */
     val summary: String get() = listOf("domain_suffix", "domain", "domain_keyword", "domain_regex", "destination", "source", "geosite", "geoip")
-        .flatMap(::list).plus(listOfNotNull(raw.optString("port").takeIf { it.isNotBlank() }?.let { "порт $it" }))
-        .joinToString(", ").ifBlank { "без условий" }.take(160)
+        .flatMap(::list).plus(listOfNotNull(raw.optString("port").takeIf { it.isNotBlank() }?.let { t("sb98b05ac66", "порт {0}", it) }))
+        .joinToString(", ").ifBlank { tr("sc04d36ed21") }.take(160)
 }
 
 /** Список доменов и адресов (community_lists: в конфиге роутера). */
@@ -186,7 +189,7 @@ class RouterClient(val link: RouterLink, private val timeoutMs: Int = 10_000) {
 
     /** Добавить подписку в секцию роутера; он сохранит конфиг и применит его сразу. */
     fun addSubscription(section: String, url: String, updateHours: Int = 24) {
-        require(url.startsWith("http://", true) || url.startsWith("https://", true)) { "адрес подписки должен начинаться с https://" }
+        require(url.startsWith("http://", true) || url.startsWith("https://", true)) { tr("s70badb2e06") }
         // Сервер отвергает неизвестные поля — отправляем ровно поля SubscriptionURL.
         post("/api/v1/subscriptions", JSONObject()
             .put("section", section).put("url", url)
@@ -220,7 +223,7 @@ class RouterClient(val link: RouterLink, private val timeoutMs: Int = 10_000) {
 
     /** Диагностика роутера: global, dns, singbox, nft, proxy … */
     fun check(name: String): String {
-        require(name.matches(Regex("^[a-z0-9_-]{1,32}$"))) { "имя проверки" }
+        require(name.matches(Regex("^[a-z0-9_-]{1,32}$"))) { tr("s32579845d7") }
         return get("/api/v1/check/$name")
     }
 
@@ -229,12 +232,12 @@ class RouterClient(val link: RouterLink, private val timeoutMs: Int = 10_000) {
     fun addSection(section: JSONObject) { post("/api/v1/sections", section) }
 
     fun replaceSection(name: String, section: JSONObject) {
-        require(name.matches(NAME)) { "имя раздела" }
+        require(name.matches(NAME)) { tr("s689d308b44") }
         request("PUT", "/api/v1/sections/$name", section)
     }
 
     fun deleteSection(name: String) {
-        require(name.matches(NAME)) { "имя раздела" }
+        require(name.matches(NAME)) { tr("s689d308b44") }
         request("DELETE", "/api/v1/sections/$name", null)
     }
 
@@ -353,9 +356,9 @@ class RouterClient(val link: RouterLink, private val timeoutMs: Int = 10_000) {
             if (code >= 400) {
                 val msg = runCatching { JSONObject(text).optString("error") }.getOrNull()?.takeIf { it.isNotBlank() }
                     ?: when (code) {
-                        401 -> "неверный токен роутера"
-                        403 -> "роутер не принимает подключения с этого адреса (api_allow)"
-                        429 -> "слишком много неверных попыток — подождите минуту"
+                        401 -> tr("s8aaff126f4")
+                        403 -> tr("scda033c81f")
+                        429 -> tr("see975b7305")
                         else -> text.trim().take(200).ifEmpty { "HTTP $code" }
                     }
                 throw RouterException(code, msg)
@@ -363,7 +366,7 @@ class RouterClient(val link: RouterLink, private val timeoutMs: Int = 10_000) {
             return text
         } catch (e: java.net.UnknownServiceException) {
             // Android запрещает http без TLS (network_security_config): вместо «CLEARTEXT communication not permitted» — понятная причина.
-            throw RouterException(0, "система запрещает соединение без TLS — включите api_tls_cert/api_tls_key на роутере и добавьте его заново по новой ссылке")
+            throw RouterException(0, tr("sd0a50fca4a"))
         } finally {
             conn.disconnect()
         }
@@ -376,7 +379,7 @@ class RouterClient(val link: RouterLink, private val timeoutMs: Int = 10_000) {
 
     /** Имя в пути (/servers/{name}): кодируется, чтобы пробелы и «/» не ломали адрес. */
     private fun seg(name: String): String {
-        require(name.isNotBlank() && name.length <= 128) { "имя" }
+        require(name.isNotBlank() && name.length <= 128) { tr("s3c0453ec36") }
         return URLEncoder.encode(name, "UTF-8").replace("+", "%20")
     }
 
@@ -405,9 +408,9 @@ class RouterClient(val link: RouterLink, private val timeoutMs: Int = 10_000) {
                 override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) =
                     throw java.security.cert.CertificateException("client certs not supported")
                 override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
-                    val leaf = chain?.firstOrNull() ?: throw java.security.cert.CertificateException("нет сертификата")
+                    val leaf = chain?.firstOrNull() ?: throw java.security.cert.CertificateException(tr("sf41de94b02"))
                     if (!sha256Hex(leaf.encoded).equals(fp, ignoreCase = true)) {
-                        throw java.security.cert.CertificateException("сертификат роутера не совпадает с сопряжённым — возможна подмена")
+                        throw java.security.cert.CertificateException(tr("s49f4aa8d34"))
                     }
                 }
                 override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()

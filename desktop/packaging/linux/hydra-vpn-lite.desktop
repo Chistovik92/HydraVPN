@@ -1,7 +1,17 @@
 [Desktop Entry]
 Type=Application
 Name=Hydra Lite
+Name[en]=Hydra Lite
+Name[ru]=Hydra Lite
+Name[uk]=Hydra Lite
+Name[fa]=هیدرا لایت
+Name[zh_CN]=Hydra Lite
 Comment=Hydra Lite VPN client
+Comment[en]=Hydra Lite VPN client
+Comment[ru]=Клиент VPN Hydra Lite
+Comment[uk]=Клієнт VPN Hydra Lite
+Comment[fa]=کلاینت VPN هیدرا لایت
+Comment[zh_CN]=Hydra Lite VPN 客户端
 Exec=/opt/hydra-vpn-lite/bin/HydraLite
 Icon=hydra-vpn-lite
 Categories=Network;

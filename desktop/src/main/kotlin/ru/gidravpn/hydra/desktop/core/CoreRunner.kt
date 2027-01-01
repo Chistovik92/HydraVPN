@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.desktop.core
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import com.sun.jna.Native
 import com.sun.jna.win32.StdCallLibrary
 import ru.gidravpn.hydra.desktop.ConnectionMode
@@ -35,7 +38,7 @@ class Sidecar(
     val env: Map<String, String> = emptyMap(),
 )
 /** Нужен перезапуск Hydra от имени администратора (TUN на Windows). */
-class NeedsElevation : IllegalStateException("Режим TUN на Windows требует запуска Hydra от имени администратора")
+class NeedsElevation : IllegalStateException(tr("s23c2cbbab2"))
 
 /** PID сам по себе недостаточен для crash recovery: в pid-файле сохраняется и момент запуска конкретного процесса. */
 internal data class ProcessLaunchIdentity(val pid: Long, val startMillis: Long?) {
@@ -120,26 +123,26 @@ internal class CoreRunner(
     @Synchronized
     override fun start(session: Int, configJson: String, mode: ConnectionMode, xrayConfig: String?, xraySocksPort: Int, sidecar: Sidecar?, extraSidecars: List<Sidecar>) {
         ownedHandles.removeIf { !it.alive }
-        check(!hasOwnedProcesses) { "Прежнее ядро ещё не остановлено — повторите отключение" }
+        check(!hasOwnedProcesses) { tr("sbf23a1b4ed") }
         aborting = false
         check(inProcess.all { it !is ru.gidravpn.hydra.data.tgws.TgWsProxy || it.running }) {
-            "Локальный TG WS-прокси не запущен — подключение остановлено"
+            tr("s6c8ca1709b")
         }
         val core = Platform.bundledCore()
-            ?: error("Не найдено ядро sing-box в пакете приложения — переустановите Hydra")
+            ?: error(tr("sf9d4b91c62"))
         val dir = Platform.runDir
 
         xray = null
         if (xrayConfig != null) {
             val xr = Platform.bundledXray()
-                ?: error("Не найдено ядро Xray в пакете приложения — переустановите Hydra или выключите движок Xray")
+                ?: error(tr("s23920683b1"))
             val xcfg = File(dir, "xray.json")
             Store.writePrivateAtomic(xcfg, xrayConfig)
             val h = spawn(session, "xray", listOf(xr.absolutePath, "run", "-c", xcfg.absolutePath), XRAY_PID, dir) { "[xray] $it" }
             xray = h
             // sing-box, стартовавший раньше Xray, первые соединения отдал бы в закрытый порт.
             if (!waitPort(xraySocksPort, h)) {
-                failStart("Xray не запустился — подробности в журнале")
+                failStart(tr("sa7535f7d1e"))
             }
         }
 
@@ -161,8 +164,8 @@ internal class CoreRunner(
                 ?: waitPort(sidecar.socksPort, h, sidecar.readyTimeoutMs)
             if (!ready) {
                 // 0.7.10: причина — последней строкой самого клиента (ключ, комната, транспорт), а не только «не поднялся».
-                val why = lastLine.get().takeIf { it.isNotEmpty() }?.let { ": ${it.take(200)}" } ?: " — проверьте параметры и журнал"
-                failStart("${sidecar.name}: не подключился за ${sidecar.readyTimeoutMs / 1000} с$why")
+                val why = lastLine.get().takeIf { it.isNotEmpty() }?.let { ": ${it.take(200)}" } ?: tr("s530941d750")
+                failStart(t("sc132aedf79", "{0}: не подключился за {1} с{2}", sidecar.name, sidecar.readyTimeoutMs / 1000, why))
             }
         }
 
@@ -176,8 +179,8 @@ internal class CoreRunner(
             extra += h
             sidecarSecrets = sidecarSecrets + sc.secrets
             if (!waitPort(sc.socksPort, h, sc.readyTimeoutMs)) {
-                val why = lastLine.get().takeIf { it.isNotEmpty() }?.let { ": ${it.take(200)}" } ?: " — проверьте параметры и журнал"
-                failStart("${sc.name}: не запустился за ${sc.readyTimeoutMs / 1000} с$why")
+                val why = lastLine.get().takeIf { it.isNotEmpty() }?.let { ": ${it.take(200)}" } ?: tr("s530941d750")
+                failStart(t("sa7d2b443d5", "{0}: не запустился за {1} с{2}", sc.name, sc.readyTimeoutMs / 1000, why))
             }
         }
 
@@ -196,17 +199,17 @@ internal class CoreRunner(
             }
         } catch (e: Exception) {
             val cleanup = cleanupError(stop())
-            if (cleanup != null) throw IllegalStateException("${e.message ?: e}; отключение не завершено: $cleanup", e)
+            if (cleanup != null) throw IllegalStateException(t("s747efc6ca9", "{0}; отключение не завершено: {1}", e.message ?: e, cleanup), e)
             throw e
         }
     }
 
     private fun cleanupError(result: StopResult): String? =
-        result.errorMessage ?: if (hasOwnedProcesses || hasOwnedListeners) "owned-ресурс ещё жив" else null
+        result.errorMessage ?: if (hasOwnedProcesses || hasOwnedListeners) tr("sa14ce0851a") else null
 
     private fun failStart(message: String): Nothing {
         val cleanup = cleanupError(stop())
-        error(if (cleanup == null) message else "$message; отключение не завершено: $cleanup")
+        error(if (cleanup == null) message else t("sd801b8aedc", "{0}; отключение не завершено: {1}", message, cleanup))
     }
 
     /** Сначала sing-box (снимает маршруты tun), потом Xray. */
@@ -219,39 +222,39 @@ internal class CoreRunner(
         val secrets = sidecarSecrets
         val processes = spawned.toList()
         val steps = mutableListOf<Pair<String, () -> Unit>>()
-        steps += "сброс сети Hydra" to { AppNet.clear() }
+        steps += tr("se76ee2632f") to { AppNet.clear() }
         steps += "sing-box" to { sb?.stop() }
-        steps += "Xray/клиент" to { xr?.stop() }
-        extras.forEachIndexed { i, h -> steps += "дополнительный клиент ${i + 1}" to { h.stop() } }
+        steps += tr("sc0df3ee5c3") to { xr?.stop() }
+        extras.forEachIndexed { i, h -> steps += t("s1dfd0070b9", "дополнительный клиент {0}", i + 1) to { h.stop() } }
         val listed = listOfNotNull(sb, xr) + extras
         // После неудачного stop поля выше уже пусты; ownedHandles сохраняет privileged/root handle для повтора.
         ownedHandles.filter { it !in listed }.forEachIndexed { i, h ->
-            steps += "оставшийся owned-процесс ${i + 1}" to { h.stop() }
+            steps += t("sd6a5948035", "оставшийся owned-процесс {0}", i + 1) to { h.stop() }
         }
-        steps += "локальные сервисы" to {
+        steps += tr("sc126d1f5a3") to {
             val result = stopInProcess()
-            check(result.isComplete) { result.errorMessage ?: "неизвестная ошибка закрытия" }
+            check(result.isComplete) { result.errorMessage ?: tr("s6dd402d7d7") }
         }
-        secrets.forEach { f -> steps += "удаление ${f.name}" to {
-            if (f.exists() && !f.delete()) error("файл не удалён")
+        secrets.forEach { f -> steps += t("s9cf9636e64", "удаление {0}", f.name) to {
+            if (f.exists() && !f.delete()) error(tr("s22107bf861"))
             sidecarSecrets = sidecarSecrets - f
         } }
         listOf("config.json", "xray.json").forEach { name ->
-            steps += "удаление $name" to { val f = File(Platform.runDir, name); if (f.exists() && !f.delete()) error("файл не удалён") }
+            steps += t("s019caea020", "удаление {0}", name) to { val f = File(Platform.runDir, name); if (f.exists() && !f.delete()) error(tr("s22107bf861")) }
         }
-        steps += "owned-процессы" to {
+        steps += tr("s013f5fca2a") to {
             val result = stopSpawnedProcesses(processes)
-            check(result.isComplete) { result.errorMessage ?: "неизвестная ошибка остановки" }
+            check(result.isComplete) { result.errorMessage ?: tr("sad166e36e7") }
         }
         // Никакого mass-kill по пути: независимо запущенный экземпляр того же бинарника не принадлежит этому runner.        // Crash recovery допустим только по pid-файлу с подтверждённой per-launch identity.
         var staleFailed = false
-        steps += "проверка stale PID" to {
+        steps += tr("s0eb876e174") to {
             try { killStale() } catch (e: Exception) { staleFailed = true; throw e }
         }
-        steps += "проверка завершения owned-процессов" to {
+        steps += tr("s91a1b08152") to {
             verifyStopped(spawned.toList())
             val aliveHandles = ownedHandles.filter { it.alive }
-            check(aliveHandles.isEmpty()) { "живые дескрипторы: ${aliveHandles.size}" }
+            check(aliveHandles.isEmpty()) { t("s4c7bd0f557", "живые дескрипторы: {0}", aliveHandles.size) }
         }
         val result = runCleanupSteps(steps)
         ownedHandles.removeIf { !it.alive }
@@ -263,7 +266,7 @@ internal class CoreRunner(
     @Synchronized
     internal fun stopInProcess(): StopResult {
         val services = inProcess.toList()
-        return runCleanupSteps(services.mapIndexed { i, c -> "локальный сервис ${i + 1}" to {
+        return runCleanupSteps(services.mapIndexed { i, c -> t("sfa1ca85963", "локальный сервис {0}", i + 1) to {
             c.close()
             inProcess.remove(c)
         } })
@@ -271,7 +274,7 @@ internal class CoreRunner(
 
     /** Обычный teardown ограничен переданными дескрипторами; executable других процессов даже не перечисляется. */
     internal fun stopSpawnedProcesses(processes: Collection<Process>): StopResult = runCleanupSteps(processes.map { p ->
-        "процесс PID ${p.pid()}" to { killTree(p); if (!p.isAlive) spawned.remove(p) }
+        t("sfbf3f4d0ed", "процесс PID {0}", p.pid()) to { killTree(p); if (!p.isAlive) spawned.remove(p) }
     })
 
     /** «Отключить» во время запуска: ожидание готовности дочернего клиента (до 45 с) прерывается сразу, а не держит монитор. */
@@ -324,12 +327,12 @@ internal class CoreRunner(
                     (it.name.startsWith("trusttunnel-") && (it.name.endsWith(".toml") || it.name.endsWith(".toml.tmp")))
             }.orEmpty()
             val result = cleanupSecretFiles(secrets)
-            check(result.isComplete) { result.errorMessage ?: "неизвестная ошибка удаления stale secrets" }
+            check(result.isComplete) { result.errorMessage ?: tr("s28f6c5f3e3") }
         }
 
         /** Удаление приватных файлов — наблюдаемый cleanup-шаг: false от File.delete не теряется. */
         internal fun cleanupSecretFiles(files: List<File>): StopResult = runCleanupSteps(files.map { f ->
-            "удаление ${f.name}" to { if (f.exists() && !f.delete()) error("файл не удалён") }
+            t("s9cf9636e64", "удаление {0}", f.name) to { if (f.exists() && !f.delete()) error(tr("s22107bf861")) }
         })
 
         /** Завершает процесс вместе с потомками; успех означает фактическую смерть, а не отправку kill. */
@@ -344,26 +347,26 @@ internal class CoreRunner(
             }
             if (h.isAlive) {
                 h.destroyForcibly()
-                check(p.waitFor(3, TimeUnit.SECONDS) && !p.isAlive) { "PID ${p.pid()} не завершился после force kill" }
+                check(p.waitFor(3, TimeUnit.SECONDS) && !p.isAlive) { t("s1101a8fa7c", "PID {0} не завершился после force kill", p.pid()) }
             }
             descendants.forEach { d ->
                 if (d.isAlive) runCatching { d.onExit().get(3, TimeUnit.SECONDS) }
-                check(!d.isAlive) { "Дочерний PID ${d.pid()} не завершился после force kill" }
+                check(!d.isAlive) { t("s91116bdb68", "Дочерний PID {0} не завершился после force kill", d.pid()) }
             }
         }
 
         private fun stopHandle(h: ProcessHandle, expectedStartMillis: Long? = null) {
             if (!h.isAlive) return
             if (expectedStartMillis != null) check(hasStartIdentity(h, expectedStartMillis)) {
-                "PID ${h.pid()} сменил start identity; kill не выполнялся"
+                t("sfda618cd73", "PID {0} сменил start identity; kill не выполнялся", h.pid())
             }
             h.destroy()
             if (!awaitExit(h, 2)) {
                 if (expectedStartMillis != null) check(hasStartIdentity(h, expectedStartMillis)) {
-                    "PID ${h.pid()} сменил start identity до force kill; SIGKILL не выполнялся"
+                    t("s0a35cc3430", "PID {0} сменил start identity до force kill; SIGKILL не выполнялся", h.pid())
                 }
                 h.destroyForcibly()
-                check(awaitExit(h, 3)) { "PID ${h.pid()} не завершился после force kill" }
+                check(awaitExit(h, 3)) { t("s53a7d50d46", "PID {0} не завершился после force kill", h.pid()) }
             }
         }
 
@@ -392,7 +395,7 @@ internal class CoreRunner(
 
         internal fun verifyStopped(processes: Collection<Process>) {
             val alive = processes.filter { it.isAlive }
-            check(alive.isEmpty()) { "Owned-процессы ещё живы: ${alive.joinToString { it.pid().toString() }}" }
+            check(alive.isEmpty()) { t("s752658d466", "Owned-процессы ещё живы: {0}", alive.joinToString { it.pid().toString() }) }
         }
 
         internal fun runCleanupSteps(steps: List<Pair<String, () -> Unit>>): StopResult {
@@ -414,9 +417,9 @@ internal class CoreRunner(
         internal fun stopMacRootProcess(pid: Long, core: File, expectedStartMillis: Long? = null) {
             val initial = ProcessHandle.of(pid).orElse(null) ?: return
             if (!initial.isAlive) return
-            check(isOwnedProcess(initial, listOf(core))) { "PID $pid не подтверждён как ${core.absolutePath}; kill не выполнялся" }
+            check(isOwnedProcess(initial, listOf(core))) { t("s4f95131d20", "PID {0} не подтверждён как {1}; kill не выполнялся", pid, core.absolutePath) }
             check(expectedStartMillis != null && hasStartIdentity(initial, expectedStartMillis)) {
-                "PID $pid имеет другую или неизвестную start identity; kill не выполнялся"
+                t("sbcbc6e45d7", "PID {0} имеет другую или неизвестную start identity; kill не выполнялся", pid)
             }
             runOsascript("do shell script \"kill -TERM $pid\" with administrator privileges")
             if (awaitExit(initial, 5)) return
@@ -424,12 +427,12 @@ internal class CoreRunner(
             // PID мог быть переиспользован: перед SIGKILL заново проверяем executable и per-launch identity.
             val current = ProcessHandle.of(pid).orElse(null) ?: return
             if (!current.isAlive) return
-            check(isOwnedProcess(current, listOf(core))) { "PID $pid сменил executable до force kill; SIGKILL не выполнялся" }
+            check(isOwnedProcess(current, listOf(core))) { t("sf5d75eebc2", "PID {0} сменил executable до force kill; SIGKILL не выполнялся", pid) }
             check(hasStartIdentity(current, expectedStartMillis)) {
-                "PID $pid сменил start identity до force kill; SIGKILL не выполнялся"
+                t("sad27c8b699", "PID {0} сменил start identity до force kill; SIGKILL не выполнялся", pid)
             }
             runOsascript("do shell script \"kill -KILL $pid\" with administrator privileges")
-            check(awaitExit(current, 3)) { "root sing-box PID $pid не завершился после SIGKILL" }
+            check(awaitExit(current, 3)) { t("s0fb15d57da", "root sing-box PID {0} не завершился после SIGKILL", pid) }
         }
 
         private fun removePidFile(pidFile: File, identity: ProcessLaunchIdentity) {
@@ -441,7 +444,7 @@ internal class CoreRunner(
         private fun runOsascript(script: String): String {
             val result = runProcessBounded(120, "osascript", "-e", script)
             if (result.exitCode != 0) {
-                error(if ("-128" in result.output) "Запрос прав администратора отменён" else result.output.trim())
+                error(if ("-128" in result.output) tr("s9f59047d1b") else result.output.trim())
             }
             return result.output
         }
@@ -455,7 +458,7 @@ internal class CoreRunner(
             privileged: (Long, File) -> Unit,
             ordinary: (ProcessHandle) -> Unit,
         ) {
-            if (os == Os.MACOS && pidName == CORE_PID) privileged(pid, core ?: error("sing-box не найден"))
+            if (os == Os.MACOS && pidName == CORE_PID) privileged(pid, core ?: error(tr("sabf2ef0c97")))
             else ordinary(handle)
         }
 
@@ -470,10 +473,10 @@ internal class CoreRunner(
             ordinary: (ProcessHandle) -> Unit,
         ) {
             val expectedStart = identity.startMillis
-            check(handle.pid() == identity.pid && handle.isAlive) { "stale PID ${identity.pid} уже не существует" }
-            check(isOwnedProcess(handle, listOfNotNull(core))) { "PID ${identity.pid} не совпадает с owned executable" }
+            check(handle.pid() == identity.pid && handle.isAlive) { t("s3184f456ba", "stale PID {0} уже не существует", identity.pid) }
+            check(isOwnedProcess(handle, listOfNotNull(core))) { t("s562d1f8200", "PID {0} не совпадает с owned executable", identity.pid) }
             check(expectedStart != null && hasStartIdentity(handle, expectedStart)) {
-                "PID ${identity.pid} имеет другую или неизвестную start identity; kill запрещён"
+                t("sdae9489c69", "PID {0} имеет другую или неизвестную start identity; kill запрещён", identity.pid)
             }
             stopOwnedStaleProcess(pidName, identity.pid, handle, os, core, privileged, ordinary)
         }
@@ -494,21 +497,21 @@ internal class CoreRunner(
         ) {
             if (!pidFile.exists()) return
             val identity = parseProcessLaunchIdentity(pidFile.readText())
-                ?: error("$pidName: повреждённая launch identity; kill запрещён, запись сохранена")
+                ?: error(t("s96ed226721", "{0}: повреждённая launch identity; kill запрещён, запись сохранена", pidName))
             if (handle == null || !handle.isAlive) {
-                check(!pidFile.exists() || pidFile.delete()) { "не удалось удалить завершённый $pidName" }
+                check(!pidFile.exists() || pidFile.delete()) { t("s495bbb9103", "не удалось удалить завершённый {0}", pidName) }
                 return
             }
             // 0.8.5-rc1: PID уже занят другим процессом — записанный процесс завершился, убивать нечего. Раньше такая
             // запись оставалась «для retry», но retry не мог ей помочь: каждая проверка падала, и приложение больше
             // не подключалось, не отключалось и не выходило, пока чужой процесс не завершится сам.
             if (isReusedPid(handle, identity)) {
-                check(!pidFile.exists() || pidFile.delete()) { "не удалось удалить устаревший $pidName" }
+                check(!pidFile.exists() || pidFile.delete()) { t("sf718e0ec57", "не удалось удалить устаревший {0}", pidName) }
                 return
             }
             stopVerifiedStaleProcess(pidName, identity, handle, os, core, privileged, ordinary)
-            check(!handle.isAlive) { "PID ${identity.pid} ещё жив" }
-            check(!pidFile.exists() || pidFile.delete()) { "не удалось удалить подтверждённо завершённый $pidName" }
+            check(!handle.isAlive) { t("s2dd12b3773", "PID {0} ещё жив", identity.pid) }
+            check(!pidFile.exists() || pidFile.delete()) { t("seb34568c49", "не удалось удалить подтверждённо завершённый {0}", pidName) }
         }
 
         /**
@@ -530,7 +533,7 @@ internal class CoreRunner(
             val pidFile = File(Platform.runDir, pidName)
             if (!pidFile.exists()) return
             val identity = parseProcessLaunchIdentity(pidFile.readText())
-                ?: error("$pidName: повреждённая launch identity; kill запрещён, запись сохранена")
+                ?: error(t("s96ed226721", "{0}: повреждённая launch identity; kill запрещён, запись сохранена", pidName))
             val h = ProcessHandle.of(identity.pid).orElse(null)
             val binaries = ownCoreBinaries()
             val executable = h?.takeIf { it.isAlive }?.let { handle ->
@@ -567,7 +570,7 @@ internal class CoreRunner(
             }
             if (!p.isAlive) spawned.remove(p)
             if (cleanup.isFailure) {
-                throw IllegalStateException("$pidName не записан и $name PID ${p.pid()} не остановлен: ${cleanup.exceptionOrNull()?.message}", e)
+                throw IllegalStateException(t("sfca890f302", "{0} не записан и {1} PID {2} не остановлен: {3}", pidName, name, p.pid(), cleanup.exceptionOrNull()?.message), e)
             }
             throw e
         }
@@ -585,9 +588,9 @@ internal class CoreRunner(
                 p.destroy()   // SIGTERM на Linux/macOS — sing-box снимает маршруты сам
                 if (!p.waitFor(5, TimeUnit.SECONDS)) {
                     p.destroyForcibly()
-                    check(p.waitFor(3, TimeUnit.SECONDS) && !p.isAlive) { "$name PID ${p.pid()} не завершился после force kill" }
+                    check(p.waitFor(3, TimeUnit.SECONDS) && !p.isAlive) { t("sd1ee9bd8bf", "{0} PID {1} не завершился после force kill", name, p.pid()) }
                 }
-                check(!p.isAlive) { "$name PID ${p.pid()} ещё жив" }
+                check(!p.isAlive) { t("s9fe6a72edd", "{0} PID {1} ещё жив", name, p.pid()) }
             }
         }
         ownedHandles += handle
@@ -636,7 +639,7 @@ internal class CoreRunner(
         override fun stop() {
             if (stopped) return
             if (alive) {
-                check(startMillis != null) { "root sing-box PID $pid не имеет start identity; kill запрещён" }
+                check(startMillis != null) { t("sc9784022d2", "root sing-box PID {0} не имеет start identity; kill запрещён", pid) }
                 stopMacRootProcess(pid, core, startMillis)
             }
             stopped = true   // только после фактического завершения; иначе повторный disconnect снова попробует kill
@@ -649,7 +652,7 @@ internal class CoreRunner(
         fun q(f: File) = "'" + f.absolutePath.replace("'", "'\\''") + "'"
         val shell = "${q(core)} run -c ${q(config)} -D ${q(dir)} > ${q(log)} 2>&1 & echo \$!"
         val out = runOsascript("do shell script \"${shell.replace("\\", "\\\\").replace("\"", "\\\"")}\" with administrator privileges")
-        val pid = out.trim().toLongOrNull() ?: error("Не удалось запустить ядро с правами администратора: ${out.trim()}")
+        val pid = out.trim().toLongOrNull() ?: error(t("sc8beeb944a", "Не удалось запустить ядро с правами администратора: {0}", out.trim()))
         val start = ProcessHandle.of(pid).flatMap { it.info().startInstant() }
         val identity = ProcessLaunchIdentity(pid, if (start.isPresent) start.get().toEpochMilli() else null)
         val pidFile = File(dir, CORE_PID)
@@ -660,7 +663,7 @@ internal class CoreRunner(
         } catch (e: Exception) {
             val cleanup = runCatching { handle.stop() }
             if (cleanup.isFailure) {
-                throw IllegalStateException("core.pid не записан и root sing-box PID $pid не остановлен: ${cleanup.exceptionOrNull()?.message}", e)
+                throw IllegalStateException(t("s6fc0a10939", "core.pid не записан и root sing-box PID {0} не остановлен: {1}", pid, cleanup.exceptionOrNull()?.message), e)
             }
             throw e
         }
@@ -732,16 +735,16 @@ private object LinuxCaps {
         if (hasCaps(copy)) return copy
 
         val setcap = listOf("/usr/sbin/setcap", "/sbin/setcap", "/usr/bin/setcap").firstOrNull { File(it).canExecute() }
-            ?: error("Не найден setcap (пакет libcap2-bin / libcap). Установите его или выполните:\nsudo setcap $CAPS ${copy.absolutePath}")
+            ?: error(t("s825fa97f84", "Не найден setcap (пакет libcap2-bin / libcap). Установите его или выполните:\\nsudo setcap {0} {1}", CAPS, copy.absolutePath))
         val pkexec = listOf("/usr/bin/pkexec", "/bin/pkexec").firstOrNull { File(it).canExecute() }
-            ?: error("Не найден pkexec (polkit). Выполните вручную:\nsudo $setcap $CAPS ${copy.absolutePath}")
-        log("Hydra: запрашиваю права на TUN (pkexec setcap)…")
+            ?: error(t("sa876d7dc2a", "Не найден pkexec (polkit). Выполните вручную:\\nsudo {0} {1} {2}", setcap, CAPS, copy.absolutePath))
+        log(tr("s4d08a1625b"))
         val result = runProcessBounded(180, pkexec, setcap, CAPS, copy.absolutePath)
         check(result.exitCode == 0) {
-            if (result.exitCode == 126) "Запрос прав отменён" else "setcap не удался: ${result.output.trim()}"
+            if (result.exitCode == 126) tr("s1c6c0b44d8") else t("sb05ee65675", "setcap не удался: {0}", result.output.trim())
         }
         check(hasCaps(copy)) {
-            "Capabilities не применились (раздел смонтирован с nosuid?). Выполните:\nsudo $setcap $CAPS ${copy.absolutePath}"
+            t("se2fff8d0f6", "Capabilities не применились (раздел смонтирован с nosuid?). Выполните:\\nsudo {0} {1} {2}", setcap, CAPS, copy.absolutePath)
         }
         return copy
     }

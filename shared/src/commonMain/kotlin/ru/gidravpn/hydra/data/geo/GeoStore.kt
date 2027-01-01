@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.data.geo
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedInputStream
@@ -24,13 +27,13 @@ interface GeoHttp {
 class JvmGeoHttp(private val proxyPort: Int = 0, private val timeoutMs: Int = 20_000) : GeoHttp {
     private fun <T> request(url: String, maxBytes: Long, sink: (java.io.InputStream) -> T): T {
         val u = URL(url)
-        require(u.protocol == "https") { "только https" }
+        require(u.protocol == "https") { tr("s2ee783edda") }
         val c = (if (proxyPort > 0) u.openConnection(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", proxyPort))) else u.openConnection()) as HttpURLConnection
         try {
             c.connectTimeout = timeoutMs; c.readTimeout = timeoutMs
             c.setRequestProperty("User-Agent", "HydraVPN-geo")
             check(c.responseCode == 200) { "HTTP ${c.responseCode}" }
-            if (c.contentLengthLong > maxBytes) error("файл больше ${maxBytes / (1 shl 20)} МБ")
+            if (c.contentLengthLong > maxBytes) error(t("s7dde77cbcc", "файл больше {0} МБ", maxBytes / (1 shl 20)))
             return c.inputStream.use(sink)
         } finally { c.disconnect() }
     }
@@ -43,7 +46,7 @@ class JvmGeoHttp(private val proxyPort: Int = 0, private val timeoutMs: Int = 20
             val n = ins.read(buf)
             if (n < 0) break
             total += n
-            if (total > maxBytes) error("файл больше ${maxBytes / (1 shl 20)} МБ")
+            if (total > maxBytes) error(t("s7dde77cbcc", "файл больше {0} МБ", maxBytes / (1 shl 20)))
             out.write(buf, 0, n)
         }
     }
@@ -130,7 +133,7 @@ class GeoStore(private val dir: File) {
         }
         // Защита от подмены/обрезки: новая база не должна быть втрое меньше прежней того же формата.
         if (oldFile != null && oldFile.isFile && old?.optString("format") == (if (source) "source" else "srs") &&
-            bytes.size < oldFile.length() * 0.4) return Installed(Outcome.REJECTED, "новая база подозрительно мала (${bytes.size} Б против ${oldFile.length()} Б)")
+            bytes.size < oldFile.length() * 0.4) return Installed(Outcome.REJECTED, t("s4a47901d56", "новая база подозрительно мала ({0} Б против {1} Б)", bytes.size, oldFile.length()))
 
         target.parentFile?.mkdirs()
         val tmp = File(target.path + ".tmp")
@@ -141,7 +144,7 @@ class GeoStore(private val dir: File) {
             if (oldFile.path == target.path) oldFile.copyTo(prev, overwrite = true)
             else { oldFile.renameTo(File(oldFile.path + ".prev")) }
         }
-        if (!tmp.renameTo(target)) { target.delete(); check(tmp.renameTo(target)) { "не удалось заменить ${target.name}" } }
+        if (!tmp.renameTo(target)) { target.delete(); check(tmp.renameTo(target)) { t("s710e29f57b", "не удалось заменить {0}", target.name) } }
         m.put(k, JSONObject().put("sha256", sha).put("size", bytes.size.toLong()).put("updated", now).put("checked", now)
             .put("source", from).put("format", if (source) "source" else "srs"))
         writeMeta(m)
@@ -192,18 +195,18 @@ class GeoStore(private val dir: File) {
 
         /** null — файл годится. */
         fun validate(bytes: ByteArray, source: Boolean): String? {
-            if (bytes.size < 8) return "файл слишком короткий"
-            if (bytes.size > MAX_BYTES) return "файл слишком большой"
+            if (bytes.size < 8) return tr("s626307df2f")
+            if (bytes.size > MAX_BYTES) return tr("s83ae5f756d")
             return if (source) {
                 runCatching {
                     val o = JSONObject(String(bytes, Charsets.UTF_8))
                     val rules = o.getJSONArray("rules")
-                    if (rules.length() == 0) "в списке нет правил" else null
-                }.getOrElse { "не rule-set JSON" }
+                    if (rules.length() == 0) tr("s905e869728") else null
+                }.getOrElse { tr("s189c11c0ae") }
             } else {
                 // «SRS» + версия формата; libbox 1.12 читает версии до 3.
-                if (bytes[0] != 'S'.code.toByte() || bytes[1] != 'R'.code.toByte() || bytes[2] != 'S'.code.toByte()) "это не rule-set sing-box (.srs)"
-                else if (bytes[3] !in 1..3) "версия rule-set ${bytes[3]} не поддерживается ядром" else null
+                if (bytes[0] != 'S'.code.toByte() || bytes[1] != 'R'.code.toByte() || bytes[2] != 'S'.code.toByte()) tr("s78b538c39a")
+                else if (bytes[3] !in 1..3) t("s8ea69f5a8f", "версия rule-set {0} не поддерживается ядром", bytes[3]) else null
             }
         }
 
@@ -244,7 +247,7 @@ class GeoUpdater(private val store: GeoStore, private val http: GeoHttp) {
             val item = runCatching { updateOne(settings, kind, name, datCache, log) }.getOrElse {
                 Item(kind, name, null, it.message ?: it.javaClass.simpleName)
             }
-            log("Geo-базы: ${kind.dir}/$name — ${item.outcome?.name?.lowercase() ?: "ошибка"}${if (item.message.isNotEmpty()) " (${item.message})" else ""}")
+            log(t("s91a6258f14", "Geo-базы: {0}/{1} — {2}{3}", kind.dir, name, item.outcome?.name?.lowercase() ?: tr("s0000000007"), if (item.message.isNotEmpty()) " (${item.message})" else ""))
             items += item
         }
         } finally { datCache.values.forEach { runCatching { it?.delete() } } }
@@ -263,7 +266,7 @@ class GeoUpdater(private val store: GeoStore, private val http: GeoHttp) {
             val url = src.templates(kind).first()
             return fromDat(datFile(url, datCache), kind, name, src.id)
         }
-        var lastError = "нет ответа"
+        var lastError = tr("s967d691b4f")
         // Доменные наборы стран в апстримах зовутся `category-<код>` (`ru` → `category-ru`), `cn` — как есть.
         val remoteNames = if (kind == GeoKind.SITE && name.length == 2) listOf(name, "category-$name") else listOf(name)
         for (remote in remoteNames) for (t in src.templates(kind)) {
@@ -271,7 +274,7 @@ class GeoUpdater(private val store: GeoStore, private val http: GeoHttp) {
             try {
                 val r = store.install(kind, name, http.get(url, GeoStore.MAX_BYTES), source = false, from = src.id)
                 return Item(kind, name, r.outcome, r.reason)
-            } catch (e: Exception) { lastError = "${e.message}"; log("Geo-базы: $url — $lastError") }
+            } catch (e: Exception) { lastError = "${e.message}"; log(t("sdb779adebe", "Geo-базы: {0} — {1}", url, lastError)) }
         }
         return Item(kind, name, null, lastError)
     }
@@ -289,7 +292,7 @@ class GeoUpdater(private val store: GeoStore, private val http: GeoHttp) {
         fun find(n: String) = dat.inputStream().use { DatConverter.extract(it, kind, n) }
         val json = (if (kind == GeoKind.SITE && name.length == 2) find("category-$name") else null)
             ?: find(name)
-            ?: return Item(kind, name, null, "в .dat нет записи «$name»")
+            ?: return Item(kind, name, null, t("s3ad69d9853", "в .dat нет записи «{0}»", name))
         return store.install(kind, name, json, true, from).let { Item(kind, name, it.outcome, it.reason) }
     }
 
@@ -321,14 +324,14 @@ object DatConverter {
         var left = n
         while (left > 0) {
             val k = s.skip(left)
-            if (k > 0) left -= k else { if (s.read() < 0) error("обрыв файла .dat"); left-- }
+            if (k > 0) left -= k else { if (s.read() < 0) error(tr("s13ec3dc9cd")); left-- }
         }
     }
 
     private fun readBytes(s: InputStream, n: Int): ByteArray {
-        require(n in 0..MAX_ENTRY) { "повреждённый .dat: запись длиной $n" }
+        require(n in 0..MAX_ENTRY) { t("s5900b1b4a7", "повреждённый .dat: запись длиной {0}", n) }
         val a = ByteArray(n); var o = 0
-        while (o < n) { val r = s.read(a, o, n - o); if (r < 0) error("обрыв файла .dat"); o += r }
+        while (o < n) { val r = s.read(a, o, n - o); if (r < 0) error(tr("s13ec3dc9cd")); o += r }
         return a
     }
 
@@ -345,7 +348,7 @@ object DatConverter {
                 2 -> out += num to readBytes(s, readVarint(s).toInt())
                 1 -> s.skip(8)
                 5 -> s.skip(4)
-                else -> error("неизвестный тип поля protobuf")
+                else -> error(tr("s89c46543ab"))
             }
         }
         return out
@@ -359,9 +362,9 @@ object DatConverter {
             val tag = readVarint(s)
             if (tag < 0) return null
             val type = (tag and 7).toInt()
-            if (type != 2) { if (type == 0) readVarint(s) else error("формат .dat не распознан"); continue }
+            if (type != 2) { if (type == 0) readVarint(s) else error(tr("s13e998dd01")); continue }
             val len = readVarint(s)
-            require(len in 0..MAX_ENTRY) { "повреждённый .dat: запись длиной $len" }
+            require(len in 0..MAX_ENTRY) { t("s0730d359fa", "повреждённый .dat: запись длиной {0}", len) }
             if (tag shr 3 != 1L) { skipFully(s, len); continue }
             val entry = readBytes(s, len.toInt())
             val f = fields(entry)

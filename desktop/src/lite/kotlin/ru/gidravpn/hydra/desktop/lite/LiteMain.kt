@@ -1,5 +1,8 @@
 package ru.gidravpn.hydra.desktop.lite
 
+import ru.gidravpn.hydra.i18n.tr
+import ru.gidravpn.hydra.i18n.t
+
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,10 +37,10 @@ fun main(args: Array<String>) {
         val failure = SingleInstance.lastError
         when {
             failure != null -> JOptionPane.showMessageDialog(null,
-                "Не удалось проверить блокировку единственного экземпляра:\n$failure\nЗапуск отменён, чтобы не оставить два набора ядер.",
+                t("s47f3c6f142", "Не удалось проверить блокировку единственного экземпляра:\\n{0}\\nЗапуск отменён, чтобы не оставить два набора ядер.", failure),
                 "Hydra", JOptionPane.ERROR_MESSAGE)
             deepLink != null -> ru.gidravpn.hydra.desktop.core.LinkHandoff.offer(deepLink)
-            else -> JOptionPane.showMessageDialog(null, "Hydra уже запущена.", "Hydra", JOptionPane.INFORMATION_MESSAGE)
+            else -> JOptionPane.showMessageDialog(null, tr("sa1528c8803"), "Hydra", JOptionPane.INFORMATION_MESSAGE)
         }
         exitProcess(if (failure != null) 1 else 0)
     }

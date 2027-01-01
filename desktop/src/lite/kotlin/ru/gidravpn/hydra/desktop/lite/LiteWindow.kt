@@ -1,5 +1,7 @@
 package ru.gidravpn.hydra.desktop.lite
 
+import ru.gidravpn.hydra.i18n.tr
+
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -47,14 +49,14 @@ internal class LiteWindow(
         val settings = SettingsPanel(c)
         val log = LogPanel(c)
         fun tab(title: String, comp: java.awt.Component, r: Renderable) { tabs.addTab(title, comp); renderables += r }
-        tab("Главная", scrolled(home), home)
-        tab("Серверы", servers, servers)
-        tab("Подписки", subs, subs)
-        tab("Мои серверы", myServers, myServers)
-        tab("Маршруты", routing.component, routing)
-        tab("Обход DPI", dpi.component, dpi)
-        tab("Настройки", settings.component, settings)
-        tab("Журнал", log, log)
+        tab(tr("sffddd31c12"), scrolled(home), home)
+        tab(tr("sbd5e9cf0e8"), servers, servers)
+        tab(tr("s9f52d47392"), subs, subs)
+        tab(tr("sfd30527ac2"), myServers, myServers)
+        tab(tr("s240fbd5058"), routing.component, routing)
+        tab(tr("s391eb47591"), dpi.component, dpi)
+        tab(tr("settings.title"), settings.component, settings)
+        tab(tr("s67ade741ae"), log, log)
         val wdtt = WdttPanel(c)
         tab("WDTT", wdtt.component, wdtt)
         contentPane.add(tabs)

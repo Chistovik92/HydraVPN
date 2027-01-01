@@ -1,5 +1,7 @@
 package ru.gidravpn.hydra.desktop
 
+import ru.gidravpn.hydra.i18n.tr
+
 /**
  * Темы и иконки — те же, что в Android-приложении (0.7.9): палитры сняты с
  * `app/.../ui/theme/Color.kt`, иконки отрисованы из тех же векторов adaptive-icon
@@ -7,9 +9,9 @@ package ru.gidravpn.hydra.desktop
  * палитры обоев здесь не существует, как и на Android до 12-й версии.
  */
 enum class AppTheme(val title: String, val description: String) {
-    AMBIENT("Hydra Ambient", "Изумрудный неон на тёмном фоне — основная"),
-    STEALTH("Monochrome Stealth", "Монохром с багровым ядром"),
-    AMOLED("AMOLED", "Чисто чёрный фон, изумрудный акцент");
+    AMBIENT("Hydra Ambient", tr("se33ba15beb")),
+    STEALTH("Monochrome Stealth", tr("s30078efcfa")),
+    AMOLED("AMOLED", tr("s7ed4f4fd8e"));
 
     companion object {
         fun of(name: String?): AppTheme = entries.firstOrNull { it.name == name } ?: AMBIENT
@@ -18,14 +20,14 @@ enum class AppTheme(val title: String, val description: String) {
 
 /** Иконка окна, панели задач и трея — как «Иконка приложения» на Android. */
 enum class AppIcon(val title: String) {
-    FOLLOW_THEME("Как у темы"),
-    AMBIENT("Изумрудная (Ambient)"),
-    STEALTH("Багровая (Stealth)"),
-    OCEAN("Океан"),
-    AMBER("Янтарь"),
-    HYDRA_ONE("Гидра I"),
-    HYDRA_TWO("Гидра II"),
-    HYDRA_THREE("Гидра III");
+    FOLLOW_THEME(tr("s46906d1bde")),
+    AMBIENT(tr("s848d8fece1")),
+    STEALTH(tr("s4a5b0f6d4e")),
+    OCEAN(tr("sfa58852bac")),
+    AMBER(tr("s702e03be1e")),
+    HYDRA_ONE(tr("secf97f964d")),
+    HYDRA_TWO(tr("s7b0b845cd9")),
+    HYDRA_THREE(tr("sb017a117de"));
 
     /** Ресурс PNG; «как у темы»: Stealth → багровая, остальные → изумрудная (так же на Android). */
     fun resource(theme: AppTheme): String {
