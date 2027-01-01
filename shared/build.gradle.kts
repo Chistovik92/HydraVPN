@@ -86,6 +86,15 @@ android {
     }
 }
 
+// Эталонные тесты лора (`LorePhrasesTest`, `LoreLintTest`, `ZolaTerminalTest`, `ShieldClearanceTest`)
+// сверяют строки с русским каноном 0.8.7. На CI-раннерах Locale.getDefault() = en, поэтому без
+// фиксации языка тесты получали бы английские/транслитерированные варианты из /i18n/*.properties.
+// Явная установка языка затрагивает только процесс :shared:desktopTest, не UI приложения.
+tasks.matching { it.name == "desktopTest" }.configureEach {
+    this as org.gradle.api.tasks.testing.Test
+    systemProperty("hydra.lang", "ru")
+}
+
 // Домен CfProxy для «Telegram через WebSocket» (0.8.5): `kws<N>.<домен>` ведёт на адрес ЦОДа N. Сам домен
 // в публичный репозиторий не попадает — берётся из свойства Gradle `hydraTgWsCfDomain` или переменной окружения
 // HYDRA_TGWS_CF_DOMAIN (в CI — секрет репозитория). Пусто — режим выключен по умолчанию, домен вводится в настройках.
