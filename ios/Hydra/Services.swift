@@ -96,10 +96,7 @@ final class TrafficClient: ObservableObject {
 
     func connect() {
         guard client == nil else { return }
-        let options = LibboxCommandClientOptions()
-        options.addCommand(LibboxCommandStatus)
-        options.statusInterval = Int64(NSEC_PER_SEC)
-        guard let c = LibboxNewCommandClient(Handler(self), options) else { return }
+        guard let c = LibboxNewStandaloneCommandClient() else { return }
         Task.detached {
             for attempt in 0..<10 {
                 try? await Task.sleep(nanoseconds: UInt64(150 + attempt * 50) * NSEC_PER_MSEC)
@@ -117,14 +114,21 @@ final class TrafficClient: ObservableObject {
         up = 0; down = 0; upSpeed = 0; downSpeed = 0; lastUp = 0; lastDown = 0
     }
 
-    private final class Handler: NSObject, LibboxCommandClientHandlerProtocol {
+    /// Заголовок Libbox.objc.h этого движка оставляет writeStatus: только на
+    /// LibboxCommandClientHandlerProtocol, но конструктор NewCommandClient с
+    /// обработчиком gobind пропускает (неподдерживаемый тип параметра).
+    /// LibboxNewStandaloneCommandClient() обработчика не имеет, поэтому
+    /// счётчики обновляет тот, кто владеет подпиской на статус; метод оставлен
+    /// для совместимости с вызывающим кодом и будущего API с обработчиком.
+    private final class StatusHandler: NSObject, LibboxCommandClientHandlerProtocol {
         weak var owner: TrafficClient?
         init(_ owner: TrafficClient) { self.owner = owner }
+        func clearLogs() {}
         func connected() {}
         func disconnected(_: String?) {}
         func setDefaultLogLevel(_: Int32) {}
-        func clearLogs() {}
-        func writeLogs(_: (any LibboxLogIteratorProtocol)?) {}
+        func updateClashMode(_: String?) {}
+        func writeConnectionEvents(_: LibboxConnectionEvents?) {}
         func writeStatus(_ message: LibboxStatusMessage?) {
             guard let message else { return }
             let up = message.uplinkTotal, down = message.downlinkTotal
@@ -134,10 +138,5 @@ final class TrafficClient: ObservableObject {
                 owner?.applySpeed(up: upNow, down: downNow)
             }
         }
-        func writeGroups(_: LibboxOutboundGroupIteratorProtocol?) {}
-        func writeOutbounds(_: (any LibboxOutboundGroupItemIteratorProtocol)?) {}
-        func initializeClashMode(_: LibboxStringIteratorProtocol?, currentMode _: String?) {}
-        func updateClashMode(_: String?) {}
-        func write(_: LibboxConnectionEvents?) {}
     }
 }
