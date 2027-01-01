@@ -30,7 +30,12 @@ for pair in "values:en" "values-ru:ru" "values-uk:uk" "values-fa:fa" "values-zh-
     # в iOS этого кода нет ни в одной редакции (0.8.7-b).
     keys="$(sed -n 's/^"\([^"]*\)" *=.*/\1/p' "ios/Shared/IOSStrings/$lang.strings" | paste -sd'|' -)"
     echo "/* Сгенерировано scripts/android-strings-to-ios.sh из app/src/main/res/$dir — не править вручную. */"
-    sources="$(find app/src/main/res/"$dir" app/src/pro/res/"$dir" -maxdepth 1 -name 'strings*.xml' ! -name 'strings_myservers.xml' 2>/dev/null | sort)"
+    # Punctuation-aware locales (macOS en_US.UTF-8) sort 'strings.xml' AFTER
+    # 'strings_zola_hooks.xml', while Linux puts it first: the committed catalogs
+    # would differ from freshly generated ones on CI and `git diff --exit-code`
+    # fails even though the translations are identical (iOS CI 53153810803).
+    # Byte order is the same on every runner.
+    sources="$(find app/src/main/res/"$dir" app/src/pro/res/"$dir" -maxdepth 1 -name 'strings*.xml' ! -name 'strings_myservers.xml' 2>/dev/null | LC_ALL=C sort)"
     cat $sources | perl -CSD "$converter" \
       | grep -Ev "^\"($keys|ms_[^\"]*|agt_[^\"]*|app_name)\"" || true
     # translatable="false" в Android даёт ключ только в values/; в iOS он нужен во всех 5 локалях
