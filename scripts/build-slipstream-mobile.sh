@@ -131,7 +131,7 @@ build_objs() { # cc out extra...
 set_includes() {
   INCLUDES=(-I"$S/include" -I"$S/extern" -I"$S/extern/quick_arg_parser" -I"$S/extern/SPCDNS"
             -I"$S/extern/lua-resty-base-encoding" -I"$PQ/picoquic" -I"$PT/include" -I"$PT/deps/cifra/src"
-            -I"$PT/deps/cifra/src/ext" -I"$PT/deps/micro-ecc")
+            -I"$PT/deps/cifra/src/ext" -I"$PT/deps/micro-ecc" -I"$REPO/ios/SlipstreamNative/include")
 }
 
 android() {
