@@ -14,7 +14,6 @@ case "$EDITION" in
 esac
 DIR="$(cd "$DIR" && pwd)"
 WORK="$(mktemp -d)"
-HYDRA_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MOUNT=""
 cleanup() {
   if [[ -n "$MOUNT" ]]; then hdiutil detach "$MOUNT" >/dev/null 2>&1 || true; fi
@@ -202,13 +201,11 @@ check_classic() {
     assert_classic_cores "$root/$APP/resources" "$suffix" "$expected"
   done
   # 0.8.7-b: в Classic Lite не должно быть кода «Моих серверов» (:proservers) и русского хардкода интерфейса.
+  # JAR берём из уже распакованного готового Classic-архива (windows-x86) — тот же байткод, что поставляется
+  # пользователю, и он доступен во всех трёх вызывающих workflow (desktop.yml, release.yml, release-guard.yml).
   if [[ "$PREFIX" == HydraLite ]]; then
-    local jar="$DIR/$PREFIX-desktop-$VERSION-classic.jar"
-    if [[ ! -f "$jar" ]]; then
-      # В CI classicDist кладёт JAR в desktop/build/libs/, а dist/ содержит только архивы.
-      jar="$HYDRA_ROOT/desktop/build/libs/hydra-classic.jar"
-    fi
-    [[ -f "$jar" ]] || fail "в релизе нет Classic Lite JAR ($jar)"
+    local jar="$root/$APP/lib/hydra-classic.jar"
+    [[ -f "$jar" ]] || fail "в готовом Classic Lite архиве нет $APP/lib/hydra-classic.jar"
     local tmp="$WORK/classic-lite"; mkdir -p "$tmp"
     extract_zip "$jar" "$tmp"
     local cls
