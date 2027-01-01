@@ -30,7 +30,7 @@ public enum ZolaConsole {
             let suffix = serverName.map { " · \($0)" } ?? ""
             return [Line(tag: .tvaMonitor, text: LL("lor_059", state, suffix, fallback: "STATUS → \(state)\(suffix)"))]
         case .servers(let count):
-            return [Line(tag: .tvaMonitor, text: LL("lor_060", count, fallback: "REGISTRY · %@ node(s)"))]
+            return [Line(tag: .tvaMonitor, text: LL("lor_060", NSNumber(value: count), fallback: "REGISTRY · %@ node(s)"))]
         case .selected(let serverName):
             return [Line(tag: .tvaMonitor, text: LL("lor_061", serverName ?? "—", fallback: "SELECT · \(serverName ?? "—")"))]
         case .log(let line):

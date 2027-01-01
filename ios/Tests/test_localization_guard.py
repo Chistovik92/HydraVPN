@@ -234,6 +234,14 @@ class IOSLocalizationGuardTests(unittest.TestCase):
                 nargs = len([a for a in args[1:] if not a.startswith('fallback:')])
                 if nargs != expected:
                     bad.append((path.name, key, f'args={nargs} fmt={expected}'))
+                # `%@` reads an object pointer from CVarArg; raw integer scalars crash with SIGSEGV.
+                specs = FMT_RE.findall(cat[key])
+                for idx, (arg, spec) in enumerate(zip(args[1:], specs)):
+                    if spec != '@' or arg.startswith('fallback:'): continue
+                    a = arg.strip()
+                    if a.startswith('"') or a.startswith('NSNumber(') or a.startswith('String(') or a.startswith('(') or '.localizedDescription' in a: continue
+                    if re.search(r'\b(port|count|level|index|code|dc|maxResolvers|clearanceLevel|bytes|sz|listenPort)\b', a) or re.search(r'\bclamped\(', a):
+                        bad.append((path.name, key, f'raw scalar for %@ at arg {idx}: {a[:60]}'))
         self.assertEqual(bad, [], 'localized call argument counts: ' + str(bad[:20]))
 
     def test_ios_overrides_parse_and_match_locales(self):

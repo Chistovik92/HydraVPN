@@ -53,7 +53,7 @@ public enum SlipstreamRuntime {
             case .port(let p): LL("hk_slip_port", p, fallback: "Slipstream: порт слушателя вне диапазона: %@")
             case .domain: LL("hk_slip_no_domain", fallback: "Slipstream: не задан домен туннеля (например, tunnel.example.com)")
             case .resolvers: LL("hk_slip_no_resolver", fallback: "Slipstream: не задан резолвер")
-            case .tooManyResolvers(let n): LL("hk_slip_too_many", n, maxResolvers, fallback: "Slipstream: резолверов слишком много (%1$@, максимум %2$@)")
+            case .tooManyResolvers(let n): LL("hk_slip_too_many", NSNumber(value: n), NSNumber(value: maxResolvers), fallback: "Slipstream: резолверов слишком много (%1$@, максимум %2$@)")
             }
         }
     }

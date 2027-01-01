@@ -92,7 +92,7 @@ final class TrustTunnelRunner {
                     return
                 }
                 native.setOutboundInterfaceIndex(index)
-                log(TL("tun_069", port))
+                log(TL("tun_069", NSNumber(value: port)))
                 // startSocks и stop сериализованы: stopped native нельзя запустить повторно из гонки.
                 let accepted = native.startSocks()
                 lock.unlock()

@@ -125,7 +125,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                 try dpi.runner.start(args: DpiArgs.build(strategy, port: Self.byeDpiPort, sni: state.routing.routes?.dpi.fakeSni ?? DpiStrategies.fakeSni, engine: dpi),
                                      port: Self.byeDpiPort)
             } catch { throw fail(error.localizedDescription) }   // ошибки движка уже начинаются с его имени
-            store.appendLog(TL("tun_009", dpi.label, Self.byeDpiPort))
+            store.appendLog(TL("tun_009", dpi.label, NSNumber(value: Self.byeDpiPort)))
             o.socksBridgePort = Self.byeDpiPort
         }
         o.routing = state.routing
@@ -325,7 +325,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         case .openflux:
             if let specs = OpenFluxSession.specsJSON(extra) {
                 // Профиль из официальной ссылки openflux://v1/ — сессия из нескольких транспортов.
-                store.appendLog(TL("tun_029", OpenFluxSession.count(extra)))
+                store.appendLog(TL("tun_029", NSNumber(value: OpenFluxSession.count(extra))))
                 _ = HydrafluxStartSession(specs, s.uuidOrPassword, port, &err)
             } else {
                 store.appendLog(TL("tun_030", s.transport))
@@ -338,7 +338,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         default:
             throw fail(TL("tun_032", s.protocolId))
         }
-        store.appendLog(TL("tun_033", s.serverProtocol?.displayName ?? s.protocolId, port))
+        store.appendLog(TL("tun_033", s.serverProtocol?.displayName ?? s.protocolId, NSNumber(value: port)))
     }
 
     /// Поднимает клиент WDTT: SOCKS5 на петле (Libbox.xcframework, пакет hydrawdtt — ios/Bridge). Остановка или сбой
@@ -357,7 +357,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             throw fail(TL("tun_035"))
         }
         startWdttLogPump(session: session)
-        store.appendLog(TL("tun_036", WdttRunner.port))
+        store.appendLog(TL("tun_036", NSNumber(value: WdttRunner.port)))
     }
 
     /// Журнал клиента — в общий журнал туннеля (вкладка WDTT читает его из App Group): только новые строки.

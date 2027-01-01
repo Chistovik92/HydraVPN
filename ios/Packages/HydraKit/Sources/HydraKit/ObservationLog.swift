@@ -7,10 +7,10 @@ public enum ObservationLog {
         LL("lor_031", old, new, fallback: "[SHIELD] СОСТОЯНИЕ :: \(old) → \(new)")
     }
     public static func subscriptionSynced(name: String, count: Int) -> String {
-        LL("lor_032", name, count, fallback: "[QUADJET] ПОДПИСКА \"\(name)\" :: СИНХРОНИЗИРОВАНА :: УЗЛОВ: \(count)")
+        LL("lor_032", name, NSNumber(value: count), fallback: "[QUADJET] ПОДПИСКА \"\(name)\" :: СИНХРОНИЗИРОВАНА :: УЗЛОВ: \(count)")
     }
     public static func geoUpdated(kind: String, count: Int) -> String {
-        LL("lor_033", kind, count, fallback: "[INSIGHT] GEO-БАЗА \(kind) :: ОБНОВЛЕНА :: ЗАПИСЕЙ: \(count)")
+        LL("lor_033", kind, NSNumber(value: count), fallback: "[INSIGHT] GEO-БАЗА \(kind) :: ОБНОВЛЕНА :: ЗАПИСЕЙ: \(count)")
     }
     public static func nodeChosen(codename: String?) -> String {
         codename == nil ? LL("lor_034", fallback: "[TVA] УЗЕЛ :: НЕ ВЫБРАН")

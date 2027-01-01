@@ -25,13 +25,13 @@ final class TgWsServer: @unchecked Sendable {
     /// Поднимает слушатель на 127.0.0.1; бросает, если порт не удалось занять.
     func start(port: UInt16) throws {
         listener = try makeListener(port) { [weak self] c in self?.accept(c, mtProto: false) }
-        log(TL("tun_073", port))
+        log(TL("tun_073", NSNumber(value: port)))
     }
 
     /// MTProto-прокси (0.7.20): `tg://proxy` с секретом - так Telegram для Android подключается без сбоев.
     func startMtProto(port: UInt16) throws {
         mtListener = try makeListener(port) { [weak self] c in self?.accept(c, mtProto: true) }
-        log(TL("tun_074", port))
+        log(TL("tun_074", NSNumber(value: port)))
     }
 
     private func makeListener(_ port: UInt16, _ onConnection: @escaping (NWConnection) -> Void) throws -> NWListener {
@@ -89,7 +89,7 @@ final class TgWsServer: @unchecked Sendable {
             guard let s = TgWs.MtSession(handshake: hs) else { log(TL("tun_076")); return }
             let dc = abs(s.dcRaw)
             let media = s.dcRaw < 0
-            guard let fallbackIp = TgWs.defaultDcIps[dc] else { log(TL("tun_077", dc)); return }
+            guard let fallbackIp = TgWs.defaultDcIps[dc] else { log(TL("tun_077", NSNumber(value: dc))); return }
             let obf = TgWs.ObfClient(tag: s.tag, dc: s.dcRaw)
             if let ws = await openWs(dc: dc, media: media) {
                 try await ws.send(Data(obf.initBytes))
@@ -97,7 +97,7 @@ final class TgWsServer: @unchecked Sendable {
                 return
             }
             // WebSocket недоступен - прямой TCP до ЦОД с тем же перешифрованием потока.
-            log(TL("tun_078", dc))
+            log(TL("tun_078", NSNumber(value: dc)))
             let remote = NWConnection(host: NWEndpoint.Host(fallbackIp), port: 443, using: .tcp)
             try await remote.ready(queue)
             defer { remote.cancel() }
@@ -220,8 +220,8 @@ final class TgWsServer: @unchecked Sendable {
         for domain in TgWs.wsDomains(dc: dc, media: media) {
             for ip in await candidateIps(domain, fallback: TgWs.defaultDcIps[dc]!) {
                 do { return try await WebSocketConn.connect(ip: ip, domain: domain, timeout: timeout, queue: queue) }
-                catch WebSocketConn.Failure.redirect(let code) { log(TL("tun_081", dc, domain, ip, code)) }
-                catch { allRedirects = false; log(TL("tun_082", dc, domain, ip, error.localizedDescription)) }
+                catch WebSocketConn.Failure.redirect(let code) { log(TL("tun_081", NSNumber(value: dc), domain, ip, NSNumber(value: code))) }
+                catch { allRedirects = false; log(TL("tun_082", NSNumber(value: dc), domain, ip, error.localizedDescription)) }
             }
         }
         lock.lock()
@@ -290,7 +290,7 @@ final class TgWsServer: @unchecked Sendable {
     }
 
     private func tcpFallback(_ client: NWConnection, dst: String, port: Int, first: Data, why: String) async throws {
-        log(TL("tun_083", why, dst, port))
+        log(TL("tun_083", why, dst, NSNumber(value: port)))
         try await passthrough(client, dst: dst, port: port, first: first, reply: false)
     }
 

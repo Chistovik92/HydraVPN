@@ -26,7 +26,7 @@ final class SlipstreamRunner {
             switch self {
             case .invalidPort: TL("tun_052")
             case .physicalInterfaceTimeout: TL("tun_053")
-            case .startRejected(let code): TL("tun_054", code)
+            case .startRejected(let code): TL("tun_054", NSNumber(value: code))
             case .stopped: TL("tun_055")
             case .readinessTimeout: TL("tun_056")
             case .clientLeft: TL("tun_057")
@@ -76,7 +76,7 @@ final class SlipstreamRunner {
         lock.unlock()
         do {
             try await launch(timeout: timeout)
-            log(TL("tun_058", port))
+            log(TL("tun_058", NSNumber(value: port)))
         } catch {
             stop()
             throw error
@@ -117,7 +117,7 @@ final class SlipstreamRunner {
         let args = try launchArgs(interface: index)
         let code = nativeStart(args)
         guard code == 0 else { throw RunnerError.startRejected(code) }
-        log(TL("tun_059", args.listenPort, index))
+        log(TL("tun_059", NSNumber(value: args.listenPort), NSNumber(value: index)))
         try await waitUntilReady(timeout: timeout)
         lock.lock()
         starting = false

@@ -20,7 +20,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         }
         let config: TunnelConfiguration
         do { config = try Self.configuration(server) } catch { completionHandler(fail(error.localizedDescription)); return }
-        store.appendLog(TL("tun_047", server.address, server.port))
+        store.appendLog(TL("tun_047", server.address, NSNumber(value: server.port)))
         adapter.start(tunnelConfiguration: config) { [weak self] error in
             if let error {
                 completionHandler(self?.fail(TL("tun_048", error)))

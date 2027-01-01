@@ -93,7 +93,7 @@ public enum ZolaTerminal {
 
     public static func clearanceLines(_ facts: TerminalFacts) -> [String] {
         [
-            LL("lor_023", facts.clearanceLevel, fallback: "[SHIELD] SHIELD CLEARANCE LEVEL 1..7 :: ТЕКУЩИЙ УРОВЕНЬ %@"),
+            LL("lor_023", NSNumber(value: facts.clearanceLevel), fallback: "[SHIELD] SHIELD CLEARANCE LEVEL 1..7 :: ТЕКУЩИЙ УРОВЕНЬ %@"),
             "[SHIELD] \(ShieldClearance.title(facts.clearanceLevel))",
             LL("lor_024", ShieldClearance.factorsLine(facts.factors), fallback: "[SHIELD] ВКЛЮЧЕНО :: %@"),
             LL("lor_025", facts.clearanceLevel >= 7 ? LL("lor_063", fallback: "ОТКРЫТ") : LL("lor_064", fallback: "ОГРАНИЧЕН"), fallback: "[TVA] ДОПУСК К АРХИВУ ВЕТОК TVA: %@"),

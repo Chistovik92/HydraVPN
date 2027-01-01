@@ -224,7 +224,7 @@ public final class GeoStore: @unchecked Sendable {
         }
         if let old, let oldFile, fm.fileExists(atPath: oldFile.path), (old["format"] as? String) == (source ? "source" : "srs"),
            let sz = (try? fm.attributesOfItem(atPath: oldFile.path))?[.size] as? NSNumber, Double(bytes.count) < sz.doubleValue * 0.4 {
-            return Installed(outcome: .rejected, reason: LL("hk_geo_too_small", bytes.count, sz.intValue, fallback: "новая база подозрительно мала (%1$@ Б против %2$@ Б)"))
+            return Installed(outcome: .rejected, reason: LL("hk_geo_too_small", NSNumber(value: bytes.count), sz, fallback: "новая база подозрительно мала (%1$@ Б против %2$@ Б)"))
         }
         do {
             try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)

@@ -33,7 +33,7 @@ public enum ShieldClearance {
     public static func label(_ level: Int) -> String { LABELS[max(0, min(LABELS.count - 1, level - 1))] }
 
     /// Всплывающая подпись бейджа: `Щ.И.Т. // уровень допуска 3: ОПЕРАТИВНИК`.
-    public static func title(_ level: Int) -> String { LL("lor_008", clamped(level), label(level), fallback: "Щ.И.Т. // уровень допуска \(clamped(level)): \(label(level))") }
+    public static func title(_ level: Int) -> String { LL("lor_008", NSNumber(value: clamped(level)), label(level), fallback: "Щ.И.Т. // уровень допуска \(clamped(level)): \(label(level))") }
 
     /// Подпись с пометкой режима Hail Hydra.
     public static func titleWithControl(_ f: ClearanceFactors) -> String {
