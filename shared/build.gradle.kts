@@ -89,9 +89,9 @@ android {
 // Эталонные тесты лора (`LorePhrasesTest`, `LoreLintTest`, `ZolaTerminalTest`, `ShieldClearanceTest`)
 // сверяют строки с русским каноном 0.8.7. На CI-раннерах Locale.getDefault() = en, поэтому без
 // фиксации языка тесты получали бы английские/транслитерированные варианты из /i18n/*.properties.
-// Явная установка языка затрагивает только процесс :shared:desktopTest, не UI приложения.
-tasks.matching { it.name == "desktopTest" }.configureEach {
-    this as org.gradle.api.tasks.testing.Test
+// Фиксируем язык во всех test-задачах shared (Android CI запускает :shared:testDebugUnitTest,
+// а не только :shared:desktopTest). Затрагивает только тестовые JVM-процессы, не UI приложения.
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
     systemProperty("hydra.lang", "ru")
 }
 

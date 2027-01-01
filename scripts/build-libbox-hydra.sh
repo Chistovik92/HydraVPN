@@ -46,9 +46,27 @@ mkdir -p "$WORK"
 PATCHED="$WORK/sing-ffi-patched"
 GOSRC="$WORK/gosrc"
 mkdir -p "$GOSRC"
+# sing-ffi-hydra — только diffs к закреплённому sing-ffi v0.1.0-beta.10: берём исходный модуль
+# из кэша Go (он уже нужен для `go tool sing-ffi build` в ROOT) и накладываем патчи поверх.
+SING_FFI_VERSION="$(python3 - "$ROOT" <<'PY'
+import re, sys
+p = sys.argv[1] + "/go.mod"
+print(next((m.group(1) for l in open(p, encoding="utf-8")
+            if (m := re.match(r"\s*github\.com/sagernet/sing-ffi\s+(\S+)", l))), ""))
+PY
+)"
+[[ "$SING_FFI_VERSION" == "v0.1.0-beta.10" ]] || { echo "ОШИБКА: неожиданная версия sing-ffi: $SING_FFI_VERSION" >&2; exit 1; }
+# `go tool sing-ffi` ниже загрузит модуль сам, но копия исходников нужна раньше.
+(cd "$ROOT" && go mod download github.com/sagernet/sing-ffi)
+GOMODCACHE="$(cd "$ROOT" && go env GOMODCACHE)"
+if command -v cygpath >/dev/null 2>&1; then GOMODCACHE="$(cygpath -u "$GOMODCACHE")"; fi
+SING_FFI_SRC="$GOMODCACHE/github.com/sagernet/sing-ffi@$SING_FFI_VERSION"
+[[ -f "$SING_FFI_SRC/go.mod" ]] || { echo "ОШИБКА: нет sing-ffi $SING_FFI_VERSION в кэше Go (запустите go mod download)" >&2; exit 1; }
+cp -R "$SING_FFI_SRC/." "$PATCHED/"
+chmod -R u+w "$PATCHED"
 cp -R "$PATCH/." "$PATCHED/"
 
-# Канонические именаlegacy JNI-символов (ID 0..447), зафиксированные до введения
+# Канонические имена legacy JNI-символов (ID 0..447), зафиксированные до введения
 # новых конструкторов. Используются только для проверки, что генерация не сдвинула ID.
 LEGACY="$PATCH/jni_legacy.tsv"
 [[ "$(wc -l < "$LEGACY" | tr -d ' ')" == "448" ]] || { echo "ОШИБКА: неверный jni_legacy.tsv" >&2; exit 1; }
@@ -121,7 +139,7 @@ PKG_DIR="./experimental/libbox"
 python3 - "$WORK" "$ROOT" "$NDK_BIN" "$PKG" "$PKG_DIR" "$JDK" "$PATCH/jni_legacy.tsv" <<'PY'
 import json, os, pathlib, re, shutil, subprocess, sys, zipfile
 WORK, ROOT, NDK_BIN, PKG, PKG_DIR, JDK, PATCH_TSV = sys.argv[1:8]
-WORK, ROOT, NDK_BIN, PKG, PKG_DIR, JDK = sys.argv[1:7]
+WORK, ROOT = pathlib.Path(sys.argv[1]), sys.argv[2]
 triples = {
     "arm64": ("arm64-v8a", "aarch64-linux-android"),
     "amd64": ("x86_64", "x86_64-linux-android"),
@@ -132,6 +150,12 @@ job = json.loads((pathlib.Path(WORK)/"job.json").read_text(encoding="utf-8"))
 builds = {b["target"].split("/")[-1]: b for b in job["builds"]}
 env = os.environ.copy()
 env["GOFLAGS"] = "-mod=mod"
+# `native.Dist.Compile` запускает `go build` с Environ()+Dist.Env; на Windows Git Bash
+# переменные в Dist.Env приходят как POSIX-пути, а Windows-бинарь Go их не понимает
+# (в Linux/CI это обычные POSIX-пути и обработки не требуется).
+if os.name == "nt" or os.environ.get("MSYSTEM"):
+    for key in ("GOMODCACHE", "GOPATH", "GOCACHE"):
+        env[key] = subprocess.check_output(["go", "env", key], text=True).strip()
 
 def archive_link_flags(path):
     with open(path, "rb") as f:
@@ -258,7 +282,14 @@ for arch, (abi, triple) in triples.items():
             "CGO_LDFLAGS=" + ldflags,
             "GOMAXPROCS=2",
             "GOTOOLCHAIN=go1.27.5",
-        ],
+        ] + ([
+            "GOMODCACHE=" + env["GOMODCACHE"],
+            "GOPATH=" + env["GOPATH"],
+            "GOCACHE=" + env["GOCACHE"],
+            "TMP=" + os.environ.get("TEMP", ""),
+            "TEMP=" + os.environ.get("TEMP", ""),
+            "TMPDIR=" + str(WORK),
+        ] if os.name == "nt" or os.environ.get("MSYSTEM") else []),
         "CgoLDFLAGS": d["cgo_flags"],
         "ImportPath": PKG,
         "Export": d["export"],
@@ -266,7 +297,7 @@ for arch, (abi, triple) in triples.items():
     if arch == "arm":
         dist["Env"].append("GOARM=7")
     so_path = GOSRC / ("libbox_" + arch + ".so")
-    q = subprocess.run([compile, str(pathlib.Path(WORK)/"job.json"), str(GOSRC/"libbox.go"),
+    q = subprocess.run([compile, str(ROOT), str(pathlib.Path(WORK)/"job.json"), str(GOSRC/"libbox.go"),
                         str(GOSRC/"libbox_jni.c"), json.dumps(dist), str(so_path)],
                        cwd=ROOT, env=env, capture_output=True, text=True)
     print("compile", arch, "rc", q.returncode, q.stdout[-300:], q.stderr[:1200], flush=True)
@@ -274,6 +305,20 @@ for arch, (abi, triple) in triples.items():
     built_so[abi] = so_path
 
 # 3. Компиляция Kotlin 2.0 (совместимо с приложением).
+# Патч bind.go генерирует пустые строки-заглушки `class ` для object-типов без методов
+# и второй `class NetworkInterface internal constructor` (record + object стороны
+# одного и того же JNI-типа). kotlinc не принимает ни то, ни другое — убираем так же,
+# как это делает рабочая сборка AAR: только эти строки и ровно один дубль.
+kt_src = (GOSRC/"Libbox.kt").read_text(encoding="utf-8")
+kt_lines = [l for l in kt_src.splitlines() if l != "class "]
+ni_starts = [i for i, l in enumerate(kt_lines) if l.startswith("class NetworkInterface internal constructor(")]
+assert len(ni_starts) == 2, ni_starts
+ni = ni_starts[1]
+assert kt_lines[ni + 3] == "}", kt_lines[ni:ni+4]
+del kt_lines[ni:ni+4]
+kt_clean = GOSRC/"LibboxClean.kt"
+kt_clean.write_text("\n".join(kt_lines) + "\n", encoding="utf-8")
+
 gradle = pathlib.Path(os.environ.get("GRADLE_USER_HOME", os.path.expanduser("~/.gradle"))) / "caches/modules-2/files-2.1"
 def find_jar(group, artifact, version):
     hits = list((gradle / group / artifact / version).rglob("*.jar"))
@@ -294,7 +339,7 @@ shutil.rmtree(cls_out, ignore_errors=True)
 cls_out.mkdir(parents=True, exist_ok=True)
 q = subprocess.run([JDK + "/bin/java", "-cp", compiler_cp, "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
                     "-language-version", "2.0", "-api-version", "2.0", "-jvm-target", "17",
-                    "-classpath", os.pathsep.join(map(str, cp_jars)), "-d", str(cls_out), str(GOSRC/"Libbox.kt")],
+                    "-classpath", os.pathsep.join(map(str, cp_jars)), "-d", str(cls_out), str(kt_clean)],
                    capture_output=True, text=True, env=env)
 print("kotlinc rc", q.returncode, q.stdout[-1500:], q.stderr[-1500:], flush=True)
 assert q.returncode == 0
