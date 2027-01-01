@@ -808,10 +808,16 @@ dependencies {
     // Тесты панелей/«Моих серверов» проверяют :proservers — в Lite их исходники не компилируются.
     if (!isLiteEdition) {
         testImplementation(project(":proservers"))
-        testImplementation("org.openjfx:javafx-base:$javafxVersion:$javafxPlatform")
-        testImplementation("org.openjfx:javafx-graphics:$javafxVersion:$javafxPlatform")
-        testImplementation("org.openjfx:javafx-web:$javafxVersion:$javafxPlatform")
-        testImplementation("org.openjfx:javafx-swing:$javafxVersion:$javafxPlatform")
+        if (javafxPlatform == "linux-aarch64") {
+            listOf("base", "graphics", "web", "swing").forEach {
+                testImplementation("org.openjfx:javafx-$it:$javafxVersion:linux")
+            }
+        } else {
+            testImplementation("org.openjfx:javafx-base:$javafxVersion:$javafxPlatform")
+            testImplementation("org.openjfx:javafx-graphics:$javafxVersion:$javafxPlatform")
+            testImplementation("org.openjfx:javafx-web:$javafxVersion:$javafxPlatform")
+            testImplementation("org.openjfx:javafx-swing:$javafxVersion:$javafxPlatform")
+        }
     }
 
     testImplementation(kotlin("test"))
