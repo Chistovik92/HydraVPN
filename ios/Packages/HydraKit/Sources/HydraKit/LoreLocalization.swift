@@ -8,15 +8,28 @@ public func LL(_ key: String, _ args: CVarArg..., fallback: String = "") -> Stri
     let fmt = NSLocalizedString(key, bundle: .main, comment: "")
     let template = fmt == key ? fallback : fmt
     // У unit-тестов пакета нет main bundle с Localizable.strings, поэтому fmt == key
-    // и подставляется fallback. В нём либо interpolation (`\(x)`), либо обычные `%@`/`%1$@`.
-    // Если интерполяция уже выполнена, вызов String(format:) с аргументами лишний и на
-    // macOS/arm64 может упасть при POSIX-позициях (%1$@) — возвращаем готовую строку.
+    // и подставляется fallback. В нём либо интерполяция `\(x)` (уже выполнена), либо
+    // позиционный `%1$@`/`%2$@`. Форматирование нужно только для реальных каталогов.
     let needsFormat = template.contains("%@") || template.contains("%1$") || template.contains("%2$") || template.contains("%3$")
     guard needsFormat, !args.isEmpty else { return template }
     if template.contains("%1$") {
-        return withVaList(args) { NSString(format: template, arguments: $0) as String }
+        return hydraPositionalFormat(template, args) ?? template
     }
     return String(format: template, arguments: args)
+}
+
+/// Безопасная подстановка в позиционный `%1$@ …`: `String(format:arguments:)` на macOS/arm64
+/// падает с SIGSEGV на POSIX-позициях, когда аргументы передаются массивом `[CVarArg]`.
+/// Для 1–5 аргументов вызываем `NSString(format:)` с variadic-параметрами.
+func hydraPositionalFormat(_ template: String, _ args: [CVarArg]) -> String? {
+    switch args.count {
+    case 1: return NSString(format: template, args[0]) as String
+    case 2: return NSString(format: template, args[0], args[1]) as String
+    case 3: return NSString(format: template, args[0], args[1], args[2]) as String
+    case 4: return NSString(format: template, args[0], args[1], args[2], args[3]) as String
+    case 5: return NSString(format: template, args[0], args[1], args[2], args[3], args[4]) as String
+    default: return nil
+    }
 }
 
 
