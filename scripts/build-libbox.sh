@@ -83,4 +83,5 @@ PY
 # NewStringIterator с ID 448/449, сохраняя все 448 legacy ID, и используется и здесь,
 # и в CI-кэше (.github/workflows/android.yml).
 bash "$REPO/scripts/build-libbox-hydra.sh" "$WORK"
+printf 'UPSTREAM-FIXED\n' > "$REPO/app/libs/libbox.aar.patch"
 
