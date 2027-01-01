@@ -22,12 +22,13 @@ public func LL(_ key: String, _ args: CVarArg..., fallback: String = "") -> Stri
 /// падает с SIGSEGV на POSIX-позициях, когда аргументы передаются массивом `[CVarArg]`.
 /// Для 1–5 аргументов вызываем `NSString(format:)` с variadic-параметрами.
 func hydraPositionalFormat(_ template: String, _ args: [CVarArg]) -> String? {
+    let fmt = template as NSString
     switch args.count {
-    case 1: return NSString(format: template, args[0]) as String
-    case 2: return NSString(format: template, args[0], args[1]) as String
-    case 3: return NSString(format: template, args[0], args[1], args[2]) as String
-    case 4: return NSString(format: template, args[0], args[1], args[2], args[3]) as String
-    case 5: return NSString(format: template, args[0], args[1], args[2], args[3], args[4]) as String
+    case 1: return NSString(format: fmt, args[0]) as String
+    case 2: return NSString(format: fmt, args[0], args[1]) as String
+    case 3: return NSString(format: fmt, args[0], args[1], args[2]) as String
+    case 4: return NSString(format: fmt, args[0], args[1], args[2], args[3]) as String
+    case 5: return NSString(format: fmt, args[0], args[1], args[2], args[3], args[4]) as String
     default: return nil
     }
 }
