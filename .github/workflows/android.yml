@@ -94,7 +94,7 @@ jobs:
             app/libs/libbox.aar
             app/libs/libbox.aar.version
             app/libs/libbox.aar.patch
-          key: libbox-${{ env.HIDDIFY_COMMIT }}-${{ hashFiles('scripts/build-libbox.sh', 'scripts/sing-box-ffi.json', 'scripts/sing-box-ffi.go.mod', 'scripts/sing-box-ffi.go.sum') }}
+          key: libbox-${{ env.HIDDIFY_COMMIT }}-${{ hashFiles('scripts/build-libbox.sh', 'scripts/build-libbox-hydra.sh', 'scripts/sing-ffi-hydra/**', 'scripts/sing-box-ffi.json', 'scripts/sing-box-ffi.go.mod', 'scripts/sing-box-ffi.go.sum') }}
       - uses: actions/setup-go@v5
         if: steps.libbox-cache.outputs.cache-hit != 'true'
         with:
