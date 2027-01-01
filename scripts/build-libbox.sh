@@ -38,6 +38,25 @@ if [[ "$(git -C "$WORK" rev-parse HEAD)" != "$HIDDIFY_COMMIT" ]]; then
 fi
 [[ "$(git -C "$WORK" rev-parse HEAD)" == "$HIDDIFY_COMMIT" ]] || { echo "ОШИБКА: не получен коммит $HIDDIFY_COMMIT" >&2; exit 1; }
 git -C "$WORK" submodule update -q --init --depth 1
+# 0.8.7-b: b6df084 перевёл 12 методов ядра на *T и добавил ExchangeContext; те же патчи,
+# что и для iOS (ios/Bridge/build.sh), нужны и Android-сборке sing-ffi beta.10 — иначе
+# platform.go не содержит NetworkInterfaceIterator/StringIterator и генератор не находит
+# новые конструкторы. Порядок обязателен: errno → gobind (см. AGENTS.md).
+# git apply требует LF в .go-файлах (на Windows checkout может дать CRLF).
+python3 - "$WORK" <<'PY'
+import os, sys
+root = sys.argv[1]
+d = os.path.join(root, "experimental", "libbox")
+for name in os.listdir(d):
+    if name.endswith(".go"):
+        p = os.path.join(d, name)
+        b = open(p, "rb").read()
+        if b"\r\n" in b:
+            open(p, "wb").write(b.replace(b"\r\n", b"\n"))
+PY
+for p in ios-errno-hygiene.patch ios-gobind-ptr.patch; do
+  git -C "$WORK" -c core.autocrlf=false apply --whitespace=nowarn "$REPO/scripts/$p"
+done
 # Версия вшивается коротким хешем — по ней release.sh проверяет, что в AAR ядро нужного коммита.
 SHORT="${HIDDIFY_COMMIT:0:7}"
 [[ "$SING_BOX_VERSION" == "hiddify-$SHORT" ]] || {
