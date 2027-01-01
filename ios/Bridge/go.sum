@@ -329,8 +329,6 @@ github.com/hiddify/psiphon-tunnel-core v0.0.0-20261225021640-08f5dc1a8c67 h1:sQ9
 github.com/hiddify/psiphon-tunnel-core v0.0.0-20261225021640-08f5dc1a8c67/go.mod h1:kZ033pArybf1fBPWQN6huODQRa3C5pym1nZtGo81q8k=
 github.com/hiddify/utls v0.0.0-20261226075552-86188fb5fbdc h1:gCZeVpjOIfYy8GU1Tt6p2Mf6Yd4xSyF0d48US2iEqeE=
 github.com/hiddify/utls v0.0.0-20261226075552-86188fb5fbdc/go.mod h1:kncGGVhFaoGn5M3pFe3SXhZCzsbCJayNOH4UEqTKTko=
-github.com/hiddify/vaydns v0.3.1-0.20261224075852-8126d24f98bd h1:KecFhupblnVJWsdNcDIar8u13F1TFJC8SBMPfrujPB8=
-github.com/hiddify/vaydns v0.3.1-0.20261224075852-8126d24f98bd/go.mod h1:NdvZOxKu1gFdVFzUUfebHDzCu5c2jtNfUzaJ+24ckkk=
 github.com/huin/goupnp v1.3.0 h1:UvLUlWDNpoUdYzb2TCn+MuTWtcjXKSza2n6CBdQ0xXc=
 github.com/huin/goupnp v1.3.0/go.mod h1:gnGPsThkYa7bFi/KWmEysQRf48l2dvR5bxr2OFckNX8=
 github.com/insomniacslk/dhcp v0.0.0-20260901064844-234b97448fae h1:nXGg65fXsylSUTNNWwvHuQsXev7mhIzQTnZREPTbWzs=
@@ -1049,3 +1047,5 @@ tailscale.com v1.58.2 h1:5trkhh/fpUn7f6TUcGUQYJ0GokdNNfNrjh9ONJhoc5A=
 tailscale.com v1.58.2/go.mod h1:faWR8XaXemnSKCDjHC7SAQzaagkUjA5x4jlLWiwxtuk=
 zombiezen.com/go/capnproto2 v2.18.2+incompatible h1:v3BD1zbruvffn7zjJUU5Pn8nZAB11bhZSQC4W+YnnKo=
 zombiezen.com/go/capnproto2 v2.18.2+incompatible/go.mod h1:XO5Pr2SbXgqZwn0m0Ru54QBqpOf4K5AYBO+8LAOBQEQ=
+github.com/hiddify/vaydns v0.3.1-0.20261230175144-81f264cbf3b7 h1:7/BYpPIOFqQGcVzER2vp3NSjtGsrM3qF39gTUDH2voo=
+github.com/hiddify/vaydns v0.3.1-0.20261230175144-81f264cbf3b7/go.mod h1:5JdWUTLawcnL+6WIAZs2vMO1s8kBc8WCp3aY1fVBQHo=

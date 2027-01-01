@@ -394,7 +394,7 @@ replace (
 	github.com/kianmhz/GooseRelayVPN => github.com/hiddify/GooseRelayVPN v1.3.1-0.20261224080511-55c8a01862d3
 	github.com/kulikov0/headless-client => ./third_party/headless-client
 	github.com/metacubex/utls => github.com/hiddify/utls v0.0.0-20261226075552-86188fb5fbdc
-	github.com/net2share/vaydns => github.com/hiddify/vaydns v0.3.1-0.20261224075852-8126d24f98bd
+	github.com/net2share/vaydns => github.com/hiddify/vaydns v0.3.1-0.20261230175144-81f264cbf3b7
 	github.com/sagernet/gvisor => ./third_party/sing-box/replace/gvisor
 	github.com/sagernet/quic-go => ./third_party/sing-box/replace/quic-go
 	github.com/sagernet/sing => ./third_party/sing-box/replace/sing
