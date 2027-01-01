@@ -838,3 +838,102 @@
 +func (o *TunOptionsImpl) GetHTTPProxyServerPort() int32 { return o.HTTPProxyServerPort }
 +func (o *TunOptionsImpl) GetHTTPProxyBypassDomain() *StringIterator { return newStringIterator(o.HTTPProxyBypassDomain) }
 +func (o *TunOptionsImpl) GetHTTPProxyMatchDomain() *StringIterator { return newStringIterator(o.HTTPProxyMatchDomain) }
+diff --git a/experimental/boxdd/cmd_run.go b/experimental/boxdd/cmd_run.go
+--- a/experimental/boxdd/cmd_run.go
++++ b/experimental/boxdd/cmd_run.go
+@@ -56,7 +56,7 @@ func prepareWorkingDirectory() error {
+ 	if err != nil {
+ 		return err
+ 	}
+-	err = libbox.Setup(libbox.SetupOptions{
++	err = libbox.Setup(&libbox.SetupOptions{
+ 		BasePath:          workingDirectory,
+ 		WorkingPath:       workingDirectory,
+ 		TempPath:          workingDirectory,
+diff --git a/experimental/boxdd/server.go b/experimental/boxdd/server.go
+--- a/experimental/boxdd/server.go
++++ b/experimental/boxdd/server.go
+@@ -195,7 +195,7 @@ func (d *Daemon) configureWorkingDirectoryLocked(directory string) error {
+ 		return err
+ 	}
+ 	d.setRestrictedDirectory(directory)
+-	err = libbox.Setup(libbox.SetupOptions{
++	err = libbox.Setup(&libbox.SetupOptions{
+ 		BasePath:          directory,
+ 		WorkingPath:       directory,
+ 		TempPath:          directory,
+@@ -218,7 +218,7 @@ func (d *Daemon) startServiceLocked(ctx context.Context, ownerUserID string, con
+ 		return err
+ 	}
+ 	_ = os.WriteFile(filepath.Join(directory, configSnapshotFileName), []byte(configContent), 0o600)
+-	libbox.ReloadSetupOptions(libbox.SetupOptions{
++	libbox.ReloadSetupOptions(&libbox.SetupOptions{
+ 		OomKillerEnabled:   options.OOMKillerEnabled,
+ 		OomKillerDisabled:  options.OOMKillerDisabled,
+ 		OomMemoryLimit:     options.OOMMemoryLimit,
+diff --git a/experimental/libbox/command_server.go b/experimental/libbox/command_server.go
+--- a/experimental/libbox/command_server.go
++++ b/experimental/libbox/command_server.go
+@@ -215,7 +215,7 @@ type OverrideOptions struct {
+ 	ExcludePackage []string
+ }
+ 
+-func (s *CommandServer) StartOrReloadService(configContent string, options OverrideOptions) error {
++func (s *CommandServer) StartOrReloadService(configContent string, options *OverrideOptions) error {
+ 	saveConfigSnapshot(configContent)
+ 	if s.powerManager.Recorder() != nil {
+ 		copyConfigSnapshot(filepath.Join(sWorkingPath, powerreport.DraftDirectoryName))
+diff --git a/experimental/libbox/h_oom_test.go b/experimental/libbox/h_oom_test.go
+--- a/experimental/libbox/h_oom_test.go
++++ b/experimental/libbox/h_oom_test.go
+@@ -15,9 +15,9 @@ import (
+ // back (37.5 MB of an iOS extension's 50, against the OOM killer's 45).
+ func TestH_SetMemoryLimitKeepsTheOOMKillersLimit(t *testing.T) {
+ 	defer debug.SetMemoryLimit(debug.SetMemoryLimit(-1))
+-	defer ReloadSetupOptions(SetupOptions{})
++	defer ReloadSetupOptions(&SetupOptions{})
+ 
+-	ReloadSetupOptions(SetupOptions{OomKillerEnabled: true, OomMemoryLimit: 50 << 20})
++	ReloadSetupOptions(&SetupOptions{OomKillerEnabled: true, OomMemoryLimit: 50 << 20})
+ 	want := int64(oomkiller.RuntimeMemoryLimit(50 << 20))
+ 	require.LessOrEqual(t, debug.SetMemoryLimit(-1), want, "Setup")
+ 	require.GreaterOrEqual(t, debug.SetMemoryLimit(-1), int64(25<<20), "Setup")
+@@ -31,7 +31,7 @@ func TestH_SetMemoryLimitKeepsTheOOMKillersLimit(t *testing.T) {
+ 	require.Equal(t, uint64(50<<20), limit)
+ 
+ 	// without the OOM killer, as before
+-	ReloadSetupOptions(SetupOptions{OomMemoryLimit: 40 << 20})
++	ReloadSetupOptions(&SetupOptions{OomMemoryLimit: 40 << 20})
+ 	SetMemoryLimit(true)
+ 	require.Equal(t, int64(30<<20), debug.SetMemoryLimit(-1))
+ }
+diff --git a/experimental/libbox/setup.go b/experimental/libbox/setup.go
+--- a/experimental/libbox/setup.go
++++ b/experimental/libbox/setup.go
+@@ -65,7 +65,7 @@ type SetupOptions struct {
+ 	PlatformMetadata        string
+ }
+ 
+-func applySetupOptions(options SetupOptions) {
++func applySetupOptions(options *SetupOptions) {
+ 	if sBasePath != options.BasePath || sWorkingPath != options.WorkingPath {
+ 		invalidateLeakReports()
+ 	}
+@@ -90,7 +90,7 @@ func applySetupOptions(options SetupOptions) {
+ 	ReloadSetupOptions(options)
+ }
+ 
+-func ReloadSetupOptions(options SetupOptions) {
++func ReloadSetupOptions(options *SetupOptions) {
+ 	applyOOMOptions(options.OomKillerEnabled, options.OomKillerDisabled, options.OomMemoryLimit)
+ 	sPowerReportEnabled = options.PowerReportEnabled
+ 	if json.Valid([]byte(options.PlatformMetadata)) {
+@@ -119,7 +119,7 @@ func applyOOMOptions(enabled bool, disabled bool, limit int64) {
+ 	}
+ }
+ 
+-func Setup(options SetupOptions) error {
++func Setup(options *SetupOptions) error {
+ 	applySetupOptions(options)
+ 	os.MkdirAll(sWorkingPath, 0o777)
+ 	os.MkdirAll(sTempPath, 0o777)

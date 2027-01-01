@@ -137,7 +137,7 @@ PKG="github.com/sagernet/sing-box/experimental/libbox"
 PKG_DIR="./experimental/libbox"
 
 python3 - "$WORK" "$ROOT" "$NDK_BIN" "$PKG" "$PKG_DIR" "$JDK" "$PATCH/jni_legacy.tsv" <<'PY'
-import json, os, pathlib, re, shutil, subprocess, sys, zipfile
+import json, os, pathlib, re, shutil, subprocess, sys, zipfile, urllib.request
 WORK, ROOT, NDK_BIN, PKG, PKG_DIR, JDK, PATCH_TSV = sys.argv[1:8]
 WORK, ROOT = pathlib.Path(sys.argv[1]), sys.argv[2]
 triples = {
@@ -325,10 +325,22 @@ kt_clean = GOSRC/"LibboxClean.kt"
 kt_clean.write_text("\n".join(kt_lines) + "\n", encoding="utf-8")
 
 gradle = pathlib.Path(os.environ.get("GRADLE_USER_HOME", os.path.expanduser("~/.gradle"))) / "caches/modules-2/files-2.1"
+jar_cache = pathlib.Path(WORK)/"kotlin-jars"
+jar_cache.mkdir(parents=True, exist_ok=True)
 def find_jar(group, artifact, version):
-    hits = list((gradle / group / artifact / version).rglob("*.jar"))
-    assert hits, (group, artifact, version)
-    return hits[0]
+    hits = sorted((gradle / group / artifact / version).rglob("*.jar"))
+    if hits:
+        return hits[0]
+    # CI: gradle/actions/setup-gradle кэш может не восстановиться (ошибка сервиса кэша),
+    # поэтому kotlinc-зависимости скачиваются с Maven Central по закреплённым версиям.
+    # Версии не меняются: те же, что резолвит Gradle при прогретом кэше.
+    dst = jar_cache / (artifact + "-" + version + ".jar")
+    if not dst.exists():
+        url = "https://repo1.maven.org/maven2/" + group.replace(".", "/") + "/" + artifact + "/" + version + "/" + dst.name
+        print("download", url, flush=True)
+        urllib.request.urlretrieve(url, dst)
+    assert dst.stat().st_size > 0, dst
+    return dst
 cp_jars = [find_jar("org.jetbrains.kotlin", "kotlin-stdlib", "2.0.20"),
            find_jar("org.jetbrains.kotlinx", "kotlinx-coroutines-core-jvm", "1.8.1")]
 compiler_cp = os.pathsep.join([
@@ -336,7 +348,7 @@ compiler_cp = os.pathsep.join([
     str(find_jar("org.jetbrains.kotlin", "kotlin-daemon-embeddable", "2.0.20")),
     str(find_jar("org.jetbrains.kotlin", "kotlin-script-runtime", "2.0.20")),
     str(find_jar("org.jetbrains.kotlin", "kotlin-reflect", "1.9.23")),
-    str(list((gradle / "org.jetbrains.intellij.deps/trove4j").rglob("*.jar"))[0]),
+    str(find_jar("org.jetbrains.intellij.deps", "trove4j", "1.0.20200330")),
     str(cp_jars[0]), str(cp_jars[1]),
 ])
 cls_out = pathlib.Path(WORK)/"classes"
