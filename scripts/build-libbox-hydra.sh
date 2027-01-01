@@ -136,9 +136,9 @@ NDK_BIN="$(ls -d "$NDK"/toolchains/llvm/prebuilt/*/bin 2>/dev/null | head -1)"
 PKG="github.com/sagernet/sing-box/experimental/libbox"
 PKG_DIR="./experimental/libbox"
 
-python3 - "$WORK" "$ROOT" "$NDK_BIN" "$PKG" "$PKG_DIR" "$JDK" "$PATCH/jni_legacy.tsv" <<'PY'
+python3 - "$WORK" "$ROOT" "$NDK_BIN" "$PKG" "$PKG_DIR" "$JDK" "$PATCH/jni_legacy.tsv" "$REPO" "$SING_BOX_VERSION" <<'PY'
 import json, os, pathlib, re, shutil, subprocess, sys, zipfile, urllib.request
-WORK, ROOT, NDK_BIN, PKG, PKG_DIR, JDK, PATCH_TSV = sys.argv[1:8]
+WORK, ROOT, NDK_BIN, PKG, PKG_DIR, JDK, PATCH_TSV, REPO, SING_BOX_VERSION = sys.argv[1:10]
 WORK, ROOT = pathlib.Path(sys.argv[1]), sys.argv[2]
 triples = {
     "arm64": ("arm64-v8a", "aarch64-linux-android"),
@@ -315,7 +315,7 @@ for arch, (abi, triple) in triples.items():
 # одного и того же JNI-типа). kotlinc не принимает ни то, ни другое — убираем так же,
 # как это делает рабочая сборка AAR: только эти строки и ровно один дубль.
 kt_src = (GOSRC/"Libbox.kt").read_text(encoding="utf-8")
-kt_lines = [l for l in kt_src.splitlines() if l != "class "]
+kt_lines = [l for l in kt_src.splitlines() if l != "class " and l != "class data : Any"]
 ni_starts = [i for i, l in enumerate(kt_lines) if l.startswith("class NetworkInterface internal constructor(")]
 assert len(ni_starts) == 2, ni_starts
 ni = ni_starts[1]
@@ -348,6 +348,7 @@ compiler_cp = os.pathsep.join([
     str(find_jar("org.jetbrains.kotlin", "kotlin-daemon-embeddable", "2.0.20")),
     str(find_jar("org.jetbrains.kotlin", "kotlin-script-runtime", "2.0.20")),
     str(find_jar("org.jetbrains.kotlin", "kotlin-reflect", "1.9.23")),
+    str(find_jar("org.jetbrains", "annotations", "13.0")),
     str(find_jar("org.jetbrains.intellij.deps", "trove4j", "1.0.20200330")),
     str(cp_jars[0]), str(cp_jars[1]),
 ])

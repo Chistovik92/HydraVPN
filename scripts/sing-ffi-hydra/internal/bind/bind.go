@@ -215,14 +215,16 @@ func (m *module) collect(exclude []string) error {
 		collectNames[v.name] = v
 		if v.object {
 			methods := types.NewMethodSet(v.goType)
-			if ptr, ok := v.goType.(*types.Pointer); ok {
-				if err := m.objectFields(v, ptr.Elem().Underlying().(*types.Struct), methods, exclude); err != nil {
-					return err
+			if !hydraSkipObjectMethods(v.name) {
+				if ptr, ok := v.goType.(*types.Pointer); ok {
+					if err := m.objectFields(v, ptr.Elem().Underlying().(*types.Struct), methods, exclude); err != nil {
+						return err
+					}
 				}
 			}
 			for method := range methods.Methods() {
 				fn := method.Obj().(*types.Func)
-				if !fn.Exported() || fn.Pkg() != m.pkg && len(method.Index()) > 1 || slices.Contains(exclude, v.name+"."+fn.Name()) {
+				if !fn.Exported() || fn.Pkg() != m.pkg && len(method.Index()) > 1 || slices.Contains(exclude, v.name+"."+fn.Name()) || hydraSkipObjectMethods(v.name) {
 					continue
 				}
 				f, err := m.signature(fn, false)
@@ -579,10 +581,23 @@ func hydraUnsupportedFunc(name string) bool {
 	case "CheckHotReload", "Context", "Setup", "ReloadSetupOptions", "ParseConfig",
 		"CheckConfig", "FormatConfig", "GenerateConfigSchema", "EncodeProfiles",
 		"DecodeProfiles", "EncodeProfileContent", "DecodeProfileContent",
-		"EncodeProfileContentRequest", "DecodeProfileContentRequest", "New":
+		"EncodeProfileContentRequest", "DecodeProfileContentRequest", "New",
+		// 0.8.7: ios-gobind-ptr.patch перевёл Setup / ReloadSetupOptions /
+		// StartOrReloadService на *SetupOptions / *OverrideOptions, и gcimporter
+		// впервые видит эти структуры как bindable object: 32 + 7 методов
+		// вставляются в середину m.functions и сдвигают legacy JNI ID 167..447.
+		// Android эти классы не вызывает — сохраняем замороженные 449 ID.
+		"NewSetupOptions", "NewOverrideOptions":
 		return true
 	}
 	return false
+}
+
+// Hydra 0.8.7: SetupOptions/OverrideOptions стали bindable object из-за
+// ios-gobind-ptr.patch (*T). Их 39 методов вставляются в середину m.functions
+// и сдвигают замороженные legacy JNI ID 167..447. Android их не использует.
+func hydraSkipObjectMethods(name string) bool {
+	return name == "SetupOptions" || name == "OverrideOptions"
 }
 
 // Hydra: appended at the end of m.functions (preserving legacy JNI IDs).
