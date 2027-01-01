@@ -223,6 +223,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
     /// Конфиг sing-box с планом маршрутизации (0.7.13): правила, группы, цепочки, обход DPI, скачанные geo-базы.
     private func buildConfig(_ server: ServerProfile, _ o: SingBoxConfigBuilder.Options, state: HydraState, engine: Engine?, session: UInt64) throws -> String {
+        var o = o
         let cfg = state.routing.routeConfig
         // На iOS нет правил по приложениям и процессам (система не сообщает, какое приложение открыло соединение).
         let kinds = Set(RouteKind.allCases).subtracting([.app, .process])

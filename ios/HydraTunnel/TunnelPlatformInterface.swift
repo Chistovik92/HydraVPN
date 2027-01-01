@@ -38,38 +38,39 @@ final class TunnelPlatformInterface: NSObject, LibboxPlatformInterfaceProtocol, 
         let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "127.0.0.1")
         if options.getAutoRoute() {
             settings.mtu = NSNumber(value: options.getMTU())
-            if options.getDNSMode()!.value != LibboxDNSModeDisabled {
-                let iterator = try options.getDNSServerAddress()
-                var dnsServers: [String] = []
-                while iterator.hasNext() { dnsServers.append(iterator.next()) }
-                if !dnsServers.isEmpty {
-                    let dns = NEDNSSettings(servers: dnsServers)
-                    dns.matchDomains = [""]
-                    dns.matchDomainsNoSearch = true
-                    settings.dnsSettings = dns
+            if options.getDNSMode() != "disabled" {
+                if let iterator = options.getDNSServerAddress() {
+                    var dnsServers: [String] = []
+                    while iterator.hasNext() { dnsServers.append(iterator.next()) }
+                    if !dnsServers.isEmpty {
+                        let dns = NEDNSSettings(servers: dnsServers)
+                        dns.matchDomains = [""]
+                        dns.matchDomainsNoSearch = true
+                        settings.dnsSettings = dns
+                    }
                 }
             }
 
             var v4Addr: [String] = [], v4Mask: [String] = []
             let a4 = options.getInet4Address()!
-            while a4.hasNext() { let p = a4.next()!; v4Addr.append(p.address()); v4Mask.append(p.mask()) }
+            while a4.hasNext() { let p = a4.next()!; v4Addr.append(p.address); v4Mask.append(p.mask) }
             let v4 = NEIPv4Settings(addresses: v4Addr, subnetMasks: v4Mask)
             var v4Routes: [NEIPv4Route] = [], v4Exclude: [NEIPv4Route] = []
             let r4 = options.getInet4RouteAddress()!
             if r4.hasNext() {
-                while r4.hasNext() { let p = r4.next()!; v4Routes.append(NEIPv4Route(destinationAddress: p.address(), subnetMask: p.mask())) }
+                while r4.hasNext() { let p = r4.next()!; v4Routes.append(NEIPv4Route(destinationAddress: p.address, subnetMask: p.mask)) }
             } else {
                 v4Routes.append(NEIPv4Route.default())
             }
             let x4 = options.getInet4RouteExcludeAddress()!
-            while x4.hasNext() { let p = x4.next()!; v4Exclude.append(NEIPv4Route(destinationAddress: p.address(), subnetMask: p.mask())) }
+            while x4.hasNext() { let p = x4.next()!; v4Exclude.append(NEIPv4Route(destinationAddress: p.address, subnetMask: p.mask)) }
             v4.includedRoutes = v4Routes
             v4.excludedRoutes = v4Exclude
             settings.ipv4Settings = v4
 
             var v6Addr: [String] = [], v6Prefix: [NSNumber] = []
             let a6 = options.getInet6Address()!
-            while a6.hasNext() { let p = a6.next()!; v6Addr.append(p.address()); v6Prefix.append(NSNumber(value: p.prefix())) }
+            while a6.hasNext() { let p = a6.next()!; v6Addr.append(p.address); v6Prefix.append(NSNumber(value: p.prefix)) }
             if !v6Addr.isEmpty {
                 let v6 = NEIPv6Settings(addresses: v6Addr, networkPrefixLengths: v6Prefix)
                 var v6Routes: [NEIPv6Route] = [], v6Exclude: [NEIPv6Route] = []
@@ -77,7 +78,7 @@ final class TunnelPlatformInterface: NSObject, LibboxPlatformInterfaceProtocol, 
                 if r6.hasNext() {
                     while r6.hasNext() {
                         let p = r6.next()!
-                        v6Routes.append(NEIPv6Route(destinationAddress: p.address(), networkPrefixLength: NSNumber(value: p.prefix())))
+                        v6Routes.append(NEIPv6Route(destinationAddress: p.address, networkPrefixLength: NSNumber(value: p.prefix)))
                     }
                 } else {
                     v6Routes.append(NEIPv6Route.default())
@@ -85,7 +86,7 @@ final class TunnelPlatformInterface: NSObject, LibboxPlatformInterfaceProtocol, 
                 let x6 = options.getInet6RouteExcludeAddress()!
                 while x6.hasNext() {
                     let p = x6.next()!
-                    v6Exclude.append(NEIPv6Route(destinationAddress: p.address(), networkPrefixLength: NSNumber(value: p.prefix())))
+                    v6Exclude.append(NEIPv6Route(destinationAddress: p.address, networkPrefixLength: NSNumber(value: p.prefix)))
                 }
                 v6.includedRoutes = v6Routes
                 v6.excludedRoutes = v6Exclude
@@ -95,12 +96,9 @@ final class TunnelPlatformInterface: NSObject, LibboxPlatformInterfaceProtocol, 
         networkSettings = settings
         try await tunnel.setTunnelNetworkSettings(settings)
 
-        if let fd = tunnel.packetFlow.value(forKeyPath: "socket.fileDescriptor") as? Int32 {
-            ret0_.pointee = fd
-            return
+        guard let fd = tunnel.packetFlow.value(forKeyPath: "socket.fileDescriptor") as? Int32, fd != -1 else {
+            throw NSError(domain: "Hydra", code: 11, userInfo: [NSLocalizedDescriptionKey: TL("tun_085")])
         }
-        let fd = LibboxGetTunnelFileDescriptor()
-        guard fd != -1 else { throw NSError(domain: "Hydra", code: 11, userInfo: [NSLocalizedDescriptionKey: TL("tun_085")]) }
         ret0_.pointee = fd
     }
 
@@ -155,37 +153,18 @@ final class TunnelPlatformInterface: NSObject, LibboxPlatformInterfaceProtocol, 
         lastNetworkPath = nil
     }
 
-    func getInterfaces() throws -> LibboxNetworkInterfaceIteratorProtocol {
-        guard let monitor else { throw NSError(domain: "Hydra", code: 12, userInfo: [NSLocalizedDescriptionKey: TL("tun_086")]) }
-        let path = monitor.currentPath
-        guard path.status != .unsatisfied else { return InterfaceIterator([]) }
-        return InterfaceIterator(path.availableInterfaces.map { it in
-            let n = LibboxNetworkInterface()
-            n.name = it.name
-            n.index = Int32(it.index)
-            switch it.type {
-            case .wifi: n.type = LibboxInterfaceTypeWIFI
-            case .cellular: n.type = LibboxInterfaceTypeCellular
-            case .wiredEthernet: n.type = LibboxInterfaceTypeEthernet
-            default: n.type = LibboxInterfaceTypeOther
-            }
-            return n
-        })
-    }
-
-    final class InterfaceIterator: NSObject, LibboxNetworkInterfaceIteratorProtocol {
-        private var it: IndexingIterator<[LibboxNetworkInterface]>
-        private var nextValue: LibboxNetworkInterface?
-        init(_ a: [LibboxNetworkInterface]) { it = a.makeIterator() }
-        func hasNext() -> Bool { nextValue = it.next(); return nextValue != nil }
-        func next() -> LibboxNetworkInterface? { nextValue }
+    /// Go-итератор, создаваемый `init`, пуст: платформенные интерфейсы здесь не передаются
+    /// (NetworkExtension сам сообщает ядру активный путь через startDefaultInterfaceMonitor).
+    func getInterfaces() throws -> LibboxNetworkInterfaceIterator? {
+        LibboxNetworkInterfaceIterator()
     }
 
     func underNetworkExtension() -> Bool { true }
     /// Kill Switch на iOS — includeAllNetworks в конфигурации туннеля (его ставит приложение).
     func includeAllNetworks() -> Bool { HydraKitBridge.killSwitch }
-    func usePlatformAutoDetectControl() -> Bool { false }
-    func autoDetectControl(_: Int32) throws {}
+    func usePlatformAutoDetectInterfaceControl() -> Bool { false }
+    func autoDetectInterfaceControl(_: Int32) throws {}
+    func underAppStore() -> Bool { false }
     private var unsupportedPlatformError: NSError {
         NSError(domain: "Hydra", code: 13, userInfo: [NSLocalizedDescriptionKey: TL("tun_087")])
     }
@@ -204,13 +183,13 @@ final class TunnelPlatformInterface: NSObject, LibboxPlatformInterfaceProtocol, 
     }
 
     func readWIFIState() -> LibboxWIFIState? { nil }
-    func send(_: LibboxNotification?) throws {}
+    func sendNotification(_: LibboxNotification?) throws {}
     func cancelNotification(_: String?, typeID _: Int32) throws {}
     func startNeighborMonitor(_: LibboxNeighborUpdateListenerProtocol?) throws {}
     func closeNeighborMonitor(_: LibboxNeighborUpdateListenerProtocol?) throws {}
     func registerMyInterface(_: String?) {}
     func localDNSTransport() -> (any LibboxLocalDNSTransportProtocol)? { nil }
-    func systemCertificates() -> (any LibboxStringIteratorProtocol)? { nil }
+    func systemCertificates() -> LibboxStringIterator? { nil }
 
     // 0.8.6: авто-редирект (Linux, nftables) форка hiddify-sing-box — на iOS не используется.
     func usePlatformAutoRedirect() -> Bool { false }
@@ -221,19 +200,13 @@ final class TunnelPlatformInterface: NSObject, LibboxPlatformInterfaceProtocol, 
     // SSH/shell, neighbor, Tailscale и bridge не используются в Hydra на iOS.
     func usePlatformShell() -> Bool { false }
     func checkPlatformShell() throws { throw unsupportedPlatformError }
-    func openShellSession(_: LibboxPlatformUser?, command _: String?, environ _: (any LibboxStringIteratorProtocol)?,
+    func openShellSession(_: LibboxPlatformUser?, command _: String?, environ _: LibboxStringIterator?,
                           term _: String?, rows _: Int32, cols _: Int32) throws -> any LibboxShellSessionProtocol {
         throw unsupportedPlatformError
     }
     func lookupUser(_: String?) throws -> LibboxPlatformUser { throw unsupportedPlatformError }
-    func lookupSFTPServer(_ error: NSErrorPointer) -> String {
-        error?.pointee = unsupportedPlatformError
-        return ""
-    }
-    func readSystemSSHHostKey(_ error: NSErrorPointer) -> String {
-        error?.pointee = unsupportedPlatformError
-        return ""
-    }
+    func lookupSFTPServer() throws -> String { throw unsupportedPlatformError }
+    func readSystemSSHHostKey() throws -> String { throw unsupportedPlatformError }
     func tailscaleHostname() -> String { "" }
     func usePlatformBridge() -> Bool { false }
     func createBridge(_: LibboxBridgeOptions?) throws -> any LibboxBridgeSessionProtocol {
