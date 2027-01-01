@@ -122,13 +122,16 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ios/Vendor/amneziawg-apple
-          key: amneziawg-apple-${{ env.AWG_APPLE_COMMIT }}-ios-v1
-      # amneziawg-apple требует Go 1.26 (go.mod). Без явной установки go сам скачивает тулчейн
-      # в кэш модулей — только для чтения, и Makefile не может пропатчить скопированный рантайм.
+          key: amneziawg-apple-${{ env.AWG_APPLE_COMMIT }}-ios-v2
+      # amneziawg-apple 7c170fde (v3.1.6) требует Go 1.27: его goruntime-*.diff правят
+      # src/net/http/internal/http2/transport.go и sys_darwin*.s, которых в Go 1.26 нет
+      # (там HTTP/2 в h2_bundle.go, а sys_darwin.s другой) — make падал на patch -p1.
+      # Без явной установки go сам скачивает тулчейн в кэш модулей — только для чтения,
+      # и Makefile не может пропатчить скопированный рантайм.
       - uses: actions/setup-go@v5
         if: steps.awg.outputs.cache-hit != 'true'
         with:
-          go-version: '1.26.x'
+          go-version: '1.27.x'
           cache: false
       - name: Build libwg-go.a (amneziawg-go, iOS)
         if: steps.awg.outputs.cache-hit != 'true'
@@ -148,7 +151,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: ios/Vendor/amneziawg-apple
-          key: amneziawg-apple-${{ env.AWG_APPLE_COMMIT }}-ios-v1
+          key: amneziawg-apple-${{ env.AWG_APPLE_COMMIT }}-ios-v2
       - name: Localizations from Android strings (no ms_* Pro keys)
         run: |
           set -euo pipefail
