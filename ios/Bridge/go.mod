@@ -405,6 +405,7 @@ replace (
 	github.com/sagernet/sing-vmess => ./third_party/sing-box/replace/sing-vmess
 	github.com/sagernet/sing-wireguard => ./third_party/sing-box/replace/sing-wireguard
 	github.com/xchacha20-poly1305/sing-trusttunnel => ./third_party/sing-box/replace/sing-trusttunnel
+	github.com/xtls/xray-core => github.com/hiddify/xray-core v0.0.0-20261225112841-03dfb66a3b4f
 	masterdnsvpn-go => ./third_party/sing-box/replace/MasterDnsVPN
 )
 
