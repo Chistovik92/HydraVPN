@@ -208,7 +208,12 @@ ios() {
     echo "==> $sdk/$arch"
     out="$WORK/build/ios-$sdk-$arch"
     mkdir -p "$out/obj"
-    CFLAGS="-O2 -fPIC -arch $arch -mios-version-min=17.0"
+    # Платформа в LC_BUILD_VERSION должна соответствовать SDK: для симулятора это
+    # IOSSIMULATOR (-miphonesimulator-version-min), иначе iphonesimulator/arm64 получит
+    # идентификатор 'ios-arm64' и столкнётся с device/arm64 в -create-xcframework.
+    local minflag="-mios-version-min=17.0"
+    [[ "$sdk" == iphonesimulator ]] && minflag="-miphonesimulator-version-min=17.0"
+    CFLAGS="-O2 -fPIC -arch $arch $minflag"
     # macOS поставляет bash 3.2 без mapfile; читаем построчно, сохраняя статус build_objs.
     objs=()
     local obj_list="$out/objs.txt"
@@ -219,14 +224,16 @@ ios() {
     [[ ${#objs[@]} -gt 0 ]]
     xcrun ar rcs "$out/libslipstream.a" "${objs[@]}"
   done
-  # xcodebuild -create-xcframework не принимает universal (fat) статические библиотеки:
-  # каждый -library должен быть тонким архивом одной архитектуры (simulator arm64 + x86_64
-  # объединяются в один slice xcframework самим xcodebuild).
+  # Две библиотеки в xcframework: device arm64 и fat-симулятор (arm64 + x86_64).
+  # lipo объединяет слайсы одной платформы IOSSIMULATOR — это допускается -create-xcframework;
+  # device arm64 и simulator arm64 получают разные идентификаторы (ios-arm64 / ios-arm64-simulator).
+  local fat="$WORK/build/ios-simulator.a"
+  xcrun lipo -create -output "$fat" "$WORK/build/ios-iphonesimulator-arm64/libslipstream.a" \
+    "$WORK/build/ios-iphonesimulator-x86_64/libslipstream.a"
   rm -rf "$REPO/ios/Frameworks/SlipstreamNative.xcframework"
   xcodebuild -create-xcframework \
     -library "$WORK/build/ios-iphoneos-arm64/libslipstream.a" -headers "$REPO/ios/SlipstreamNative/include" \
-    -library "$WORK/build/ios-iphonesimulator-arm64/libslipstream.a" -headers "$REPO/ios/SlipstreamNative/include" \
-    -library "$WORK/build/ios-iphonesimulator-x86_64/libslipstream.a" -headers "$REPO/ios/SlipstreamNative/include" \
+    -library "$fat" -headers "$REPO/ios/SlipstreamNative/include" \
     -output "$REPO/ios/Frameworks/SlipstreamNative.xcframework"
   echo "Готово: ios/Frameworks/SlipstreamNative.xcframework"
 }
