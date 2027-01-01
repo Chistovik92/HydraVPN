@@ -150,12 +150,13 @@ job = json.loads((pathlib.Path(WORK)/"job.json").read_text(encoding="utf-8"))
 builds = {b["target"].split("/")[-1]: b for b in job["builds"]}
 env = os.environ.copy()
 env["GOFLAGS"] = "-mod=mod"
-# `native.Dist.Compile` запускает `go build` с Environ()+Dist.Env; на Windows Git Bash
-# переменные в Dist.Env приходят как POSIX-пути, а Windows-бинарь Go их не понимает
-# (в Linux/CI это обычные POSIX-пути и обработки не требуется).
-if os.name == "nt" or os.environ.get("MSYSTEM"):
-    for key in ("GOMODCACHE", "GOPATH", "GOCACHE"):
-        env[key] = subprocess.check_output(["go", "env", key], text=True).strip()
+# `native.Dist.Compile` запускает `go build` с Environ()+Dist.Env; exec.Cmd.Environ()
+# возвращает только явно заданные переменные (без os.Environ()). Без GOMODCACHE
+# cmd/go/internal/work.BuildInit видит cfg.GOMODCACHE="" и ложно отвергает overlay
+# ("Files beneath GOMODCACHE () must not be replaced"). `go env` отдаёт канонический
+# путь платформы (на Windows Git Bash — Windows-путь, понятный Go-бинарю).
+for key in ("GOMODCACHE", "GOPATH", "GOCACHE"):
+    env[key] = subprocess.check_output(["go", "env", key], text=True).strip()
 
 def archive_link_flags(path):
     with open(path, "rb") as f:
@@ -282,10 +283,14 @@ for arch, (abi, triple) in triples.items():
             "CGO_LDFLAGS=" + ldflags,
             "GOMAXPROCS=2",
             "GOTOOLCHAIN=go1.27.5",
-        ] + ([
+        ] + [
+            # native.Dist.Compile не наследует os.Environ(): exec.Cmd.Env задана явно,
+            # поэтому все Go-переменные должны быть здесь. Значения — канонические
+            # (`go env`), на Windows Git Bash это Windows-пути, понятные Go-бинарю.
             "GOMODCACHE=" + env["GOMODCACHE"],
             "GOPATH=" + env["GOPATH"],
             "GOCACHE=" + env["GOCACHE"],
+        ] + ([
             "TMP=" + os.environ.get("TEMP", ""),
             "TEMP=" + os.environ.get("TEMP", ""),
             "TMPDIR=" + str(WORK),

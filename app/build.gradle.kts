@@ -297,6 +297,10 @@ val releaseContractInputs = listOf(
     "../.github/workflows/ios.yml", "../.github/workflows/release-guard.yml",
 )
 tasks.withType<Test>().configureEach {
+    // Тесты лора (LoreInputPolicyTest и др.) сверяют строки с русским каноном 0.8.7 через Strings.tr:
+    // на CI-раннерах Locale.getDefault() = en, поэтому фиксируем язык и для unit-тестов app.
+    // Затрагивает только тестовые JVM-процессы, не UI приложения (аналогично shared/build.gradle.kts).
+    systemProperty("hydra.lang", "ru")
     inputs.files(releaseContractInputs.map { file(it) }).withPropertyName("releaseContractInputs")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     // flavor-ресурсы читает flavorStringResourcesDeclareTranslatability
