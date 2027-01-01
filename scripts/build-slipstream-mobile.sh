@@ -219,13 +219,14 @@ ios() {
     [[ ${#objs[@]} -gt 0 ]]
     xcrun ar rcs "$out/libslipstream.a" "${objs[@]}"
   done
-  local fat="$WORK/build/ios-simulator.a"
-  xcrun lipo -create -output "$fat" "$WORK/build/ios-iphonesimulator-arm64/libslipstream.a" \
-    "$WORK/build/ios-iphonesimulator-x86_64/libslipstream.a"
+  # xcodebuild -create-xcframework не принимает universal (fat) статические библиотеки:
+  # каждый -library должен быть тонким архивом одной архитектуры (simulator arm64 + x86_64
+  # объединяются в один slice xcframework самим xcodebuild).
   rm -rf "$REPO/ios/Frameworks/SlipstreamNative.xcframework"
   xcodebuild -create-xcframework \
     -library "$WORK/build/ios-iphoneos-arm64/libslipstream.a" -headers "$REPO/ios/SlipstreamNative/include" \
-    -library "$fat" -headers "$REPO/ios/SlipstreamNative/include" \
+    -library "$WORK/build/ios-iphonesimulator-arm64/libslipstream.a" -headers "$REPO/ios/SlipstreamNative/include" \
+    -library "$WORK/build/ios-iphonesimulator-x86_64/libslipstream.a" -headers "$REPO/ios/SlipstreamNative/include" \
     -output "$REPO/ios/Frameworks/SlipstreamNative.xcframework"
   echo "Готово: ios/Frameworks/SlipstreamNative.xcframework"
 }
