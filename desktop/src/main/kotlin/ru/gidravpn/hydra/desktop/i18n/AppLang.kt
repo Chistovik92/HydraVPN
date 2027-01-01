@@ -13,8 +13,8 @@ enum class AppLang(val tag: String, val label: String) {
     FA("fa", "فارسی"),
     ZH("zh", "简体中文");
 
-    /** Код каталога общих строк; при SYSTEM — язык системы. */
-    val pref: String get() = tag
+    /** Код каталога общих строк; при SYSTEM — null, чтобы Strings брал язык системы. */
+    val pref: String? get() = if (this == SYSTEM) null else tag
 
     companion object {
         fun fromPref(value: String?): AppLang = when (value.orEmpty().lowercase().substringBefore('-').substringBefore('_')) {

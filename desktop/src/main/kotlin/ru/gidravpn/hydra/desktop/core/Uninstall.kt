@@ -257,7 +257,7 @@ object Uninstall {
                     "\$exe = '${exe.replace("'", "''")}'\n" +
                         "\$dir = Join-Path ([Environment]::GetFolderPath('Programs')) '${Platform.appName}'\n" +
                         "if (-not (Test-Path \$dir)) { \$dir = [Environment]::GetFolderPath('Programs') }\n" +
-                        t("s4491c259a7", "\${0} = Join-Path \${1} '${t("s000000000c", "Удалить {0}.lnk", Platform.appName)}'\\n", "lnk", "dir") +
+                        t("s4491c259a7", "\${0} = Join-Path \${1} '${t("s000000000c", "Удалить {0}.lnk", Platform.appName)}'\\n", "lnk", "dir", Platform.appName) +
                         "\$sh = New-Object -ComObject WScript.Shell\n" +
                         "\$s = \$sh.CreateShortcut(\$lnk)\n" +
                         "if (\$s.TargetPath -ne \$exe -or \$s.Arguments -ne '$ARG') { \$s.TargetPath = \$exe; \$s.Arguments = '$ARG'; \$s.IconLocation = \"\$exe,0\"; \$s.Save() }\n"

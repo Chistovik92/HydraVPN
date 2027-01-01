@@ -79,7 +79,7 @@ build() { # abi goarch cc [goarm]
     go build -tags linux -ldflags="$LDFLAGS" -trimpath -buildvcs=false \
     -o "out/$abi/libwg-go.so" -buildmode c-shared
   # 0.8.2-b: в выпусках до 0.8.2-a4 оказался v3.1.20260814 вместо закреплённого — сверяем версию ядра в самом файле.
-  grep -ac "amneziawg-go/v3.$AWG_GO_VERSION" "out/$abi/libwg-go.so" >/dev/null     || { echo "ОШИБКА: в $abi/libwg-go.so не amneziawg-go $AWG_GO_VERSION" >&2; exit 1; }
+  grep -ac "amneziawg-go/v3@$AWG_GO_VERSION" "out/$abi/libwg-go.so" >/dev/null     || { echo "ОШИБКА: в $abi/libwg-go.so не amneziawg-go $AWG_GO_VERSION" >&2; exit 1; }
   # 0.8.7: каталог сокета должен быть прошит ровно для своего пакета — иначе в другом приложении AmneziaWG не поднимется.
   grep -aqF "/data/data/$PKG/cache/amneziawg" "out/$abi/libwg-go.so" || { echo "ОШИБКА: в $abi/libwg-go.so нет пути /data/data/$PKG/cache/amneziawg" >&2; exit 1; }
   mkdir -p "$HYDRA_ROOT/app/libs/$OUT_DIR/$abi"

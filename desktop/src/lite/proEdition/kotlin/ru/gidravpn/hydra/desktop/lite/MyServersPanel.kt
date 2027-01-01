@@ -9,6 +9,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.swing.Swing
 import ru.gidravpn.hydra.desktop.AppController
 import ru.gidravpn.hydra.desktop.UiState
+import ru.gidravpn.hydra.desktop.i18n.Strings
+import ru.gidravpn.hydra.proservers.UiLang
 import ru.gidravpn.hydra.proservers.AwgGeneration
 import ru.gidravpn.hydra.proservers.FriendlyText
 import ru.gidravpn.hydra.proservers.InstallStage
@@ -21,7 +23,7 @@ import ru.gidravpn.hydra.proservers.ServerKind
 import ru.gidravpn.hydra.proservers.ServiceForm
 import ru.gidravpn.hydra.proservers.SshTarget
 import ru.gidravpn.hydra.proservers.Stage
-import ru.gidravpn.hydra.proservers.UiLang
+import ru.gidravpn.hydra.proservers.UiLang as ProUiLang
 import java.awt.BorderLayout
 import java.awt.Component
 import java.awt.Dimension
@@ -155,8 +157,8 @@ internal class MyServersPanel(private val c: AppController, scope: CoroutineScop
         when (i.stage) {
             InstallStage.CHECKING -> parts += note(state.progress)
             InstallStage.READY -> {
-                i.preflight?.let { pre -> FriendlyText.checklist(pre).forEach { parts += note((if (it.ok) "✓ " else "✗ ") + it.title + if (it.ok) "" else " — ${it.help}", if (it.ok) Muted else Danger) } }
-                FriendlyText.planSentences(i.form.kind, i.form.openFirewall, UiLang.RU, https = i.form.sslIp).forEach { parts += note("• $it") }
+                i.preflight?.let { pre -> FriendlyText.checklist(pre, ProUiLang.of(Strings.lang)).forEach { parts += note((if (it.ok) "✓ " else "✗ ") + it.title + if (it.ok) "" else " — ${it.help}", if (it.ok) Muted else Danger) } }
+                FriendlyText.planSentences(i.form.kind, i.form.openFirewall, ProUiLang.of(Strings.lang), https = i.form.sslIp).forEach { parts += note("• $it") }
                 i.plan.forEach { parts += note(t("s0c9d5dd641", "Команда: {0}", it.title)) }
                 parts += row(button(tr("sce88d35b18")) { m.runInstall() }.apply { isEnabled = i.preflight?.ok == true && !state.busy }, button(tr("s0ec753be8d")) { m.closeInstall() })
             }
@@ -273,5 +275,5 @@ internal class MyServersPanel(private val c: AppController, scope: CoroutineScop
     private fun logArea(lines: List<String>) = JScrollPane(JTextArea(lines.takeLast(30).joinToString("\n"), 8, 65).apply { isEditable = false; lineWrap = true }).apply {
         alignmentX = Component.LEFT_ALIGNMENT; maximumSize = Dimension(Int.MAX_VALUE, 150)
     }
-    private fun errorArea(text: String) = note(FriendlyText.explain(text).let { "${it.title}. ${it.advice}" }, Danger)
+    private fun errorArea(text: String) = note(FriendlyText.explain(text, ProUiLang.of(Strings.lang)).let { "${it.title}. ${it.advice}" }, Danger)
 }

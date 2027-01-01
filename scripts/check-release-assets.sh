@@ -14,6 +14,7 @@ case "$EDITION" in
 esac
 DIR="$(cd "$DIR" && pwd)"
 WORK="$(mktemp -d)"
+HYDRA_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MOUNT=""
 cleanup() {
   if [[ -n "$MOUNT" ]]; then hdiutil detach "$MOUNT" >/dev/null 2>&1 || true; fi
@@ -115,7 +116,7 @@ check_windows() {
   mkdir -p "$WORK/portable"
   extract_zip "$base-portable.zip" "$WORK/portable"
   assert_cores "$WORK/portable/$APP/app/resources" .exe 'PE32\+ executable.*x86-64'
-  "$WORK/portable/Hydra/app/resources/trusttunnel.exe" --version | grep -qi trusttunnel \
+  "$WORK/portable/$APP/app/resources/trusttunnel.exe" --version | grep -qi trusttunnel \
     || fail "portable TrustTunnel не запускается"
 
   # jpackage-EXE — это стаб, к которому приложен MSI; packageExe пересобирает MSI,
@@ -200,19 +201,43 @@ check_classic() {
     if [[ "$ext" == zip ]]; then extract_zip "$archive" "$root"; else tar -xzf "$archive" -C "$root"; fi
     assert_classic_cores "$root/$APP/resources" "$suffix" "$expected"
   done
+  # 0.8.7-b: в Classic Lite не должно быть кода «Моих серверов» (:proservers) и русского хардкода интерфейса.
+  if [[ "$PREFIX" == HydraLite ]]; then
+    local jar="$DIR/$PREFIX-desktop-$VERSION-classic.jar"
+    if [[ ! -f "$jar" ]]; then
+      # В CI classicDist кладёт JAR в desktop/build/libs/, а dist/ содержит только архивы.
+      jar="$HYDRA_ROOT/desktop/build/libs/hydra-classic.jar"
+    fi
+    [[ -f "$jar" ]] || fail "в релизе нет Classic Lite JAR ($jar)"
+    local tmp="$WORK/classic-lite"; mkdir -p "$tmp"
+    extract_zip "$jar" "$tmp"
+    local cls
+    cls="$(find "$tmp" -type f -name '*.class' -print)"
+    # Компиляционная заглушка MyServer (пустой data-класс для Store) допустима;
+    # реальные классы панелей/клиентов :proservers в Classic Lite недопустимы.
+    if grep -E 'ru/gidravpn/hydra/proservers/' <<<"$cls" | grep -qvE 'ru/gidravpn/hydra/proservers/(MyServer\$Companion|MyServer)\.class'; then
+      fail "в Classic Lite JAR оказались классы :proservers"
+    fi
+    # UiLang.RU / ссылки на клиентов панелей в Classic Lite недопустимы: интерфейс берётся из локализаций.
+    find "$tmp" -type f -name '*.class' -print0 | xargs -0 -r strings | \
+      grep -qE 'UiLang\.RU|/opt/remnawave|/opt/hiddify-manager|/panel/api/clients/add' && \
+      fail "в Classic Lite JAR найдены русский хардкод или ссылки на панели :proservers"
+  fi
   echo "Classic Windows x86/x64 и Linux x86/armv7: все ядра и TrustTunnel — OK"
 }
 
 check_ios() {
-  local edition="$1" prefix group expected_display
+  local edition="$1" prefix group expected_display expected_name
   if [[ "$edition" == lite ]]; then
     prefix="HydraLite"
     group="group.ru.gidravpn.hydralite"
     expected_display="Hydra"
+    expected_name="Hydra Lite"
   else
     prefix="Hydra"
     group="group.ru.gidravpn.hydra"
     expected_display="Hydra"
+    expected_name="Hydra"
   fi
   local ipa="$DIR/$prefix-ios-$VERSION-unsigned.ipa" tunnel appex framework dependency info
   need file; need nm; need otool; need strings
@@ -258,13 +283,30 @@ check_ios() {
     || fail "CFBundleIdentifier != $want_bundle"
   [[ "$(/usr/libexec/PlistBuddy -c 'Print :HYDRA_APP_GROUP' "$info")" == "$group" ]] \
     || fail "HYDRA_APP_GROUP != $group"
+  [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$info")" == "$expected_name" ]] \
+    || fail "CFBundleDisplayName != $expected_name"
   [[ "$(/usr/libexec/PlistBuddy -c 'Print :BGTaskSchedulerPermittedIdentifiers:0' "$info")" == "$want_bundle.subscriptions" ]] \
     || fail "BGTaskSchedulerPermittedIdentifiers != $want_bundle.subscriptions"
+  local want_scheme="hydra"
   if [[ "$edition" == lite ]]; then
+    want_scheme="hydralite"
     [[ "$(/usr/libexec/PlistBuddy -c 'Print :HYDRA_LITE' "$info")" == "true" ]] || fail "в Lite Info.plist нет HYDRA_LITE=true"
-    if grep -q '^"ms_' "$WORK/ipa/Payload/$expected_display.app/$expected_display.lproj/Localizable.strings" 2>/dev/null; then
-      fail "в Lite IPA оказались ключи локализаций ms_* («Мои серверы»)"
-    fi
+    # Про-ключи локализаций не должны попадать в iOS-ресурсы ни в одном из 5 каталогов.
+    for loc in "$WORK/ipa/Payload/$expected_display.app/"*.lproj/Localizable.strings; do
+      [[ -f "$loc" ]] || continue
+      if grep -qE '^"(ms_|agt_)' "$loc"; then
+        fail "в Lite IPA оказались ключи локализаций ms_*/agt_* ($loc)"
+      fi
+    done
+  fi
+  # Собственная схема издания не пересекается с другим изданием (оба IPA могут стоять рядом).
+  if ! /usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes:0:CFBundleURLSchemes' "$info" | grep -Fxq "$want_scheme"; then
+    fail "в Info.plist нет схемы издания $want_scheme"
+  fi
+  local other_scheme="hydralite"
+  [[ "$edition" == lite ]] && other_scheme="hydra"
+  if /usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes:0:CFBundleURLSchemes' "$info" | grep -Fxq "$other_scheme"; then
+    fail "в $edition Info.plist есть чужая схема $other_scheme"
   fi
   echo "iOS $edition IPA: arm64 Network Extension, dynamic TrustTunnel, install name/runpath/dependencies, bundle id/App Group — OK"
 }

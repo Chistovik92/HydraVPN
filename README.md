@@ -25,7 +25,7 @@
 | **Windows 7 SP1 и 32-бит (Hydra Classic)** | `…-windows-x86-classic.zip` (32-бит), `…-windows-x64-classic.zip` (Windows 7 x64): распаковать, запустить `Hydra.vbs`. Windows XP — не поддерживается, обходные пути в [docs/LEGACY.md](docs/LEGACY.md) |
 | **Linux 32-бит (Hydra Classic)** | `…-linux-x86-classic.tar.gz`, `…-linux-armv7-classic.tar.gz` (Raspberry Pi OS 32-бит); нужна Java 11+ |
 | **macOS 12+** | `…-macos-arm64.dmg` (Apple Silicon), `…-macos-x64.dmg` (Intel) |
-| **iOS 17+** | `Hydra-ios-<версия>-unsigned.ipa` — без подписи, ставится через переподпись (AltStore, Sideloadly) |
+| **iOS 17+** | `Hydra-ios-<версия>-unsigned.ipa` (Pro) и `HydraLite-ios-<версия>-unsigned.ipa` (Lite, с 0.8.7-b) — без подписи, ставится через переподпись (AltStore, Sideloadly) |
 
 **Обновления** приложение скачивает само: кнопка «Обновить» грузит файл под вашу систему (SHA-256 из релиза
 проверяется) и запускает установку: на Android — системный установщик, на ПК — установщик ОС, а **portable-версии (Windows ZIP, Linux tar.gz, macOS .app) заменяют свои файлы сами** и перезапускаются.
@@ -125,7 +125,7 @@ Hydra Classic (Windows 7 / 32-бит) — тот же набор экранов 
 - 📱 **Вне приложения**: плитка и виджет (Android), виджет и Пункт управления (iOS), трей, автозапуск и раздача
   в локальную сеть (ПК); Android TV и планшеты.
 - 🔄 **Обновления прямо из приложения** (см. «Скачать»).
-- 🌍 Интерфейс Android и iOS: русский, английский, украинский, персидский, китайский (ПК — русский).
+- 🌍 Интерфейс Android и iOS: русский, английский, украинский, персидский, китайский (ПК — русский, английский).
 
 ## Протоколы по платформам
 

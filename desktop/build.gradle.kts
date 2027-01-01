@@ -639,7 +639,7 @@ val buildSlipstream by tasks.registering {
         val log = p.inputStream.bufferedReader().readText()
         val rc = p.waitFor()
         // Код 3 — нет инструментов (python, Build Tools Visual Studio): клиент в пакет не входит, сборка продолжается.
-        if (rc == 3) { logger.warn("buildSlipstream: ${log.lines().lastOrNull { it.isNotBlank() ?: false } ?: "нет инструментов"} — клиент Slipstream в пакет не войдёт"); return@doLast }
+        if (rc == 3) { logger.warn("buildSlipstream: ${log.lines().lastOrNull { it.isNotBlank() } ?: "нет инструментов"} — клиент Slipstream в пакет не войдёт"); return@doLast }
         check(rc == 0) { "build-slipstream.sh:\n$log" }
         logger.lifecycle(log.lines().lastOrNull { it.isNotBlank() } ?: "build-slipstream: готово")
         val exe = out.resolve("slipstream-client.exe")
@@ -959,13 +959,17 @@ val javaSourceSets = extensions.getByType<SourceSetContainer>()
 val lite = javaSourceSets.create("lite")
 extensions.getByType<KotlinJvmProjectExtension>().sourceSets.getByName("lite").kotlin.apply {
     srcDir("src/main/kotlin")
+    srcDir("src/${if (isLiteEdition) "liteEdition" else "proEdition"}/kotlin")
     srcDir(layout.buildDirectory.dir("generated/secrets"))
     exclude("ru/gidravpn/hydra/desktop/Main.kt", "ru/gidravpn/hydra/desktop/ui/**")
+    // Издание Classic: заглушка «Моих серверов» для Lite, реальная Swing-панель для Pro.
+    srcDir("src/lite/${if (isLiteEdition) "liteEdition" else "proEdition"}/kotlin")
 }
 dependencies {
     add("liteImplementation", project(":shared"))
     // 0.8.7: общий код «Моих серверов» вынесен в :proservers (AppController, Store, DesktopVault и др.).
-    add("liteImplementation", project(":proservers"))
+    // :proservers подключается только в Classic Pro; в Classic Lite панель «Моих серверов» заменена заглушкой.
+    if (!isLiteEdition) add("liteImplementation", project(":proservers"))
     add("liteImplementation", "org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.8.1")
     add("liteImplementation", "com.squareup.okhttp3:okhttp:4.12.0")
     add("liteImplementation", "org.json:json:20240303")
@@ -1213,7 +1217,7 @@ q = Chr(34)
 java = root & "\jre\bin\javaw.exe"
 If Not fso.FileExists(java) Then java = "javaw"
 cmd = q & java & q & " -XX:+UseSerialGC -Xms16m -Xmx256m -Dfile.encoding=UTF-8" & _
-  " -Dhydra.version=$appVersion -Dhydra.classic=true" & _
+  " -Dhydra.version=$appVersion -Dhydra.classic=true -Dhydra.edition=$hydraEdition" & _
   " -Dhydra.launcher=" & q & WScript.ScriptFullName & q & _
   " -Dcompose.application.resources.dir=" & q & root & "\resources" & q & _
   " -cp " & q & root & "\lib\*" & q & " ru.gidravpn.hydra.desktop.lite.LiteMainKt"
@@ -1236,18 +1240,18 @@ if ! command -v "${'$'}JAVA" >/dev/null 2>&1; then
   exit 1
 fi
 exec "${'$'}JAVA" -XX:+UseSerialGC -Xms16m -Xmx256m -Dfile.encoding=UTF-8 \
-  -Dhydra.version=$appVersion -Dhydra.classic=true -Dhydra.launcher="${'$'}SELF" \
+  -Dhydra.version=$appVersion -Dhydra.classic=true -Dhydra.edition=$hydraEdition -Dhydra.launcher="${'$'}SELF" \
   -Dcompose.application.resources.dir="${'$'}HERE/resources" \
   -cp "${'$'}HERE/lib/*" ru.gidravpn.hydra.desktop.lite.LiteMainKt "${'$'}@"
 """.trimIndent() + "\n"
 
 fun readme(t: Classic): String = """
-Hydra Classic $appVersion (${t.os}, ${t.arch})
+$desktopDisplayName Classic $appVersion (${t.os}, ${t.arch})
 =====================================
 Упрощённая оболочка Hydra для 32-битных систем и Windows 7. Те же ядра sing-box и Xray, те же настройки,
 подписки и маршрутизация, что у обычной Hydra; отличается только окно.
 
-Запуск: ${if (t.os == "windows") "Hydra.vbs (двойной щелчок)" else "./hydra.sh"}
+Запуск: ${if (t.os == "windows") "${desktopAppName}.vbs (двойной щелчок)" else "./hydra.sh"}
 ${if (t.os == "windows") "Требуется Windows 7 SP1 или новее. Java уже внутри (папка jre)."
 else "Требуется Java 11 или новее: sudo apt install default-jre (или свой путь в HYDRA_JAVA)."}
 
@@ -1359,7 +1363,7 @@ val classicDistTasks = classicTargets.map { t ->
                 copy { from(zipTree(zip)) { eachFile { path = path.substringAfter('/') } }; includeEmptyDirs = false; into(File(out, "jre")) }
             }
 
-            if (t.os == "windows") File(out, "Hydra.vbs").writeText(launcherVbs())
+            if (t.os == "windows") File(out, "${desktopAppName}.vbs").writeText(launcherVbs())
             else File(out, "hydra.sh").apply { writeText(launcherSh()); setExecutable(true, false) }
             File(out, "README.txt").writeText(readme(t))
             File(rootProject.projectDir, "LICENSE").copyTo(File(out, "LICENSE"), overwrite = true)

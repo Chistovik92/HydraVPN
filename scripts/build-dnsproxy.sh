@@ -34,6 +34,8 @@ if [[ ! -d "$SRC/.git" ]]; then
 fi
 git -C "$SRC" -c core.autocrlf=false fetch -q --depth 1 origin "$COMMIT"
 git -C "$SRC" -c core.autocrlf=false checkout -q --force FETCH_HEAD
+git -C "$SRC" -c core.autocrlf=false reset -q --hard HEAD
+git -C "$SRC" -c core.autocrlf=false clean -fdq
 HEAD_COMMIT="$(git -C "$SRC" rev-parse HEAD | tr -d '\r')"
 [[ "$HEAD_COMMIT" == "$COMMIT" ]] || { echo "build-dnsproxy: $SRC не на коммите $COMMIT" >&2; exit 1; }
 apply_in() { (cd "$1" && git -c core.autocrlf=false apply "${@:2}"); }   # файлы клона в LF — патчи применяются строго по байтам

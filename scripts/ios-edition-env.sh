@@ -14,7 +14,7 @@ case "$edition" in
     export HYDRA_BUNDLE_ID=ru.gidravpn.hydra
     export HYDRA_APP_GROUP=group.ru.gidravpn.hydra
     export HYDRA_APP_ID_PREFIX=ru.gidravpn.hydra
-    export HYDRA_APP_DISPLAY_NAME=Hydra
+    export HYDRA_APP_DISPLAY_NAME=Hydra Lite
     export HYDRA_APPICON=AppIcon
     export HYDRA_INFOPLIST_APP=Hydra/Info.plist
     export HYDRA_INFOPLIST_TUNNEL=HydraTunnel/Info.plist

@@ -3,7 +3,7 @@
 ## [0.8.7-b] — бета: Pro и Lite на всех платформах, 100% переводов, обновлённые ядра и панели
 
 Дата: 31.12.2026. Ветка `claude/0-8-7-b` (пре-релиз из ветки, без слияния в `master`). Android `versionCode = 101`,
-`versionName = 0.8.7-b`; ПК — `0.8.7-b` (пакеты Windows/Linux `0.8.7101`); iOS — `0.8.7-b` / `101`.
+`versionName = 0.8.7-b`; ПК — `0.8.7-b` (пакеты Windows/Linux `0.8.730`); iOS — `0.8.7-b` / `101`.
 Ассеты (56): `Hydra-*` и `HydraLite-*` — по 5 full-APK + stub на Android, по 12 установщиков на ПК +
 Classic, 10 server-бинарей, `Hydra-ios-0.8.7-b-unsigned.ipa` и `HydraLite-ios-0.8.7-b-unsigned.ipa`.
 

@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Hydra</string>
+	<string>Hydra Lite</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -45,7 +45,6 @@
 				<string>wireguard</string>
 				<string>awg</string>
 				<string>sing-box</string>
-				<string>hydra</string>
 				<string>hydralite</string>
 				<string>hydravpn-router</string>
 			</array>

@@ -159,7 +159,7 @@ case "$TARGET" in
     cp "$BIN"/msi/*.msi "$DIST/$NAME.msi"
     cp "$BIN"/exe/*.exe "$DIST/$NAME.exe"
     if command -v 7z >/dev/null 2>&1; then
-      (cd "$BIN/app" && 7z a -tzip -mx=7 "$OLDPWD/$DIST/$NAME-portable.zip" "$APP" >/dev/null)
+      (cd "$BIN/app" && 7z a -tzip -mx=7 "$OLDPWD/$DIST/$NAME-portable.zip" "$LAUNCHER_NAME" >/dev/null)
     else
       powershell -NoProfile -Command "Compress-Archive -Path '$(cygpath -w "$APP_DIR")' -DestinationPath '$(cygpath -w "$PWD/$DIST/$NAME-portable.zip")' -Force"
     fi
@@ -168,10 +168,10 @@ case "$TARGET" in
     cp "$BIN"/deb/*.deb "$DIST/$NAME.deb"
     cp "$BIN"/rpm/*.rpm "$DIST/$NAME.rpm"
     bash scripts/check-linux-packages.sh "$DIST/$NAME.deb" "$DIST/$NAME.rpm" "$(pkg_version "$VERSION")" "$EDITION"
-    tar -C "$BIN/app" -czf "$DIST/$NAME.tar.gz" "$APP"
+    tar -C "$BIN/app" -czf "$DIST/$NAME.tar.gz" "$LAUNCHER_NAME"
 
     arch="x86_64"; [[ "$TARGET" == "linux-arm64" ]] && arch="aarch64"
-    appdir="$(mktemp -d)/$APP.AppDir"
+    appdir="$(mktemp -d)/$LAUNCHER_NAME.AppDir"
     mkdir -p "$appdir"
     cp -a "$APP_DIR" "$appdir/$LAUNCHER_NAME"
     cp desktop/build/icons/hydra.png "$appdir/$PKG.png"

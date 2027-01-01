@@ -29,12 +29,22 @@ jobs:
     with:
       package: true
       edition: pro
+    secrets: inherit
 
   desktop-lite:
     uses: ./.github/workflows/desktop.yml
     with:
       package: true
       edition: lite
+    secrets: inherit
+
+  # Classic (Swing, Windows 7 / 32-бит): оба издания собираются в одном раннере,
+  # чтобы кэш ядер и кросс-компиляция Go не делались дважды.
+  desktop-classic:
+    uses: ./.github/workflows/desktop.yml
+    with:
+      classic: true
+    secrets: inherit
 
   awg-server:
     # Серверные бинари AmneziaWG для «Моих серверов» (0.8.0): статические, три архитектуры.
@@ -68,7 +78,7 @@ jobs:
           name: hydra-wdtt-server
           path: dist/wdtt-release/*
 
-  # 0.8.7-b: iOS входит в релиз — Pro и Lite оба неподписанных IPA (39 обязательных файлов).
+  # 0.8.7-b: iOS входит в релиз — Pro и Lite оба неподписанных IPA (56 обязательных файлов).
   ios:
     uses: ./.github/workflows/ios.yml
     secrets: inherit
@@ -90,7 +100,7 @@ jobs:
 
   # Независимо от сборочных jobs распаковываем именно готовые assets на их родных ОС.
   verify-payloads:
-    needs: [ desktop, desktop-lite, ios ]
+    needs: [ desktop, desktop-lite, desktop-classic, ios ]
     strategy:
       fail-fast: false
       matrix:
@@ -106,7 +116,6 @@ jobs:
           - { target: ios-lite, runner: macos-15, os: macos }
         edition: [ pro, lite ]
         exclude:
-          - { target: classic, edition: lite }
           - { target: ios, edition: lite }
           - { target: ios-lite, edition: pro }
     runs-on: ${{ matrix.runner }}
@@ -152,7 +161,7 @@ jobs:
         run: bash scripts/check-release-assets.sh "${{ matrix.target }}" "$VERSION" assets "${{ matrix.edition }}"
 
   publish:
-    needs: [ desktop, desktop-lite, ios, awg-server, wdtt-server, installer-nonadmin, verify-payloads ]
+    needs: [ desktop, desktop-lite, desktop-classic, ios, awg-server, wdtt-server, installer-nonadmin, verify-payloads ]
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -174,6 +183,11 @@ jobs:
           pattern: hydra-*
           path: assets
           merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: hydra-*-desktop-classic
+          path: assets-classic
+          merge-multiple: true
 
       - name: Дождаться черновика от scripts/release.sh
         run: |
@@ -186,7 +200,10 @@ jobs:
           exit 1
 
       - name: Загрузить desktop и серверные бинарники
-        run: gh release upload "$TAG" assets/* --clobber --repo "$GITHUB_REPOSITORY"
+        run: |
+          # hydra-classic.jar нужен только для проверки издания Classic Lite, в релиз не публикуется.
+          rm -f assets-classic/hydra-classic.jar
+          gh release upload "$TAG" assets/* --clobber --repo "$GITHUB_REPOSITORY"
 
       - name: Проверить полный состав релиза
         run: |

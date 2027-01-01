@@ -74,8 +74,12 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    // 0.8.7-b: общий каталог /i18n/*.properties из commonMain/resources нужен и JVM-юнит-тестам Android.
+    // 0.8.7-b: общий каталог /i18n/*.properties из commonMain/resources нужен и в APK/ библиотеке,
+    // и в JVM-юнит-тестах Android (Strings.load читает ресурсы через classpath).
     sourceSets {
+        getByName("main") {
+            resources.srcDirs("src/commonMain/resources")
+        }
         getByName("test") {
             resources.srcDirs("src/commonMain/resources")
         }

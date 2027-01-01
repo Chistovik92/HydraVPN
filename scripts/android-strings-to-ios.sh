@@ -25,18 +25,19 @@ for pair in "values:en" "values-ru:ru" "values-uk:uk" "values-fa:fa" "values-zh-
   {
     # Ключ из IOSStrings с именем Android-строки заменяет её: так iOS получает свой текст там, где поведение
     # отличается (например, backup_save_desc: копия iOS не зашифрована, Android — зашифрована).
-    # strings_myservers.xml исключён, а ключи ms_* из strings_ui.xml отфильтрованы: «Мои серверы» (SSH/панели)
-    # есть только в Android Pro; в iOS этого кода нет ни в одной редакции (0.8.7-b).
+    # strings_myservers.xml исключён, а ключи ms_* / agt_* из strings_ui.xml отфильтрованы:
+    # «Мои серверы» (SSH/панели) и «Свой AdGuard Home» есть только в Android Pro и Desktop Pro;
+    # в iOS этого кода нет ни в одной редакции (0.8.7-b).
     keys="$(sed -n 's/^"\([^"]*\)" *=.*/\1/p' "ios/Shared/IOSStrings/$lang.strings" | paste -sd'|' -)"
     echo "/* Сгенерировано scripts/android-strings-to-ios.sh из app/src/main/res/$dir — не править вручную. */"
     sources="$(find app/src/main/res/"$dir" app/src/pro/res/"$dir" -maxdepth 1 -name 'strings*.xml' ! -name 'strings_myservers.xml' 2>/dev/null | sort)"
     cat $sources | perl -CSD "$converter" \
-      | grep -Ev "^\"($keys|ms_|app_name)\"" || true
+      | grep -Ev "^\"($keys|ms_[^\"]*|agt_[^\"]*|app_name)\"" || true
     # translatable="false" в Android даёт ключ только в values/; в iOS он нужен во всех 5 локалях
     # (tab_wdtt — имя вкладки, буквальное "WDTT").
     if [ "$dir" != "values" ]; then
       grep -h 'translatable="false"' app/src/main/res/values/strings*.xml | perl -CSD "$converter" \
-        | grep -Ev "^\"($keys|ms_|app_name)\"" || true
+        | grep -Ev "^\"($keys|ms_[^\"]*|agt_[^\"]*|app_name)\"" || true
     fi
     echo "/* iOS-only (ios/Shared/IOSStrings) */"
     cat "ios/Shared/IOSStrings/$lang.strings"

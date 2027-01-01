@@ -57,6 +57,10 @@ jobs:
               done
             done
             # iOS входит в релиз с 0.8.7-b (Pro и Lite IPA, по решению владельца для каждой версии).
+            if [ "$(printf '%s\n0.8.7-b\n' "$v" | sort -V | head -1)" = "0.8.7-b" ]; then
+              echo "$assets" | grep -qxF "Hydra-ios-$v-unsigned.ipa" || { echo "::error::нет Hydra-ios-$v-unsigned.ipa"; exit 1; }
+              echo "$assets" | grep -qxF "HydraLite-ios-$v-unsigned.ipa" || { echo "::error::нет HydraLite-ios-$v-unsigned.ipa"; exit 1; }
+            fi
           fi
 
           if [ "$(printf '%s\n0.8.5\n' "$base" | sort -V | head -1)" = "0.8.5" ]; then
@@ -100,11 +104,14 @@ jobs:
                 unzip -p "$apk" "lib/$abi/libtrusttunnel.so" > "$tt"
                 bash scripts/check-trusttunnel-elf.sh "$abi" "$tt"
                 # Строка может лежать в любом classes*.dex (в release-APK их больше двадцати), поэтому — по маске.
-                if [ "$prefix" = HydraLite ] && { unzip -p "$apk" 'classes*.dex' | grep -aqF -e 'com/jcraft/jsch' -e '/opt/remnawave' -e '/panel/api/clients/add' -e '/opt/hiddify-manager'; }; then
-                  echo "::error::в $apk оказался код «Моих серверов» (панели / JSch)"; exit 1
-                fi
-                if [ "$prefix" = Hydra ] && ! { unzip -p "$apk" 'classes*.dex' | grep -aqF -e 'com/jcraft/jsch' -e '/opt/remnawave' -e '/panel/api/clients/add' -e '/opt/hiddify-manager'; }; then
-                  echo "::error::в $apk нет кода «Моих серверов» — это не Hydra-Pro"; exit 1
+                if [ "$prefix" = HydraLite ]; then
+                  if unzip -p "$apk" 'classes*.dex' | grep -aqF -e 'com/jcraft/jsch' -e '/opt/remnawave' -e '/panel/api/clients/add' -e '/opt/hiddify-manager'; then
+                    echo "::error::в $apk оказался код «Моих серверов» (панели / JSch)"; exit 1
+                  fi
+                else
+                  if ! unzip -p "$apk" 'classes*.dex' | grep -aqF -e 'com/jcraft/jsch' -e '/opt/remnawave' -e '/panel/api/clients/add' -e '/opt/hiddify-manager'; then
+                    echo "::error::в $apk нет кода «Моих серверов» — это не Hydra-Pro"; exit 1
+                  fi
                 fi
                 # AmneziaWG: libwg-go.so прошит под пакет своего издания (каталог UAPI-сокета).
                 case "$prefix" in Hydra) want_pkg=ru.gidravpn.hydra ;; *) want_pkg=ru.gidravpn.hydralite ;; esac
@@ -181,6 +188,7 @@ jobs:
           v="${TAG#v}"
           base="${v%%-*}"
           gate="0.8.5"
+          gate="0.8.7-b"
           if [ "${{ matrix.edition }}" = "lite" ]; then gate="0.8.7"; fi
           if [ "$(printf '%s\n$gate\n' "$base" | sort -V | head -1)" = "$gate" ]; then echo "PAYLOAD_GATE=true" >> "$GITHUB_ENV"; else echo "PAYLOAD_GATE=false" >> "$GITHUB_ENV"; fi
       - name: Скачать опубликованный ${{ matrix.target }} asset

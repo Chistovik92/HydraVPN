@@ -33,6 +33,9 @@ on:
       edition:
         type: string
         default: pro
+      classic:
+        type: boolean
+        default: false
 
 # Приватный DNS Hydra VPN (секрет репозитория): нужен сборке, в исходниках его нет. Пусто — пункт DNS скрыт.
 # Домен CfProxy для «Telegram через WebSocket» (hydraTgWsCfDomain): в исходниках его нет. Пусто — режим выключен по умолчанию.
@@ -42,6 +45,8 @@ env:
 
 jobs:
   desktop:
+    # При вызове из release.yml edition передаётся явно; на push/PR job всегда работает.
+    if: ${{ github.event_name != 'workflow_call' || !inputs.classic }}
     name: ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
     strategy:
@@ -167,12 +172,18 @@ jobs:
   # Hydra Classic (0.7.5): Swing-оболочка для 32-битных систем и Windows 7 — Windows x86/x64, Linux x86/armv7.
   # Архивы собираются на любой ОС (jpackage не нужен), поэтому — один раннер. Проверяется состав архивов и
   # то, что приложение реально запускается (Linux x86, под Xvfb).
+  # С 0.8.7-b: Classic собирается в обоих изданиях (Pro и Lite), как и Compose Desktop.
   classic:
     name: classic (Windows 7, 32-бит)
+    if: ${{ github.event_name != 'workflow_call' || inputs.classic }}
     runs-on: ubuntu-24.04
     defaults:
       run:
         shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [ pro, lite ]
     steps:
       - uses: actions/checkout@v4
 
@@ -210,15 +221,20 @@ jobs:
             exit 1
           fi
       - name: Сборка архивов Classic
-        run: gradle :desktop:classicDist --stacktrace
+        env:
+          HYDRA_EDITION: ${{ matrix.edition }}
+        run: gradle :desktop:classicDist -PhydraEdition=${{ matrix.edition }} --stacktrace
 
       - name: Состав архивов
+        env:
+          HYDRA_EDITION: ${{ matrix.edition }}
         run: |
           set -euo pipefail
           VERSION="$(sed -n 's/.*versionName *= *"\([^"]*\)".*/\1/p' app/build.gradle.kts | sed -n 1p)"
+          PREFIX="Hydra"; [ "${{ matrix.edition }}" = "lite" ] && PREFIX="HydraLite"
           D=desktop/build/classic/dist
           check() { # архив, обязательные записи (через пробел)
-            local f="$D/Hydra-desktop-$VERSION-$1-classic.$2" list
+            local f="$D/$PREFIX-desktop-$VERSION-$1-classic.$2" list
             [ -f "$f" ] || { echo "::error::нет $f"; exit 1; }
             if [ "$2" = zip ]; then list="$(unzip -Z1 "$f")"; else list="$(tar -tzf "$f")"; fi
             for want in ${@:3}; do
@@ -226,57 +242,59 @@ jobs:
             done
             echo "  $1: OK ($(du -h "$f" | cut -f1))"
           }
-          check windows-x86 zip 'Hydra/Hydra\.vbs' 'Hydra/jre/bin/javaw\.exe' 'Hydra/resources/sing-box\.exe' 'Hydra/resources/xray\.exe' 'Hydra/resources/olcrtc\.exe' 'Hydra/resources/openflux\.exe' 'Hydra/resources/ciadpi\.exe' 'Hydra/resources/spoofdpi\.exe' 'Hydra/resources/wdtt\.exe' 'Hydra/resources/zapret2/winws2\.exe' 'Hydra/resources/zapret2/lua/zapret-lib\.lua' 'Hydra/resources/zapret/winws\.exe' 'Hydra/resources/zapret/files/fake/http_iana_org\.bin' 'Hydra/lib/hydra-classic\.jar' 'Hydra/resources/geo/geoip/'
-          check windows-x64 zip 'Hydra/Hydra\.vbs' 'Hydra/jre/bin/javaw\.exe' 'Hydra/resources/sing-box\.exe' 'Hydra/resources/xray\.exe' 'Hydra/resources/olcrtc\.exe' 'Hydra/resources/openflux\.exe' 'Hydra/resources/ciadpi\.exe' 'Hydra/resources/spoofdpi\.exe' 'Hydra/resources/wdtt\.exe' 'Hydra/resources/zapret2/winws2\.exe' 'Hydra/resources/zapret2/WinDivert64\.sys' 'Hydra/resources/zapret/winws\.exe' 'Hydra/resources/zapret/WinDivert64\.sys' 'Hydra/lib/hydra-classic\.jar'
-          check linux-x86 tar.gz 'Hydra/hydra\.sh' 'Hydra/resources/sing-box$' 'Hydra/resources/xray$' 'Hydra/resources/olcrtc$' 'Hydra/resources/openflux$' 'Hydra/resources/ciadpi$' 'Hydra/resources/spoofdpi$' 'Hydra/resources/wdtt$' 'Hydra/lib/hydra-classic\.jar'
-          check linux-armv7 tar.gz 'Hydra/hydra\.sh' 'Hydra/resources/sing-box$' 'Hydra/resources/xray$' 'Hydra/resources/olcrtc$' 'Hydra/resources/openflux$' 'Hydra/resources/ciadpi$' 'Hydra/resources/spoofdpi$' 'Hydra/resources/wdtt$' 'Hydra/lib/hydra-classic\.jar'
-          bash scripts/check-release-assets.sh classic "$VERSION" "$D"
+          check windows-x86 zip "$PREFIX/$PREFIX\.vbs" "$PREFIX/jre/bin/javaw\.exe" "$PREFIX/resources/sing-box\.exe" "$PREFIX/resources/xray\.exe" "$PREFIX/resources/olcrtc\.exe" "$PREFIX/resources/openflux\.exe" "$PREFIX/resources/ciadpi\.exe" "$PREFIX/resources/spoofdpi\.exe" "$PREFIX/resources/wdtt\.exe" "$PREFIX/resources/zapret2/winws2\.exe" "$PREFIX/resources/zapret2/lua/zapret-lib\.lua" "$PREFIX/resources/zapret/winws\.exe" "$PREFIX/resources/zapret/files/fake/http_iana_org\.bin" "$PREFIX/lib/hydra-classic\.jar" "$PREFIX/resources/geo/geoip/"
+          check windows-x64 zip "$PREFIX/$PREFIX\.vbs" "$PREFIX/jre/bin/javaw\.exe" "$PREFIX/resources/sing-box\.exe" "$PREFIX/resources/xray\.exe" "$PREFIX/resources/olcrtc\.exe" "$PREFIX/resources/openflux\.exe" "$PREFIX/resources/ciadpi\.exe" "$PREFIX/resources/spoofdpi\.exe" "$PREFIX/resources/wdtt\.exe" "$PREFIX/resources/zapret2/winws2\.exe" "$PREFIX/resources/zapret2/WinDivert64\.sys" "$PREFIX/resources/zapret/winws\.exe" "$PREFIX/resources/zapret/WinDivert64\.sys" "$PREFIX/lib/hydra-classic\.jar"
+          check linux-x86 tar.gz "$PREFIX/hydra\.sh" "$PREFIX/resources/sing-box$" "$PREFIX/resources/xray$" "$PREFIX/resources/olcrtc$" "$PREFIX/resources/openflux$" "$PREFIX/resources/ciadpi$" "$PREFIX/resources/spoofdpi$" "$PREFIX/resources/wdtt$" "$PREFIX/lib/hydra-classic\.jar"
+          check linux-armv7 tar.gz "$PREFIX/hydra\.sh" "$PREFIX/resources/sing-box$" "$PREFIX/resources/xray$" "$PREFIX/resources/olcrtc$" "$PREFIX/resources/openflux$" "$PREFIX/resources/ciadpi$" "$PREFIX/resources/spoofdpi$" "$PREFIX/resources/wdtt$" "$PREFIX/lib/hydra-classic\.jar"
+          bash scripts/check-release-assets.sh classic "$VERSION" "$D" "${{ matrix.edition }}"
 
       - name: Архитектура ядер внутри архивов
         run: |
           set -euo pipefail
           B=desktop/build/classic
+          P="Hydra"; [ "${{ matrix.edition }}" = "lite" ] && P="HydraLite"
           expect() { # файл, шаблон вывода file
             out="$(file -b "$1")"; echo "  $1: $out"
             grep -qE "$2" <<<"$out" || { echo "::error::$1: ожидалось $2"; exit 1; }
           }
-          expect $B/windows-x86/Hydra/resources/sing-box.exe 'PE32 executable.*Intel 80386'
-          expect $B/windows-x86/Hydra/resources/xray.exe 'PE32 executable.*Intel 80386'
-          expect $B/windows-x64/Hydra/resources/sing-box.exe 'PE32\+ executable'
-          expect $B/linux-x86/Hydra/resources/sing-box 'ELF 32-bit.*Intel 80386'
-          expect $B/linux-x86/Hydra/resources/xray 'ELF 32-bit.*Intel 80386'
-          expect $B/linux-x86/Hydra/resources/olcrtc 'ELF 32-bit.*Intel 80386'
-          expect $B/linux-x86/Hydra/resources/openflux 'ELF 32-bit.*Intel 80386'
-          expect $B/linux-x86/Hydra/resources/ciadpi 'ELF 32-bit.*Intel 80386'
-          expect $B/windows-x86/Hydra/resources/ciadpi.exe 'PE32 executable.*Intel 80386'
-          expect $B/windows-x64/Hydra/resources/ciadpi.exe 'PE32\+ executable'
-          expect $B/linux-armv7/Hydra/resources/ciadpi 'ELF 32-bit.*ARM'
-          expect $B/linux-x86/Hydra/resources/spoofdpi 'ELF 32-bit.*Intel 80386'
-          expect $B/windows-x86/Hydra/resources/spoofdpi.exe 'PE32 executable.*Intel 80386'
-          expect $B/windows-x64/Hydra/resources/spoofdpi.exe 'PE32\+ executable'
-          expect $B/windows-x86/Hydra/resources/wdtt.exe 'PE32 executable.*Intel 80386'
-          expect $B/windows-x64/Hydra/resources/wdtt.exe 'PE32\+ executable'
-          expect $B/linux-x86/Hydra/resources/wdtt 'ELF 32-bit.*Intel 80386'
-          expect $B/linux-armv7/Hydra/resources/wdtt 'ELF 32-bit.*ARM'
-          expect $B/windows-x86/Hydra/resources/zapret2/winws2.exe 'PE32 executable.*Intel 80386'
-          expect $B/windows-x64/Hydra/resources/zapret2/winws2.exe 'PE32\+ executable.*x86-64'
-          expect $B/windows-x86/Hydra/resources/zapret/winws.exe 'PE32 executable.*Intel 80386'
-          expect $B/windows-x64/Hydra/resources/zapret/winws.exe 'PE32\+ executable.*x86-64'
-          expect $B/linux-armv7/Hydra/resources/spoofdpi 'ELF 32-bit.*ARM'
-          expect $B/windows-x86/Hydra/resources/olcrtc.exe 'PE32 executable.*Intel 80386'
-          expect $B/windows-x86/Hydra/resources/openflux.exe 'PE32 executable.*Intel 80386'
-          expect $B/windows-x64/Hydra/resources/openflux.exe 'PE32\+ executable'
-          expect $B/linux-armv7/Hydra/resources/sing-box 'ELF 32-bit.*ARM'
-          expect $B/linux-armv7/Hydra/resources/xray 'ELF 32-bit.*ARM'
-          expect $B/linux-armv7/Hydra/resources/olcrtc 'ELF 32-bit.*ARM'
-          expect $B/linux-armv7/Hydra/resources/openflux 'ELF 32-bit.*ARM'
+          expect $B/windows-x86/$P/resources/sing-box.exe 'PE32 executable.*Intel 80386'
+          expect $B/windows-x86/$P/resources/xray.exe 'PE32 executable.*Intel 80386'
+          expect $B/windows-x64/$P/resources/sing-box.exe 'PE32\+ executable'
+          expect $B/linux-x86/$P/resources/sing-box 'ELF 32-bit.*Intel 80386'
+          expect $B/linux-x86/$P/resources/xray 'ELF 32-bit.*Intel 80386'
+          expect $B/linux-x86/$P/resources/olcrtc 'ELF 32-bit.*Intel 80386'
+          expect $B/linux-x86/$P/resources/openflux 'ELF 32-bit.*Intel 80386'
+          expect $B/linux-x86/$P/resources/ciadpi 'ELF 32-bit.*Intel 80386'
+          expect $B/windows-x86/$P/resources/ciadpi.exe 'PE32 executable.*Intel 80386'
+          expect $B/windows-x64/$P/resources/ciadpi.exe 'PE32\+ executable'
+          expect $B/linux-armv7/$P/resources/ciadpi 'ELF 32-bit.*ARM'
+          expect $B/linux-x86/$P/resources/spoofdpi 'ELF 32-bit.*Intel 80386'
+          expect $B/windows-x86/$P/resources/spoofdpi.exe 'PE32 executable.*Intel 80386'
+          expect $B/windows-x64/$P/resources/spoofdpi.exe 'PE32\+ executable'
+          expect $B/windows-x86/$P/resources/wdtt.exe 'PE32 executable.*Intel 80386'
+          expect $B/windows-x64/$P/resources/wdtt.exe 'PE32\+ executable'
+          expect $B/linux-x86/$P/resources/wdtt 'ELF 32-bit.*Intel 80386'
+          expect $B/linux-armv7/$P/resources/wdtt 'ELF 32-bit.*ARM'
+          expect $B/windows-x86/$P/resources/zapret2/winws2.exe 'PE32 executable.*Intel 80386'
+          expect $B/windows-x64/$P/resources/zapret2/winws2.exe 'PE32\+ executable.*x86-64'
+          expect $B/windows-x86/$P/resources/zapret/winws.exe 'PE32 executable.*Intel 80386'
+          expect $B/windows-x64/$P/resources/zapret/winws.exe 'PE32\+ executable.*x86-64'
+          expect $B/linux-armv7/$P/resources/spoofdpi 'ELF 32-bit.*ARM'
+          expect $B/windows-x86/$P/resources/olcrtc.exe 'PE32 executable.*Intel 80386'
+          expect $B/windows-x86/$P/resources/openflux.exe 'PE32 executable.*Intel 80386'
+          expect $B/windows-x64/$P/resources/openflux.exe 'PE32\+ executable'
+          expect $B/linux-armv7/$P/resources/sing-box 'ELF 32-bit.*ARM'
+          expect $B/linux-armv7/$P/resources/xray 'ELF 32-bit.*ARM'
+          expect $B/linux-armv7/$P/resources/olcrtc 'ELF 32-bit.*ARM'
+          expect $B/linux-armv7/$P/resources/openflux 'ELF 32-bit.*ARM'
           # JRE в Windows-архивах: x86 — 32-битная
-          expect $B/windows-x86/Hydra/jre/bin/javaw.exe 'PE32 executable'
+          expect $B/windows-x86/$P/jre/bin/javaw.exe 'PE32 executable'
 
       - name: Дымовой запуск Linux x86 (ядро 32-бит, Swing под Xvfb)
         run: |
           set -euo pipefail
-          B=desktop/build/classic/linux-x86/Hydra
+          PREFIX="Hydra"; [ "${{ matrix.edition }}" = "lite" ] && PREFIX="HydraLite"
+          B="desktop/build/classic/linux-x86/$PREFIX"
           "$B/resources/sing-box" version | sed -n 1p      # 32-битный бинарь запускается и на x64-ядре
           "$B/resources/xray" version | sed -n 1p
           home="$(mktemp -d)"; log="$(mktemp)"
@@ -295,6 +313,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: inputs.package
         with:
-          name: hydra-pro-desktop-classic
+          name: hydra-${{ matrix.edition }}-desktop-classic
           path: dist/*
           if-no-files-found: error

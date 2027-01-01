@@ -21,6 +21,7 @@ import javax.swing.WindowConstants
  * Главное окно Hydra Classic. Вкладки те же, что у обычной Hydra (кроме «Роутеров»); каждая перерисовывается
  * по состоянию [AppController.ui], так что поведение и данные общие — отличается только оболочка.
  */
+
 internal class LiteWindow(
     private val c: AppController,
     scope: CoroutineScope,

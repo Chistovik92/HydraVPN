@@ -340,7 +340,6 @@ class Store(val file: File = File(Platform.dataDir, "hydra.json")) {
             .put("checkUpdates", s.checkUpdates)
             .put("updateChannel", s.updateChannel)
             .put("theme", s.theme.name)
-            .put("language", s.language.name)
             .put("language", s.language.name).put("appIcon", s.appIcon.name)
             .put("zapret2", s.zapret2.toJson())
             .put("zapret", s.zapret.toJson()).put("dpiEngine", s.dpiEngine)

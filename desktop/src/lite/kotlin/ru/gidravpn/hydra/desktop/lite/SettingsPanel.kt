@@ -17,8 +17,6 @@ import ru.gidravpn.hydra.desktop.displayLanShare
 import ru.gidravpn.hydra.desktop.displayProxyEndpoint
 import ru.gidravpn.hydra.desktop.core.Autostart
 import ru.gidravpn.hydra.desktop.i18n.AppLang
-import ru.gidravpn.hydra.desktop.i18n.Strings
-import ru.gidravpn.hydra.desktop.i18n.tr
 import java.awt.Component
 import java.io.File
 import java.net.Inet4Address

@@ -68,4 +68,4 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'installer-logs-${{ matrix.runner }}', path: logs }
+        with: { name: 'installer-logs-${{ inputs.edition || 'pro' }}-${{ matrix.runner }}', path: logs }
