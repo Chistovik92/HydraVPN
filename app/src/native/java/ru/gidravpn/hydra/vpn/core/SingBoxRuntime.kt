@@ -76,7 +76,7 @@ object SingBoxRuntime {
         stopping = false
         val handler = object : CommandServerHandler {
             override fun getSystemProxyStatus(): SystemProxyStatus =
-                SystemProxyStatus(available = false, enabled = false)
+                systemProxyStatusOf(available = false, enabled = false)
 
             override fun serviceStop() {
                 if (!stopping) onServiceClosed?.invoke("sing-box остановил сервис")
@@ -113,8 +113,8 @@ object SingBoxRuntime {
         if (statsClient != null) return
         var firstStatus = true
         val handler = object : CommandClientHandler {
-            override fun writeStatus(message: StatusMessage) {
-                val m = message
+            override fun writeStatus(message: StatusMessage?) {
+                val m = message ?: return
                 if (firstStatus) {
                     firstStatus = false
                     onLog("sing-box: статистика подключена (traffic_available=${m.trafficAvailable})")

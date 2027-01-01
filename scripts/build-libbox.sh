@@ -77,6 +77,24 @@ for rel in ["experimental/libbox/platform.go", "experimental/libbox/connection_o
                   "(ipProtocol int32, sourceAddress string, sourcePort int32, destinationAddress string, destinationPort int32) (ConnectionOwner, error)")
     open(fp, "w", encoding="utf-8", newline="\n").write(s)
 PY
+# Hydra Android FFI: sing-ffi не создаёт авто-конструктор для NetworkInterfaceIterator
+# (у типа приватные поля entries/index), а service.go вызывает rawInterfaces.Next()
+# без проверки на nil. Экспортируем конструктор явно и пересобираем привязки.
+python3 - "$WORK" <<'PY'
+import os, sys
+fp = os.path.join(sys.argv[1], "experimental", "libbox", "platform.go")
+s = open(fp, encoding="utf-8").read()
+if "func NewNetworkInterfaceIterator(" not in s:
+    s += """
+// Hydra Android FFI: sing-ffi не генерирует конструктор для NetworkInterfaceIterator,
+// так как у типа есть приватные поля entries/index. Экспортируем его явно, чтобы
+// Kotlin-мост мог передать список системных сетевых интерфейсов в Go-ядро.
+func NewNetworkInterfaceIterator(entries []NetworkInterface) *NetworkInterfaceIterator {
+	return &NetworkInterfaceIterator{entries: entries}
+}
+"""
+    open(fp, "w", encoding="utf-8", newline="\n").write(s)
+PY
 cd "$WORK"
 export GOFLAGS=-mod=mod
 # sing-ffi требует Kotlin 2.2 для компиляции привязок; в приложении Kotlin 2.0.20, поэтому

@@ -21,12 +21,13 @@ import io.nekohasekai.libbox.findConnectionOwner
 import io.nekohasekai.libbox.setup
 import io.nekohasekai.libbox.version
 import io.nekohasekai.libbox.NeighborUpdateListenerRef
-import io.nekohasekai.libbox.NetworkInterface
+import io.nekohasekai.libbox.NetworkInterfaceIterator
 import io.nekohasekai.libbox.Notification
 import io.nekohasekai.libbox.PlatformInterface
 import io.nekohasekai.libbox.PlatformUser
 import io.nekohasekai.libbox.ShellSession
-import io.nekohasekai.libbox.TunOptions
+import io.nekohasekai.libbox.StringIterator
+import io.nekohasekai.libbox.TunOptionsRef
 import io.nekohasekai.libbox.WIFIState
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.runBlocking
@@ -208,7 +209,7 @@ class HydraPlatformInterface(
     }
 
     /** libbox запрашивает tun через openTun — отдаём дескриптор нашего VpnService. */
-    override fun openTun(options: TunOptions): Int = existingTun.detachFd()
+    override fun openTun(options: TunOptionsRef?): Int = existingTun.detachFd()
 
     /**
      * VpnService.protect(fd) на исходящие сокеты, если libbox сам его запросит.
@@ -398,7 +399,7 @@ class HydraPlatformInterface(
      * весь процесс (а не просто соединение), поэтому вся логика — под
      * runCatching, как и в остальных методах этого класса.
      */
-    override fun getInterfaces(): List<NetworkInterface> {
+    override fun getInterfaces(): NetworkInterfaceIterator? {
         return runCatching {
             java.net.NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().map { ni ->
                 // Go net.Flags: Up=1, Broadcast=2, Loopback=4, PointToPoint=8,
@@ -426,7 +427,7 @@ class HydraPlatformInterface(
                         "$host/${ia.networkPrefixLength}"
                     }
                 }.getOrDefault(emptyList())
-                NetworkInterface(
+                networkInterfaceOf(
                     index = ni.index,
                     mtu = ni.mtu,
                     name = ni.name ?: "",
@@ -438,18 +439,22 @@ class HydraPlatformInterface(
                     gateway = emptyList(),
                     metered = false,
                 )
-            }
-        }.getOrDefault(emptyList())
+            }.let { networkInterfaceIteratorOf(it) }
+        }.getOrElse { e ->
+            onLogLine("sing-box: getInterfaces: ${e.message}")
+            null
+        }
     }
 
     /** Состояние Wi-Fi для маршрутизации policy-based (не используется). */
-    override fun readWIFIState(): WIFIState = WIFIState("", "")
+    override fun readWIFIState(): WIFIState = emptyWifiState()
 
     /** DNS-сервер `type: local` — на Android sing-box резолвит только через него (см. HydraLocalDns). */
     override fun localDNSTransport(): io.nekohasekai.libbox.LocalDNSTransport = localDns
 
     /** Уведомления ядра (например, об обновлении geodata) — в лог. */
-    override fun sendNotification(notification: Notification) {
+    override fun sendNotification(notification: Notification?) {
+        if (notification == null) return
         onLogLine("sing-box: [${notification.typeName}] ${notification.title}")
     }
 
@@ -462,20 +467,20 @@ class HydraPlatformInterface(
     override fun usePlatformShell(): Boolean = false
     override fun checkPlatformShell(): Unit = error("платформенный shell не поддерживается Hydra")
     override fun openShellSession(
-        user: PlatformUser,
+        user: PlatformUser?,
         command: String,
-        environ: List<String>,
+        environ: StringIterator?,
         term: String,
         rows: Int,
         cols: Int,
-    ): ShellSession = error("платформенный shell не поддерживается Hydra")
+    ): ShellSession? = error("платформенный shell не поддерживается Hydra")
     override fun lookupUser(username: String): PlatformUser =
         error("платформенный shell не поддерживается Hydra")
     override fun lookupSFTPServer(): String = error("SFTP не поддерживается Hydra")
     override fun readSystemSSHHostKey(): String = error("SSH host key не поддерживается Hydra")
     override fun tailscaleHostname(): String = android.os.Build.MODEL
     override fun usePlatformBridge(): Boolean = false
-    override fun createBridge(options: BridgeOptions): BridgeSession =
+    override fun createBridge(options: BridgeOptions?): BridgeSession? =
         error("платформенный bridge не поддерживается Hydra")
 
     /** Очистка кэша DNS — системный DNS-резолвер пересоздаётся при следующем запросе. */
@@ -486,11 +491,11 @@ class HydraPlatformInterface(
     override fun underAppStore(): Boolean = false
 
     /** Системные корневые сертификаты: пусто — ядро берёт собственное хранилище (как в исходном sing-box). */
-    override fun systemCertificates(): List<String> = emptyList()
+    override fun systemCertificates(): StringIterator? = null
 
     /** Авто-редирект (Linux, nftables) на Android не используется — туннель открывает VpnService. */
     override fun usePlatformAutoRedirect(): Boolean = false
 
-    override fun createAutoRedirect(options: ByteArray, handler: AutoRedirectHandlerRef?): AutoRedirectSession =
+    override fun createAutoRedirect(options: ByteArray, handler: AutoRedirectHandlerRef?): AutoRedirectSession? =
         error("авто-редирект не поддерживается Hydra")
 }
