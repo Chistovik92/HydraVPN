@@ -10,7 +10,8 @@ public func LL(_ key: String, _ args: CVarArg..., fallback: String = "") -> Stri
     if args.isEmpty { return template }
     let ns = template as NSString
     if ns.range(of: "%1$").location != NSNotFound {
-        return NSString(format: template, arguments: args) as String
+        return withVaList(args) { NSString(format: template, arguments: $0) as String }
     }
     return String(format: template, arguments: args)
 }
+
