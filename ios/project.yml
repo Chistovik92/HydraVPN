@@ -80,6 +80,7 @@ targets:
     sources:
       - path: HydraTunnel
       - path: ByeDpi
+      - path: Shared/TunnelLocalization.swift
       # geo-базы sing-box (.srs) — те же файлы, что в Android-ассетах, папками geoip/ и geosite/.
       - path: ../app/src/main/assets/geoip
         type: folder
@@ -133,6 +134,7 @@ targets:
     platform: iOS
     sources:
       - path: HydraAWG
+      - path: Shared/TunnelLocalization.swift
     dependencies:
       - package: HydraKit
       - package: AmneziaWG
